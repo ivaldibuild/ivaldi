@@ -1,6 +1,6 @@
 # ADR 0014: Runtime agents serve Clusters, not Targets
 
-- Status: Accepted; control plane implemented, agent in progress
+- Status: Accepted; control plane implemented, agent in progress; its "agent" is the runtime agent, and its `/v1/agent/…` operations and `agent` store mode are renamed by [ADR 0018](0018-agent-vocabulary.md)
 - Date: 2026-11-08; accepted 2026-11-14
 - Related: [ADR 0003](0003-identity-access-and-policy.md), [ADR 0006](0006-release-and-delivery-tracking.md), [ADR 0008](0008-reaching-customer-systems.md), [ADR 0013](0013-one-agent-per-runtime.md), [Kubernetes agent](../design/k8s-agent.md), [workload enrolment](../design/workload-enrolment.md), [delivery data model](../design/delivery-data-model.md)
 

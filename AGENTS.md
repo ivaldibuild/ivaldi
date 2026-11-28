@@ -2,28 +2,36 @@
 
 ## Product Direction
 
-Ivaldi is an **agentic software craft shop**, not a software factory or a coding agent. It coordinates execution engines such as Codex, Claude Code, and OpenCode while owning context, orchestration, policy, infrastructure, state, observability, integrations, and provenance. Optimize for collaborative understanding and controlled delivery, not maximum code generation. Agents should make software development more observable, not less.
+Ivaldi is an **agentic software craft shop**, not a software factory or a coding tool. Its Agents run in harnesses such as Codex, Claude Code, and OpenCode, while Ivaldi owns context, orchestration, policy, infrastructure, state, observability, integrations, and provenance. Optimize for collaborative understanding and controlled delivery, not maximum code generation. Agents should make software development more observable, not less.
 
 Preserve the lifecycle `Intent → Context → Plan → Craft → Verify → Review → Ship → Observe → Learn`. Important work should remain traceable from Work Item through Session, Change, commit, pull request, CI, build, deployment, and release. Prefer deterministic evidence—tests, builds, checks, repository state, and policy decisions—over an agent's assertion that work is complete.
 
 ## Project Structure & Module Organization
 
-Ivaldi is a multi-module Go repository that builds three binaries ([ADR 0010](docs/adr/0010-one-binary-for-the-components.md), [ADR 0013](docs/adr/0013-one-agent-per-runtime.md)). `apps/control-plane` builds `ivaldi`, which runs the control plane, gateway, worker, and indexer as subcommands: each component's command is in `cmd/<component>` and its code in `internal/<component>`. `apps/k8s-agent` builds the Kubernetes agent, `ivaldi-k8s-agent`, and `apps/cli` builds the `ivaldictl` CLI. This version targets Kubernetes; another runtime, such as a VPS host, gets its own agent rather than a provider in the Kubernetes one. Components in `ivaldi` never import each other or the control plane, a rule `internal/boundaries` tests; what they share goes in `pkg/`. Shared libraries live in `pkg/`. Keep package tests beside their implementation as `*_test.go`. Architecture and product notes belong in `docs/`.
+Ivaldi is a multi-module Go repository that builds three binaries ([ADR 0010](docs/adr/0010-one-binary-for-the-components.md), [ADR 0013](docs/adr/0013-one-agent-per-runtime.md)). `apps/control-plane` builds `ivaldi`, which runs the control plane, gateway, worker, and indexer as subcommands: each component's command is in `cmd/<component>` and its code in `internal/<component>`. `apps/k8s-agent` builds the Kubernetes runtime agent, `ivaldi-k8s-agent`, and `apps/cli` builds the `ivaldictl` CLI. This version targets Kubernetes; another runtime, such as a VPS host, gets its own runtime agent rather than a provider in the Kubernetes one. Components in `ivaldi` never import each other or the control plane, a rule `internal/boundaries` tests; what they share goes in `pkg/`. Shared libraries live in `pkg/`. Keep package tests beside their implementation as `*_test.go`. Architecture and product notes belong in `docs/`.
 
 The root `go.work` includes the shared package module and every app module, so run Go commands from the repository root.
 
 ## Architecture Principles
 
 - Define capability boundaries before service boundaries; a domain concept does not automatically need a microservice.
-- Keep Ivaldi's domain independent of vendors. Sandbox, VCS, CI, agent-harness, queue, and code-intelligence integrations should sit behind Ivaldi-owned interfaces when real provider variation exists.
+- Keep Ivaldi's domain independent of vendors. Sandbox, VCS, CI, harness, queue, and code-intelligence integrations should sit behind Ivaldi-owned interfaces when real provider variation exists.
 - Treat graph engines such as Gortex and storage systems such as Turbopuffer as replaceable implementation choices, not product boundaries or required developer tooling.
-- Keep orchestration state in Ivaldi rather than relying on an agent conversation as the source of truth.
+- Keep orchestration state in Ivaldi rather than relying on a Session's conversation as the source of truth.
 - Apply least privilege by session, repository, environment, tool, credential, and network destination. Policy and approval decisions must not be buried in provider code.
 - Preserve provenance: indexed knowledge identifies its repository and commit/generation; changes link to Sessions and Work Items; deployments link to builds and commits.
 - Keep humans in the workflow through review, approval, steering, and intervention.
 - Before adding complexity for a speculative or vanishingly unlikely race or security edge case, explain the concrete failure mode, likelihood, and complexity cost to the user and get their buy-in. Do not silently expand scope for theoretical robustness.
 
-Use established terms consistently: Workspace, Project, Source, Work Item, Session, Agent, Policy, Change, Build, Deployment, Release, Application, Channel, Lifecycle, Environment, Target, Registry, Cluster, Secret Store, and Variable. PostgreSQL, Redis Streams, AWS/EKS, Next.js, and individual sandbox or intelligence providers are current directions or replaceable choices—not reasons to couple domain logic to infrastructure.
+Use established terms consistently: Workspace, Project, Source, Work Item, Session, Agent, Policy, Change, Build, Deployment, Release, Application, Channel, Lifecycle, Environment, Target, Registry, Cluster, Secret Store, and Variable.
+
+"Agent" is the most overloaded of these, so keep its senses apart ([ADR 0018](docs/adr/0018-agent-vocabulary.md)):
+
+- **Agent**: the durable AI identity ([ADR 0007](docs/adr/0007-teams-and-agent-identity.md)), an IAM principal that belongs to Teams and holds grants. "Agent" alone always means this.
+- **Session**: one run of an Agent (an agent Session).
+- **Harness**: the coding tool a Session runs in, such as Claude Code, Codex, or OpenCode. Not "coding agent" or "execution engine".
+- **Model**: the language model a harness calls.
+- **Runtime agent**: the process installed in a customer's runtime that observes and applies Deployments, today `ivaldi-k8s-agent`, one per Cluster. Always say "runtime agent" in code, the API (`/v1/runtime-agent/…`), the database, the web app, and docs, never bare "agent". Only its artifact names keep the short form: `ivaldi-k8s-agent`, `apps/k8s-agent`, the `ivaldi-agent` chart, and `runners.agent_*`. PostgreSQL, Redis Streams, AWS/EKS, Next.js, and individual sandbox or intelligence providers are current directions or replaceable choices—not reasons to couple domain logic to infrastructure.
 
 ## Build, Test, and Development Commands
 

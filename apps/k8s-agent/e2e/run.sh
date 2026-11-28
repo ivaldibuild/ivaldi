@@ -12,8 +12,12 @@
 # everything running afterwards; run it again to start over.
 #
 # Set IVALDI_E2E_DOPPLER_TOKEN, _PROJECT, _CONFIG, and _SECRET to also read a
-# secret from a brokered Doppler store (see e2e_test.go); the cluster and the
-# control plane then need to reach api.doppler.com.
+# secret from a brokered Doppler store (see doppler_test.go); the cluster and
+# the control plane then need to reach api.doppler.com. Add
+# IVALDI_E2E_DOPPLER_IDENTITY_ID and IVALDI_E2E_EXTERNAL_URL to read it through
+# a federated store too: Doppler fetches the control plane's issuer at
+# $IVALDI_E2E_EXTERNAL_URL/federation, so that address must be public HTTPS
+# that reaches port 18660 here, such as a tunnel.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -149,10 +153,16 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$work/secre
 openssl rand -hex 16 >"$work/secrets/admin-password"
 # The key-encryption key that seals brokered stores' minting credentials.
 openssl rand -base64 32 >"$work/secrets/kek"
+# The federation issuer's signing key, for federated stores.
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$work/secrets/federation.pem" 2>/dev/null
 cp "$work/secrets/admin-password" "$work/admin-password"
 # The image runs as nonroot (65532); these are throwaway.
 chmod 755 "$work/secrets" && chmod 644 "$work/secrets"/*
-docker run -d --name "$ivaldi" --network "$network" -p "127.0.0.1:$api_port:8660" \
+# A public address, when given, replaces config.yml's external_url, so the
+# federation issuer names it.
+external_url=()
+if [ -n "${IVALDI_E2E_EXTERNAL_URL:-}" ]; then external_url=(-e "IVALDI_EXTERNAL_URL=$IVALDI_E2E_EXTERNAL_URL"); fi
+docker run -d --name "$ivaldi" --network "$network" -p "127.0.0.1:$api_port:8660" "${external_url[@]}" \
 	-v "$here/config.yml:/e2e-config.yml:ro" -v "$work/secrets:/e2e:ro" \
 	ivaldi:e2e serve --config /e2e-config.yml >/dev/null
 wait_for "the control plane" curl -fs "http://127.0.0.1:$api_port/healthz"

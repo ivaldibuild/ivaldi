@@ -174,7 +174,7 @@ vault write auth/jwt/role/payments-production \
 
 Settings: the `project` and `config`, which are required, because a service account's token can read any config its account may. Access: the `identity_id` of a service account identity. Identities need Doppler's Team or Enterprise plan.
 
-On the service account, add an identity with the issuer as its discovery URL, the store's audience, and the subject. Give the service account read access to the config only. The runtime agent exchanges the JWT at `https://api.doppler.com/v3/auth/oidc`, which is always allowed, and reads the config with the token it gets.
+On the service account, add an identity with the issuer as its discovery URL, the store's audience, and the subject. Give the service account read access to the config only. The runtime agent exchanges the JWT at `https://api.doppler.com/v3/auth/oidc`, which is always allowed, and reads the config with the token it gets. Doppler compares the audience and subject exactly unless the identity has **Allow wildcards** on; without it, a pattern such as `org:*:store:*:env:*` matches only that literal text, and the exchange fails with `claim "aud" does not match identity auth config` (or `"sub"`). Prefer exact values: the store's audience and one Environment's subject.
 
 ### Infisical
 

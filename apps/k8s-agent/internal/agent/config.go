@@ -83,9 +83,9 @@ func (c *Config) bind(flags *pflag.FlagSet) {
 	flags.StringVar(&c.ServerURL, "server-url", "", "URL of the Ivaldi control plane (required)")
 	flags.StringVar(&c.AuthenticationMethod, "authentication-method", string(auth.MethodKubernetes),
 		"How the agent authenticates to the control plane: kubernetes, bearer, or mtls")
-	flags.StringVar(&c.EnrolmentSecret, "enrolment-secret", "ivaldi-agent-enrolment",
+	flags.StringVar(&c.EnrolmentSecret, "enrolment-secret", "ivaldi-k8s-agent-enrolment",
 		"Secret in the agent's namespace holding the one-time enrolment token under the key \"token\"")
-	flags.StringVar(&c.StateSecret, "state-secret", "ivaldi-agent-state",
+	flags.StringVar(&c.StateSecret, "state-secret", "ivaldi-k8s-agent-state",
 		"Secret in the agent's namespace the agent keeps its state in")
 	flags.StringVar(&c.KubernetesTokenFile, "kubernetes-token-file", "/var/run/secrets/ivaldi/token",
 		"Projected service-account token, for the kubernetes method")
@@ -93,7 +93,7 @@ func (c *Config) bind(flags *pflag.FlagSet) {
 	flags.StringVar(&c.ClientKeyFile, "client-key-file", "", "Client key, for the mtls method")
 	flags.StringVar(&c.ClientCAFile, "client-ca-file", "", "CA bundle that verifies the control plane, when it uses a private CA")
 	flags.StringVar(&c.HealthAddress, "health-address", ":8080", "Address serving /healthz and /readyz to the kubelet")
-	flags.StringVar(&c.LeaseName, "lease-name", "ivaldi-agent", "Lease in the agent's namespace that keeps one replica active")
+	flags.StringVar(&c.LeaseName, "lease-name", "ivaldi-k8s-agent", "Lease in the agent's namespace that keeps one replica active")
 	flags.StringVar(&c.Namespace, "namespace", "", "The agent's namespace; defaults to the Pod's")
 	flags.StringVar(&c.PodName, "pod-name", "", "This replica's name in the Lease; defaults to the host name")
 	flags.StringVar(&c.Kubeconfig, "kubeconfig", "", "Kubeconfig for running outside a cluster; defaults to the in-cluster configuration")

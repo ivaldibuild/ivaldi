@@ -35,7 +35,7 @@ import (
 func TestConfig(t *testing.T) {
 	noFile := func(string) ([]byte, error) { return nil, errors.New("no file") }
 	podNamespace := func(string) ([]byte, error) { return []byte("ivaldi-system\n"), nil }
-	hostname := func() (string, error) { return "ivaldi-agent-7d9f", nil }
+	hostname := func() (string, error) { return "ivaldi-k8s-agent-7d9f", nil }
 
 	tests := []struct {
 		name     string
@@ -51,7 +51,7 @@ func TestConfig(t *testing.T) {
 			readFile: podNamespace,
 			check: func(t *testing.T, c Config) {
 				assert.Equal(t, "ivaldi-system", c.Namespace)
-				assert.Equal(t, "ivaldi-agent-7d9f", c.PodName)
+				assert.Equal(t, "ivaldi-k8s-agent-7d9f", c.PodName)
 				assert.Equal(t, "kubernetes", c.AuthenticationMethod)
 			},
 		},
@@ -314,7 +314,7 @@ func newTestAgent(creds auth.Credentials) (*agent, *fake.Clientset, *fakeControl
 	cp := &fakeControlPlane{}
 	log := slog.New(slog.DiscardHandler)
 	return &agent{
-		cfg:        Config{Namespace: "ivaldi-system", LeaseName: "ivaldi-agent", PodName: "pod-1", EnrolmentSecret: "enrolment", MaxConcurrentApplies: 2},
+		cfg:        Config{Namespace: "ivaldi-system", LeaseName: "ivaldi-k8s-agent", PodName: "pod-1", EnrolmentSecret: "enrolment", MaxConcurrentApplies: 2},
 		version:    "1.0.0-test",
 		log:        log,
 		kube:       kube,
@@ -337,7 +337,7 @@ func TestRun_TakesTheLeaseAndIsReady(t *testing.T) {
 	go func() { done <- a.run(ctx) }()
 
 	require.Eventually(t, func() bool { return len(a.ready.unmet()) == 0 }, 5*time.Second, 10*time.Millisecond)
-	lease, err := kube.CoordinationV1().Leases("ivaldi-system").Get(t.Context(), "ivaldi-agent", metav1.GetOptions{})
+	lease, err := kube.CoordinationV1().Leases("ivaldi-system").Get(t.Context(), "ivaldi-k8s-agent", metav1.GetOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, "pod-1", *lease.Spec.HolderIdentity)
 
@@ -356,7 +356,7 @@ func TestRun_WaitsNotReadyForANewTokenWhenTheCredentialIsLost(t *testing.T) {
 	creds.loseCredential(auth.ErrNotEnrolled)
 
 	require.Eventually(t, func() bool {
-		lease, err := kube.CoordinationV1().Leases("ivaldi-system").Get(t.Context(), "ivaldi-agent", metav1.GetOptions{})
+		lease, err := kube.CoordinationV1().Leases("ivaldi-system").Get(t.Context(), "ivaldi-k8s-agent", metav1.GetOptions{})
 		released := err == nil && (lease.Spec.HolderIdentity == nil || *lease.Spec.HolderIdentity == "")
 		return released && slices.Contains(a.ready.unmet(), conditionEnrolled)
 	}, 5*time.Second, 10*time.Millisecond, "the Lease is released and the agent is not ready")
@@ -383,7 +383,7 @@ func TestRun_EnrolsOnlyWhileHoldingTheLease(t *testing.T) {
 	a, kube, _ := newTestAgent(creds)
 	var heldAtEnrol []bool
 	creds.onEnrol = func() {
-		lease, err := kube.CoordinationV1().Leases("ivaldi-system").Get(context.Background(), "ivaldi-agent", metav1.GetOptions{})
+		lease, err := kube.CoordinationV1().Leases("ivaldi-system").Get(context.Background(), "ivaldi-k8s-agent", metav1.GetOptions{})
 		heldAtEnrol = append(heldAtEnrol, err == nil && lease.Spec.HolderIdentity != nil && *lease.Spec.HolderIdentity == "pod-1")
 	}
 	ctx, cancel := context.WithCancel(t.Context())

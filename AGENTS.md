@@ -23,7 +23,7 @@ The root `go.work` includes the shared package module and every app module, so r
 - Keep humans in the workflow through review, approval, steering, and intervention.
 - Before adding complexity for a speculative or vanishingly unlikely race or security edge case, explain the concrete failure mode, likelihood, and complexity cost to the user and get their buy-in. Do not silently expand scope for theoretical robustness.
 
-Use established terms consistently: Workspace, Project, Source, Work Item, Session, Agent, Policy, Change, Build, Deployment, Release, Application, Channel, Lifecycle, Environment, Target, Registry, Cluster, Secret Store, and Variable.
+Use established terms consistently: Workspace, Project, Source, Work Item, Session, Agent, Policy, Change, Build, Deployment, Release, Application, Channel, Lifecycle, Environment, Target, Registry, Cluster, Secret Store, and Variable. PostgreSQL, Redis Streams, AWS/EKS, Next.js, and individual sandbox or intelligence providers are current directions or replaceable choices—not reasons to couple domain logic to infrastructure.
 
 "Agent" is the most overloaded of these, so keep its senses apart ([ADR 0018](docs/adr/0018-agent-vocabulary.md)):
 
@@ -31,7 +31,7 @@ Use established terms consistently: Workspace, Project, Source, Work Item, Sessi
 - **Session**: one run of an Agent (an agent Session).
 - **Harness**: the coding tool a Session runs in, such as Claude Code, Codex, or OpenCode. Not "coding agent" or "execution engine".
 - **Model**: the language model a harness calls.
-- **Runtime agent**: the process installed in a customer's runtime that observes and applies Deployments, today `ivaldi-k8s-agent`, one per Cluster. Always say "runtime agent" in code, the API (`/v1/runtime-agent/…`), the database, the web app, and docs, never bare "agent". Only its artifact names keep the short form: `ivaldi-k8s-agent`, `apps/k8s-agent`, the `ivaldi-agent` chart, and `runners.agent_*`. PostgreSQL, Redis Streams, AWS/EKS, Next.js, and individual sandbox or intelligence providers are current directions or replaceable choices—not reasons to couple domain logic to infrastructure.
+- **Runtime agent**: the process installed in a customer's runtime that observes and applies Deployments, today `ivaldi-k8s-agent`, one per Cluster. Always say "runtime agent" in code, the API (`/v1/runtime-agent/…`), the database, the web app, and docs, never bare "agent". Only its artifact names keep the short form: `ivaldi-k8s-agent` (the binary and its Helm chart), `apps/k8s-agent`, and `runners.agent_*`.
 
 ## Build, Test, and Development Commands
 

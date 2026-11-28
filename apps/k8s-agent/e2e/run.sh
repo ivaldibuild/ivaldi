@@ -36,7 +36,7 @@ cleanup() {
 	if [ "$status" -ne 0 ]; then
 		log "Failed; the control plane's and the agent's logs follow"
 		docker logs --tail 200 "$ivaldi" 2>&1 || true
-		kubectl_node logs -n ivaldi-agent deployment/ivaldi-agent --tail 200 2>&1 || true
+		kubectl_node logs -n ivaldi-k8s-agent deployment/ivaldi-k8s-agent --tail 200 2>&1 || true
 		kubectl_node get all -A 2>&1 || true
 	fi
 	if [ "${IVALDI_E2E_KEEP:-}" = 1 ]; then
@@ -161,5 +161,5 @@ IVALDI_E2E_API_URL="http://127.0.0.1:$api_port" \
 	IVALDI_E2E_CHART_DIGEST="$chart" \
 	IVALDI_E2E_IMAGE_DIGESTS="$image1,$image2" \
 	IVALDI_E2E_AGENT_IMAGE=ivaldi-k8s-agent:e2e \
-	IVALDI_E2E_AGENT_CHART="$root/deploy/helm/ivaldi-agent" \
+	IVALDI_E2E_AGENT_CHART="$root/deploy/helm/ivaldi-k8s-agent" \
 	go test -tags e2e -count=1 -v -timeout 15m ./apps/k8s-agent/e2e/

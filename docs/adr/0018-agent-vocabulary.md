@@ -34,9 +34,10 @@ The first two meet constantly. The web app has Agent pages in settings and a Clu
 - The runtime agent's operations are under `/v1/runtime-agent/…`, tagged `runtime-agent`, with operation IDs `runtime-agent-…`. A Cluster's runtime agent status is `GET /v1/clusters/{cluster_id}/runtime-agent`.
 - A Cluster's fields, columns, and events are `runtime_agent_principal_id`, `runtime_agent_capabilities`, `runtime_agent_last_failure`, and `delivery.v1.cluster.runtime_agent_assigned`/`_unassigned`. The deploy plan's checks are `runtime_agent_assigned` and `runtime_agent_capable`.
 - The Secret Store access mode in which the runtime agent opens a store with credentials it holds is `runtime_agent`, beside `federated` and `brokered`. Stored stores are migrated.
+- The Helm chart is `ivaldi-k8s-agent`, named like the binary it installs, rather than `ivaldi-agent`. Its resources, and the runtime agent's defaults for its Lease and Secrets when run without the chart, are named after it.
 - In Go, `delivery/runtimeagentapi` serves the runtime agent's API. Errors and types are named `ErrNotRuntimeAgent`, `RuntimeAgentRevoker`, `RuntimeAgentStatus`, and so on.
 
-**What keeps its name.** Fields inside the runtime agent's own protocol bodies, such as a heartbeat's `agent_version`, already sit under `/v1/runtime-agent/`. The names of the runtime agent's artifacts stay as well: the binary `ivaldi-k8s-agent`, the module `apps/k8s-agent`, the `ivaldi-agent` Helm chart and its values, the `runners.agent_*` settings that configure it, and the IAM workload component `runtime_agent`. Inside `apps/k8s-agent`, where nothing else is an agent, code may say "agent" for itself.
+**What keeps its name.** Fields inside the runtime agent's own protocol bodies, such as a heartbeat's `agent_version`, already sit under `/v1/runtime-agent/`. The names of the runtime agent's artifacts stay as well: the binary `ivaldi-k8s-agent`, the module `apps/k8s-agent`, the `runners.agent_*` settings that configure it, and the IAM workload component `runtime_agent`. Inside `apps/k8s-agent`, where nothing else is an agent, code may say "agent" for itself.
 
 **Historical records are not rewritten.** Earlier ADRs keep their wording, and audit records and published events keep the names they were written with.
 
@@ -50,6 +51,6 @@ The first two meet constantly. The web app has Agent pages in settings and a Clu
 
 ## Alternatives considered
 
-- **Rename the runtime agent to a new noun**, such as an outpost or a runner. Rejected for now: it would also rename the binary, module, chart, and release tags, and "agent" is the word operators know from other platforms (GitLab's agent for Kubernetes, Octopus's Kubernetes agent). Qualifying it as "runtime agent" removes the ambiguity at less cost.
+- **Rename the runtime agent to a new noun**, such as an outpost or a runner. Rejected for now: it would also rename the binary, module, and release tags, and "agent" is the word operators know from other platforms (GitLab's agent for Kubernetes, Octopus's Kubernetes agent). Qualifying it as "runtime agent" removes the ambiguity at less cost.
 - **Rename the AI Agent**, for example to an assistant or a crafter. Rejected: Agent is the product's central term ("agentic software craft shop") and is already in ADR 0007, the API, and the web app.
 - **Document the senses and leave the names.** Rejected: identifiers such as `/v1/agent/` and the `agent` store mode would still mislead anyone reading the API or the database.

@@ -6,7 +6,10 @@ import { AgentChoices, agentValues } from './cluster-guide-values';
 
 /** The agent chart's schema, read from the repository. */
 const schema = JSON.parse(
-  readFileSync(resolve(process.cwd(), '../../deploy/helm/ivaldi-agent/values.schema.json'), 'utf8'),
+  readFileSync(
+    resolve(process.cwd(), '../../deploy/helm/ivaldi-k8s-agent/values.schema.json'),
+    'utf8',
+  ),
 );
 const validate = new Ajv({ allErrors: true, strict: false }).compile(schema);
 
@@ -36,7 +39,7 @@ function combinations(): AgentChoices[] {
   return out;
 }
 
-describe('the guide writes valid ivaldi-agent values', () => {
+describe('the guide writes valid ivaldi-k8s-agent values', () => {
   for (const choices of combinations()) {
     it(`for ${JSON.stringify(choices)}`, () => {
       const values = parse(agentValues('https://ivaldi.example.com', choices));

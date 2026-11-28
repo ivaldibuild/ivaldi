@@ -35,7 +35,7 @@ A Cluster is Kubernetes-specific. A future VPS runtime agent ([ADR 0013](../adr/
 
 ## How it runs
 
-The runtime agent is a single-replica Deployment in its own namespace (`ivaldi-system` by default), installed by `deploy/helm/ivaldi-agent`:
+The runtime agent is a single-replica Deployment in its own namespace (`ivaldi-system` by default), installed by `deploy/helm/ivaldi-k8s-agent`:
 
 - **One active replica.** The Deployment uses the `Recreate` strategy, and the runtime agent also takes a `coordination.k8s.io` Lease in its own namespace before it starts working, so two replicas never apply the same assignment.
 - **No Service, HPA, or HTTPRoute.** Nothing connects to the runtime agent. The scaffold's Service, HPA, HTTPRoute, and test-connection hook are removed. Liveness and readiness are served on a local port (`:8080`) for the kubelet only.
@@ -61,7 +61,7 @@ The runtime agent is a single-replica Deployment in its own namespace (`ivaldi-s
 An operator creates the Cluster, then an enrolment token for it (`POST /v1/clusters/{cluster_id}/enrolments`, method `kubernetes`), and installs the chart with it:
 
 ```sh
-helm install ivaldi-agent oci://ghcr.io/ivaldibuild/charts/ivaldi-agent \
+helm install ivaldi-k8s-agent oci://ghcr.io/ivaldibuild/charts/ivaldi-k8s-agent \
   --namespace ivaldi-system --create-namespace \
   --set controlPlane.url=https://ivaldi.example.com \
   --set enrolment.token=iwe_… \
@@ -195,7 +195,7 @@ The chart creates one ServiceAccount in the runtime agent's namespace, and:
 | Binding | Grants | Where |
 |---|---|---|
 | Role in its own namespace | `get`/`update` on its state Secret, `get`/`update` on its fingerprint-key Secret, `get` on its enrolment Secret, `get`/`create`/`update` on its Lease | Always |
-| ClusterRole `ivaldi-agent-observe` | `get`, `list`, `watch` on Deployments, StatefulSets, DaemonSets, ReplicaSets, ControllerRevisions (a DaemonSet's current revision), Pods, Events. Not Secrets. | Bound cluster-wide with a ClusterRoleBinding when `observe.namespaces` is empty; otherwise with a RoleBinding in each listed namespace |
+| ClusterRole `ivaldi-k8s-agent-observe` | `get`, `list`, `watch` on Deployments, StatefulSets, DaemonSets, ReplicaSets, ControllerRevisions (a DaemonSet's current revision), Pods, Events. Not Secrets. | Bound cluster-wide with a ClusterRoleBinding when `observe.namespaces` is empty; otherwise with a RoleBinding in each listed namespace |
 | RoleBinding to the built-in `edit` ClusterRole | Create and change most namespaced objects, including Secrets, but not Roles or RoleBindings | Each namespace in `execute.namespaces` |
 | RoleBinding to `admin` instead | Also Roles and RoleBindings, for charts that create them | Each namespace in `execute.namespaces` when `execute.allowRBAC` is true |
 | RoleBinding to a `secrets-read` Role | `get` on Secrets | Each namespace with a `kubernetes` Secret Store in use, listed in `secrets.kubernetesNamespaces` |
@@ -225,7 +225,7 @@ Flags, with environment variables of the same name prefixed `IVALDI_`, and chart
 | `--plain-http-registries` | none | Registry hosts, such as `registry:5000`, to fetch charts from over plain HTTP; for local development (`registry.plainHTTPHosts`) |
 | `--max-concurrent-applies` | `4` | |
 | `--health-address` | `:8080` | Liveness and readiness |
-| `--lease-name` | `ivaldi-agent` | The Lease in the runtime agent's namespace |
+| `--lease-name` | `ivaldi-k8s-agent` | The Lease in the runtime agent's namespace |
 | `--namespace` | the Pod's | The runtime agent's namespace, holding its Secrets and Lease |
 | `--pod-name` | the host name | This replica's identity in the Lease |
 | `--kubeconfig` | in-cluster | For running outside a cluster |

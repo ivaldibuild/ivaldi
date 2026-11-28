@@ -1,6 +1,6 @@
 # ADR 0007: Teams and durable Agent identity
 
-- Status: Proposed
+- Status: Proposed; [ADR 0018](0018-agent-vocabulary.md) keeps "Agent" for the identity defined here and names the deployment process a runtime agent
 - Date: 2026-10-18
 - Amends: [ADR 0003](0003-identity-access-and-policy.md), which requires every agent Session to have a delegating human
 

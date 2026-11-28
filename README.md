@@ -6,10 +6,10 @@ Ivaldi is a collaborative workspace where agents and humans craft, test, release
 
 It combines two things that are usually separate products:
 
-- **An agentic software craft shop.** Ivaldi coordinates execution engines such as Claude Code, Codex, and OpenCode. It owns the context, orchestration, policy, credentials, and provenance around them. The goal is shared understanding and controlled delivery, not maximum code generation.
+- **An agentic software craft shop.** Ivaldi's Agents run in harnesses such as Claude Code, Codex, and OpenCode. Ivaldi owns the context, orchestration, policy, credentials, and provenance around them. The goal is shared understanding and controlled delivery, not maximum code generation.
 - **A continuous delivery platform.** Ivaldi tracks every change from commit through build, deployment, and release, and keeps watching it once it is running. Kubernetes is the first runtime; others will follow.
 
-Ivaldi is not another coding agent. It is the workspace those agents work in, and it makes their work observable, reviewable, and traceable.
+Ivaldi is not another coding tool. It is the workspace its Agents work in, and it makes their work observable, reviewable, and traceable.
 
 > **Status:** early development. The architecture is documented and the identity data model is in progress. Most components are still scaffolding, and nothing here is ready to run in production.
 
@@ -53,7 +53,7 @@ Because of this split, one codebase supports three deployment modes:
 | Gateway | Either | `ivaldi gateway` | Receives provider webhooks and inbound MCP tool calls |
 | Worker | Data | `ivaldi worker` | Runs agent Sessions and other execution |
 | Indexer | Data | `ivaldi indexer` | Builds code-intelligence indexes from source |
-| [Kubernetes agent](apps/k8s-agent) | Data | `ivaldi-k8s-agent` | Observes, carries out, and reports Kubernetes deployments; other runtimes, such as VPS hosts, get their own agent ([ADR 0013](docs/adr/0013-one-agent-per-runtime.md)) |
+| [Kubernetes runtime agent](apps/k8s-agent) | Data | `ivaldi-k8s-agent` | Observes, carries out, and reports Kubernetes deployments; other runtimes, such as VPS hosts, get their own runtime agent ([ADR 0013](docs/adr/0013-one-agent-per-runtime.md)) |
 | [CLI](apps/cli) | — | `ivaldictl` | Command-line client |
 | [`pkg/`](pkg) | Shared | — | Libraries used by more than one component |
 

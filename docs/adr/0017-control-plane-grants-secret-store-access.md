@@ -1,6 +1,6 @@
 # ADR 0017: The control plane grants access to Secret Stores
 
-- Status: Proposed
+- Status: Proposed; its "agent" is the runtime agent, and its `/v1/agent/…` operations and `agent` store mode are renamed by [ADR 0018](0018-agent-vocabulary.md)
 - Date: 2026-11-20
 - Amends: [ADR 0004](0004-credentials-and-keys.md) (where provider credentials live), [ADR 0013](0013-one-agent-per-runtime.md) (what a runtime's agent must hold)
 - Related: [ADR 0003](0003-identity-access-and-policy.md), [ADR 0008](0008-reaching-customer-systems.md), [ADR 0012](0012-token-issuer-and-signing-keys.md), [ADR 0014](0014-agents-serve-clusters.md), [secret-store access](../design/secret-store-access.md), [Kubernetes agent](../design/k8s-agent.md), [deployment variables](../design/deployment-variables.md)

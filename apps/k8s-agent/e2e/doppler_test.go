@@ -15,8 +15,12 @@ import (
 )
 
 // dopplerVariable is the secret variable the test reads from a brokered
-// Doppler store, when one is configured.
-const dopplerVariable = "Doppler.Secret"
+// Doppler store, when one is configured, and dopplerFederatedVariable the
+// one it reads from a federated store, when an identity is configured too.
+const (
+	dopplerVariable          = "Doppler.Secret"
+	dopplerFederatedVariable = "Doppler.Federated"
+)
 
 // doppler is a real Doppler config the test reads a secret from through a
 // brokered store: the control plane mints a service token for each
@@ -27,15 +31,19 @@ type doppler struct {
 	token, project, config string
 	// secret is the name of a secret in the config.
 	secret string
+	// identityID is a service account identity that trusts the control
+	// plane's federation issuer; empty skips the federated store.
+	identityID string
 }
 
-// loadDoppler reads IVALDI_E2E_DOPPLER_TOKEN, _PROJECT, _CONFIG, and _SECRET,
-// and returns nil when the token is unset.
+// loadDoppler reads IVALDI_E2E_DOPPLER_TOKEN, _PROJECT, _CONFIG, _SECRET, and
+// _IDENTITY_ID, and returns nil when the token is unset.
 func loadDoppler(t *testing.T) *doppler {
 	t.Helper()
 	d := &doppler{
 		token: os.Getenv("IVALDI_E2E_DOPPLER_TOKEN"), project: os.Getenv("IVALDI_E2E_DOPPLER_PROJECT"),
 		config: os.Getenv("IVALDI_E2E_DOPPLER_CONFIG"), secret: os.Getenv("IVALDI_E2E_DOPPLER_SECRET"),
+		identityID: os.Getenv("IVALDI_E2E_DOPPLER_IDENTITY_ID"),
 	}
 	if d.token == "" {
 		return nil

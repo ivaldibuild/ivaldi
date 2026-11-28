@@ -82,7 +82,8 @@ func load(t *testing.T) settings {
 // the Release's image, the overlay the placement selects, the variable the
 // Release snapshotted, and a secret the agent read from a Secret Store.
 // With IVALDI_E2E_DOPPLER_* set, each Deployment also reads a secret from a
-// brokered Doppler store, with a token minted for it and revoked after.
+// brokered Doppler store, with a token minted for it and revoked after, and,
+// with an identity, from a federated one, with a JWT the control plane signs.
 //
 // The first Release is deployed again as a rollout: the control plane does
 // not request rollbacks until Variables and Secret Stores land, and without
@@ -202,6 +203,23 @@ func TestDeployAndRollBack(t *testing.T) {
 			"name": dopplerVariable, "kind": "secret",
 			"values": []obj{{"secret": obj{"store_id": id(store), "path": d.secret}}},
 		})
+
+		// A federated store: the runtime agent exchanges a JWT the control
+		// plane signs for each Deployment at Doppler, which trusts the
+		// issuer through the service account identity.
+		if d.identityID != "" {
+			secrets++
+			federated := cp.call(http.MethodPost, "/v1/workspaces/"+id(workspace)+"/secret-stores", obj{
+				"display_name": "Doppler federated", "kind": "doppler",
+				"settings":        obj{"doppler": obj{"project": d.project, "config": d.config}},
+				"access":          obj{"mode": "federated", "identity_id": d.identityID},
+				"environment_ids": []string{id(environment)},
+			})
+			cp.call(http.MethodPost, "/v1/applications/"+app+"/variables", obj{
+				"name": dopplerFederatedVariable, "kind": "secret",
+				"values": []obj{{"secret": obj{"store_id": id(federated), "path": d.secret}}},
+			})
+		}
 	}
 
 	release := func(version, imageDigest string) string {
@@ -269,6 +287,14 @@ func TestDeployAndRollBack(t *testing.T) {
 			eventually(t, time.Minute, func() (bool, string) {
 				return !slices.Contains(d.tokenNames(t), minted), "Doppler still has the service token " + minted
 			})
+
+			// A federated store's JWT lives five minutes and is not revoked;
+			// the token Doppler gave for it lives as long as the identity says.
+			if d.identityID != "" {
+				assert.Equal(t, dopplerValue, string(delivered.Data[dopplerFederatedVariable]), "the Doppler secret read through the federated store")
+				require.Contains(t, recorded, dopplerFederatedVariable)
+				assert.Contains(t, recorded[dopplerFederatedVariable]["fingerprint"], "hmac-sha256:")
+			}
 		}
 	}
 
@@ -409,11 +435,12 @@ func (c *controlPlane) signIn(email, password string) string {
 	step := c.raw(http.MethodPost, "/v1/auth/login/password", obj{
 		"login_challenge": login.Query().Get("login_challenge"), "email": email, "password": password,
 	}, http.StatusOK)
-	next := step["redirect_to"].(string)
-	if strings.HasPrefix(next, "/") {
-		next = c.base + next
-	}
-	code := redirect(next).Query().Get("code")
+	// The control plane names itself by its external URL, which may be a
+	// tunnel that serves only the federation issuer: the test reaches the
+	// rest locally.
+	next, err := url.Parse(step["redirect_to"].(string))
+	require.NoError(c.t, err)
+	code := redirect(c.base + next.RequestURI()).Query().Get("code")
 	require.NotEmpty(c.t, code)
 
 	resp, err := http.PostForm(c.base+"/oauth/token", url.Values{

@@ -34,6 +34,12 @@ encryption:
   provider: local
   local_key_file: /e2e/kek
 
+# Signs federated Secret Stores' JWTs; run.sh generates it. Doppler reaches
+# the issuer only when run.sh is given a public external URL.
+secret_stores:
+  federation:
+    signing_key_files: [/e2e/federation.pem]
+
 bootstrap:
   organization_name: Ivaldi E2E
   admin_email: admin@e2e.ivaldi.test

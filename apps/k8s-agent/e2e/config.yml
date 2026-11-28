@@ -29,6 +29,11 @@ auth:
   signing_key_files: [/e2e/signing.pem]
   builtin_accounts: true
 
+# Seals brokered Secret Stores' minting credentials; run.sh generates it.
+encryption:
+  provider: local
+  local_key_file: /e2e/kek
+
 bootstrap:
   organization_name: Ivaldi E2E
   admin_email: admin@e2e.ivaldi.test

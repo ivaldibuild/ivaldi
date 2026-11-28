@@ -1639,6 +1639,36 @@ func TestADeploymentRecordsTheSecretsItsAgentResolved(t *testing.T) {
 	assert.Equal(t, release.DeploymentProgressing, w.deployments[out[0].ID()].Status())
 }
 
+// A Deployment that reads a brokered store is assigned while it applies: the
+// request checked its runtime agent can open the store, and the check made
+// again for the assignment does not refuse the store's mode.
+func TestADeploymentReadingABrokeredStoreIsAssigned(t *testing.T) {
+	const storeID = "sst_01BX5ZZKBKACTAV9WEVGEMMVRZ"
+	w := newWorld(t)
+	require.NoError(t, w.clusters[clusterID].RecordHeartbeat(agentID, map[string]any{
+		"secret_store_kinds": []string{"doppler"}, "secret_store_modes": []string{"runtime_agent", "federated", "brokered"},
+	}))
+	settings := delivery.StoreSettings{
+		ID: storeID, Kind: delivery.StoreDoppler, Access: delivery.StoreAccess{Mode: delivery.StoreAccessBrokered},
+		Doppler: &delivery.DopplerStore{Project: "payments", Config: "prd"},
+	}
+	w.stores = map[string]delivery.SecretStoreRef{storeID: {ID: storeID, DisplayName: "Doppler", Settings: settings}}
+	w.withVariables(delivery.SnapshotVariable{
+		Name: "Api.Key", Source: delivery.VariableSourceApplication, Kind: delivery.VariableKindSecret,
+		Values: []delivery.SnapshotValue{{Secret: &delivery.SecretReference{StoreID: storeID, Path: "API_KEY"}}},
+	})
+
+	out, err := w.svc.RequestDeployments(ctx, ada, delivery.RequestDeploymentsInput{
+		OrganizationID: org, ReleaseID: w.rel.ID(), TargetIDs: []string{targetID},
+	})
+	require.NoError(t, err)
+	items, err := w.svc.ListClusterAssignments(ctx, identity.Actor{PrincipalID: agentID}, org, clusterID)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, settings, items[0].Apply.Secrets[0].Store)
+	assert.Equal(t, release.DeploymentApplying, w.deployments[out[0].ID()].Status())
+}
+
 // The path a secret's value holds may bind what Ivaldi knows per Deployment.
 // The snapshot keeps the template; the control plane fills it in for each
 // Deployment, as the runtime agent would, and sends it escaped so the runtime agent reads

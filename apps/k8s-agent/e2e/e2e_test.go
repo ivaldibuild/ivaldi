@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +55,8 @@ type settings struct {
 	registry, chartDigest      string
 	imageDigests               []string
 	agentImage, agentChartPath string
+	// doppler is set when the test also reads a brokered Doppler store.
+	doppler *doppler
 }
 
 func load(t *testing.T) settings {
@@ -69,6 +72,7 @@ func load(t *testing.T) settings {
 		t.Skip("IVALDI_E2E_API_URL is unset; run apps/k8s-agent/e2e/run.sh")
 	}
 	require.Len(t, s.imageDigests, 2, "IVALDI_E2E_IMAGE_DIGESTS names two image digests")
+	s.doppler = loadDoppler(t)
 	return s
 }
 
@@ -77,6 +81,8 @@ func load(t *testing.T) settings {
 // then the first again, checking each time that the cluster runs exactly
 // the Release's image, the overlay the placement selects, the variable the
 // Release snapshotted, and a secret the agent read from a Secret Store.
+// With IVALDI_E2E_DOPPLER_* set, each Deployment also reads a secret from a
+// brokered Doppler store, with a token minted for it and revoked after.
 //
 // The first Release is deployed again as a rollout: the control plane does
 // not request rollbacks until Variables and Secret Stores land, and without
@@ -178,6 +184,26 @@ func TestDeployAndRollBack(t *testing.T) {
 		"values": []obj{{"secret": obj{"store_id": id(store), "path": credentialsSecret, "field": "token"}}},
 	})
 
+	// A brokered Doppler store: the control plane keeps the minting
+	// credential sealed and mints a service token for each Deployment.
+	secrets := 1
+	var dopplerValue string
+	if d := s.doppler; d != nil {
+		secrets++
+		dopplerValue = d.value(t)
+		store := cp.call(http.MethodPost, "/v1/workspaces/"+id(workspace)+"/secret-stores", obj{
+			"display_name": "Doppler", "kind": "doppler",
+			"settings":        obj{"doppler": obj{"project": d.project, "config": d.config}},
+			"access":          obj{"mode": "brokered"},
+			"environment_ids": []string{id(environment)},
+		})
+		cp.call(http.MethodPut, "/v1/secret-stores/"+id(store)+"/credential", obj{"token": d.token})
+		cp.call(http.MethodPost, "/v1/applications/"+app+"/variables", obj{
+			"name": dopplerVariable, "kind": "secret",
+			"values": []obj{{"secret": obj{"store_id": id(store), "path": d.secret}}},
+		})
+	}
+
 	release := func(version, imageDigest string) string {
 		r := cp.call(http.MethodPost, "/v1/applications/"+app+"/releases", obj{
 			"version": version, "publish": true,
@@ -218,14 +244,32 @@ func TestDeployAndRollBack(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, apiToken, string(delivered.Data["Api.Token"]), "the secret, under its variable's name")
 		versions, _ := got["secret_versions"].([]any)
-		require.Len(t, versions, 1, "deployment %s: %v", deployment, got)
-		recorded := versions[0].(obj)
-		assert.Equal(t, "Api.Token", recorded["name"])
-		assert.Equal(t, credentialsSecret, recorded["path"])
-		assert.NotEmpty(t, recorded["version"], "the Secret's resourceVersion")
-		assert.Contains(t, recorded["fingerprint"], "hmac-sha256:")
-		assert.Equal(t, "secret", recorded["delivered_as"])
+		require.Len(t, versions, secrets, "deployment %s: %v", deployment, got)
+		recorded := map[string]obj{}
+		for _, v := range versions {
+			recorded[v.(obj)["name"].(string)] = v.(obj)
+		}
+		require.Contains(t, recorded, "Api.Token")
+		assert.Equal(t, credentialsSecret, recorded["Api.Token"]["path"])
+		assert.NotEmpty(t, recorded["Api.Token"]["version"], "the Secret's resourceVersion")
+		assert.Contains(t, recorded["Api.Token"]["fingerprint"], "hmac-sha256:")
+		assert.Equal(t, "secret", recorded["Api.Token"]["delivered_as"])
 		assert.NotContains(t, fmt.Sprint(got), apiToken, "the control plane never holds the value")
+
+		if d := s.doppler; d != nil {
+			// The agent read the Doppler secret with the token minted for
+			// this Deployment, and the control plane revoked that token once
+			// the Deployment left applying.
+			assert.Equal(t, dopplerValue, string(delivered.Data[dopplerVariable]), "the Doppler secret, under its variable's name")
+			require.Contains(t, recorded, dopplerVariable)
+			assert.Equal(t, d.secret, recorded[dopplerVariable]["path"])
+			assert.Contains(t, recorded[dopplerVariable]["fingerprint"], "hmac-sha256:")
+			assert.NotContains(t, fmt.Sprint(got), dopplerValue, "the control plane never holds the value")
+			minted := "ivaldi-" + deployment
+			eventually(t, time.Minute, func() (bool, string) {
+				return !slices.Contains(d.tokenNames(t), minted), "Doppler still has the service token " + minted
+			})
+		}
 	}
 
 	first, second := s.imageDigests[0], s.imageDigests[1]

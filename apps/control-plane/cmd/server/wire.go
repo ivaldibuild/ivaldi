@@ -305,7 +305,7 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	if err := a.wireBrokering(cfg); err != nil {
 		return nil, nil, err
 	}
-	if err := a.wireDelivery(cfg.Runners); err != nil {
+	if err := a.wireDelivery(cfg.Runners, logger); err != nil {
 		return nil, nil, err
 	}
 	if err := a.wireApprovals(); err != nil {

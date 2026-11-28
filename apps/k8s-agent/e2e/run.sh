@@ -10,6 +10,10 @@
 #
 # Needs docker, kind, helm, curl, and openssl. Set IVALDI_E2E_KEEP=1 to keep
 # everything running afterwards; run it again to start over.
+#
+# Set IVALDI_E2E_DOPPLER_TOKEN, _PROJECT, _CONFIG, and _SECRET to also read a
+# secret from a brokered Doppler store (see e2e_test.go); the cluster and the
+# control plane then need to reach api.doppler.com.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -143,6 +147,8 @@ log "Starting the control plane"
 mkdir -p "$work/secrets"
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$work/secrets/signing.pem" 2>/dev/null
 openssl rand -hex 16 >"$work/secrets/admin-password"
+# The key-encryption key that seals brokered stores' minting credentials.
+openssl rand -base64 32 >"$work/secrets/kek"
 cp "$work/secrets/admin-password" "$work/admin-password"
 # The image runs as nonroot (65532); these are throwaway.
 chmod 755 "$work/secrets" && chmod 644 "$work/secrets"/*

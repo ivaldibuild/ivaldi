@@ -98,7 +98,7 @@ func (a *app) wireTeams() error {
 }
 
 // wireDelivery builds delivery's services and their HTTP APIs.
-func (a *app) wireDelivery(runners config.Runners) error {
+func (a *app) wireDelivery(runners config.Runners, logger logging.Logger) error {
 	envRepo := deliverypg.NewEnvironmentRepository(a.db)
 	lifecycleRepo := deliverypg.NewLifecycleRepository(a.db)
 	applicationRepo := deliverypg.NewApplicationRepository(a.db)
@@ -171,6 +171,7 @@ func (a *app) wireDelivery(runners config.Runners) error {
 		deployments.WithTransactor(a.tx),
 		deployments.WithOutboxRecorder(a.outbox),
 		deployments.WithAuditRecorder(a.audit),
+		deployments.WithLogger(logger),
 	}
 	waiting, err := deployments.NewWaitingDeploymentCanceller(deploymentOpts...)
 	if err != nil {

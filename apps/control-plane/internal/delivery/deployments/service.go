@@ -24,6 +24,7 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/binding"
 	"github.com/ivaldibuild/ivaldi/pkg/clock"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/optional"
 	"github.com/ivaldibuild/ivaldi/pkg/pagination"
 	"github.com/ivaldibuild/ivaldi/pkg/release"
@@ -53,6 +54,7 @@ type options struct {
 	locks        delivery.DeploymentLocks
 	authz        authorization.Authorizer
 	writer       change.Writer
+	logger       logging.Logger
 	// heartbeat is how often a Cluster's runtime agent must report; capabilities go
 	// stale after three intervals, the same rule as a runner going offline.
 	heartbeat time.Duration
@@ -142,6 +144,12 @@ func WithAuditRecorder(r audit.Recorder) ServiceOption {
 	return func(o *options) { o.writer.Audit = r }
 }
 
+// WithLogger logs what Ivaldi does to a Deployment on its own, such as
+// failing one that can no longer be applied. Without it, nothing is logged.
+func WithLogger(l logging.Logger) ServiceOption {
+	return func(o *options) { o.logger = l }
+}
+
 // NewService returns the DeploymentService, authorizing every operation, or
 // an error naming a missing dependency.
 func NewService(opts ...ServiceOption) (delivery.DeploymentService, error) {
@@ -204,6 +212,9 @@ func newService(opts []ServiceOption) (*service, error) {
 	}
 	if err := o.writer.Check(); err != nil {
 		return nil, fmt.Errorf("deployment service: %w", err)
+	}
+	if o.logger == nil {
+		o.logger = logging.Nop()
 	}
 	return &service{options: o}, nil
 }
@@ -561,15 +572,17 @@ func (s *service) GetDeploymentAssignment(ctx context.Context, actor identity.Ac
 }
 
 // failUnassignable fails an in-flight Deployment whose assignment cannot be
-// built, recording why on its timeline. Ivaldi itself is the actor: the runtime agent
-// only asked for its work. A Deployment that finished meanwhile is left alone.
+// built, recording why on its timeline and in the logs. Ivaldi itself is the
+// actor: the runtime agent only asked for its work. A Deployment that
+// finished meanwhile is left alone.
 func (s *service) failUnassignable(ctx context.Context, organizationID, deploymentID, reason string) error {
 	decision := authorization.Decision{
 		ID: authorization.NewDecisionID(), Outcome: authorization.OutcomeAllow,
 		Reason: "the deployment can no longer be applied",
 	}
 	ctx = authorization.WithDecision(ctx, "", decision)
-	return s.writer.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	failed := false
+	err := s.writer.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		d, err := s.deployments.GetDeploymentForUpdate(ctx, organizationID, deploymentID)
 		if err != nil {
 			return err
@@ -596,11 +609,19 @@ func (s *service) failUnassignable(ctx context.Context, organizationID, deployme
 		if err := s.writer.Events(ctx, delivery.AggregateDeployment, d.ID(), d); err != nil {
 			return err
 		}
+		failed = true
 		return s.writer.AuditRecord(ctx, audit.Event{
 			Type: delivery.EventDeploymentFailed, OrganizationID: organizationID, ResourceID: d.ID(),
 			Actor: identity.Actor{Kind: identity.ActorSystem}, Before: before, After: d.Snapshot(),
 		})
 	})
+	if err == nil && failed {
+		// Nobody watches the timeline of a Deployment that failed before it
+		// started; whoever runs Ivaldi reads the logs.
+		s.logger.Warn("failed a deployment that can no longer be applied",
+			logging.F("organization_id", organizationID), logging.F("deployment_id", deploymentID), logging.F("reason", reason))
+	}
+	return err
 }
 
 func (s *service) ReportDeployment(ctx context.Context, actor identity.Actor, in delivery.ReportDeploymentInput) (*delivery.DeploymentDetail, error) {
@@ -741,15 +762,19 @@ func (s *service) recordSecrets(ctx context.Context, d *delivery.Deployment, det
 	return d.RecordSecretVersions(versions)
 }
 
-// storeKinds returns the kinds of the stores, for a check that does not
-// concern what the runtime agent can read.
-// readsAll is a runtime agent that can read every one of the stores, for checking
-// a Deployment's stores again once the request has checked its runtime agent.
+// readsAll is a runtime agent that can read every one of the stores, in each
+// one's mode, for checking a Deployment's stores again once the request has
+// checked its runtime agent.
 func readsAll(stores map[string]delivery.SecretStoreRef) delivery.AgentSecrets {
 	var out delivery.AgentSecrets
 	for _, store := range stores {
 		out.Kinds = append(out.Kinds, string(store.Settings.Kind))
 		out.Credentials = append(out.Credentials, store.Settings.Access.Credential)
+		mode := store.Settings.Access.Mode
+		if mode == "" {
+			mode = delivery.StoreAccessRuntimeAgent
+		}
+		out.Modes = append(out.Modes, string(mode))
 	}
 	return out
 }

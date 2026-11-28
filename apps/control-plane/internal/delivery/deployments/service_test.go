@@ -737,15 +737,15 @@ func TestCancelWaitingDeployments(t *testing.T) {
 }
 
 func TestRequestDeploymentsChecks(t *testing.T) {
-	t.Run("no agent", func(t *testing.T) {
+	t.Run("no runtime agent", func(t *testing.T) {
 		w := newWorld(t)
-		require.NoError(t, w.clusters[clusterID].UnassignAgent())
+		require.NoError(t, w.clusters[clusterID].UnassignRuntimeAgent())
 		_, err := w.svc.RequestDeployments(ctx, ada, delivery.RequestDeploymentsInput{
 			OrganizationID: org, ReleaseID: w.rel.ID(), TargetIDs: []string{targetID},
 		})
 		assert.ErrorIs(t, err, delivery.ErrInvalid)
 	})
-	t.Run("the agent has not reported recently", func(t *testing.T) {
+	t.Run("the runtime agent has not reported recently", func(t *testing.T) {
 		w := newWorld(t)
 		clock.Fix(t, t0.Add(time.Hour))
 		_, err := w.svc.RequestDeployments(ctx, ada, delivery.RequestDeploymentsInput{
@@ -753,7 +753,7 @@ func TestRequestDeploymentsChecks(t *testing.T) {
 		})
 		assert.ErrorIs(t, err, delivery.ErrInvalid)
 	})
-	t.Run("the agent cannot execute", func(t *testing.T) {
+	t.Run("the runtime agent cannot execute", func(t *testing.T) {
 		w := newWorld(t)
 		if _, err := w.targets[targetID].SetCapabilities(true, false, "RBAC denies create on pods"); err != nil {
 			t.Fatal(err)
@@ -814,7 +814,7 @@ func TestReportDeploymentRefusesAnotherAgent(t *testing.T) {
 		OrganizationID: org, DeploymentID: d.ID(), ReportID: "report-1",
 		Kind: delivery.DeploymentEventHealth, Status: &status,
 	})
-	assert.ErrorIs(t, err, delivery.ErrNotDeploymentAgent)
+	assert.ErrorIs(t, err, delivery.ErrNotDeploymentRuntimeAgent)
 }
 
 func TestCancelDeployment(t *testing.T) {
@@ -846,11 +846,11 @@ func TestListClusterAssignmentsChecksTheClusterAgent(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = w.svc.ListClusterAssignments(ctx, ada, org, clusterID)
-	assert.ErrorIs(t, err, delivery.ErrNotDeploymentAgent)
+	assert.ErrorIs(t, err, delivery.ErrNotDeploymentRuntimeAgent)
 }
 
-// One Deployment's assignment, for a grant, is the one the agent polls, and
-// only its Cluster's agent reads it while it is in flight.
+// One Deployment's assignment, for a grant, is the one the runtime agent polls, and
+// only its Cluster's runtime agent reads it while it is in flight.
 func TestGetDeploymentAssignment(t *testing.T) {
 	w := newWorld(t)
 	applying := mustDeployment(org, w.rel.ID(), w.app.ID(), envID, targetID, release.DeploymentApplying)
@@ -867,7 +867,7 @@ func TestGetDeploymentAssignment(t *testing.T) {
 	assert.Equal(t, listed[0], *got)
 
 	_, err = w.svc.GetDeploymentAssignment(ctx, ada, org, applying.ID())
-	assert.ErrorIs(t, err, delivery.ErrNotDeploymentAgent)
+	assert.ErrorIs(t, err, delivery.ErrNotDeploymentRuntimeAgent)
 	_, err = w.svc.GetDeploymentAssignment(ctx, agent, org, finished.ID())
 	assert.ErrorIs(t, err, delivery.ErrDeploymentStatus)
 }
@@ -1131,7 +1131,7 @@ func mustCluster(org, id, agent string) *delivery.Cluster {
 	c := must(delivery.NewCluster(delivery.NewClusterProps{
 		OrganizationID: org, Slug: "cluster", DisplayName: "Prod cluster", Runtime: delivery.RuntimeKubernetes,
 	}, &id))
-	if err := c.AssignAgent(agent); err != nil {
+	if err := c.AssignRuntimeAgent(agent); err != nil {
 		panic(err)
 	}
 	return c
@@ -1248,7 +1248,7 @@ func TestListClusterAssignmentsFailsOnlyWhatCannotBeApplied(t *testing.T) {
 
 	items, err := w.svc.ListClusterAssignments(ctx, identity.Actor{PrincipalID: agentID}, org, clusterID)
 
-	require.NoError(t, err, "one Deployment that cannot be applied does not cut the agent off")
+	require.NoError(t, err, "one Deployment that cannot be applied does not cut the runtime agent off")
 	require.Len(t, items, 1)
 	assert.Equal(t, healthy.ID(), items[0].Deployment.ID)
 	assert.Equal(t, release.DeploymentFailed, w.deployments[broken.ID()].Status(), "the Deployment that cannot be applied fails")
@@ -1472,7 +1472,7 @@ func TestObserve(t *testing.T) {
 		})
 		require.NoError(t, err)
 		require.NotNil(t, detail.Deployment.StartedAt)
-		assert.Equal(t, clock.Now(), *detail.Deployment.StartedAt, "a skewed agent clock cannot date a Deployment in the future")
+		assert.Equal(t, clock.Now(), *detail.Deployment.StartedAt, "a skewed runtime agent clock cannot date a Deployment in the future")
 	})
 }
 
@@ -1586,7 +1586,7 @@ func (s *store) LookupSecretStores(_ context.Context, _ string, ids []string) (m
 	return out, nil
 }
 
-// The agent is sent where each secret is kept, reports the version and a
+// The runtime agent is sent where each secret is kept, reports the version and a
 // fingerprint of what it read, and the Deployment records them: never a value.
 func TestADeploymentRecordsTheSecretsItsAgentResolved(t *testing.T) {
 	const storeID = "sst_01BX5ZZKBKACTAV9WEVGEMMVRZ"
@@ -1630,7 +1630,7 @@ func TestADeploymentRecordsTheSecretsItsAgentResolved(t *testing.T) {
 		Version: "4812", Fingerprint: "hmac-sha256:v1:ab12", DeliveredAs: delivery.VariableDeliverAsValue,
 	}}, w.deployments[out[0].ID()].SecretVersions())
 
-	// The agent reads no secret to watch an applied Deployment, so a store
+	// The runtime agent reads no secret to watch an applied Deployment, so a store
 	// archived since does not fail it.
 	w.stores = nil
 	items, err = w.svc.ListClusterAssignments(ctx, agent, org, clusterID)
@@ -1641,8 +1641,8 @@ func TestADeploymentRecordsTheSecretsItsAgentResolved(t *testing.T) {
 
 // The path a secret's value holds may bind what Ivaldi knows per Deployment.
 // The snapshot keeps the template; the control plane fills it in for each
-// Deployment, as the agent would, and sends it escaped so the agent reads
-// exactly that, even with a literal #{ from a text variable. The agent's
+// Deployment, as the runtime agent would, and sends it escaped so the runtime agent reads
+// exactly that, even with a literal #{ from a text variable. The runtime agent's
 // report must name that path, which is what the Deployment records.
 func TestADeploymentRecordsTheSecretPathItsAgentRead(t *testing.T) {
 	const storeID = "sst_01BX5ZZKBKACTAV9WEVGEMMVRZ"
@@ -1673,10 +1673,10 @@ func TestADeploymentRecordsTheSecretPathItsAgentRead(t *testing.T) {
 	items, err := w.svc.ListClusterAssignments(ctx, agent, org, clusterID)
 	require.NoError(t, err)
 	require.Len(t, items, 1)
-	assert.Equal(t, "pay##{x}/production/db", items[0].Apply.Secrets[0].Ref.Path, "filled in, and escaped for the agent's own filling in")
+	assert.Equal(t, "pay##{x}/production/db", items[0].Apply.Secrets[0].Ref.Path, "filled in, and escaped for the runtime agent's own filling in")
 	read, err := binding.Bind(nil, nil, []string{items[0].Apply.Secrets[0].Ref.Path})
 	require.NoError(t, err)
-	assert.Equal(t, "pay#{x}/production/db", read[0], "what the agent reads")
+	assert.Equal(t, "pay#{x}/production/db", read[0], "what the runtime agent reads")
 
 	report := func(reportID, detail string) error {
 		_, err := w.svc.ReportDeployment(ctx, agent, delivery.ReportDeploymentInput{
@@ -1733,7 +1733,7 @@ func TestRollbackReplaysTheDeploymentItRestores(t *testing.T) {
 	}
 	released := w.withVariables(password, textVariable("Log.Level", "log.level", delivery.SnapshotValue{Value: "info"}))
 
-	// deploy requests a Deployment and has the agent report it healthy.
+	// deploy requests a Deployment and has the runtime agent report it healthy.
 	deploy := func(rel *delivery.Release, in delivery.RequestDeploymentsInput, secrets string) *delivery.Deployment {
 		t.Helper()
 		in.OrganizationID, in.ReleaseID, in.TargetIDs = org, rel.ID(), []string{targetID}
@@ -1814,7 +1814,7 @@ func TestRollbackReplaysTheDeploymentItRestores(t *testing.T) {
 	require.Len(t, apply.Secrets, 1)
 	assert.Equal(t, "42", apply.Secrets[0].Ref.Version, "the version it read then")
 	assert.Equal(t, "db/"+again.ID(), apply.Secrets[0].Ref.Path, "from the path it read then, not the template filled in again")
-	assert.Equal(t, "hmac-sha256:v1:rotated", apply.Secrets[0].Fingerprint, "which the agent checks the value against")
+	assert.Equal(t, "hmac-sha256:v1:rotated", apply.Secrets[0].Fingerprint, "which the runtime agent checks the value against")
 
 	// With the latest secrets it keeps the restored variables and pins
 	// nothing, not even the version the variable itself names.

@@ -3,20 +3,18 @@
   lead="Kubernetes clusters this Organization deploys to. One runtime agent in each cluster serves every Target in it."
 >
   @if (canManage()) {
-    <button
-      hlmBtn
-      type="button"
-      pageActions
-      [disabled]="creating()"
-      (click)="creating.set(true)"
-    >
+    <button hlmBtn type="button" pageActions [disabled]="creating()" (click)="creating.set(true)">
       <ng-icon name="lucidePlus" aria-hidden="true" /> Connect cluster
     </button>
   }
 </app-page-header>
 
 @if (creating()) {
-  <form class="border-border grid gap-4 border p-5 md:grid-cols-2" novalidate (submit)="create($event)">
+  <form
+    class="border-border grid gap-4 border p-5 md:grid-cols-2"
+    novalidate
+    (submit)="create($event)"
+  >
     <h2 class="text-heading text-lg font-semibold md:col-span-2">Connect a cluster</h2>
     <div hlmField>
       <label hlmFieldLabel for="cluster-name">Name</label>
@@ -91,12 +89,14 @@
   </p>
 } @else if (clusters().length === 0) {
   <p class="text-foreground text-sm">
-    No clusters yet. Connect one to install its agent and start reporting what runs there.
+    No clusters yet. Connect one to install its runtime agent and start reporting what runs there.
   </p>
 } @else {
   <ul class="border-border flex flex-col border">
     @for (cluster of clusters(); track cluster.id) {
-      <li class="border-border flex flex-wrap items-center justify-between gap-3 border-b p-4 last:border-b-0">
+      <li
+        class="border-border flex flex-wrap items-center justify-between gap-3 border-b p-4 last:border-b-0"
+      >
         <div class="flex flex-col gap-1">
           <span class="flex flex-wrap items-center gap-2">
             <ng-icon name="lucideServer" aria-hidden="true" class="text-muted-foreground" />
@@ -111,13 +111,13 @@
             }
           </span>
           <span class="text-muted-foreground text-sm">
-            @if (cluster.agent_principal_id) {
-              Agent connected
+            @if (cluster.runtime_agent_principal_id) {
+              Runtime agent connected
               @if (cluster.last_reported_at) {
                 · last reported {{ cluster.last_reported_at | date: 'medium' }}
               }
             } @else {
-              No agent yet
+              No runtime agent yet
             }
           </span>
         </div>

@@ -86,7 +86,7 @@ type controlPlane struct {
 }
 
 func (c *controlPlane) Targets(ctx context.Context) (*TargetsResponse, error) {
-	resp, err := c.client.AgentTargetsWithResponse(ctx)
+	resp, err := c.client.RuntimeAgentTargetsWithResponse(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("agent targets: %w", err)
 	}
@@ -97,7 +97,7 @@ func (c *controlPlane) Targets(ctx context.Context) (*TargetsResponse, error) {
 }
 
 func (c *controlPlane) Heartbeat(ctx context.Context, body HeartbeatRequestBody) error {
-	resp, err := c.client.AgentHeartbeatWithResponse(ctx, body)
+	resp, err := c.client.RuntimeAgentHeartbeatWithResponse(ctx, body)
 	if err != nil {
 		return fmt.Errorf("agent heartbeat: %w", err)
 	}
@@ -108,7 +108,7 @@ func (c *controlPlane) Heartbeat(ctx context.Context, body HeartbeatRequestBody)
 }
 
 func (c *controlPlane) Assignments(ctx context.Context) ([]DeploymentAssignment, error) {
-	resp, err := c.client.AgentAssignmentsWithResponse(ctx)
+	resp, err := c.client.RuntimeAgentAssignmentsWithResponse(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("agent assignments: %w", err)
 	}
@@ -130,7 +130,7 @@ func (c *controlPlane) ReportDeployment(ctx context.Context, deploymentID string
 }
 
 func (c *controlPlane) Observe(ctx context.Context, body ObservationRequestBody) (*DeploymentSnapshot, error) {
-	resp, err := c.client.AgentObservationWithResponse(ctx, body)
+	resp, err := c.client.RuntimeAgentObservationWithResponse(ctx, body)
 	if err != nil {
 		return nil, fmt.Errorf("agent observation: %w", err)
 	}
@@ -141,7 +141,7 @@ func (c *controlPlane) Observe(ctx context.Context, body ObservationRequestBody)
 }
 
 func (c *controlPlane) SecretGrants(ctx context.Context, deploymentID string) ([]GrantView, error) {
-	resp, err := c.client.AgentSecretGrantsWithResponse(ctx, deploymentID)
+	resp, err := c.client.RuntimeAgentSecretGrantsWithResponse(ctx, deploymentID)
 	if err != nil {
 		return nil, fmt.Errorf("secret grants for %s: %w", deploymentID, err)
 	}

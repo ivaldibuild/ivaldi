@@ -10,7 +10,7 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 )
 
-// Controller serves the grant operation a Cluster's agent calls.
+// Controller serves the grant operation a Cluster's runtime agent calls.
 type Controller struct {
 	service Service
 }
@@ -21,12 +21,12 @@ func NewController(service Service) *Controller { return &Controller{service: se
 
 func (c *Controller) RegisterRoutes(h huma.API) {
 	huma.Register(h, huma.Operation{
-		OperationID:   "agent-secret-grants",
+		OperationID:   "runtime-agent-secret-grants",
 		Method:        http.MethodPost,
-		Path:          "/agent/deployments/{deployment_id}/secret-grants",
-		Summary:       "Grant the caller's Cluster's agent access to the Secret Stores an applying Deployment reads",
-		Description:   "The agent names only the Deployment. Access is granted to every store its secrets are in whose mode needs a grant, or to none. A Deployment whose stores need none gets no grant.",
-		Tags:          []string{"agent"},
+		Path:          "/runtime-agent/deployments/{deployment_id}/secret-grants",
+		Summary:       "Grant the caller's Cluster's runtime agent access to the Secret Stores an applying Deployment reads",
+		Description:   "The runtime agent names only the Deployment. Access is granted to every store its secrets are in whose mode needs a grant, or to none. A Deployment whose stores need none gets no grant.",
+		Tags:          []string{"runtime-agent"},
 		DefaultStatus: http.StatusOK,
 		Security:      []map[string][]string{{api.BearerAuth: {}}},
 	}, c.Grant)

@@ -9,7 +9,7 @@ import (
 )
 
 // NewStoreLookup returns delivery's view of Secret Stores: what it needs to
-// check a secret variable's value may use a store, and to tell an agent how
+// check a secret variable's value may use a store, and to tell a runtime agent how
 // to read it. It does not authorize; delivery's own services do. Without
 // WithFederation, a federated store cannot be read, and without
 // WithBrokering, a brokered one cannot.
@@ -81,7 +81,7 @@ func (l storeLookup) lookup(ctx context.Context, organizationID string, storeIDs
 	return out, nil
 }
 
-// assignmentSettings returns a store's settings in the shape an agent is sent.
+// assignmentSettings returns a store's settings in the shape a runtime agent is sent.
 func assignmentSettings(s *SecretStore) delivery.StoreSettings {
 	access := s.Access()
 	out := delivery.StoreSettings{

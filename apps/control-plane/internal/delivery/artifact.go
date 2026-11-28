@@ -22,7 +22,7 @@ const (
 )
 
 // ArtifactSource says whether someone declared an artifact or the runtime
-// agent found it in the Application's workloads.
+// runtime agent found it in the Application's workloads.
 type ArtifactSource string
 
 const (

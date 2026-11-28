@@ -49,7 +49,7 @@ func (c *controlPlane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		expires = *c.fixedExpiry
 	}
 	switch r.URL.Path {
-	case "/v1/agent/enrolments/redeem":
+	case "/v1/runtime-agent/enrolments/redeem":
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		c.redeemBodies = append(c.redeemBodies, body)
@@ -65,7 +65,7 @@ func (c *controlPlane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"credential_id": "wcr_1", "credential_kind": "bearer_token", "workload_token": "iwt_first",
 			"expires_at": expires,
 		}})
-	case "/v1/agent/credentials/renew":
+	case "/v1/runtime-agent/credentials/renew":
 		c.authorization = append(c.authorization, r.Header.Get("Authorization"))
 		n := c.renewals.Add(1)
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
@@ -125,7 +125,7 @@ func newFixture(t *testing.T, method Method, token string) *fixture {
 	m := creds.(*manager)
 	m.retryBase = time.Millisecond
 	return &fixture{cp: cp, server: server, kube: kube, store: store, creds: m, request: func() *http.Response {
-		resp, err := m.Client().Get(server.URL + "/v1/agent/targets")
+		resp, err := m.Client().Get(server.URL + "/v1/runtime-agent/targets")
 		require.NoError(t, err)
 		_ = resp.Body.Close()
 		return resp

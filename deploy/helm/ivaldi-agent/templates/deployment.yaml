@@ -183,7 +183,7 @@ spec:
                   audience: ivaldi
                   expirationSeconds: 3600
         {{- if .Values.secrets.addresses }}
-        # The token the agent logs in to Vault with in agent mode. It is made for Vault's
+        # The token the agent logs in to Vault with in runtime_runtime_agent mode. It is made for Vault's
         # audience, so a Vault that receives it cannot use it on the
         # Kubernetes API.
         - name: vault-token
@@ -196,7 +196,7 @@ spec:
         {{- end }}
         {{- if .Values.secrets.infisical.kubernetesAuth }}
         # The token the agent logs in to Infisical's Kubernetes auth with in
-        # agent mode, made for Infisical's audience for the same reason.
+        # runtime_agent mode, made for Infisical's audience for the same reason.
         - name: infisical-token
           projected:
             sources:

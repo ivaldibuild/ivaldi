@@ -43,13 +43,14 @@ const checkLabels: Record<string, string> = {
   same_workspace: 'The Target is in the Application’s Workspace',
   placement: 'The Application is placed on the Target',
   apply_config: 'The placement says how to apply Releases',
-  agent_assigned: 'A runtime agent serves the Target’s Cluster',
-  agent_capable: 'The Cluster’s agent can deploy in this namespace',
+  runtime_agent_assigned: 'A runtime agent serves the Target’s Cluster',
+  runtime_agent_capable: 'The Cluster’s runtime agent can deploy in this namespace',
   no_in_flight: 'Nothing else is deploying there',
   environment_in_lifecycle: 'The Environment is in the Channel’s Lifecycle',
   phase_open: 'Its Lifecycle phase is open',
   variables_defined: 'Every variable a value binds has a value here',
-  secret_stores_allowed: 'Its secrets are in stores this Environment and its agent can read',
+  secret_stores_allowed:
+    'Its secrets are in stores this Environment and its runtime agent can read',
 };
 
 /** A check's name in words, or its machine name for one the web app doesn't know yet. */

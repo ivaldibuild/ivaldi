@@ -8,7 +8,7 @@ type BuildRecorded struct {
 	Build BuildSnapshot `json:"build"`
 }
 
-// BuildReported is recorded when CI reports a Build the agent saw first,
+// BuildReported is recorded when CI reports a Build the runtime agent saw first,
 // filling in its commit, ref, and CI details.
 type BuildReported struct {
 	Build BuildSnapshot `json:"build"`

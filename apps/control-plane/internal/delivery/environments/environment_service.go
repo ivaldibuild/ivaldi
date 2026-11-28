@@ -346,7 +346,7 @@ func (s *service) RestoreEnvironments(ctx context.Context, actor identity.Actor,
 }
 
 // CreateTarget adds a Target to an active Environment. Its locator names an
-// active Cluster by slug, which becomes the Cluster whose agent serves it.
+// active Cluster by slug, which becomes the Cluster whose runtime agent serves it.
 func (s *service) CreateTarget(ctx context.Context, actor identity.Actor, in delivery.CreateTargetInput) (*delivery.Target, error) {
 	cluster, err := s.resolveCluster(ctx, in.OrganizationID, in.Locator[delivery.LocatorCluster])
 	if err != nil {

@@ -73,8 +73,8 @@
             <option value="secret">A secret, kept in a Secret Store</option>
           </select>
           <p id="variable-kind-hint" class="text-muted-foreground text-[13px]">
-            Ivaldi never stores a secret: its values say where it is kept, and the Cluster's agent
-            reads it when it deploys. It can't be changed later.
+            Ivaldi never stores a secret: its values say where it is kept, and the Cluster's runtime
+            agent reads it when it deploys. It can't be changed later.
           </p>
         </div>
         @if (addingSecret()) {

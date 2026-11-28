@@ -21,7 +21,7 @@ import (
 // every Deployment, such as Ivaldi.Environment.Slug. No variable may use it.
 const SystemVariablePrefix = "Ivaldi."
 
-// generatedValuesPath is where the agent writes Ivaldi's generated values.
+// generatedValuesPath is where the runtime agent writes Ivaldi's generated values.
 // No variable may write there.
 const generatedValuesPath = "global.ivaldi"
 
@@ -428,7 +428,7 @@ func (s VariableScope) tiesWith(o VariableScope) (string, bool) {
 }
 
 // BindingNames returns the names a text value binds with #{Name}, in order
-// of first use. ##{ writes a literal #{. It follows the agent's syntax,
+// of first use. ##{ writes a literal #{. It follows the runtime agent's syntax,
 // which fills the bindings in when a Release is deployed.
 func BindingNames(text string) ([]string, error) {
 	names, err := binding.Names(text)

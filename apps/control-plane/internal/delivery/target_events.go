@@ -1,7 +1,7 @@
 package delivery
 
 // Events a Target records. Each carries the Target as it is after the
-// change; the audit record keeps the state before it. Agent reports and
+// change; the audit record keeps the state before it. Runtime agent reports and
 // heartbeats record no event: they are contact, not changes to the Target.
 
 // TargetCreated is recorded when a Target is created.

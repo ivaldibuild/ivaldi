@@ -2,22 +2,22 @@
 
 - Status: Draft for review; revised 2026-11-14 for Project and Application owners, overlay values files, and fingerprint pinning; revised 2026-11-15 for bindings to secrets and the order of implementation
 - Date: 2026-11-08; revised 2026-11-14 and 2026-11-15
-- Related: [ADR 0003](../adr/0003-identity-access-and-policy.md), [ADR 0004](../adr/0004-credentials-and-keys.md), [ADR 0006](../adr/0006-release-and-delivery-tracking.md), [delivery data model](delivery-data-model.md), [Kubernetes agent](k8s-agent.md), [approvals](approvals.md)
+- Related: [ADR 0003](../adr/0003-identity-access-and-policy.md), [ADR 0004](../adr/0004-credentials-and-keys.md), [ADR 0006](../adr/0006-release-and-delivery-tracking.md), [delivery data model](delivery-data-model.md), [Kubernetes runtime agent](k8s-agent.md), [approvals](approvals.md)
 
 This document designs the configuration an Application is deployed with: plain values and secrets, which can differ by Environment, Target, and Channel. It follows Octopus Deploy's [project variables](https://octopus.com/docs/projects/variables), [variable sets](https://octopus.com/docs/projects/variables/library-variable-sets), [sensitive variables](https://octopus.com/docs/projects/variables/sensitive-variables), and [release snapshots](https://octopus.com/docs/releases/creating-a-release). Where it differs, the reason is noted.
 
-The main difference is secrets. Octopus stores sensitive values itself, encrypted. Ivaldi stores only a **reference** to a secret in the customer's secret manager, and the agent resolves it inside the cluster, so the value never reaches Ivaldi ([ADR 0004](../adr/0004-credentials-and-keys.md)). The control plane may grant the agent access to the store for the Deployment, but never reads the value ([ADR 0017](../adr/0017-control-plane-grants-secret-store-access.md)).
+The main difference is secrets. Octopus stores sensitive values itself, encrypted. Ivaldi stores only a **reference** to a secret in the customer's secret manager, and the runtime agent resolves it inside the cluster, so the value never reaches Ivaldi ([ADR 0004](../adr/0004-credentials-and-keys.md)). The control plane may grant the runtime agent access to the store for the Deployment, but never reads the value ([ADR 0017](../adr/0017-control-plane-grants-secret-store-access.md)).
 
 ## Decisions this model is built on
 
 - **A variable is a name with one or more scoped values.** As in Octopus, an Application has variables, and each value can be scoped to Environments, Targets, and Channels. At deploy time the most specific matching value wins.
-- **Two kinds of value: `text` and `secret`.** A `text` value is stored in Ivaldi. A `secret` value is a reference (Secret Store, path, field, version) and is resolved by the agent. There is no third kind for secrets that Ivaldi stores encrypted. Customers without a secret manager use the `kubernetes` Secret Store, which reads a Secret in the Target's namespace. An Ivaldi-held store for managed-cloud tenants is ADR 0004's open question, and would be another Secret Store kind rather than a new kind of value.
+- **Two kinds of value: `text` and `secret`.** A `text` value is stored in Ivaldi. A `secret` value is a reference (Secret Store, path, field, version) and is resolved by the runtime agent. There is no third kind for secrets that Ivaldi stores encrypted. Customers without a secret manager use the `kubernetes` Secret Store, which reads a Secret in the Target's namespace. An Ivaldi-held store for managed-cloud tenants is ADR 0004's open question, and would be another Secret Store kind rather than a new kind of value.
 - **Variables belong to a Project or an Application.** A Project's variables apply to every Application in it; an Application's own variables cover what only it needs. On equal specificity the Application's value wins. There are no Workspace-level Variable Sets: configuration shared by an Application's siblings belongs to their Project, which already bounds permissions.
 - **A Release takes a snapshot of its variables.** As in Octopus, creating a Release snapshots the variables it will deploy with, so redeploying it or rolling back to it uses the configuration it was released with, not whatever the Application holds that day. The snapshot can be refreshed later, which creates a new revision. A Release's Builds stay immutable once it is published.
 - **Every Deployment records the snapshot revision it used and the secret versions it resolved.** Its history says exactly what configuration it shipped.
 - **A rollback restores that configuration.** Rolling back replays the snapshot revision and the secret versions of the Deployment being restored, so it brings back the old secret values too, not just the old code.
 - **A refresh that changes production needs a human's approval.** It changes what an already-approved Release would deploy, so policy treats it like a production Deployment.
-- **Ivaldi resolves scopes; the agent resolves secrets and bindings.** The control plane picks the winning value of each variable for the Deployment's Target. The agent fetches secrets, fills in bindings, and hands the result to the chart.
+- **Ivaldi resolves scopes; the runtime agent resolves secrets and bindings.** The control plane picks the winning value of each variable for the Deployment's Target. The runtime agent fetches secrets, fills in bindings, and hands the result to the chart.
 - **Overlay values files are part of the chart, not variables.** A chart may ship `values.production.yaml` (or any other overlay), selected per Placement and applied in order. Their literals are configuration, and they may bind variables and secrets. Variables are for individual values, not whole documents.
 - **Ambiguity is refused at save time.** Octopus resolves some ties non-deterministically. Ivaldi refuses to save two values that could tie.
 
@@ -29,7 +29,7 @@ The main difference is secrets. Octopus stores sensitive values itself, encrypte
 | `description` | Optional. |
 | `kind` | `text` or `secret`, never changed. All values of a variable have its kind. |
 | `values_path` | Optional: where the chart receives the variable, such as `database.host`: dot-separated keys, never under `global.ivaldi`, which holds Ivaldi's generated values. A variable without one is only used through bindings. |
-| `deliver_as` | For `secret` variables: `secret` (the default) or `value`, which needs a `values_path` to be written at ([Kubernetes agent](k8s-agent.md#variables-and-secrets)). |
+| `deliver_as` | For `secret` variables: `secret` (the default) or `value`, which needs a `values_path` to be written at ([Kubernetes runtime agent](k8s-agent.md#variables-and-secrets)). |
 
 Each **value** has its content and its scope:
 
@@ -80,7 +80,7 @@ System variables are always defined, and can be bound but not overridden:
 | `Ivaldi.Release.Version`, `Ivaldi.Release.Id` | |
 | `Ivaldi.Deployment.Id` | |
 
-The agent defines these from the assignment, and the control plane's list of their names (`delivery.SystemVariableNames`) must match. The Organization's, Workspace's, Project's, Application's, and Channel's slugs and the Environment's tier are not defined yet: the assignment does not carry them.
+The runtime agent defines these from the assignment, and the control plane's list of their names (`delivery.SystemVariableNames`) must match. The Organization's, Workspace's, Project's, Application's, and Channel's slugs and the Environment's tier are not defined yet: the assignment does not carry them.
 
 ## Snapshots
 
@@ -92,7 +92,7 @@ A Release created before snapshots existed has none and deploys with no variable
 
 **Deployments use the current revision** of their Release's snapshot when they are requested, except rollbacks (below), and record which revision that was. Redeploying a Release uses its current revision, so a redeploy after a variable change needs a refresh first, as in Octopus. A Deployment's record keeps the revision it used even if the Release is refreshed later.
 
-**A snapshot names secrets; a Deployment pins their versions.** A snapshot freezes which secret is used, not its value. A rollout or a redeploy resolves each secret to the version its value pins, or to the latest when it pins none, which is how a redeploy picks up a rotated secret. The agent reports the version it resolved for every secret before it applies anything, and the control plane stores them on the Deployment ([Kubernetes agent](k8s-agent.md#variables-and-secrets)).
+**A snapshot names secrets; a Deployment pins their versions.** A snapshot freezes which secret is used, not its value. A rollout or a redeploy resolves each secret to the version its value pins, or to the latest when it pins none, which is how a redeploy picks up a rotated secret. The runtime agent reports the version it resolved for every secret before it applies anything, and the control plane stores them on the Deployment ([Kubernetes runtime agent](k8s-agent.md#variables-and-secrets)).
 
 ### Rollbacks restore the configuration they replace
 
@@ -102,7 +102,7 @@ The control plane decides a requested Deployment's `reason`, and the deploy plan
 - `rollback` when the Release succeeded on this Target before (one of its Deployments there reached `healthy`) and is not current;
 - `rollout` otherwise.
 
-A **rollback replays the last Deployment of that Release on that Target that reached `healthy`**: it uses that Deployment's snapshot revision, not the Release's current one, and pins every secret to the version that Deployment resolved. The assignment carries the pins, and the agent fetches exactly those versions. Restoring a Release therefore restores the code, the configuration, and the secret values it last ran with there.
+A **rollback replays the last Deployment of that Release on that Target that reached `healthy`**: it uses that Deployment's snapshot revision, not the Release's current one, and pins every secret to the version that Deployment resolved. The assignment carries the pins, and the runtime agent fetches exactly those versions. Restoring a Release therefore restores the code, the configuration, and the secret values it last ran with there.
 
 - **A pinned version may be gone.** Secret managers keep a limited history: Vault's KV engine keeps ten versions by default, and AWS Secrets Manager eventually removes versions that have no staging label. A rollback whose pinned version no longer exists fails before anything is applied, naming the secret. The self-hosting docs will say how many versions to keep.
 - **Rolling back with current secrets is a deliberate choice.** The person can then request the rollback again with `secrets: latest`, which keeps the restored snapshot revision but resolves every secret to its latest version, including one whose value names a version: that version is the one the rollback could not use. It is recorded on the Deployment (`secrets_latest`) and audited with it, and policy sees it like any other Deployment request. On a rollout or a redeploy it changes nothing: those read the latest anyway.
@@ -114,7 +114,7 @@ A **rollback replays the last Deployment of that Release on that Target that rea
 When someone refreshes a Release's snapshot, the control plane resolves the old and the new revision for every active Target the Application is placed on whose Environment has the `production` tier and is in the Release's Channel's Lifecycle. If any variable's winning value differs for any of them (a text value, a secret reference, or a pinned version), the refresh changes production.
 
 - **Until approvals exist, such a refresh is refused.** The control plane cannot yet request or record an approval, so a refresh that changes production is refused (`delivery.ErrProductionChange`, a 409), naming the variables and how many Targets, and the way to change production configuration is a new Release. The rest of this section is the design the approvals work will implement. The approval request itself, with subject `delivery.variable_revision`, is described in [approvals](approvals.md#other-subjects).
-- **Policy decides, delivery reports.** Delivery asks the single authorizer for `release.refresh_variables`, naming the production Environments the change touches ([ADR 0003](../adr/0003-identity-access-and-policy.md)). Requiring a human's approval for that is a built-in policy rule, like ADR 0007's rule for autonomous agents, not code in delivery. A refresh that changes no production value needs no approval.
+- **Policy decides, delivery reports.** Delivery asks the single authorizer for `release.refresh_variables`, naming the production Environments the change touches ([ADR 0003](../adr/0003-identity-access-and-policy.md)). Requiring a human's approval for that is a built-in policy rule, like ADR 0007's rule for autonomous runtime agents, not code in delivery. A refresh that changes no production value needs no approval.
 - **The new revision waits.** It is stored as `pending_approval` and does not become current until it is approved, so Deployments meanwhile keep using the current revision. A refused approval marks it `rejected`. A Release has at most one pending revision; refreshing again replaces it, marking the earlier one `superseded`.
 - **Approvers see the change.** The approval request shows which variables change, for which production Targets, from what to what, with secrets shown as references. It goes to the Application's owning Team by default.
 - **Who can approve.** A human user, never an agent Session, who holds `variable.manage` on every production Environment the change touches.
@@ -129,13 +129,13 @@ When the control plane builds an assignment, it takes the Deployment's snapshot 
 
 plus every system variable and the Placement's selected overlay files.
 
-The agent then fills in bindings, fetches secrets, and builds the chart's values ([Kubernetes agent](k8s-agent.md#applying-with-helm)).
+The runtime agent then fills in bindings, fetches secrets, and builds the chart's values ([Kubernetes runtime agent](k8s-agent.md#applying-with-helm)).
 
 ### Overlay values files
 
 A chart may ship overlay values files such as `values.production.yaml`. The Placement selects them with `apply_config.values`, an ordered list of chart-relative files. They are part of the chart artifact, so the chart's digest makes them immutable and a rollback restores them with the Release.
 
-The agent builds the values in this order, later winning:
+The runtime agent builds the values in this order, later winning:
 
 1. the chart's defaults;
 2. the selected overlays, merged in order (maps deep-merged, lists replaced, `null` deletes a key);
@@ -144,13 +144,13 @@ The agent builds the values in this order, later winning:
 
 Overlays and text values may contain `#{…}` bindings, which are resolved before the merge. Only an overlay may bind a secret. A binding in an overlay that names a secret makes that Deployment deliver the secret as a value, because the chart receives a literal; the deploy sheet warns that Helm's release history in the namespace will hold it. A secret variable with `deliver_as: secret` stays in the immutable Kubernetes Secret instead.
 
-**A rollback is checked, not guessed.** The agent fetches each pinned secret version, computes the keyed fingerprint, and fails the Deployment before applying when the fingerprint differs. Doppler cannot pin a per-secret version, so its rollbacks compare the fingerprint alone.
+**A rollback is checked, not guessed.** The runtime agent fetches each pinned secret version, computes the keyed fingerprint, and fails the Deployment before applying when the fingerprint differs. Doppler cannot pin a per-secret version, so its rollbacks compare the fingerprint alone.
 
 **A preview shows the result before deploying.** `GET /v1/releases/{release_id}/variables` returns the Release's current revision, and with `?target_id=…` also, for each variable, the winning value and the matching values it beat, with secrets shown as references. A variable none of whose values match the Target has no winner, and the Target does not get it. With `?deployment_id=…` it reads the revision that Deployment of the Release used instead of the current one, which is what a rollback restoring it deploys. The deploy sheet shows it, and it answers "why did production get this value" without reading the precedence rules.
 
 **A store is checked twice.** Saving a secret value checks its Secret Store is active, in the variable's Workspace, and allowed for every Environment the value names, directly or through a Target. A value that names no Environment is checked when it is deployed.
 
-**Checks before a Deployment is accepted.** A Deployment request is refused when a winning `secret` value's Secret Store is archived, is not allowed for the Target's Environment, or is of a kind the Cluster's agent did not report it can read (the `secret_stores_allowed` check), or a binding names a variable that is not defined, or variables bind each other in a cycle, in the snapshot revision it would use. All can be known before the agent runs, so the person deploying hears it straight away: the deploy sheet's `variables_defined` check.
+**Checks before a Deployment is accepted.** A Deployment request is refused when a winning `secret` value's Secret Store is archived, is not allowed for the Target's Environment, or is of a kind the Cluster's runtime agent did not report it can read (the `secret_stores_allowed` check), or a binding names a variable that is not defined, or variables bind each other in a cycle, in the snapshot revision it would use. All can be known before the runtime agent runs, so the person deploying hears it straight away: the deploy sheet's `variables_defined` check.
 
 ## Permissions and audit
 
@@ -162,7 +162,7 @@ The built-in roles pick up `variable.read` and `variable.manage` by rule, so IAM
 
 ## Entities
 
-All in the `delivery` schema, following its conventions. Secret Stores belong to the credentials capability ([Kubernetes agent](k8s-agent.md#secret-stores)) and are referred to by plain ID.
+All in the `delivery` schema, following its conventions. Secret Stores belong to the credentials capability ([Kubernetes runtime agent](k8s-agent.md#secret-stores)) and are referred to by plain ID.
 
 | Table | Prefix | Holds |
 |---|---|---|
@@ -170,7 +170,7 @@ All in the `delivery` schema, following its conventions. Secret Stores belong to
 | `variable_values` | `vvl` | Child of a variable: `text_value`, or `store_id`, `path`, `field`, `version`; `environment_ids`, `target_ids`, `channel_ids` |
 | `variable_snapshots` | `vsn` | One per Release revision: `release_id`, `revision`, the snapshot as JSON, `status` (`current`, `superseded`; `pending_approval` and `rejected` come with approvals), who took it and when. A Release's current revision is the one row with status `current`, which a unique index keeps to one |
 
-`deployments` gains `variable_snapshot_id` (the revision it used), `secret_versions` (for each secret variable: its store, the path read with the bindings filled in, its field, and the version ID the agent resolved; the control plane fills the path in, sends it, and refuses a report that names another, and a rollback reads that path again rather than the template filled in anew), `secret_paths` (where each secret is read from, fixed when the Deployment is requested, so renaming a slug a path binds while it applies changes nothing; NULL for a Deployment requested before, whose paths are filled in when assigned), `secrets_latest` (a rollback that asked for current secrets), and `restores_deployment_id` (for a rollback, the Deployment it replays). A variable and its values form one aggregate, changed through the variable's methods. Environments, Targets, and Channels named in a scope cannot be archived while an active value names them, matching delivery's rule that configuration is not archived out from under what uses it. A save reads them, and the Secret Stores its values are kept in, under their rows' locks, and an archive counts the values that name a record under the same row's lock. Saves and restores take the locks in one order — the Project's variables, the Variable's Application, then each table in a single read in ID order: the Targets, their Environments, and the Secret Stores (held `FOR SHARE`, so saves in different Projects do not wait on each other) — so whichever of a save and an archive runs first, the other sees it.
+`deployments` gains `variable_snapshot_id` (the revision it used), `secret_versions` (for each secret variable: its store, the path read with the bindings filled in, its field, and the version ID the runtime agent resolved; the control plane fills the path in, sends it, and refuses a report that names another, and a rollback reads that path again rather than the template filled in anew), `secret_paths` (where each secret is read from, fixed when the Deployment is requested, so renaming a slug a path binds while it applies changes nothing; NULL for a Deployment requested before, whose paths are filled in when assigned), `secrets_latest` (a rollback that asked for current secrets), and `restores_deployment_id` (for a rollback, the Deployment it replays). A variable and its values form one aggregate, changed through the variable's methods. Environments, Targets, and Channels named in a scope cannot be archived while an active value names them, matching delivery's rule that configuration is not archived out from under what uses it. A save reads them, and the Secret Stores its values are kept in, under their rows' locks, and an archive counts the values that name a record under the same row's lock. Saves and restores take the locks in one order — the Project's variables, the Variable's Application, then each table in a single read in ID order: the Targets, their Environments, and the Secret Stores (held `FOR SHARE`, so saves in different Projects do not wait on each other) — so whichever of a save and an archive runs first, the other sees it.
 
 `apply_config.values` names the chart's overlay values files, in order, such as `values.production.yaml`. The chart's digest makes them immutable, and a rollback restores them with the Release. Variables are for individual values.
 

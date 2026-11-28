@@ -1,7 +1,7 @@
 package delivery
 
 // Events a Cluster records. Each carries the Cluster as it is after the
-// change; the audit record keeps the state before it. Agent heartbeats and
+// change; the audit record keeps the state before it. Runtime agent heartbeats and
 // refused enrolments record no event: they are contact, not changes to the
 // Cluster.
 
@@ -15,17 +15,17 @@ type ClusterUpdated struct {
 	Cluster ClusterSnapshot `json:"cluster"`
 }
 
-// ClusterAgentAssigned is recorded when a runtime agent is enrolled for a
-// Cluster, replacing PreviousAgentPrincipalID if there was one.
-type ClusterAgentAssigned struct {
-	Cluster                  ClusterSnapshot `json:"cluster"`
-	PreviousAgentPrincipalID *string         `json:"previous_agent_principal_id"`
+// ClusterRuntimeAgentAssigned is recorded when a runtime agent is enrolled for a
+// Cluster, replacing PreviousRuntimeAgentPrincipalID if there was one.
+type ClusterRuntimeAgentAssigned struct {
+	Cluster                         ClusterSnapshot `json:"cluster"`
+	PreviousRuntimeAgentPrincipalID *string         `json:"previous_runtime_agent_principal_id"`
 }
 
-// ClusterAgentUnassigned is recorded when a Cluster's runtime agent is removed.
-type ClusterAgentUnassigned struct {
-	Cluster                  ClusterSnapshot `json:"cluster"`
-	PreviousAgentPrincipalID string          `json:"previous_agent_principal_id"`
+// ClusterRuntimeAgentUnassigned is recorded when a Cluster's runtime agent is removed.
+type ClusterRuntimeAgentUnassigned struct {
+	Cluster                         ClusterSnapshot `json:"cluster"`
+	PreviousRuntimeAgentPrincipalID string          `json:"previous_runtime_agent_principal_id"`
 }
 
 // ClusterArchived is recorded when a Cluster is archived.
@@ -38,9 +38,13 @@ type ClusterRestored struct {
 	Cluster ClusterSnapshot `json:"cluster"`
 }
 
-func (ClusterCreated) EventName() string         { return "delivery.v1.cluster.created" }
-func (ClusterUpdated) EventName() string         { return "delivery.v1.cluster.updated" }
-func (ClusterAgentAssigned) EventName() string   { return "delivery.v1.cluster.agent_assigned" }
-func (ClusterAgentUnassigned) EventName() string { return "delivery.v1.cluster.agent_unassigned" }
-func (ClusterArchived) EventName() string        { return "delivery.v1.cluster.archived" }
-func (ClusterRestored) EventName() string        { return "delivery.v1.cluster.restored" }
+func (ClusterCreated) EventName() string { return "delivery.v1.cluster.created" }
+func (ClusterUpdated) EventName() string { return "delivery.v1.cluster.updated" }
+func (ClusterRuntimeAgentAssigned) EventName() string {
+	return "delivery.v1.cluster.runtime_agent_assigned"
+}
+func (ClusterRuntimeAgentUnassigned) EventName() string {
+	return "delivery.v1.cluster.runtime_agent_unassigned"
+}
+func (ClusterArchived) EventName() string { return "delivery.v1.cluster.archived" }
+func (ClusterRestored) EventName() string { return "delivery.v1.cluster.restored" }

@@ -19,9 +19,9 @@ import (
 type DeploymentSource string
 
 const (
-	// DeploymentExecuted is a Deployment Ivaldi applied through a Target's agent.
+	// DeploymentExecuted is a Deployment Ivaldi applied through a Target's runtime agent.
 	DeploymentExecuted DeploymentSource = "executed"
-	// DeploymentObserved is a Deployment another tool applied, which the agent saw.
+	// DeploymentObserved is a Deployment another tool applied, which the runtime agent saw.
 	DeploymentObserved DeploymentSource = "observed"
 )
 
@@ -120,7 +120,7 @@ type DeploymentSnapshot struct {
 	// VariableSnapshotID is the revision of the Release's variables an
 	// executed Deployment was requested with.
 	VariableSnapshotID *string `json:"variable_snapshot_id"`
-	// SecretVersions are the secrets the agent resolved, by version and
+	// SecretVersions are the secrets the runtime agent resolved, by version and
 	// fingerprint: what a rollback to this Deployment replays.
 	SecretVersions []SecretVersion `json:"secret_versions"`
 	// SecretPaths are where the Deployment's secrets are read from, by
@@ -142,18 +142,18 @@ type DeploymentSnapshot struct {
 	UpdatedAt            time.Time  `json:"updated_at"`
 }
 
-// SecretVersion is one secret an agent resolved for a Deployment: where it
+// SecretVersion is one secret a runtime agent resolved for a Deployment: where it
 // was read from, the store's version of it, and a keyed fingerprint of its
 // value whose key never leaves the cluster. Never the value.
 type SecretVersion struct {
 	// Name is the secret variable's name.
 	Name    string `json:"name"`
 	StoreID string `json:"store_id"`
-	// Path is the path the agent read, with the bindings the Release's
+	// Path is the path the runtime agent read, with the bindings the Release's
 	// reference holds filled in for this Deployment.
 	Path  string `json:"path"`
 	Field string `json:"field"`
-	// Version is the store's version the agent read; empty for a store
+	// Version is the store's version the runtime agent read; empty for a store
 	// that has none.
 	Version     string `json:"version"`
 	Fingerprint string `json:"fingerprint"`
@@ -375,7 +375,7 @@ func (d *Deployment) VariableSnapshotID() *string      { return copyString(d.var
 func (d *Deployment) RestoresDeploymentID() *string { return copyString(d.restoresDeploymentID) }
 func (d *Deployment) SecretsLatest() bool           { return d.secretsLatest }
 
-// SecretVersions returns the secrets the agent resolved for the Deployment.
+// SecretVersions returns the secrets the runtime agent resolved for the Deployment.
 func (d *Deployment) SecretVersions() []SecretVersion {
 	if d.secretVersions == nil {
 		return []SecretVersion{}
@@ -390,7 +390,7 @@ func (d *Deployment) SecretPaths() map[string]string { return maps.Clone(d.secre
 
 // ReadSecretsFrom fixes where the Deployment's secrets are read from, with
 // their bindings filled in, once, when it is requested: what it reads cannot
-// change if a slug a path binds is renamed before the agent reports. It is
+// change if a slug a path binds is renamed before the runtime agent reports. It is
 // part of the request, so it records no event of its own.
 func (d *Deployment) ReadSecretsFrom(paths map[string]string) error {
 	if d.secretPaths != nil {
@@ -403,9 +403,9 @@ func (d *Deployment) ReadSecretsFrom(paths map[string]string) error {
 	return nil
 }
 
-// RecordSecretVersions records which version of each secret the agent
+// RecordSecretVersions records which version of each secret the runtime agent
 // resolved, and its fingerprint, before it applied anything. It is usage
-// the agent reports, so it records no event of its own.
+// the runtime agent reports, so it records no event of its own.
 func (d *Deployment) RecordSecretVersions(versions []SecretVersion) error {
 	if len(versions) > MaxVariablesPerOwner*2 {
 		return NewErrInvalidInput("the report names more secrets than a deployment can use")

@@ -2,18 +2,18 @@
 
 - Status: Draft for review
 - Date: 2026-11-20
-- Related: [ADR 0017](../adr/0017-control-plane-grants-secret-store-access.md), [ADR 0004](../adr/0004-credentials-and-keys.md), [ADR 0008](../adr/0008-reaching-customer-systems.md), [ADR 0012](../adr/0012-token-issuer-and-signing-keys.md), [ADR 0013](../adr/0013-one-agent-per-runtime.md), [Kubernetes agent](k8s-agent.md), [deployment variables](deployment-variables.md), [Secret Stores (self-hosting)](../self-hosting/secret-stores.md)
+- Related: [ADR 0017](../adr/0017-control-plane-grants-secret-store-access.md), [ADR 0004](../adr/0004-credentials-and-keys.md), [ADR 0008](../adr/0008-reaching-customer-systems.md), [ADR 0012](../adr/0012-token-issuer-and-signing-keys.md), [ADR 0013](../adr/0013-one-agent-per-runtime.md), [Kubernetes runtime agent](k8s-agent.md), [deployment variables](deployment-variables.md), [Secret Stores (self-hosting)](../self-hosting/secret-stores.md)
 
-This document designs how a runtime agent gets access to the Secret Stores a Deployment reads, under [ADR 0017](../adr/0017-control-plane-grants-secret-store-access.md). The control plane decides access, and grants it in one of three modes: `federated`, `brokered`, or `agent`. It also adds Infisical as a store kind.
+This document designs how a runtime agent gets access to the Secret Stores a Deployment reads, under [ADR 0017](../adr/0017-control-plane-grants-secret-store-access.md). The control plane decides access, and grants it in one of three modes: `federated`, `brokered`, or `runtime_agent`. It also adds Infisical as a store kind.
 
-What does not change: Ivaldi still keeps only references to secrets ([deployment variables](deployment-variables.md)), the agent still reads the values, fingerprints them, masks them, and delivers them to the chart ([Kubernetes agent](k8s-agent.md#variables-and-secrets)), and no value is ever stored in or passes through the control plane.
+What does not change: Ivaldi still keeps only references to secrets ([deployment variables](deployment-variables.md)), the runtime agent still reads the values, fingerprints them, masks them, and delivers them to the chart ([Kubernetes runtime agent](k8s-agent.md#variables-and-secrets)), and no value is ever stored in or passes through the control plane.
 
 ## Decisions this design is built on
 
 - **A store's settings say where it is, and its access says how it is opened.** Location (address, project, config, region, mount) is the same whoever reads the store. Access is the mode and that mode's settings. Neither ever names where a credential is kept on a reader's machine.
-- **Grants are per Deployment.** The agent names a Deployment; the control plane works out which stores it needs, and grants only those.
-- **Federated exchanges happen at the agent, brokered minting at the control plane.** So federated works for stores the control plane cannot reach, and brokered works for stores that cannot reach the control plane.
-- **Store-side code that runs at the agent lives in `pkg/secretstore`; code that signs or mints lives in the control plane.** No agent ever holds a credential that can create credentials.
+- **Grants are per Deployment.** The runtime agent names a Deployment; the control plane works out which stores it needs, and grants only those.
+- **Federated exchanges happen at the runtime agent, brokered minting at the control plane.** So federated works for stores the control plane cannot reach, and brokered works for stores that cannot reach the control plane.
+- **Store-side code that runs at the runtime agent lives in `pkg/secretstore`; code that signs or mints lives in the control plane.** No runtime agent ever holds a credential that can create credentials.
 
 ## Store settings
 
@@ -24,18 +24,18 @@ A Secret Store keeps `kind`, `settings` (its location), and `access` (its mode a
 | `kubernetes` | none: Secrets in the Target's namespace |
 | `aws_secrets_manager` | `region` |
 | `vault` | `address`, KV v2 `mount`, optional Enterprise `namespace` |
-| `doppler` | `project`, `config` (optional in `agent` mode with a service token, which implies them) |
+| `doppler` | `project`, `config` (optional in `runtime_agent` mode with a service token, which implies them) |
 | `infisical` | `site_url` (default `https://app.infisical.com`), `project_id`, `environment` (slug), `secret_path` (default `/`) |
 
-| Kind | `federated` | `brokered` | `agent` |
+| Kind | `federated` | `brokered` | `runtime_agent` |
 |---|---|---|---|
 | `kubernetes` | — | — | nothing; RBAC is the grant |
-| `aws_secrets_manager` | `role_arn` | `role_arn` | optional `role_arn`, assumed on top of the agent's own credentials |
+| `aws_secrets_manager` | `role_arn` | `role_arn` | optional `role_arn`, assumed on top of the runtime agent's own credentials |
 | `vault` | `role`, `auth_mount` (default `jwt`) | `token_role`, `auth_mount` (default `approle`) | `role`, `auth_mount` (default `kubernetes`) |
 | `doppler` | `identity_id` | nothing | `credential` |
 | `infisical` | `identity_id`, `method` (`oidc` or `jwt`) | nothing | `method` (`kubernetes` with `identity_id`, or `universal_auth` with `credential`) |
 
-`credential` is a name, such as `doppler-production`, that the agent's operator maps to wherever the agent keeps that credential ([Agent mode](#agent-mode)).
+`credential` is a name, such as `doppler-production`, that the runtime agent's operator maps to wherever the runtime agent keeps that credential ([`runtime_agent` mode](#runtime_agent-mode)).
 
 Changing a store's kind is still refused. Changing its mode, or any location setting a credential is sent to (`address`, `site_url`, `region`, `project`, `config`, `project_id`), deletes a brokered store's minting credential, so it must be given again. Otherwise someone who manages stores could point a store at their own server and have the control plane send it the credential.
 
@@ -44,12 +44,12 @@ Changing a store's kind is still refused. Changing its mode, or any location set
 ### The request
 
 ```
-POST /v1/agent/deployments/{deployment_id}/secret-grants
+POST /v1/runtime-agent/deployments/{deployment_id}/secret-grants
 ```
 
-The agent sends no body. The control plane:
+The runtime agent sends no body. The control plane:
 
-1. checks the caller is the agent of the Cluster of the Deployment's Target (`delivery.ErrNotClusterAgent` otherwise, as other agent operations);
+1. checks the caller is the runtime agent of the Cluster of the Deployment's Target (`delivery.ErrNotRuntimeAgent` otherwise, as other runtime agent operations);
 2. checks the Deployment is `applying`;
 3. works out the Deployment's secrets the way its assignment does, and from them the stores in `federated` or `brokered` mode;
 4. checks each store again: active, and allowed for the Target's Environment;
@@ -67,9 +67,9 @@ The agent sends no body. The control plane:
 
 A brokered credential's fields depend on the kind: `token` for Doppler, Vault, and Infisical, and `access_key_id`, `secret_access_key`, and `session_token` for AWS.
 
-| Failure | Answer | The agent |
+| Failure | Answer | The runtime agent |
 |---|---|---|
-| Not the Cluster's agent | 403 | as for any agent operation |
+| Not the Cluster's runtime agent | 403 | as for any runtime agent operation |
 | Deployment not applying | 409 | drops the assignment |
 | A store archived, or no longer allowed for the Environment | 422, naming the store | fails the Deployment |
 | A store refused the minting credential | 422, naming the store | fails the Deployment |
@@ -77,17 +77,17 @@ A brokered credential's fields depend on the kind: `token` for Doppler, Vault, a
 
 The response is all-or-nothing: if one store cannot be granted, nothing is, and what was already minted in that call is revoked.
 
-The decision carries a `dcn_` ID and the reason "the cluster's agent asked for the secret stores its applying Deployment reads", as other agent operations do (`delivery/agentapi`). Granting is the credentials capability's: `credentials/grants` serves the operation and imports `delivery` to read the Deployment, its Target, and its secrets.
+The decision carries a `dcn_` ID and the reason "the cluster's runtime agent asked for the secret stores its applying Deployment reads", as other runtime agent operations do (`delivery/runtimeagentapi`). Granting is the credentials capability's: `credentials/grants` serves the operation and imports `delivery` to read the Deployment, its Target, and its secrets.
 
 ### Grants and audit
 
 A grant is a record, `credentials.secret_store_grants` (prefix `ssg`): the store, the Deployment, the mode, `expires_at`, `revoked_at`, and for a brokered grant the provider's ID of what was minted (a Doppler token slug, a Vault token accessor, an Infisical token ID, or the AWS session name). It never holds the credential.
 
-Each grant is an audit record (`secret_store.access_granted`) by the agent's workload principal, naming the Deployment, the store, the mode, and the expiry. Grants raise no domain event.
+Each grant is an audit record (`secret_store.access_granted`) by the runtime agent's workload principal, naming the Deployment, the store, the mode, and the expiry. Grants raise no domain event.
 
 ### Revocation
 
-A handler on the outbox stream, with its own consumer group as `notifications` has, revokes a Deployment's brokered grants when the Deployment leaves `applying`: Doppler deletes the token, Vault revokes by accessor, and Infisical revokes the access token. AWS sessions cannot be revoked one by one and expire after 15 minutes, the shortest AWS allows. A federated JWT lives five minutes and is not revoked. The store's token the agent got for it lives as long as the customer's store configuration says.
+A handler on the outbox stream, with its own consumer group as `notifications` has, revokes a Deployment's brokered grants when the Deployment leaves `applying`: Doppler deletes the token, Vault revokes by accessor, and Infisical revokes the access token. AWS sessions cannot be revoked one by one and expire after 15 minutes, the shortest AWS allows. A federated JWT lives five minutes and is not revoked. The store's token the runtime agent got for it lives as long as the customer's store configuration says.
 
 ### Lifetimes
 
@@ -97,7 +97,7 @@ A handler on the outbox stream, with its own consumer group as `notifications` h
 | Brokered Doppler, Vault, or Infisical credential | 15 minutes, or the store's shortest if longer, revoked when the Deployment leaves `applying` |
 | Brokered AWS session | 15 minutes |
 
-An apply resolves its secrets before anything is applied, so a grant only has to last for the reads. An agent that restarts mid-apply asks again; one that finds the revision already committed does not read secrets, so it does not ask ([Kubernetes agent](k8s-agent.md#restarting-mid-apply)).
+An apply resolves its secrets before anything is applied, so a grant only has to last for the reads. A runtime agent that restarts mid-apply asks again; one that finds the revision already committed does not read secrets, so it does not ask ([Kubernetes runtime agent](k8s-agent.md#restarting-mid-apply)).
 
 ## Federated
 
@@ -129,16 +129,16 @@ The subject uses IDs, not slugs, so renaming an Environment never makes a JWT ma
 
 The audience is unique per store and cannot be changed. One issuer serves every Organization on the managed cloud, so a customer whose store checked only a shared audience would accept any tenant's JWT. A per-store audience closes that, and the self-hosting guide still has every store check the subject.
 
-### Exchanges, at the agent
+### Exchanges, at the runtime agent
 
 | Kind | Exchange |
 |---|---|
 | `aws_secrets_manager` | `AssumeRoleWithWebIdentity` with `role_arn` and session name `ivaldi-<deployment ID>`. The customer registers the issuer as an IAM OIDC provider with the store's audience as a client ID, and conditions the role's trust policy on `sub`. |
-| `vault` | `POST /v1/auth/<auth_mount>/login` with `role` and the JWT, to an address the agent's operator allowed. The role binds the audience and the claims it needs. |
+| `vault` | `POST /v1/auth/<auth_mount>/login` with `role` and the JWT, to an address the runtime agent's operator allowed. The role binds the audience and the claims it needs. |
 | `doppler` | `POST /v3/auth/oidc` with `identity_id` and the JWT, giving a service-account token. The identity matches the audience and subject. Needs Doppler's Team or Enterprise plan. |
 | `infisical` | `POST /api/v1/auth/oidc-auth/login` or `/api/v1/auth/jwt-auth/login` with `identity_id` and the JWT, giving an access token. |
 
-The agent sends the JWT only to the store's own address. As for `agent` mode today, an agent logs in only at addresses its operator allowed: Doppler's API, Infisical Cloud (`app.infisical.com`, `eu.infisical.com`), and AWS STS are allowed by default, and every other address, such as a Vault or a self-hosted Infisical, must be listed (`secrets.addresses`, which replaces `secrets.vault.addresses`). Someone who manages stores could otherwise change a store's address and collect a JWT that the real store accepts.
+The runtime agent sends the JWT only to the store's own address. As for `runtime_agent` mode today, a runtime agent logs in only at addresses its operator allowed: Doppler's API, Infisical Cloud (`app.infisical.com`, `eu.infisical.com`), and AWS STS are allowed by default, and every other address, such as a Vault or a self-hosted Infisical, must be listed (`secrets.addresses`, which replaces `secrets.vault.addresses`). Someone who manages stores could otherwise change a store's address and collect a JWT that the real store accepts.
 
 ## Brokered
 
@@ -160,11 +160,11 @@ Infisical scopes an access token to the identity, not the request, so a brokered
 - `PUT /v1/secret-stores/{id}/credential` sets or replaces it, under `secret_store.manage`. It is write-only: reads show `credential_set_at` and who set it, never the credential. `DELETE` removes it. Agent Sessions are already denied Secret Store permissions.
 - It is stored in `credentials.secret_store_credentials`, one row per store, encrypted with envelope encryption: a data key per Organization encrypts it, and a key-encryption key protects the data key. That is ADR 0004's key-management interface, built here as `pkg/kms`. Its first implementation reads key-encryption keys from `credentials.key_encryption_key_files` (the first encrypts, every one decrypts, as for signing keys); AWS KMS and Vault Transit follow when a customer needs their own key.
 - Setting, replacing, and removing it are audited, with no credential in the record.
-- Brokering contacts the store's API from the control plane. A store the control plane cannot reach cannot be brokered; minting fails with 503 and the self-hosting guide points to `federated` or `agent`.
+- Brokering contacts the store's API from the control plane. A store the control plane cannot reach cannot be brokered; minting fails with 503 and the self-hosting guide points to `federated` or `runtime_agent`.
 
-## Agent mode
+## `runtime_agent` mode
 
-The agent opens the store with its own identity, as today:
+The runtime agent opens the store with its own identity, as today:
 
 - `kubernetes`: its RBAC in the Target's namespace.
 - `aws_secrets_manager`: the default AWS credential chain, which is EKS Pod Identity or IRSA in a cluster and an instance role, task role, or environment on a VM or platform, plus `role_arn` on top when set.
@@ -172,7 +172,7 @@ The agent opens the store with its own identity, as today:
 - `infisical` with `kubernetes`: the same, at Infisical's Kubernetes auth.
 - `doppler`, and `infisical` with `universal_auth`: a named credential.
 
-A **named credential** is a credential the agent's operator configures under a name, which a store's `credential` refers to. The Kubernetes agent maps names to Secrets in its namespace:
+A **named credential** is a credential the runtime agent's operator configures under a name, which a store's `credential` refers to. The Kubernetes runtime agent maps names to Secrets in its namespace:
 
 ```yaml
 secrets:
@@ -180,20 +180,20 @@ secrets:
     doppler-production: { secretName: doppler-production, key: token }
 ```
 
-A VM agent maps them to files, and a platform agent to files or environment variables. An Infisical Universal Auth credential is a JSON object with `client_id` and `client_secret`.
+A VM runtime agent maps them to files, and a platform runtime agent to files or environment variables. An Infisical Universal Auth credential is a JSON object with `client_id` and `client_secret`.
 
-The heartbeat reports, besides `secret_store_kinds`, the access modes the agent can open stores in (`secret_store_modes`: `agent`, `federated`, `brokered`) and the credential names it has (`secret_store_credentials`), never their values. The deploy plan's `secret_stores_allowed` check refuses a store in a mode the Cluster's agent did not report, so an agent too old to ask for grants is not sent a federated or brokered store, and an `agent`-mode store whose credential the agent did not report. An agent that reports no modes, as one built before they were reported, opens stores in `agent` mode only.
+The heartbeat reports, besides `secret_store_kinds`, the access modes the runtime agent can open stores in (`secret_store_modes`: `runtime_agent`, `federated`, `brokered`) and the credential names it has (`secret_store_credentials`), never their values. The deploy plan's `secret_stores_allowed` check refuses a store in a mode the Cluster's runtime agent did not report, so a runtime agent too old to ask for grants is not sent a federated or brokered store, and an `runtime_agent`-mode store whose credential the runtime agent did not report. A runtime agent that reports no modes, as one built before they were reported, opens stores in `runtime_agent` mode only.
 
-## The agent
+## The runtime agent
 
 Executing an assignment gains one step before resolving secrets:
 
 1. If any of the assignment's secrets is in a `federated` or `brokered` store, ask for grants.
 2. Add every JWT, and every credential a store gives for one, to the `Masker` before using it, and remove them once the values are read: nothing uses them after.
-3. Build each store from its grant: exchange a JWT, or use a brokered credential as is. Build `agent`-mode stores as today.
+3. Build each store from its grant: exchange a JWT, or use a brokered credential as is. Build `runtime_agent`-mode stores as today.
 4. Resolve, fingerprint, and deliver as today.
 
-Grants are never written to the state Secret, logged, or reported. A JWT is exchanged when its store is first read, seconds after the grant, and the store's credential serves the retries, so a grant is not asked for again. The agent drops an apply whose grant is refused with 409, because its Deployment is no longer applying, and reports nothing.
+Grants are never written to the state Secret, logged, or reported. A JWT is exchanged when its store is first read, seconds after the grant, and the store's credential serves the retries, so a grant is not asked for again. The runtime agent drops an apply whose grant is refused with 409, because its Deployment is no longer applying, and reports nothing.
 
 The assignment's `StoreSettings` carry the location and the mode, never a credential, so an assignment can still be logged after masking.
 
@@ -205,42 +205,42 @@ The assignment's `StoreSettings` carry the location and the mode, never a creden
 
 ## Package layout
 
-- `pkg/secretstore`: the readers, given a credential rather than how to get one. `TokenSource` (`func(ctx) (string, error)`) with `FileToken` and `EnvToken`. The exchanges the agent makes: Doppler OIDC, Infisical OIDC, JWT, Kubernetes, and Universal Auth logins, Vault JWT login, and AWS web identity. A new `infisical` reader. `Kinds` gains `KindInfisical`, and the package comment names the access modes.
+- `pkg/secretstore`: the readers, given a credential rather than how to get one. `TokenSource` (`func(ctx) (string, error)`) with `FileToken` and `EnvToken`. The exchanges the runtime agent makes: Doppler OIDC, Infisical OIDC, JWT, Kubernetes, and Universal Auth logins, Vault JWT login, and AWS web identity. A new `infisical` reader. `Kinds` gains `KindInfisical`, and the package comment names the access modes.
 - `pkg/kms`: the key-management interface and its local implementation.
 - `apps/control-plane/internal/credentials`: access modes on `SecretStore`; `grants` (the operation, the grant records, revocation); `federation` (keys, discovery, signing); `brokers` (one file per kind, the only code that holds minting credentials).
 - `apps/k8s-agent/internal/secrets`: asks for grants, maps named credentials, reports them.
 
 ## Migration
 
-`credentials` gets a migration that only adds the `access` column, an object that defaults to `{}`. The database knows nothing about each kind's settings or access: their shape is the application's, checked by `SecretStore`'s constructor on create and on load, so a new kind such as Infisical needs no migration. An empty access is read as `agent` mode.
+`credentials` gets a migration that only adds the `access` column, an object that defaults to `{}`. The database knows nothing about each kind's settings or access: their shape is the application's, checked by `SecretStore`'s constructor on create and on load, so a new kind such as Infisical needs no migration. An empty access is read as `runtime_agent` mode.
 
 No control plane had been released, so no stored store has the old shape and nothing converts one. Where the old shape was:
 
 | Kind | Before | After |
 |---|---|---|
-| `kubernetes` | `{}` | `agent`, `{}` |
-| `aws_secrets_manager` | `region`, `role_arn` | `region`; `agent`, `role_arn` |
-| `vault` | `address`, `mount`, `namespace`, `auth_role`, `auth_mount` | `address`, `mount`, `namespace`; `agent`, `role`, `auth_mount` (default `kubernetes`) |
-| `doppler` | `token_secret_name`, `token_secret_key` | no project or config; `agent`, `credential` = `token_secret_name` |
+| `kubernetes` | `{}` | `runtime_agent`, `{}` |
+| `aws_secrets_manager` | `region`, `role_arn` | `region`; `runtime_agent`, `role_arn` |
+| `vault` | `address`, `mount`, `namespace`, `auth_role`, `auth_mount` | `address`, `mount`, `namespace`; `runtime_agent`, `role`, `auth_mount` (default `kubernetes`) |
+| `doppler` | `token_secret_name`, `token_secret_key` | no project or config; `runtime_agent`, `credential` = `token_secret_name` |
 
-The chart's `secrets.dopplerTokenSecrets` becomes `secrets.credentials`, keyed by the old Secret name with the key the store named, which the agent reads from `--secret-credentials` (`name=secret/key,…`). The assignment's `StoreSettings` change shape; no agent had been released, so the control plane serves the new shape to every agent.
+The chart's `secrets.dopplerTokenSecrets` becomes `secrets.credentials`, keyed by the old Secret name with the key the store named, which the runtime agent reads from `--secret-credentials` (`name=secret/key,…`). The assignment's `StoreSettings` change shape; no runtime agent had been released, so the control plane serves the new shape to every runtime agent.
 
 ## Invariants
 
-- No secret value, grant credential, federated JWT, or minting credential appears in an event, audit record, report, log, API response other than the grant itself, or the agent's state.
-- A grant is made only for a Deployment that is `applying`, to its Cluster's agent, for stores its secrets name that are active and allowed for its Environment.
+- No secret value, grant credential, federated JWT, or minting credential appears in an event, audit record, report, log, API response other than the grant itself, or the runtime agent's state.
+- A grant is made only for a Deployment that is `applying`, to its Cluster's runtime agent, for stores its secrets name that are active and allowed for its Environment.
 - Every grant has an audit record.
-- No agent holds a credential that can create credentials.
+- No runtime agent holds a credential that can create credentials.
 - A brokered store's minting credential is deleted when its mode or a location it is sent to changes.
-- A federated JWT is sent only to an address the agent's operator allowed.
+- A federated JWT is sent only to an address the runtime agent's operator allowed.
 
 ## Building it
 
 Each step is its own pull request:
 
-1. **Settings split.** Access modes on `SecretStore`, the migration, named credentials in the agent and chart, and Doppler's `project` and `config`. Every store is `agent`, so behaviour stays the same. Built: neither the control plane nor an agent had been released, so stored stores are not converted and the assignment's new `StoreSettings` shape is served to every agent.
-2. **Grants and federated mode.** The issuer, the grant operation and records, the agent's grant step and exchanges for AWS, Vault, and Doppler, and `secrets.addresses`. Built: a federated store on an installation without federation keys fails the plan's `secret_stores_allowed` check through `SecretStoreRef.Unusable`, so delivery never learns what federation is.
-3. **Infisical.** The kind, its reader, and its `agent` and `federated` exchanges. Built: an Infisical store's access names its `method`, and the access rules hold one rule per method. The agent reads with Infisical's v4 secrets API, and `secrets.infisical.kubernetesAuth` in the chart mounts the token for Kubernetes auth.
+1. **Settings split.** Access modes on `SecretStore`, the migration, named credentials in the runtime agent and chart, and Doppler's `project` and `config`. Every store is `runtime_agent`, so behaviour stays the same. Built: neither the control plane nor a runtime agent had been released, so stored stores are not converted and the assignment's new `StoreSettings` shape is served to every runtime agent.
+2. **Grants and federated mode.** The issuer, the grant operation and records, the runtime agent's grant step and exchanges for AWS, Vault, and Doppler, and `secrets.addresses`. Built: a federated store on an installation without federation keys fails the plan's `secret_stores_allowed` check through `SecretStoreRef.Unusable`, so delivery never learns what federation is.
+3. **Infisical.** The kind, its reader, and its `runtime_agent` and `federated` exchanges. Built: an Infisical store's access names its `method`, and the access rules hold one rule per method. The runtime agent reads with Infisical's v4 secrets API, and `secrets.infisical.kubernetesAuth` in the chart mounts the token for Kubernetes auth.
 4. **Brokered mode.** `pkg/kms`, the credential API and table, the brokers, and revocation. Built, with these differences:
    - The key-encryption key is the existing `encryption.local_key_file` (provider `local`), not `credentials.key_encryption_key_files`. It holds one key, so rotating it needs re-wrapping each data key, which is not built. `aws-kms` and `vault-transit` refuse to start.
    - Infisical's API revokes an access token only given the token, which the control plane does not keep, so a brokered Infisical token is not revoked: it expires on the identity's TTL, like an AWS session. Its grant names it by a digest of the token.

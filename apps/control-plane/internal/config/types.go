@@ -163,7 +163,7 @@ type Runners struct {
 	AgentChart        string `yaml:"agent_chart" env:"IVALDI_RUNNER_AGENT_CHART" envDefault:"oci://ghcr.io/ivaldibuild/charts/ivaldi-agent"`
 	AgentChartVersion string `yaml:"agent_chart_version" env:"IVALDI_RUNNER_AGENT_CHART_VERSION"`
 	// AgentPollInterval and AgentWatchInterval are the pace the control plane
-	// tells a Cluster's agent to poll assignments and refresh its Targets.
+	// tells a Cluster's runtime agent to poll assignments and refresh its Targets.
 	AgentPollInterval  time.Duration `yaml:"agent_poll_interval" env:"IVALDI_RUNNER_AGENT_POLL_INTERVAL" envDefault:"5s"`
 	AgentWatchInterval time.Duration `yaml:"agent_watch_interval" env:"IVALDI_RUNNER_AGENT_WATCH_INTERVAL" envDefault:"60s"`
 	// KubernetesIssuers are the OIDC issuers whose projected service-account

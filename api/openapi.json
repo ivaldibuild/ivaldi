@@ -99,7 +99,7 @@
           },
           "mode": {
             "enum": [
-              "agent",
+              "runtime_agent",
               "federated",
               "brokered"
             ],
@@ -124,19 +124,19 @@
         "additionalProperties": false,
         "properties": {
           "auth_mount": {
-            "description": "For vault: the auth method's mount; kubernetes in agent mode, jwt in federated mode, and approle in brokered mode when omitted",
+            "description": "For vault: the auth method's mount; kubernetes in runtime_agent mode, jwt in federated mode, and approle in brokered mode when omitted",
             "type": "string"
           },
           "credential": {
-            "description": "For doppler in agent mode, or infisical with universal_auth: the name of the credential, configured on the agent, that holds the Doppler token or the Universal Auth client ID and secret",
+            "description": "For doppler in runtime_agent mode, or infisical with universal_auth: the name of the credential, configured on the runtime agent, that holds the Doppler token or the Universal Auth client ID and secret",
             "type": "string"
           },
           "identity_id": {
-            "description": "For doppler in federated mode: the service account identity that trusts the federation issuer. For infisical with kubernetes, oidc, or jwt: the machine identity the agent logs in as",
+            "description": "For doppler in federated mode: the service account identity that trusts the federation issuer. For infisical with kubernetes, oidc, or jwt: the machine identity the runtime agent logs in as",
             "type": "string"
           },
           "method": {
-            "description": "For infisical: how the agent logs in; kubernetes (with identity_id) or universal_auth (with credential) in agent mode, and oidc or jwt (with identity_id) in federated mode",
+            "description": "For infisical: how the runtime agent logs in; kubernetes (with identity_id) or universal_auth (with credential) in runtime_agent mode, and oidc or jwt (with identity_id) in federated mode",
             "enum": [
               "kubernetes",
               "universal_auth",
@@ -146,20 +146,20 @@
             "type": "string"
           },
           "mode": {
-            "description": "How the store is opened: agent, with the agent's own identity or a credential its operator configured; federated, with a JWT the control plane signs for each Deployment, which the store trusts; or brokered, with a short-lived credential the control plane mints for each Deployment with the store's minting credential",
+            "description": "How the store is opened: runtime_agent, with the runtime agent's own identity or a credential its operator configured; federated, with a JWT the control plane signs for each Deployment, which the store trusts; or brokered, with a short-lived credential the control plane mints for each Deployment with the store's minting credential",
             "enum": [
-              "agent",
+              "runtime_agent",
               "federated",
               "brokered"
             ],
             "type": "string"
           },
           "role": {
-            "description": "For vault: the auth role the agent logs in as",
+            "description": "For vault: the auth role the runtime agent logs in as",
             "type": "string"
           },
           "role_arn": {
-            "description": "For aws_secrets_manager: the role to assume, on top of the agent's own AWS identity in agent mode, with the JWT in federated mode, or by the control plane in brokered mode, where it is required",
+            "description": "For aws_secrets_manager: the role to assume, on top of the runtime agent's own AWS identity in runtime_agent mode, with the JWT in federated mode, or by the control plane in brokered mode, where it is required",
             "type": "string"
           },
           "token_role": {
@@ -232,23 +232,6 @@
         ],
         "type": "object"
       },
-      "AgentFailure": {
-        "additionalProperties": false,
-        "properties": {
-          "at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "reason",
-          "at"
-        ],
-        "type": "object"
-      },
       "AgentInTeam": {
         "additionalProperties": false,
         "properties": {
@@ -311,63 +294,6 @@
           "metadata",
           "created_at",
           "updated_at"
-        ],
-        "type": "object"
-      },
-      "AgentStatus": {
-        "additionalProperties": false,
-        "properties": {
-          "agent_principal_id": {
-            "nullable": true,
-            "type": "string"
-          },
-          "agent_version": {
-            "type": "string"
-          },
-          "cluster_id": {
-            "type": "string"
-          },
-          "component": {
-            "type": "string"
-          },
-          "credential_expires_at": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "credential_kind": {
-            "nullable": true,
-            "type": "string"
-          },
-          "kubernetes_version": {
-            "type": "string"
-          },
-          "last_failure": {
-            "$ref": "#/components/schemas/AgentFailure"
-          },
-          "last_seen_at": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "redeemed_at": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "cluster_id",
-          "agent_principal_id",
-          "component",
-          "credential_kind",
-          "credential_expires_at",
-          "status",
-          "last_seen_at",
-          "redeemed_at"
         ],
         "type": "object"
       },
@@ -1476,17 +1402,6 @@
       "ClusterSnapshot": {
         "additionalProperties": false,
         "properties": {
-          "agent_capabilities": {
-            "additionalProperties": {},
-            "type": "object"
-          },
-          "agent_last_failure": {
-            "$ref": "#/components/schemas/AgentFailure"
-          },
-          "agent_principal_id": {
-            "nullable": true,
-            "type": "string"
-          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -1513,6 +1428,17 @@
           "runtime": {
             "type": "string"
           },
+          "runtime_agent_capabilities": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "runtime_agent_last_failure": {
+            "$ref": "#/components/schemas/RuntimeAgentFailure"
+          },
+          "runtime_agent_principal_id": {
+            "nullable": true,
+            "type": "string"
+          },
           "slug": {
             "type": "string"
           },
@@ -1527,9 +1453,9 @@
           "slug",
           "display_name",
           "runtime",
-          "agent_principal_id",
-          "agent_capabilities",
-          "agent_last_failure",
+          "runtime_agent_principal_id",
+          "runtime_agent_capabilities",
+          "runtime_agent_last_failure",
           "last_reported_at",
           "created_at",
           "updated_at",
@@ -2035,7 +1961,7 @@
             "type": "string"
           },
           "execution_enabled": {
-            "description": "Whether agents may run work in the environment",
+            "description": "Whether runtime agents may run work in the environment",
             "type": "boolean"
           },
           "slug": {
@@ -2338,7 +2264,7 @@
             "type": "string"
           },
           "method": {
-            "description": "How the agent will authenticate",
+            "description": "How the runtime agent will authenticate",
             "enum": [
               "bearer",
               "mtls",
@@ -2364,7 +2290,7 @@
           },
           "access": {
             "$ref": "#/components/schemas/AccessBody",
-            "description": "How the store is opened; agent mode with no settings when omitted"
+            "description": "How the store is opened; runtime_agent mode with no settings when omitted"
           },
           "display_name": {
             "description": "The display name for the store",
@@ -3202,40 +3128,40 @@
             "type": "string"
           },
           "agent_version": {
-            "description": "The agent's version",
+            "description": "The runtime agent's version",
             "maxLength": 255,
             "minLength": 1,
             "type": "string"
           },
           "deployers": {
-            "description": "The deployers the agent has, such as helm",
+            "description": "The deployers the runtime agent has, such as helm",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "kubernetes_version": {
-            "description": "The Kubernetes version the agent runs on",
+            "description": "The Kubernetes version the runtime agent runs on",
             "maxLength": 255,
             "minLength": 1,
             "type": "string"
           },
           "secret_store_credentials": {
-            "description": "The names of the credentials the agent's operator configured for secret stores, never their values",
+            "description": "The names of the credentials the runtime agent's operator configured for secret stores, never their values",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "secret_store_kinds": {
-            "description": "The secret-store kinds the agent can read",
+            "description": "The secret-store kinds the runtime agent can read",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "secret_store_modes": {
-            "description": "The access modes the agent can open secret stores in: agent, federated, brokered. An agent that reports none opens stores in agent mode only",
+            "description": "The access modes the runtime agent can open secret stores in: runtime_agent, federated, brokered. A runtime agent that reports none opens stores in runtime_agent mode only",
             "items": {
               "type": "string"
             },
@@ -3243,14 +3169,14 @@
             "type": "array"
           },
           "targets": {
-            "description": "What the agent can do in each Target's namespace",
+            "description": "What the runtime agent can do in each Target's namespace",
             "items": {
               "$ref": "#/components/schemas/TargetHeartbeatRequest"
             },
             "type": "array"
           },
           "watch_mode": {
-            "description": "Whether the agent watches the whole cluster or only listed namespaces",
+            "description": "Whether the runtime agent watches the whole cluster or only listed namespaces",
             "enum": [
               "cluster",
               "namespaces"
@@ -3954,7 +3880,7 @@
             "type": "string"
           },
           "artifacts": {
-            "description": "The images the agent saw, by published artifact name",
+            "description": "The images the runtime agent saw, by published artifact name",
             "items": {
               "$ref": "#/components/schemas/ObservedArtifactRequest"
             },
@@ -3963,15 +3889,15 @@
             "type": "array"
           },
           "external_ref": {
-            "description": "Who deployed it, when the agent can tell"
+            "description": "Who deployed it, when the runtime agent can tell"
           },
           "observed_at": {
-            "description": "When the agent saw it, by its clock",
+            "description": "When the runtime agent saw it, by its clock",
             "format": "date-time",
             "type": "string"
           },
           "report_id": {
-            "description": "The agent's idempotent report ID",
+            "description": "The runtime agent's idempotent report ID",
             "maxLength": 255,
             "minLength": 1,
             "type": "string"
@@ -4583,7 +4509,7 @@
             "type": "string"
           },
           "method": {
-            "description": "How the agent will authenticate",
+            "description": "How the runtime agent will authenticate",
             "enum": [
               "bearer",
               "mtls",
@@ -5248,12 +5174,12 @@
             "type": "string"
           },
           "occurred_at": {
-            "description": "When it happened, by the agent's clock",
+            "description": "When it happened, by the runtime agent's clock",
             "format": "date-time",
             "type": "string"
           },
           "report_id": {
-            "description": "The agent's idempotent report ID",
+            "description": "The runtime agent's idempotent report ID",
             "maxLength": 255,
             "minLength": 1,
             "type": "string"
@@ -5546,35 +5472,6 @@
           },
           "data": {
             "$ref": "#/components/schemas/AgentInTeam",
-            "description": "Response payload, always present: an empty list is [], not omitted"
-          },
-          "message": {
-            "description": "Human-readable message",
-            "type": "string"
-          },
-          "status": {
-            "description": "Request status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "data"
-        ],
-        "type": "object"
-      },
-      "ResponseAgentStatus": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "example": "https://example.com/schemas/ResponseAgentStatus.json",
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/AgentStatus",
             "description": "Response payload, always present: an empty list is [], not omitted"
           },
           "message": {
@@ -7525,6 +7422,35 @@
         ],
         "type": "object"
       },
+      "ResponseRuntimeAgentStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseRuntimeAgentStatus.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/RuntimeAgentStatus",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ResponseSecretStoreSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -8686,6 +8612,80 @@
         ],
         "type": "object"
       },
+      "RuntimeAgentFailure": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "at"
+        ],
+        "type": "object"
+      },
+      "RuntimeAgentStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "cluster_id": {
+            "type": "string"
+          },
+          "component": {
+            "type": "string"
+          },
+          "credential_expires_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "credential_kind": {
+            "nullable": true,
+            "type": "string"
+          },
+          "kubernetes_version": {
+            "type": "string"
+          },
+          "last_failure": {
+            "$ref": "#/components/schemas/RuntimeAgentFailure"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "redeemed_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "runtime_agent_principal_id": {
+            "nullable": true,
+            "type": "string"
+          },
+          "runtime_agent_version": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cluster_id",
+          "runtime_agent_principal_id",
+          "component",
+          "credential_kind",
+          "credential_expires_at",
+          "status",
+          "last_seen_at",
+          "redeemed_at"
+        ],
+        "type": "object"
+      },
       "Scope": {
         "additionalProperties": false,
         "properties": {
@@ -9427,7 +9427,7 @@
           },
           "mode": {
             "enum": [
-              "agent",
+              "runtime_agent",
               "federated",
               "brokered"
             ],
@@ -9491,11 +9491,11 @@
         "additionalProperties": false,
         "properties": {
           "execute": {
-            "description": "Whether the agent can change the namespace",
+            "description": "Whether the runtime agent can change the namespace",
             "type": "boolean"
           },
           "observe": {
-            "description": "Whether the agent can read the namespace",
+            "description": "Whether the runtime agent can read the namespace",
             "type": "boolean"
           },
           "reason": {
@@ -9941,7 +9941,7 @@
             "type": "string"
           },
           "execution_enabled": {
-            "description": "Whether agents may run work in the environment",
+            "description": "Whether runtime agents may run work in the environment",
             "type": "boolean"
           },
           "slug": {
@@ -10585,299 +10585,6 @@
   },
   "openapi": "3.0.3",
   "paths": {
-    "/v1/agent/assignments": {
-      "get": {
-        "operationId": "agent-assignments",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResponseListDeploymentAssignment"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List the in-flight Deployments on the caller's Cluster's Targets",
-        "tags": [
-          "agent"
-        ]
-      }
-    },
-    "/v1/agent/credentials/renew": {
-      "post": {
-        "operationId": "renew-workload-credential",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RenewRequestBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResponseRenewed"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Renew the credential that authenticated the workload",
-        "tags": [
-          "enrolment"
-        ]
-      }
-    },
-    "/v1/agent/deployments/{deployment_id}/secret-grants": {
-      "post": {
-        "description": "The agent names only the Deployment. Access is granted to every store its secrets are in whose mode needs a grant, or to none. A Deployment whose stores need none gets no grant.",
-        "operationId": "agent-secret-grants",
-        "parameters": [
-          {
-            "description": "The applying Deployment whose secrets the agent is about to read",
-            "in": "path",
-            "name": "deployment_id",
-            "required": true,
-            "schema": {
-              "description": "The applying Deployment whose secrets the agent is about to read",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResponseGrantsView"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Grant the caller's Cluster's agent access to the Secret Stores an applying Deployment reads",
-        "tags": [
-          "agent"
-        ]
-      }
-    },
-    "/v1/agent/enrolments/redeem": {
-      "post": {
-        "operationId": "redeem-cluster-enrolment",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RedeemRequestBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResponseRedeemed"
-                }
-              }
-            },
-            "description": "Created"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Redeem a Cluster enrolment token for a workload credential",
-        "tags": [
-          "enrolment"
-        ]
-      }
-    },
-    "/v1/agent/heartbeat": {
-      "post": {
-        "operationId": "agent-heartbeat",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/HeartbeatRequestBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Report that the agent is in contact and what it can do",
-        "tags": [
-          "agent"
-        ]
-      }
-    },
-    "/v1/agent/observations": {
-      "post": {
-        "operationId": "agent-observation",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ObservationRequestBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResponseDeploymentSnapshot"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Report what the agent sees running on a Target",
-        "tags": [
-          "agent"
-        ]
-      }
-    },
-    "/v1/agent/targets": {
-      "get": {
-        "operationId": "agent-targets",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResponseTargetsResponse"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List what the caller's Cluster's agent watches",
-        "tags": [
-          "agent"
-        ]
-      }
-    },
     "/v1/agents": {
       "get": {
         "operationId": "list-agents",
@@ -14112,54 +13819,6 @@
         ]
       }
     },
-    "/v1/clusters/{cluster_id}/agent": {
-      "get": {
-        "operationId": "get-cluster-agent",
-        "parameters": [
-          {
-            "description": "The Cluster",
-            "in": "path",
-            "name": "cluster_id",
-            "required": true,
-            "schema": {
-              "description": "The Cluster",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResponseAgentStatus"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get the Cluster's agent and credential status",
-        "tags": [
-          "enrolment"
-        ]
-      }
-    },
     "/v1/clusters/{cluster_id}/archive": {
       "post": {
         "operationId": "archive-cluster",
@@ -14202,7 +13861,7 @@
             "bearer": []
           }
         ],
-        "summary": "Archive a Cluster and revoke its agent",
+        "summary": "Archive a Cluster and revoke its runtime agent",
         "tags": [
           "clusters"
         ]
@@ -14213,12 +13872,12 @@
         "operationId": "create-cluster-enrolment",
         "parameters": [
           {
-            "description": "The Cluster the agent will serve",
+            "description": "The Cluster the runtime agent will serve",
             "in": "path",
             "name": "cluster_id",
             "required": true,
             "schema": {
-              "description": "The Cluster the agent will serve",
+              "description": "The Cluster the runtime agent will serve",
               "type": "string"
             }
           }
@@ -14311,6 +13970,54 @@
         "summary": "Restore an archived Cluster",
         "tags": [
           "clusters"
+        ]
+      }
+    },
+    "/v1/clusters/{cluster_id}/runtime-agent": {
+      "get": {
+        "operationId": "get-cluster-runtime-agent",
+        "parameters": [
+          {
+            "description": "The Cluster",
+            "in": "path",
+            "name": "cluster_id",
+            "required": true,
+            "schema": {
+              "description": "The Cluster",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseRuntimeAgentStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the Cluster's runtime agent and credential status",
+        "tags": [
+          "enrolment"
         ]
       }
     },
@@ -14934,7 +14641,7 @@
             "bearer": []
           }
         ],
-        "summary": "Report a Deployment's progress or health as its Target's agent",
+        "summary": "Report a Deployment's progress or health as its Target's runtime agent",
         "tags": [
           "deployments"
         ]
@@ -17982,6 +17689,299 @@
         "summary": "Withdraw a published Release so it is not deployed again",
         "tags": [
           "releases"
+        ]
+      }
+    },
+    "/v1/runtime-agent/assignments": {
+      "get": {
+        "operationId": "runtime-agent-assignments",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseListDeploymentAssignment"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the in-flight Deployments on the caller's Cluster's Targets",
+        "tags": [
+          "runtime-agent"
+        ]
+      }
+    },
+    "/v1/runtime-agent/credentials/renew": {
+      "post": {
+        "operationId": "renew-workload-credential",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseRenewed"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Renew the credential that authenticated the workload",
+        "tags": [
+          "enrolment"
+        ]
+      }
+    },
+    "/v1/runtime-agent/deployments/{deployment_id}/secret-grants": {
+      "post": {
+        "description": "The runtime agent names only the Deployment. Access is granted to every store its secrets are in whose mode needs a grant, or to none. A Deployment whose stores need none gets no grant.",
+        "operationId": "runtime-agent-secret-grants",
+        "parameters": [
+          {
+            "description": "The applying Deployment whose secrets the runtime agent is about to read",
+            "in": "path",
+            "name": "deployment_id",
+            "required": true,
+            "schema": {
+              "description": "The applying Deployment whose secrets the runtime agent is about to read",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseGrantsView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Grant the caller's Cluster's runtime agent access to the Secret Stores an applying Deployment reads",
+        "tags": [
+          "runtime-agent"
+        ]
+      }
+    },
+    "/v1/runtime-agent/enrolments/redeem": {
+      "post": {
+        "operationId": "redeem-cluster-enrolment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedeemRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseRedeemed"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Redeem a Cluster enrolment token for a workload credential",
+        "tags": [
+          "enrolment"
+        ]
+      }
+    },
+    "/v1/runtime-agent/heartbeat": {
+      "post": {
+        "operationId": "runtime-agent-heartbeat",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeartbeatRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report that the runtime agent is in contact and what it can do",
+        "tags": [
+          "runtime-agent"
+        ]
+      }
+    },
+    "/v1/runtime-agent/observations": {
+      "post": {
+        "operationId": "runtime-agent-observation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObservationRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseDeploymentSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report what the runtime agent sees running on a Target",
+        "tags": [
+          "runtime-agent"
+        ]
+      }
+    },
+    "/v1/runtime-agent/targets": {
+      "get": {
+        "operationId": "runtime-agent-targets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseTargetsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List what the caller's Cluster's runtime agent watches",
+        "tags": [
+          "runtime-agent"
         ]
       }
     },

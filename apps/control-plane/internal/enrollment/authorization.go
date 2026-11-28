@@ -29,10 +29,10 @@ func (a *authorized) Create(ctx context.Context, actor identity.Actor, in Create
 	return a.next.Create(authorization.WithDecision(ctx, "", d), actor, in)
 }
 
-func (a *authorized) Status(ctx context.Context, actor identity.Actor, organizationID, clusterID string) (*AgentStatus, error) {
+func (a *authorized) Status(ctx context.Context, actor identity.Actor, organizationID, clusterID string) (*RuntimeAgentStatus, error) {
 	if _, err := authorization.Require(ctx, a.authz, authorization.Request{
 		Actor: actor, Permission: delivery.PermissionClusterRead, OrganizationID: organizationID,
-		ResourceID: organizationID, Action: ActionClusterAgentStatus,
+		ResourceID: organizationID, Action: ActionClusterRuntimeAgentStatus,
 	}); err != nil {
 		return nil, err
 	}

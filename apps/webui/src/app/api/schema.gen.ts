@@ -4,128 +4,6 @@
  */
 
 export interface paths {
-  '/v1/agent/assignments': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List the in-flight Deployments on the caller's Cluster's Targets */
-    get: operations['agent-assignments'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v1/agent/credentials/renew': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Renew the credential that authenticated the workload */
-    post: operations['renew-workload-credential'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v1/agent/deployments/{deployment_id}/secret-grants': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Grant the caller's Cluster's agent access to the Secret Stores an applying Deployment reads
-     * @description The agent names only the Deployment. Access is granted to every store its secrets are in whose mode needs a grant, or to none. A Deployment whose stores need none gets no grant.
-     */
-    post: operations['agent-secret-grants'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v1/agent/enrolments/redeem': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Redeem a Cluster enrolment token for a workload credential */
-    post: operations['redeem-cluster-enrolment'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v1/agent/heartbeat': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Report that the agent is in contact and what it can do */
-    post: operations['agent-heartbeat'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v1/agent/observations': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Report what the agent sees running on a Target */
-    post: operations['agent-observation'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v1/agent/targets': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List what the caller's Cluster's agent watches */
-    get: operations['agent-targets'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/v1/agents': {
     parameters: {
       query?: never;
@@ -856,23 +734,6 @@ export interface paths {
     patch: operations['update-cluster'];
     trace?: never;
   };
-  '/v1/clusters/{cluster_id}/agent': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get the Cluster's agent and credential status */
-    get: operations['get-cluster-agent'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/v1/clusters/{cluster_id}/archive': {
     parameters: {
       query?: never;
@@ -882,7 +743,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Archive a Cluster and revoke its agent */
+    /** Archive a Cluster and revoke its runtime agent */
     post: operations['archive-cluster'];
     delete?: never;
     options?: never;
@@ -918,6 +779,23 @@ export interface paths {
     put?: never;
     /** Restore an archived Cluster */
     post: operations['restore-cluster'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/clusters/{cluster_id}/runtime-agent': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get the Cluster's runtime agent and credential status */
+    get: operations['get-cluster-runtime-agent'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1121,7 +999,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Report a Deployment's progress or health as its Target's agent */
+    /** Report a Deployment's progress or health as its Target's runtime agent */
     post: operations['report-deployment'];
     delete?: never;
     options?: never;
@@ -1852,6 +1730,128 @@ export interface paths {
     put?: never;
     /** Withdraw a published Release so it is not deployed again */
     post: operations['withdraw-release'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/runtime-agent/assignments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the in-flight Deployments on the caller's Cluster's Targets */
+    get: operations['runtime-agent-assignments'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/runtime-agent/credentials/renew': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Renew the credential that authenticated the workload */
+    post: operations['renew-workload-credential'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/runtime-agent/deployments/{deployment_id}/secret-grants': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Grant the caller's Cluster's runtime agent access to the Secret Stores an applying Deployment reads
+     * @description The runtime agent names only the Deployment. Access is granted to every store its secrets are in whose mode needs a grant, or to none. A Deployment whose stores need none gets no grant.
+     */
+    post: operations['runtime-agent-secret-grants'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/runtime-agent/enrolments/redeem': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Redeem a Cluster enrolment token for a workload credential */
+    post: operations['redeem-cluster-enrolment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/runtime-agent/heartbeat': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Report that the runtime agent is in contact and what it can do */
+    post: operations['runtime-agent-heartbeat'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/runtime-agent/observations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Report what the runtime agent sees running on a Target */
+    post: operations['runtime-agent-observation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/runtime-agent/targets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List what the caller's Cluster's runtime agent watches */
+    get: operations['runtime-agent-targets'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2675,31 +2675,31 @@ export interface components {
       /** @enum {string} */
       method?: 'kubernetes' | 'universal_auth' | 'oidc' | 'jwt';
       /** @enum {string} */
-      mode: 'agent' | 'federated' | 'brokered';
+      mode: 'runtime_agent' | 'federated' | 'brokered';
       role?: string;
       role_arn?: string;
       token_role?: string;
     };
     AccessBody: {
-      /** @description For vault: the auth method's mount; kubernetes in agent mode, jwt in federated mode, and approle in brokered mode when omitted */
+      /** @description For vault: the auth method's mount; kubernetes in runtime_agent mode, jwt in federated mode, and approle in brokered mode when omitted */
       auth_mount?: string;
-      /** @description For doppler in agent mode, or infisical with universal_auth: the name of the credential, configured on the agent, that holds the Doppler token or the Universal Auth client ID and secret */
+      /** @description For doppler in runtime_agent mode, or infisical with universal_auth: the name of the credential, configured on the runtime agent, that holds the Doppler token or the Universal Auth client ID and secret */
       credential?: string;
-      /** @description For doppler in federated mode: the service account identity that trusts the federation issuer. For infisical with kubernetes, oidc, or jwt: the machine identity the agent logs in as */
+      /** @description For doppler in federated mode: the service account identity that trusts the federation issuer. For infisical with kubernetes, oidc, or jwt: the machine identity the runtime agent logs in as */
       identity_id?: string;
       /**
-       * @description For infisical: how the agent logs in; kubernetes (with identity_id) or universal_auth (with credential) in agent mode, and oidc or jwt (with identity_id) in federated mode
+       * @description For infisical: how the runtime agent logs in; kubernetes (with identity_id) or universal_auth (with credential) in runtime_agent mode, and oidc or jwt (with identity_id) in federated mode
        * @enum {string}
        */
       method?: 'kubernetes' | 'universal_auth' | 'oidc' | 'jwt';
       /**
-       * @description How the store is opened: agent, with the agent's own identity or a credential its operator configured; federated, with a JWT the control plane signs for each Deployment, which the store trusts; or brokered, with a short-lived credential the control plane mints for each Deployment with the store's minting credential
+       * @description How the store is opened: runtime_agent, with the runtime agent's own identity or a credential its operator configured; federated, with a JWT the control plane signs for each Deployment, which the store trusts; or brokered, with a short-lived credential the control plane mints for each Deployment with the store's minting credential
        * @enum {string}
        */
-      mode: 'agent' | 'federated' | 'brokered';
-      /** @description For vault: the auth role the agent logs in as */
+      mode: 'runtime_agent' | 'federated' | 'brokered';
+      /** @description For vault: the auth role the runtime agent logs in as */
       role?: string;
-      /** @description For aws_secrets_manager: the role to assume, on top of the agent's own AWS identity in agent mode, with the JWT in federated mode, or by the control plane in brokered mode, where it is required */
+      /** @description For aws_secrets_manager: the role to assume, on top of the runtime agent's own AWS identity in runtime_agent mode, with the JWT in federated mode, or by the control plane in brokered mode, where it is required */
       role_arn?: string;
       /** @description For vault in brokered mode: the token role the control plane creates each Deployment's token from */
       token_role?: string;
@@ -2721,11 +2721,6 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
     };
-    AgentFailure: {
-      /** Format: date-time */
-      at: string;
-      reason: string;
-    };
     AgentInTeam: {
       agent: components['schemas']['AgentSnapshot'];
       team: components['schemas']['TeamSnapshot'];
@@ -2744,22 +2739,6 @@ export interface components {
       status: string;
       /** Format: date-time */
       updated_at: string;
-    };
-    AgentStatus: {
-      agent_principal_id: string | null;
-      agent_version?: string;
-      cluster_id: string;
-      component: string;
-      /** Format: date-time */
-      credential_expires_at: string | null;
-      credential_kind: string | null;
-      kubernetes_version?: string;
-      last_failure?: components['schemas']['AgentFailure'];
-      /** Format: date-time */
-      last_seen_at: string | null;
-      /** Format: date-time */
-      redeemed_at: string | null;
-      status: string;
     };
     AgentSummary: {
       /** Format: date-time */
@@ -3086,11 +3065,6 @@ export interface components {
       updated_at: string;
     };
     ClusterSnapshot: {
-      agent_capabilities: {
-        [key: string]: unknown;
-      };
-      agent_last_failure: components['schemas']['AgentFailure'];
-      agent_principal_id: string | null;
       /** Format: date-time */
       created_at: string;
       /** Format: date-time */
@@ -3101,6 +3075,11 @@ export interface components {
       last_reported_at: string | null;
       organization_id: string;
       runtime: string;
+      runtime_agent_capabilities: {
+        [key: string]: unknown;
+      };
+      runtime_agent_last_failure: components['schemas']['RuntimeAgentFailure'];
+      runtime_agent_principal_id: string | null;
       slug: string;
       /** Format: date-time */
       updated_at: string;
@@ -3323,7 +3302,7 @@ export interface components {
       readonly $schema?: string;
       /** @description The display name for the environment */
       display_name: string;
-      /** @description Whether agents may run work in the environment */
+      /** @description Whether runtime agents may run work in the environment */
       execution_enabled: boolean;
       /** @description Url slug for the environment; derived from the display name when omitted */
       slug?: string;
@@ -3468,7 +3447,7 @@ export interface components {
        */
       readonly $schema?: string;
       /**
-       * @description How the agent will authenticate
+       * @description How the runtime agent will authenticate
        * @enum {string}
        */
       method: 'bearer' | 'mtls' | 'kubernetes';
@@ -3480,7 +3459,7 @@ export interface components {
        * @example https://example.com/schemas/CreateSecretStoreRequestBody.json
        */
       readonly $schema?: string;
-      /** @description How the store is opened; agent mode with no settings when omitted */
+      /** @description How the store is opened; runtime_agent mode with no settings when omitted */
       access?: components['schemas']['AccessBody'];
       /** @description The display name for the store */
       display_name: string;
@@ -3781,22 +3760,22 @@ export interface components {
        * @example https://example.com/schemas/HeartbeatRequestBody.json
        */
       readonly $schema?: string;
-      /** @description The agent's version */
+      /** @description The runtime agent's version */
       agent_version: string;
-      /** @description The deployers the agent has, such as helm */
+      /** @description The deployers the runtime agent has, such as helm */
       deployers?: string[];
-      /** @description The Kubernetes version the agent runs on */
+      /** @description The Kubernetes version the runtime agent runs on */
       kubernetes_version: string;
-      /** @description The names of the credentials the agent's operator configured for secret stores, never their values */
+      /** @description The names of the credentials the runtime agent's operator configured for secret stores, never their values */
       secret_store_credentials?: string[];
-      /** @description The secret-store kinds the agent can read */
+      /** @description The secret-store kinds the runtime agent can read */
       secret_store_kinds?: string[];
-      /** @description The access modes the agent can open secret stores in: agent, federated, brokered. An agent that reports none opens stores in agent mode only */
+      /** @description The access modes the runtime agent can open secret stores in: runtime_agent, federated, brokered. A runtime agent that reports none opens stores in runtime_agent mode only */
       secret_store_modes?: string[];
-      /** @description What the agent can do in each Target's namespace */
+      /** @description What the runtime agent can do in each Target's namespace */
       targets?: components['schemas']['TargetHeartbeatRequest'][];
       /**
-       * @description Whether the agent watches the whole cluster or only listed namespaces
+       * @description Whether the runtime agent watches the whole cluster or only listed namespaces
        * @enum {string}
        */
       watch_mode: 'cluster' | 'namespaces';
@@ -4020,16 +3999,16 @@ export interface components {
       readonly $schema?: string;
       /** @description The Application the images belong to */
       application_id: string;
-      /** @description The images the agent saw, by published artifact name */
+      /** @description The images the runtime agent saw, by published artifact name */
       artifacts: components['schemas']['ObservedArtifactRequest'][];
-      /** @description Who deployed it, when the agent can tell */
+      /** @description Who deployed it, when the runtime agent can tell */
       external_ref?: unknown;
       /**
        * Format: date-time
-       * @description When the agent saw it, by its clock
+       * @description When the runtime agent saw it, by its clock
        */
       observed_at?: string;
-      /** @description The agent's idempotent report ID */
+      /** @description The runtime agent's idempotent report ID */
       report_id: string;
       /** @description The Target the images run on */
       target_id: string;
@@ -4243,7 +4222,7 @@ export interface components {
       /** @description The projected service-account token, for kubernetes */
       kubernetes_token?: string;
       /**
-       * @description How the agent will authenticate
+       * @description How the runtime agent will authenticate
        * @enum {string}
        */
       method: 'bearer' | 'mtls' | 'kubernetes';
@@ -4431,10 +4410,10 @@ export interface components {
       kind: 'status_changed' | 'progress' | 'health';
       /**
        * Format: date-time
-       * @description When it happened, by the agent's clock
+       * @description When it happened, by the runtime agent's clock
        */
       occurred_at?: string;
-      /** @description The agent's idempotent report ID */
+      /** @description The runtime agent's idempotent report ID */
       report_id: string;
       /**
        * @description The Deployment status to move to, when the report changes it
@@ -4543,20 +4522,6 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['AgentInTeam'];
-      /** @description Human-readable message */
-      message?: string;
-      /** @description Request status */
-      status: string;
-    };
-    ResponseAgentStatus: {
-      /**
-       * Format: uri
-       * @description A URL to the JSON Schema for this object.
-       * @example https://example.com/schemas/ResponseAgentStatus.json
-       */
-      readonly $schema?: string;
-      /** @description Response payload, always present: an empty list is [], not omitted */
-      data: components['schemas']['AgentStatus'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -5472,6 +5437,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseRuntimeAgentStatus: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseRuntimeAgentStatus.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['RuntimeAgentStatus'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseSecretStoreSnapshot: {
       /**
        * Format: uri
@@ -5851,6 +5830,27 @@ export interface components {
       display_name: string;
       id: string;
     };
+    RuntimeAgentFailure: {
+      /** Format: date-time */
+      at: string;
+      reason: string;
+    };
+    RuntimeAgentStatus: {
+      cluster_id: string;
+      component: string;
+      /** Format: date-time */
+      credential_expires_at: string | null;
+      credential_kind: string | null;
+      kubernetes_version?: string;
+      last_failure?: components['schemas']['RuntimeAgentFailure'];
+      /** Format: date-time */
+      last_seen_at: string | null;
+      /** Format: date-time */
+      redeemed_at: string | null;
+      runtime_agent_principal_id: string | null;
+      runtime_agent_version?: string;
+      status: string;
+    };
     Scope: {
       organization_id: string;
       project_id?: string;
@@ -6098,7 +6098,7 @@ export interface components {
       /** @enum {string} */
       method?: 'kubernetes' | 'universal_auth' | 'oidc' | 'jwt';
       /** @enum {string} */
-      mode: 'agent' | 'federated' | 'brokered';
+      mode: 'runtime_agent' | 'federated' | 'brokered';
       role?: string;
       role_arn?: string;
     };
@@ -6114,9 +6114,9 @@ export interface components {
       vault?: components['schemas']['VaultStore'];
     };
     TargetHeartbeatRequest: {
-      /** @description Whether the agent can change the namespace */
+      /** @description Whether the runtime agent can change the namespace */
       execute: boolean;
-      /** @description Whether the agent can read the namespace */
+      /** @description Whether the runtime agent can read the namespace */
       observe: boolean;
       /** @description Why a capability is false, when it is */
       reason?: string;
@@ -6286,7 +6286,7 @@ export interface components {
       readonly $schema?: string;
       /** @description New display name */
       display_name?: string;
-      /** @description Whether agents may run work in the environment */
+      /** @description Whether runtime agents may run work in the environment */
       execution_enabled?: boolean;
       /** @description New slug */
       slug?: string;
@@ -6549,226 +6549,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  'agent-assignments': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ResponseListDeploymentAssignment'];
-        };
-      };
-      /** @description Error */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ErrorModel'];
-        };
-      };
-    };
-  };
-  'renew-workload-credential': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['RenewRequestBody'];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ResponseRenewed'];
-        };
-      };
-      /** @description Error */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ErrorModel'];
-        };
-      };
-    };
-  };
-  'agent-secret-grants': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The applying Deployment whose secrets the agent is about to read */
-        deployment_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ResponseGrantsView'];
-        };
-      };
-      /** @description Error */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ErrorModel'];
-        };
-      };
-    };
-  };
-  'redeem-cluster-enrolment': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['RedeemRequestBody'];
-      };
-    };
-    responses: {
-      /** @description Created */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ResponseRedeemed'];
-        };
-      };
-      /** @description Error */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ErrorModel'];
-        };
-      };
-    };
-  };
-  'agent-heartbeat': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['HeartbeatRequestBody'];
-      };
-    };
-    responses: {
-      /** @description No Content */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Error */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ErrorModel'];
-        };
-      };
-    };
-  };
-  'agent-observation': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ObservationRequestBody'];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ResponseDeploymentSnapshot'];
-        };
-      };
-      /** @description Error */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ErrorModel'];
-        };
-      };
-    };
-  };
-  'agent-targets': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ResponseTargetsResponse'];
-        };
-      };
-      /** @description Error */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ErrorModel'];
-        };
-      };
-    };
-  };
   'list-agents': {
     parameters: {
       query?: {
@@ -8706,38 +8486,6 @@ export interface operations {
       };
     };
   };
-  'get-cluster-agent': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The Cluster */
-        cluster_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ResponseAgentStatus'];
-        };
-      };
-      /** @description Error */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ErrorModel'];
-        };
-      };
-    };
-  };
   'archive-cluster': {
     parameters: {
       query?: never;
@@ -8775,7 +8523,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The Cluster the agent will serve */
+        /** @description The Cluster the runtime agent will serve */
         cluster_id: string;
       };
       cookie?: never;
@@ -8825,6 +8573,38 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseClusterSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'get-cluster-runtime-agent': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Cluster */
+        cluster_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseRuntimeAgentStatus'];
         };
       };
       /** @description Error */
@@ -11049,6 +10829,226 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseRelease'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'runtime-agent-assignments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseListDeploymentAssignment'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'renew-workload-credential': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RenewRequestBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseRenewed'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'runtime-agent-secret-grants': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The applying Deployment whose secrets the runtime agent is about to read */
+        deployment_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseGrantsView'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'redeem-cluster-enrolment': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RedeemRequestBody'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseRedeemed'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'runtime-agent-heartbeat': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HeartbeatRequestBody'];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'runtime-agent-observation': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ObservationRequestBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseDeploymentSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'runtime-agent-targets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseTargetsResponse'];
         };
       };
       /** @description Error */

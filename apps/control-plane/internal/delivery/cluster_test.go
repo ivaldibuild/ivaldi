@@ -35,8 +35,8 @@ func domNewCluster(t *testing.T) *Cluster {
 func TestNewCluster(t *testing.T) {
 	clock.Fix(t, domT0)
 	props := domClusterProps()
-	props.AgentPrincipalID = new(domClusterAgent)
-	props.AgentCapabilities = map[string]any{"agent_version": "1.4.0"}
+	props.RuntimeAgentPrincipalID = new(domClusterAgent)
+	props.RuntimeAgentCapabilities = map[string]any{"agent_version": "1.4.0"}
 
 	c, err := NewCluster(props, nil)
 
@@ -46,10 +46,10 @@ func TestNewCluster(t *testing.T) {
 	assert.Equal(t, "prod-eu", c.Slug())
 	assert.Equal(t, "Prod EU", c.DisplayName())
 	assert.Equal(t, RuntimeKubernetes, c.Runtime())
-	require.NotNil(t, c.AgentPrincipalID())
-	assert.Equal(t, domClusterAgent, *c.AgentPrincipalID())
-	assert.Equal(t, map[string]any{"agent_version": "1.4.0"}, c.AgentCapabilities())
-	assert.Nil(t, c.AgentLastFailure())
+	require.NotNil(t, c.RuntimeAgentPrincipalID())
+	assert.Equal(t, domClusterAgent, *c.RuntimeAgentPrincipalID())
+	assert.Equal(t, map[string]any{"agent_version": "1.4.0"}, c.RuntimeAgentCapabilities())
+	assert.Nil(t, c.RuntimeAgentLastFailure())
 	assert.Nil(t, c.LastReportedAt())
 	assert.Equal(t, domT0, c.CreatedAt())
 	assert.Equal(t, domT0, c.UpdatedAt())
@@ -60,23 +60,23 @@ func TestNewCluster(t *testing.T) {
 func TestNewClusterDefaults(t *testing.T) {
 	props := domClusterProps()
 	props.Slug = ""
-	props.AgentPrincipalID = new("")
+	props.RuntimeAgentPrincipalID = new("")
 
 	c, err := NewCluster(props, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "prod-eu", c.Slug(), "the slug is derived from the display name")
-	assert.Nil(t, c.AgentPrincipalID(), "an empty agent is none")
-	assert.Empty(t, c.AgentCapabilities(), "an agent that has not reported has no facts")
+	assert.Nil(t, c.RuntimeAgentPrincipalID(), "an empty runtime agent is none")
+	assert.Empty(t, c.RuntimeAgentCapabilities(), "a runtime agent that has not reported has no facts")
 }
 
 func TestNewClusterWithStoredState(t *testing.T) {
 	clock.Fix(t, domT2)
 	given := id.New("cls")
-	failure := &AgentFailure{Reason: "identity_in_use", At: domT1}
+	failure := &RuntimeAgentFailure{Reason: "identity_in_use", At: domT1}
 	props := domClusterProps()
-	props.AgentCapabilities = map[string]any{"kubernetes_version": "v1.31.4"}
-	props.AgentLastFailure = failure
+	props.RuntimeAgentCapabilities = map[string]any{"kubernetes_version": "v1.31.4"}
+	props.RuntimeAgentLastFailure = failure
 	props.LastReportedAt = new(domT1)
 	props.CreatedAt = new(domT0)
 	props.UpdatedAt = new(domT1)
@@ -86,9 +86,9 @@ func TestNewClusterWithStoredState(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, given, c.ID())
-	assert.Equal(t, map[string]any{"kubernetes_version": "v1.31.4"}, c.AgentCapabilities())
-	require.NotNil(t, c.AgentLastFailure())
-	assert.Equal(t, *failure, *c.AgentLastFailure())
+	assert.Equal(t, map[string]any{"kubernetes_version": "v1.31.4"}, c.RuntimeAgentCapabilities())
+	require.NotNil(t, c.RuntimeAgentLastFailure())
+	assert.Equal(t, *failure, *c.RuntimeAgentLastFailure())
 	assert.Equal(t, domT1, *c.LastReportedAt())
 	assert.Equal(t, domT0, c.CreatedAt())
 	assert.Equal(t, domT1, c.UpdatedAt())
@@ -110,16 +110,16 @@ func TestNewClusterIsRefused(t *testing.T) {
 		{"no runtime", func(p *NewClusterProps) { p.Runtime = "" }, nil},
 		{"unsupported runtime", func(p *NewClusterProps) { p.Runtime = "nomad" }, nil},
 		{"capabilities that cannot be JSON", func(p *NewClusterProps) {
-			p.AgentCapabilities = map[string]any{"bad": func() {}}
+			p.RuntimeAgentCapabilities = map[string]any{"bad": func() {}}
 		}, nil},
 		{"capabilities too large", func(p *NewClusterProps) {
-			p.AgentCapabilities = map[string]any{"blob": strings.Repeat("x", maxClusterCapabilitiesBytes)}
+			p.RuntimeAgentCapabilities = map[string]any{"blob": strings.Repeat("x", maxClusterCapabilitiesBytes)}
 		}, nil},
 		{"empty failure reason", func(p *NewClusterProps) {
-			p.AgentLastFailure = &AgentFailure{At: domT0}
+			p.RuntimeAgentLastFailure = &RuntimeAgentFailure{At: domT0}
 		}, nil},
 		{"failure reason too long", func(p *NewClusterProps) {
-			p.AgentLastFailure = &AgentFailure{Reason: strings.Repeat("r", maxAgentFailureReasonLength+1), At: domT0}
+			p.RuntimeAgentLastFailure = &RuntimeAgentFailure{Reason: strings.Repeat("r", maxRuntimeAgentFailureReasonLength+1), At: domT0}
 		}, nil},
 	}
 	for _, tt := range tests {
@@ -168,64 +168,64 @@ func TestClusterAssignAgent(t *testing.T) {
 	c.PullEvents()
 
 	clock.Fix(t, domT1)
-	require.NoError(t, c.AssignAgent(domClusterAgent))
-	require.NotNil(t, c.AgentPrincipalID())
-	assert.Equal(t, domClusterAgent, *c.AgentPrincipalID())
+	require.NoError(t, c.AssignRuntimeAgent(domClusterAgent))
+	require.NotNil(t, c.RuntimeAgentPrincipalID())
+	assert.Equal(t, domClusterAgent, *c.RuntimeAgentPrincipalID())
 	assert.Equal(t, domT1, c.UpdatedAt())
 	events := c.PullEvents()
 	require.Len(t, events, 1)
-	assigned, ok := events[0].(ClusterAgentAssigned)
+	assigned, ok := events[0].(ClusterRuntimeAgentAssigned)
 	require.True(t, ok)
-	assert.Nil(t, assigned.PreviousAgentPrincipalID)
+	assert.Nil(t, assigned.PreviousRuntimeAgentPrincipalID)
 
 	clock.Fix(t, domT2)
-	require.NoError(t, c.AssignAgent(domClusterOtherAgent))
+	require.NoError(t, c.AssignRuntimeAgent(domClusterOtherAgent))
 	events = c.PullEvents()
 	require.Len(t, events, 1)
-	assigned, ok = events[0].(ClusterAgentAssigned)
+	assigned, ok = events[0].(ClusterRuntimeAgentAssigned)
 	require.True(t, ok)
-	require.NotNil(t, assigned.PreviousAgentPrincipalID)
-	assert.Equal(t, domClusterAgent, *assigned.PreviousAgentPrincipalID)
+	require.NotNil(t, assigned.PreviousRuntimeAgentPrincipalID)
+	assert.Equal(t, domClusterAgent, *assigned.PreviousRuntimeAgentPrincipalID)
 
-	require.ErrorIs(t, c.AssignAgent(""), ErrInvalid)
+	require.ErrorIs(t, c.AssignRuntimeAgent(""), ErrInvalid)
 }
 
 func TestClusterAssignAgentClearsThePreviousAgentsState(t *testing.T) {
 	clock.Fix(t, domT0)
 	c := domNewCluster(t)
-	require.NoError(t, c.AssignAgent(domClusterAgent))
+	require.NoError(t, c.AssignRuntimeAgent(domClusterAgent))
 	require.NoError(t, c.RecordHeartbeat(domClusterAgent, map[string]any{"agent_version": "1.0.0"}))
 
 	clock.Fix(t, domT1)
-	require.NoError(t, c.AssignAgent(domClusterOtherAgent))
+	require.NoError(t, c.AssignRuntimeAgent(domClusterOtherAgent))
 
-	assert.Empty(t, c.AgentCapabilities(), "a new agent has reported nothing")
+	assert.Empty(t, c.RuntimeAgentCapabilities(), "a new runtime agent has reported nothing")
 	assert.Nil(t, c.LastReportedAt())
 }
 
 func TestClusterUnassignAgent(t *testing.T) {
 	clock.Fix(t, domT0)
 	c := domNewCluster(t)
-	require.NoError(t, c.AssignAgent(domClusterAgent))
+	require.NoError(t, c.AssignRuntimeAgent(domClusterAgent))
 	c.PullEvents()
 
 	clock.Fix(t, domT1)
-	require.NoError(t, c.UnassignAgent())
-	assert.Nil(t, c.AgentPrincipalID())
+	require.NoError(t, c.UnassignRuntimeAgent())
+	assert.Nil(t, c.RuntimeAgentPrincipalID())
 	events := c.PullEvents()
 	require.Len(t, events, 1)
-	unassigned, ok := events[0].(ClusterAgentUnassigned)
+	unassigned, ok := events[0].(ClusterRuntimeAgentUnassigned)
 	require.True(t, ok)
-	assert.Equal(t, domClusterAgent, unassigned.PreviousAgentPrincipalID)
+	assert.Equal(t, domClusterAgent, unassigned.PreviousRuntimeAgentPrincipalID)
 
-	require.NoError(t, c.UnassignAgent(), "unassigning none does nothing")
+	require.NoError(t, c.UnassignRuntimeAgent(), "unassigning none does nothing")
 	assert.Empty(t, c.PullEvents())
 }
 
 func TestClusterHeartbeat(t *testing.T) {
 	clock.Fix(t, domT0)
 	c := domNewCluster(t)
-	require.NoError(t, c.AssignAgent(domClusterAgent))
+	require.NoError(t, c.AssignRuntimeAgent(domClusterAgent))
 	c.PullEvents()
 
 	clock.Fix(t, domT1)
@@ -235,22 +235,22 @@ func TestClusterHeartbeat(t *testing.T) {
 		"deployers":          []any{"helm"},
 	}))
 	assert.Equal(t, domT1, *c.LastReportedAt())
-	assert.Equal(t, "1.4.0", c.AgentCapabilities()["agent_version"])
+	assert.Equal(t, "1.4.0", c.RuntimeAgentCapabilities()["agent_version"])
 	assert.Equal(t, domT0, c.UpdatedAt(), "contact is not a configuration change")
 	assert.Empty(t, c.PullEvents(), "a heartbeat records no event")
 
-	assert.ErrorIs(t, c.RecordHeartbeat(domClusterOtherAgent, nil), ErrNotClusterAgent)
+	assert.ErrorIs(t, c.RecordHeartbeat(domClusterOtherAgent, nil), ErrNotRuntimeAgent)
 	assert.Equal(t, domT1, *c.LastReportedAt(), "a refused heartbeat changes nothing")
 }
 
 func TestClusterHeartbeatWithoutAnAgent(t *testing.T) {
 	c := domNewCluster(t)
-	assert.ErrorIs(t, c.RecordHeartbeat(domClusterAgent, nil), ErrNotClusterAgent)
+	assert.ErrorIs(t, c.RecordHeartbeat(domClusterAgent, nil), ErrNotRuntimeAgent)
 }
 
 func TestClusterHeartbeatIsRefusedAfterArchive(t *testing.T) {
 	c := domNewCluster(t)
-	require.NoError(t, c.AssignAgent(domClusterAgent))
+	require.NoError(t, c.AssignRuntimeAgent(domClusterAgent))
 	c.Archive()
 
 	assert.ErrorIs(t, c.RecordHeartbeat(domClusterAgent, nil), ErrArchived)
@@ -262,25 +262,25 @@ func TestClusterRecordAgentFailure(t *testing.T) {
 	c.PullEvents()
 
 	clock.Fix(t, domT1)
-	require.NoError(t, c.RecordAgentFailure("identity_in_use: served by prod-eu-2"))
-	require.NotNil(t, c.AgentLastFailure())
-	assert.Equal(t, "identity_in_use: served by prod-eu-2", c.AgentLastFailure().Reason)
-	assert.Equal(t, domT1, c.AgentLastFailure().At)
+	require.NoError(t, c.RecordRuntimeAgentFailure("identity_in_use: served by prod-eu-2"))
+	require.NotNil(t, c.RuntimeAgentLastFailure())
+	assert.Equal(t, "identity_in_use: served by prod-eu-2", c.RuntimeAgentLastFailure().Reason)
+	assert.Equal(t, domT1, c.RuntimeAgentLastFailure().At)
 	assert.Equal(t, domT0, c.UpdatedAt(), "a refusal is not a configuration change")
 	assert.Empty(t, c.PullEvents())
 
-	require.ErrorIs(t, c.RecordAgentFailure(""), ErrInvalid)
+	require.ErrorIs(t, c.RecordRuntimeAgentFailure(""), ErrInvalid)
 
-	require.NoError(t, c.AssignAgent(domClusterAgent))
-	assert.Nil(t, c.AgentLastFailure(), "a successful enrolment clears the failure")
+	require.NoError(t, c.AssignRuntimeAgent(domClusterAgent))
+	assert.Nil(t, c.RuntimeAgentLastFailure(), "a successful enrolment clears the failure")
 }
 
 func TestClusterArchiveAndRestore(t *testing.T) {
 	clock.Fix(t, domT0)
 	c := domNewCluster(t)
-	require.NoError(t, c.AssignAgent(domClusterAgent))
+	require.NoError(t, c.AssignRuntimeAgent(domClusterAgent))
 	require.NoError(t, c.RecordHeartbeat(domClusterAgent, map[string]any{"agent_version": "1.4.0"}))
-	require.NoError(t, c.RecordAgentFailure("identity_in_use"))
+	require.NoError(t, c.RecordRuntimeAgentFailure("identity_in_use"))
 	c.PullEvents()
 
 	clock.Fix(t, domT1)
@@ -288,9 +288,9 @@ func TestClusterArchiveAndRestore(t *testing.T) {
 	require.NotNil(t, previous)
 	assert.Equal(t, domClusterAgent, *previous, "archiving returns the principal to revoke")
 	assert.True(t, c.Archived())
-	assert.Nil(t, c.AgentPrincipalID())
-	assert.Empty(t, c.AgentCapabilities())
-	assert.Nil(t, c.AgentLastFailure())
+	assert.Nil(t, c.RuntimeAgentPrincipalID())
+	assert.Empty(t, c.RuntimeAgentCapabilities())
+	assert.Nil(t, c.RuntimeAgentLastFailure())
 	assert.Nil(t, c.LastReportedAt())
 	assert.Equal(t, domT1, c.UpdatedAt())
 	events := c.PullEvents()
@@ -302,7 +302,7 @@ func TestClusterArchiveAndRestore(t *testing.T) {
 	clock.Fix(t, domT2)
 	c.Restore()
 	assert.False(t, c.Archived())
-	assert.Nil(t, c.AgentPrincipalID(), "a restored cluster has no agent")
+	assert.Nil(t, c.RuntimeAgentPrincipalID(), "a restored cluster has no runtime agent")
 	assert.Equal(t, domT2, c.UpdatedAt())
 	events = c.PullEvents()
 	require.Len(t, events, 1)
@@ -314,7 +314,7 @@ func TestClusterArchiveAndRestore(t *testing.T) {
 func TestClusterSnapshotCopies(t *testing.T) {
 	clock.Fix(t, domT0)
 	props := domClusterProps()
-	props.AgentCapabilities = map[string]any{
+	props.RuntimeAgentCapabilities = map[string]any{
 		"agent_version": "1.4.0",
 		"deployers":     []any{"helm"},
 		"watch":         map[string]any{"mode": "cluster"},
@@ -323,19 +323,19 @@ func TestClusterSnapshotCopies(t *testing.T) {
 	require.NoError(t, err)
 
 	snapshot := c.Snapshot()
-	snapshot.AgentCapabilities["agent_version"] = "changed"
-	snapshot.AgentCapabilities["deployers"].([]any)[0] = "changed"
-	snapshot.AgentCapabilities["watch"].(map[string]any)["mode"] = "changed"
-	assert.Equal(t, "1.4.0", c.AgentCapabilities()["agent_version"], "the snapshot cannot change the cluster")
-	assert.Equal(t, []any{"helm"}, c.AgentCapabilities()["deployers"], "nor through a nested list")
-	assert.Equal(t, map[string]any{"mode": "cluster"}, c.AgentCapabilities()["watch"], "nor through a nested object")
+	snapshot.RuntimeAgentCapabilities["agent_version"] = "changed"
+	snapshot.RuntimeAgentCapabilities["deployers"].([]any)[0] = "changed"
+	snapshot.RuntimeAgentCapabilities["watch"].(map[string]any)["mode"] = "changed"
+	assert.Equal(t, "1.4.0", c.RuntimeAgentCapabilities()["agent_version"], "the snapshot cannot change the cluster")
+	assert.Equal(t, []any{"helm"}, c.RuntimeAgentCapabilities()["deployers"], "nor through a nested list")
+	assert.Equal(t, map[string]any{"mode": "cluster"}, c.RuntimeAgentCapabilities()["watch"], "nor through a nested object")
 
-	capabilities := c.AgentCapabilities()
+	capabilities := c.RuntimeAgentCapabilities()
 	capabilities["agent_version"] = "changed"
 	capabilities["deployers"].([]any)[0] = "changed"
-	assert.Equal(t, "1.4.0", c.AgentCapabilities()["agent_version"], "the getter cannot change the cluster")
-	assert.Equal(t, []any{"helm"}, c.AgentCapabilities()["deployers"], "nor through a nested list")
+	assert.Equal(t, "1.4.0", c.RuntimeAgentCapabilities()["agent_version"], "the getter cannot change the cluster")
+	assert.Equal(t, []any{"helm"}, c.RuntimeAgentCapabilities()["deployers"], "nor through a nested list")
 
-	props.AgentCapabilities["agent_version"] = "changed"
-	assert.Equal(t, "1.4.0", c.AgentCapabilities()["agent_version"], "the constructor copies what it is given")
+	props.RuntimeAgentCapabilities["agent_version"] = "changed"
+	assert.Equal(t, "1.4.0", c.RuntimeAgentCapabilities()["agent_version"], "the constructor copies what it is given")
 }

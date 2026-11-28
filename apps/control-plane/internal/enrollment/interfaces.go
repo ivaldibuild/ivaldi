@@ -49,7 +49,7 @@ type CreateInput struct {
 }
 
 // IssuedEnrolment is a new single-use enrolment token, and how to install
-// the agent that redeems it.
+// the runtime agent that redeems it.
 type IssuedEnrolment struct {
 	ClusterID string           `json:"cluster_id"`
 	Method    CredentialMethod `json:"method"`
@@ -60,7 +60,7 @@ type IssuedEnrolment struct {
 }
 
 // InstallDetails is what the onboarding guide shows to connect a cluster. It
-// names the control plane and the agent chart, and the credential methods
+// names the control plane and the runtime agent chart, and the credential methods
 // this control plane accepts.
 type InstallDetails struct {
 	ServerURL       string   `json:"server_url"`
@@ -79,7 +79,7 @@ type RedeemInput struct {
 }
 
 // Redeemed is the credential a workload got at enrolment. It names the
-// Cluster and Organization so the agent can keep them in its state Secret.
+// Cluster and Organization so the runtime agent can keep them in its state Secret.
 type Redeemed struct {
 	OrganizationID      string                     `json:"organization_id"`
 	ClusterID           string                     `json:"cluster_id"`
@@ -99,29 +99,29 @@ type Renewed struct {
 	PreviousExpiresAt *time.Time                 `json:"previous_expires_at"`
 }
 
-// AgentStatus describes the agent enrolled for a Cluster.
-type AgentStatus struct {
-	ClusterID           string                      `json:"cluster_id"`
-	AgentPrincipalID    *string                     `json:"agent_principal_id"`
-	Component           iam.WorkloadComponent       `json:"component"`
-	CredentialKind      *iam.WorkloadCredentialKind `json:"credential_kind"`
-	CredentialExpiresAt *time.Time                  `json:"credential_expires_at"`
-	Status              string                      `json:"status"`
-	LastSeenAt          *time.Time                  `json:"last_seen_at"`
-	RedeemedAt          *time.Time                  `json:"redeemed_at"`
-	AgentVersion        string                      `json:"agent_version,omitempty"`
-	KubernetesVersion   string                      `json:"kubernetes_version,omitempty"`
+// RuntimeAgentStatus describes the runtime agent enrolled for a Cluster.
+type RuntimeAgentStatus struct {
+	ClusterID               string                      `json:"cluster_id"`
+	RuntimeAgentPrincipalID *string                     `json:"runtime_agent_principal_id"`
+	Component               iam.WorkloadComponent       `json:"component"`
+	CredentialKind          *iam.WorkloadCredentialKind `json:"credential_kind"`
+	CredentialExpiresAt     *time.Time                  `json:"credential_expires_at"`
+	Status                  string                      `json:"status"`
+	LastSeenAt              *time.Time                  `json:"last_seen_at"`
+	RedeemedAt              *time.Time                  `json:"redeemed_at"`
+	RuntimeAgentVersion     string                      `json:"runtime_agent_version,omitempty"`
+	KubernetesVersion       string                      `json:"kubernetes_version,omitempty"`
 	// LastFailure is the last refused enrolment for the Cluster, so the
 	// person enrolling can see why without reading server logs.
-	LastFailure *delivery.AgentFailure `json:"last_failure,omitempty"`
+	LastFailure *delivery.RuntimeAgentFailure `json:"last_failure,omitempty"`
 }
 
 // Clusters is the delivery capability's Cluster repository, narrowed to what
-// enrolment needs. A Cluster's agent is the only thing enrolment assigns.
+// enrolment needs. A Cluster's runtime agent is the only thing enrolment assigns.
 type Clusters interface {
 	GetCluster(ctx context.Context, organizationID, clusterID string) (*delivery.Cluster, error)
 	GetClusterForUpdate(ctx context.Context, organizationID, clusterID string) (*delivery.Cluster, error)
-	GetClusterByAgentPrincipalID(ctx context.Context, organizationID, principalID string) (*delivery.Cluster, error)
+	GetClusterByRuntimeAgentPrincipalID(ctx context.Context, organizationID, principalID string) (*delivery.Cluster, error)
 	UpdateCluster(ctx context.Context, c *delivery.Cluster) error
 }
 
@@ -130,5 +130,5 @@ type Service interface {
 	Create(ctx context.Context, actor identity.Actor, in CreateInput) (*IssuedEnrolment, error)
 	Redeem(ctx context.Context, in RedeemInput) (*Redeemed, error)
 	Renew(ctx context.Context, caller identity.Caller) (*Renewed, error)
-	Status(ctx context.Context, actor identity.Actor, organizationID, clusterID string) (*AgentStatus, error)
+	Status(ctx context.Context, actor identity.Actor, organizationID, clusterID string) (*RuntimeAgentStatus, error)
 }

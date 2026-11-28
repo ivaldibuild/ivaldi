@@ -543,7 +543,7 @@ func secretAssignment(id string) apiclient.DeploymentAssignment {
 	a := applyingAssignment(id)
 	a.Apply.Secrets = []apiclient.AssignmentSecret{{
 		Name: "DB_PASSWORD", DeliverAs: apiclient.AssignmentSecretDeliverAsValue,
-		Store: apiclient.StoreSettings{Id: "sst_1", Kind: apiclient.StoreSettingsKindKubernetes, Access: apiclient.StoreAccess{Mode: apiclient.StoreAccessModeAgent}},
+		Store: apiclient.StoreSettings{Id: "sst_1", Kind: apiclient.StoreSettingsKindKubernetes, Access: apiclient.StoreAccess{Mode: apiclient.StoreAccessModeRuntimeAgent}},
 		Ref:   apiclient.SecretRef{Path: "db"},
 	}}
 	return a

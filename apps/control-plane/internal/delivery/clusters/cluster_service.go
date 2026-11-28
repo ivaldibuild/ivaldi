@@ -27,7 +27,7 @@ type ClusterServiceOption func(*options)
 
 type options struct {
 	clusters delivery.ClusterRepository
-	revoker  delivery.AgentRevoker
+	revoker  delivery.RuntimeAgentRevoker
 	authz    authorization.Authorizer
 	writer   change.Writer
 }
@@ -36,9 +36,9 @@ func WithClusterRepo(r delivery.ClusterRepository) ClusterServiceOption {
 	return func(o *options) { o.clusters = r }
 }
 
-// WithAgentRevoker makes archiving a Cluster suspend its agent and revoke its
+// WithRuntimeAgentRevoker makes archiving a Cluster suspend its runtime agent and revoke its
 // credentials in the same transaction.
-func WithAgentRevoker(r delivery.AgentRevoker) ClusterServiceOption {
+func WithRuntimeAgentRevoker(r delivery.RuntimeAgentRevoker) ClusterServiceOption {
 	return func(o *options) { o.revoker = r }
 }
 func WithAuthorizer(a authorization.Authorizer) ClusterServiceOption {
@@ -70,7 +70,7 @@ func NewClusterService(opts ...ClusterServiceOption) (delivery.ClusterService, e
 		ok   bool
 	}{
 		{"ClusterRepo", o.clusters != nil},
-		{"AgentRevoker", o.revoker != nil},
+		{"RuntimeAgentRevoker", o.revoker != nil},
 		{"Authorizer", o.authz != nil},
 	}
 	for _, r := range required {
@@ -89,7 +89,7 @@ func NewClusterService(opts ...ClusterServiceOption) (delivery.ClusterService, e
 // commits each change with its events and audit record.
 type service struct {
 	clusters delivery.ClusterRepository
-	revoker  delivery.AgentRevoker
+	revoker  delivery.RuntimeAgentRevoker
 	w        change.Writer
 }
 
@@ -149,8 +149,8 @@ func (s *service) UpdateCluster(ctx context.Context, actor identity.Actor, organ
 	})
 }
 
-// ArchiveCluster archives a Cluster, suspends its agent, and revokes the
-// agent's credentials, all in one transaction. Archiving an archived Cluster
+// ArchiveCluster archives a Cluster, suspends its runtime agent, and revokes the
+// runtime agent's credentials, all in one transaction. Archiving an archived Cluster
 // does nothing.
 func (s *service) ArchiveCluster(ctx context.Context, actor identity.Actor, organizationID, clusterID string) (*delivery.Cluster, error) {
 	var out *delivery.Cluster
@@ -174,8 +174,8 @@ func (s *service) ArchiveCluster(ctx context.Context, actor identity.Actor, orga
 			return fmt.Errorf("archive cluster %s: %w", clusterID, err)
 		}
 		if principal != nil {
-			if err := s.revoker.RevokeAgent(ctx, organizationID, *principal); err != nil {
-				return fmt.Errorf("revoke the agent of cluster %s: %w", clusterID, err)
+			if err := s.revoker.RevokeRuntimeAgent(ctx, organizationID, *principal); err != nil {
+				return fmt.Errorf("revoke the runtime agent of cluster %s: %w", clusterID, err)
 			}
 		}
 		if err := s.w.Events(ctx, delivery.AggregateCluster, c.ID(), c); err != nil {
@@ -192,7 +192,7 @@ func (s *service) ArchiveCluster(ctx context.Context, actor identity.Actor, orga
 	return out, nil
 }
 
-// RestoreCluster restores an archived Cluster. It has no agent until a new
+// RestoreCluster restores an archived Cluster. It has no runtime agent until a new
 // enrolment token is redeemed. Restoring an active Cluster does nothing.
 func (s *service) RestoreCluster(ctx context.Context, actor identity.Actor, organizationID, clusterID string) (*delivery.Cluster, error) {
 	var out *delivery.Cluster

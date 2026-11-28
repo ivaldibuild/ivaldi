@@ -1,6 +1,6 @@
 package delivery
 
-// DeployerKind names how an agent applies a Release. Helm is the only
+// DeployerKind names how a runtime agent applies a Release. Helm is the only
 // deployer so far; Argo CD and Flux add their own value and sub-object
 // without changing the rest of the assignment.
 type DeployerKind string
@@ -22,7 +22,7 @@ type ApplyAssignment struct {
 	// Images are the images to run, by the Application's artifact name.
 	Images map[string]AssignmentImage `json:"images"`
 	// Variables are the winning values for this Target. Secrets are fetched
-	// by the agent, not carried here.
+	// by the runtime agent, not carried here.
 	Variables []AssignmentVariable `json:"variables"`
 	Secrets   []AssignmentSecret   `json:"secrets"`
 	// Helm is set when Deployer is helm.
@@ -45,7 +45,7 @@ type AssignmentImage struct {
 
 // HelmApply is the Helm deployer's settings.
 type HelmApply struct {
-	// ReleaseName is the Helm release the agent installs or upgrades.
+	// ReleaseName is the Helm release the runtime agent installs or upgrades.
 	ReleaseName string `json:"release_name"`
 }
 
@@ -85,7 +85,7 @@ type AssignmentVariable struct {
 	Value string `json:"value"`
 }
 
-// AssignmentSecret is one secret variable the agent resolves.
+// AssignmentSecret is one secret variable the runtime agent resolves.
 type AssignmentSecret struct {
 	// Name is the variable's name and the Kubernetes Secret key it becomes.
 	Name       string            `json:"name"`
@@ -98,7 +98,7 @@ type AssignmentSecret struct {
 	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
-// StoreKind names a secret manager the agent can read.
+// StoreKind names a secret manager the runtime agent can read.
 type StoreKind string
 
 const (
@@ -109,7 +109,7 @@ const (
 	StoreInfisical         StoreKind = "infisical"
 )
 
-// StoreSettings is where a secret store is, and how the agent opens it, for
+// StoreSettings is where a secret store is, and how the runtime agent opens it, for
 // one Deployment. It never carries a credential.
 type StoreSettings struct {
 	ID         string           `json:"id"`
@@ -122,27 +122,27 @@ type StoreSettings struct {
 	Infisical  *InfisicalStore  `json:"infisical,omitempty"`
 }
 
-// StoreAccessMode is how the agent opens a store.
+// StoreAccessMode is how the runtime agent opens a store.
 type StoreAccessMode string
 
 const (
-	// StoreAccessAgent: with the agent's own identity, or a credential its
+	// StoreAccessRuntimeAgent: with the runtime agent's own identity, or a credential its
 	// operator configured under the name the access gives.
-	StoreAccessAgent StoreAccessMode = "agent"
+	StoreAccessRuntimeAgent StoreAccessMode = "runtime_agent"
 	// StoreAccessFederated: with a JWT the control plane grants for the
-	// Deployment, which the agent exchanges at the store.
+	// Deployment, which the runtime agent exchanges at the store.
 	StoreAccessFederated StoreAccessMode = "federated"
 	// StoreAccessBrokered: with a credential the control plane mints for
-	// the Deployment, which the agent uses as it is.
+	// the Deployment, which the runtime agent uses as it is.
 	StoreAccessBrokered StoreAccessMode = "brokered"
 )
 
-// StoreAuthMethod is how the agent logs in to a store whose kind has
+// StoreAuthMethod is how the runtime agent logs in to a store whose kind has
 // several ways to, in its mode. Only infisical has several.
 type StoreAuthMethod string
 
 const (
-	// StoreAuthKubernetes: with the agent's service-account token.
+	// StoreAuthKubernetes: with the runtime agent's service-account token.
 	StoreAuthKubernetes StoreAuthMethod = "kubernetes"
 	// StoreAuthUniversal: with the client ID and secret in a named
 	// credential.
@@ -152,25 +152,25 @@ const (
 	StoreAuthJWT  StoreAuthMethod = "jwt"
 )
 
-// StoreAccess is how the agent opens a store, and that mode's settings.
+// StoreAccess is how the runtime agent opens a store, and that mode's settings.
 type StoreAccess struct {
-	Mode StoreAccessMode `json:"mode" enum:"agent,federated,brokered"`
-	// Method is, for infisical, how the agent logs in.
+	Mode StoreAccessMode `json:"mode" enum:"runtime_agent,federated,brokered"`
+	// Method is, for infisical, how the runtime agent logs in.
 	Method StoreAuthMethod `json:"method,omitempty" enum:"kubernetes,universal_auth,oidc,jwt"`
-	// RoleARN is, for aws_secrets_manager, assumed on top of the agent's
+	// RoleARN is, for aws_secrets_manager, assumed on top of the runtime agent's
 	// own AWS identity, or with the federated JWT.
 	RoleARN string `json:"role_arn,omitempty"`
-	// Role is, for vault, the auth role the agent logs in as.
+	// Role is, for vault, the auth role the runtime agent logs in as.
 	Role string `json:"role,omitempty"`
 	// AuthMount is, for vault, the auth method's mount; empty means
-	// "kubernetes" in agent mode and "jwt" in federated mode.
+	// "kubernetes" in runtime_agent mode and "jwt" in federated mode.
 	AuthMount string `json:"auth_mount,omitempty"`
-	// Credential is, for doppler in agent mode and infisical with
-	// universal_auth, the name of a credential the agent's operator
+	// Credential is, for doppler in runtime_agent mode and infisical with
+	// universal_auth, the name of a credential the runtime agent's operator
 	// configured.
 	Credential string `json:"credential,omitempty"`
 	// IdentityID is, for doppler in federated mode, the service account
-	// identity the agent exchanges the JWT with; for infisical, the machine
+	// identity the runtime agent exchanges the JWT with; for infisical, the machine
 	// identity it logs in as.
 	IdentityID string `json:"identity_id,omitempty"`
 }

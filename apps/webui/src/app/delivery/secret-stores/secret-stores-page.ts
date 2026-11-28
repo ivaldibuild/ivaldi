@@ -26,7 +26,7 @@ import { StoreCredential } from './store-credential';
 import { SecretStoreForm } from './store-form';
 
 /**
- * The Workspace's Secret Stores: the secret managers its Clusters' agents read secret variables
+ * The Workspace's Secret Stores: the secret managers its Clusters' runtime agents read secret variables
  * from. A store says where secrets are, how it is opened, and which Environments may read them.
  * It never holds a secret; a brokered store's minting credential is kept encrypted and never
  * shown again.

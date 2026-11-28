@@ -39,19 +39,19 @@ const (
 	maxScopeNames          = 50
 	maxSecretPathLength    = 512
 	maxSecretFieldLength   = 255
-	// maxClusterCapabilitiesBytes bounds the facts an agent reports about
+	// maxClusterCapabilitiesBytes bounds the facts a runtime agent reports about
 	// itself, so a malformed or hostile report cannot fill a row.
 	maxClusterCapabilitiesBytes = 64 * 1024
-	// maxAgentFailureReasonLength bounds the explanation shown to whoever is
-	// enrolling a Cluster's agent.
-	maxAgentFailureReasonLength = 512
-	// maxCapabilityReasonLength bounds why an agent says it cannot observe or
+	// maxRuntimeAgentFailureReasonLength bounds the explanation shown to whoever is
+	// enrolling a Cluster's runtime agent.
+	maxRuntimeAgentFailureReasonLength = 512
+	// maxCapabilityReasonLength bounds why a runtime agent says it cannot observe or
 	// execute in a Target's namespace.
 	maxCapabilityReasonLength = 512
 )
 
 // AssignmentPageSize is how many in-flight Deployments are read per query
-// when listing a Target agent's assignments.
+// when listing a Target runtime agent's assignments.
 const AssignmentPageSize = 100
 
 // Aggregate types name the domain objects that raise events. An envelope
@@ -97,7 +97,7 @@ const (
 	// Deployments. Both follow the Application or the Target's Environment.
 	PermissionDeploymentRead   = "deployment.read"
 	PermissionDeploymentCreate = "deployment.create"
-	// PermissionClusterRead reads Clusters and their agent status on the
+	// PermissionClusterRead reads Clusters and their runtime agent status on the
 	// Organization; PermissionClusterManage creates, changes, archives, and
 	// restores them, and creates their enrolment tokens.
 	PermissionClusterRead   = "cluster.read"
@@ -223,11 +223,11 @@ const (
 	EventTargetArchived = "target.archived"
 	EventTargetRestored = "target.restored"
 
-	EventClusterCreated       = "cluster.created"
-	EventClusterUpdated       = "cluster.updated"
-	EventClusterAgentAssigned = "cluster.agent_assigned"
-	EventClusterArchived      = "cluster.archived"
-	EventClusterRestored      = "cluster.restored"
+	EventClusterCreated              = "cluster.created"
+	EventClusterUpdated              = "cluster.updated"
+	EventClusterRuntimeAgentAssigned = "cluster.runtime_agent_assigned"
+	EventClusterArchived             = "cluster.archived"
+	EventClusterRestored             = "cluster.restored"
 
 	EventVariableCreated   = "variable.created"
 	EventVariableUpdated   = "variable.updated"

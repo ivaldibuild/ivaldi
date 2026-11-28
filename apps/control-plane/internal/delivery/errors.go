@@ -31,13 +31,13 @@ var (
 	ErrDefaultChannel = errors.New("not allowed on the default channel")
 	// ErrInactiveTeam means the owning Team does not exist, is inactive, or is in another Organization.
 	ErrInactiveTeam = errors.New("team is not an active team in the organization")
-	// ErrNotClusterAgent means the caller is not the runtime agent that serves the Cluster.
-	ErrNotClusterAgent = errors.New("not the cluster's agent")
+	// ErrNotRuntimeAgent means the caller is not the runtime agent that serves the Cluster.
+	ErrNotRuntimeAgent = errors.New("not the cluster's runtime agent")
 	// ErrNamespaceTaken means another active Target already uses the
 	// namespace in the same Cluster.
 	ErrNamespaceTaken = errors.New("namespace already has an active target in the cluster")
 	// ErrIdentityInUse means the workload identity enrolling already serves
-	// another active Cluster, which would leave that Cluster without an agent.
+	// another active Cluster, which would leave that Cluster without a runtime agent.
 	ErrIdentityInUse = errors.New("workload identity already serves another cluster")
 	// ErrReleaseStatus means the Release's status does not allow the change,
 	// such as publishing a Release that is already published.
@@ -47,8 +47,8 @@ var (
 	// ErrDeploymentInFlight means another Deployment of the Application to
 	// the Target is still in flight.
 	ErrDeploymentInFlight = errors.New("another deployment is in flight")
-	// ErrNotDeploymentAgent means the caller is not the Target's assigned agent.
-	ErrNotDeploymentAgent = errors.New("not the deployment target's agent")
+	// ErrNotDeploymentRuntimeAgent means the caller is not the Target's assigned runtime agent.
+	ErrNotDeploymentRuntimeAgent = errors.New("not the deployment target's runtime agent")
 	// ErrBuildConflict means a report gives a Build a commit other than the
 	// one it was built from.
 	ErrBuildConflict = errors.New("conflicts with the recorded build")

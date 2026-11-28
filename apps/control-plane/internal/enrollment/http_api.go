@@ -30,15 +30,15 @@ var bearer = []map[string][]string{{api.BearerAuth: {}}}
 func (c *Controller) RegisterRoutes(h huma.API) {
 	register(h, "create-cluster-enrolment", http.MethodPost, "/clusters/{cluster_id}/enrolments",
 		"Create a single-use enrolment token for a Cluster's runtime agent", http.StatusCreated, c.Create)
-	register(h, "get-cluster-agent", http.MethodGet, "/clusters/{cluster_id}/agent",
-		"Get the Cluster's agent and credential status", 0, c.Status)
-	register(h, "renew-workload-credential", http.MethodPost, "/agent/credentials/renew",
+	register(h, "get-cluster-runtime-agent", http.MethodGet, "/clusters/{cluster_id}/runtime-agent",
+		"Get the Cluster's runtime agent and credential status", 0, c.Status)
+	register(h, "renew-workload-credential", http.MethodPost, "/runtime-agent/credentials/renew",
 		"Renew the credential that authenticated the workload", 0, c.Renew)
 
 	huma.Register(h, huma.Operation{
 		OperationID:   "redeem-cluster-enrolment",
 		Method:        http.MethodPost,
-		Path:          "/agent/enrolments/redeem",
+		Path:          "/runtime-agent/enrolments/redeem",
 		Summary:       "Redeem a Cluster enrolment token for a workload credential",
 		Tags:          []string{"enrolment"},
 		DefaultStatus: http.StatusCreated,
@@ -54,9 +54,9 @@ func register[I, O any](h huma.API, id, method, path, summary string, status int
 }
 
 type CreateRequest struct {
-	ClusterID string `path:"cluster_id" doc:"The Cluster the agent will serve"`
+	ClusterID string `path:"cluster_id" doc:"The Cluster the runtime agent will serve"`
 	Body      struct {
-		Method string `json:"method" required:"true" enum:"bearer,mtls,kubernetes" doc:"How the agent will authenticate"`
+		Method string `json:"method" required:"true" enum:"bearer,mtls,kubernetes" doc:"How the runtime agent will authenticate"`
 	}
 }
 
@@ -71,7 +71,7 @@ type ClusterRequest struct {
 type RedeemRequest struct {
 	Body struct {
 		Token           string `json:"token" required:"true" minLength:"1" doc:"The single-use enrolment token"`
-		Method          string `json:"method" required:"true" enum:"bearer,mtls,kubernetes" doc:"How the agent will authenticate"`
+		Method          string `json:"method" required:"true" enum:"bearer,mtls,kubernetes" doc:"How the runtime agent will authenticate"`
 		KubernetesToken string `json:"kubernetes_token,omitempty" required:"false" doc:"The projected service-account token, for kubernetes"`
 	}
 }
@@ -92,8 +92,8 @@ type RenewedResponse struct {
 	Body api.Response[Renewed]
 }
 
-type AgentStatusResponse struct {
-	Body api.Response[AgentStatus]
+type RuntimeAgentStatusResponse struct {
+	Body api.Response[RuntimeAgentStatus]
 }
 
 func caller(ctx context.Context) (identity.Caller, error) {
@@ -116,7 +116,7 @@ func (c *Controller) Create(ctx context.Context, req *CreateRequest) (*Enrolment
 	return &EnrolmentResponse{Body: api.SuccessResponse(nil, *out)}, nil
 }
 
-func (c *Controller) Status(ctx context.Context, req *ClusterRequest) (*AgentStatusResponse, error) {
+func (c *Controller) Status(ctx context.Context, req *ClusterRequest) (*RuntimeAgentStatusResponse, error) {
 	who, err := caller(ctx)
 	if err != nil {
 		return nil, err
@@ -125,7 +125,7 @@ func (c *Controller) Status(ctx context.Context, req *ClusterRequest) (*AgentSta
 	if err != nil {
 		return nil, translateToHttpError(ctx, err)
 	}
-	return &AgentStatusResponse{Body: api.SuccessResponse(nil, *out)}, nil
+	return &RuntimeAgentStatusResponse{Body: api.SuccessResponse(nil, *out)}, nil
 }
 
 func (c *Controller) Redeem(ctx context.Context, req *RedeemRequest) (*RedeemedResponse, error) {
@@ -177,7 +177,7 @@ func translateToHttpError(ctx context.Context, err error) error {
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, delivery.ErrIdentityInUse):
 		return huma.Error409Conflict("this workload identity already serves another cluster")
-	case errors.Is(err, delivery.ErrNotClusterAgent):
+	case errors.Is(err, delivery.ErrNotRuntimeAgent):
 		return huma.Error403Forbidden(err.Error())
 	case errors.Is(err, identity.ErrInvalidToken):
 		return huma.Error401Unauthorized("the credential is not valid")

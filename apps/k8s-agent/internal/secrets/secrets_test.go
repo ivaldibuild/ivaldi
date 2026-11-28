@@ -94,7 +94,7 @@ func newTestResolver(t *testing.T, kube *fake.Clientset) (*resolver, *Masker, Fi
 }
 
 func agentMode(credential *string) apiclient.StoreAccess {
-	return apiclient.StoreAccess{Mode: apiclient.StoreAccessModeAgent, Credential: credential}
+	return apiclient.StoreAccess{Mode: apiclient.StoreAccessModeRuntimeAgent, Credential: credential}
 }
 
 func kubernetesSecret(name, field string, fingerprint *string) apiclient.AssignmentSecret {
@@ -240,7 +240,7 @@ func TestResolver_OnlyLogsInToAVaultItsOperatorListed(t *testing.T) {
 	secret := apiclient.AssignmentSecret{
 		Name: "Api.Key", DeliverAs: apiclient.AssignmentSecretDeliverAsSecret,
 		Store: apiclient.StoreSettings{Id: "sst_1", Kind: apiclient.StoreSettingsKindVault,
-			Access: apiclient.StoreAccess{Mode: apiclient.StoreAccessModeAgent, Role: new("ivaldi")},
+			Access: apiclient.StoreAccess{Mode: apiclient.StoreAccessModeRuntimeAgent, Role: new("ivaldi")},
 			Vault:  &apiclient.VaultStore{Address: vault.URL, Mount: "kv"}},
 		Ref: apiclient.SecretRef{Path: "api"},
 	}
@@ -259,9 +259,9 @@ func TestResolver_OnlyLogsInToAVaultItsOperatorListed(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, 1, logins, "a listed address is logged in to")
 	assert.Contains(t, r.cfg.StoreKinds(), "vault")
-	assert.Equal(t, []string{"agent"}, r.cfg.StoreModes(), "without a way to ask for grants, agent mode only")
+	assert.Equal(t, []string{"runtime_agent"}, r.cfg.StoreModes(), "without a way to ask for grants, runtime_agent mode only")
 	r.cfg.Grants = func(context.Context, string) ([]apiclient.GrantView, error) { return nil, nil }
-	assert.Equal(t, []string{"agent", "federated", "brokered"}, r.cfg.StoreModes())
+	assert.Equal(t, []string{"runtime_agent", "federated", "brokered"}, r.cfg.StoreModes())
 }
 
 // A store names a credential, never where it is kept: the agent reads only

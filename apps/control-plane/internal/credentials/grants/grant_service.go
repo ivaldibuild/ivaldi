@@ -1,5 +1,5 @@
-// Package grants grants a Cluster's agent access to the Secret Stores a
-// Deployment reads (ADR 0017). The agent names only the Deployment: the
+// Package grants grants a Cluster's runtime agent access to the Secret Stores a
+// Deployment reads (ADR 0017). The runtime agent names only the Deployment: the
 // control plane works out which stores its secrets are in, checks them
 // again, and grants each store in a mode that needs one. Every grant is
 // recorded and audited; what is granted never is.
@@ -61,9 +61,9 @@ type service struct {
 
 func (s *service) Grant(ctx context.Context, caller identity.Caller, deploymentID string) ([]Grant, error) {
 	if caller.Actor.Kind != identity.ActorWorkload {
-		return nil, delivery.ErrNotClusterAgent
+		return nil, delivery.ErrNotRuntimeAgent
 	}
-	// Built as the agent's assignment is, so the stores are the ones its
+	// Built as the runtime agent's assignment is, so the stores are the ones its
 	// secrets name, checked again: still active, allowed for the
 	// Environment, and usable on this installation.
 	a, err := s.assignments.GetDeploymentAssignment(ctx, caller.Actor, caller.OrganizationID, deploymentID)
@@ -233,7 +233,7 @@ func (s *service) mint(ctx context.Context, organizationID, deploymentID string,
 }
 
 // revoke revokes what a failed call minted, where the store can. A failure
-// is left to the credential's expiry: the agent was given nothing.
+// is left to the credential's expiry: the runtime agent was given nothing.
 func (s *service) revoke(ctx context.Context, minted []revocation) {
 	for _, r := range minted {
 		_, _ = s.broker.Revoke(context.WithoutCancel(ctx), credentials.RevokeRequest{
@@ -245,11 +245,11 @@ func (s *service) revoke(ctx context.Context, minted []revocation) {
 // record saves the grants and an audit record for each, never what was
 // granted.
 func (s *service) record(ctx context.Context, caller identity.Caller, deploymentID string, records []*credentials.SecretStoreGrant) error {
-	// The agent is authenticated by its workload credential, not a grant
+	// The runtime agent is authenticated by its workload credential, not a grant
 	// of IAM's, but each record still carries the decision that allowed it.
 	decision := authorization.Decision{
 		ID: authorization.NewDecisionID(), Outcome: authorization.OutcomeAllow,
-		Reason: "the cluster's agent asked for the secret stores its applying deployment reads",
+		Reason: "the cluster's runtime agent asked for the secret stores its applying deployment reads",
 	}
 	ctx = authorization.WithDecision(ctx, "", decision)
 	return s.w.Tx.WithinTx(ctx, func(ctx context.Context) error {

@@ -37,7 +37,7 @@ func (s state) clone() state {
 }
 
 // store fakes the Cluster repository and the transactor. auditLog,
-// outboxLog, and revoker fake the recorders and the agent revoker.
+// outboxLog, and revoker fake the recorders and the runtime agent revoker.
 type store struct {
 	state
 }
@@ -64,17 +64,17 @@ func (s *store) WithinTx(ctx context.Context, fn func(context.Context) error) er
 
 func rebuildCluster(snapshot delivery.ClusterSnapshot) *delivery.Cluster {
 	return must(delivery.NewCluster(delivery.NewClusterProps{
-		OrganizationID:    snapshot.OrganizationID,
-		Slug:              snapshot.Slug,
-		DisplayName:       snapshot.DisplayName,
-		Runtime:           snapshot.Runtime,
-		AgentPrincipalID:  snapshot.AgentPrincipalID,
-		AgentCapabilities: snapshot.AgentCapabilities,
-		AgentLastFailure:  snapshot.AgentLastFailure,
-		LastReportedAt:    snapshot.LastReportedAt,
-		CreatedAt:         &snapshot.CreatedAt,
-		UpdatedAt:         &snapshot.UpdatedAt,
-		DeletedAt:         snapshot.DeletedAt,
+		OrganizationID:           snapshot.OrganizationID,
+		Slug:                     snapshot.Slug,
+		DisplayName:              snapshot.DisplayName,
+		Runtime:                  snapshot.Runtime,
+		RuntimeAgentPrincipalID:  snapshot.RuntimeAgentPrincipalID,
+		RuntimeAgentCapabilities: snapshot.RuntimeAgentCapabilities,
+		RuntimeAgentLastFailure:  snapshot.RuntimeAgentLastFailure,
+		LastReportedAt:           snapshot.LastReportedAt,
+		CreatedAt:                &snapshot.CreatedAt,
+		UpdatedAt:                &snapshot.UpdatedAt,
+		DeletedAt:                snapshot.DeletedAt,
 	}, &snapshot.ID))
 }
 
@@ -114,10 +114,10 @@ func (s *store) GetClusterBySlug(_ context.Context, organizationID, slug string)
 	return nil, delivery.ErrNotFound
 }
 
-func (s *store) GetClusterByAgentPrincipalID(_ context.Context, organizationID, principalID string) (*delivery.Cluster, error) {
+func (s *store) GetClusterByRuntimeAgentPrincipalID(_ context.Context, organizationID, principalID string) (*delivery.Cluster, error) {
 	for _, snapshot := range s.clusters {
 		if snapshot.OrganizationID == organizationID && snapshot.DeletedAt == nil &&
-			snapshot.AgentPrincipalID != nil && *snapshot.AgentPrincipalID == principalID {
+			snapshot.RuntimeAgentPrincipalID != nil && *snapshot.RuntimeAgentPrincipalID == principalID {
 			return rebuildCluster(snapshot), nil
 		}
 	}
@@ -173,7 +173,7 @@ func (a auditLog) Record(_ context.Context, e audit.Event) error {
 
 type revoker struct{ s *store }
 
-func (r revoker) RevokeAgent(_ context.Context, _, principalID string) error {
+func (r revoker) RevokeRuntimeAgent(_ context.Context, _, principalID string) error {
 	r.s.revoked = append(r.s.revoked, principalID)
 	return nil
 }
@@ -211,7 +211,7 @@ func newWorld(t *testing.T) *world {
 
 func (s *store) options(authz authorization.Authorizer) []ClusterServiceOption {
 	return []ClusterServiceOption{
-		WithClusterRepo(s), WithAgentRevoker(revoker{s}), WithAuthorizer(authz),
+		WithClusterRepo(s), WithRuntimeAgentRevoker(revoker{s}), WithAuthorizer(authz),
 		WithTransactor(s), WithOutboxRecorder(outboxLog{s}), WithAuditRecorder(auditLog{s}),
 	}
 }
@@ -223,7 +223,7 @@ func (w *world) cluster(t *testing.T, slug, agent string, archived bool) *delive
 		OrganizationID: org, Slug: slug, DisplayName: slug, Runtime: delivery.RuntimeKubernetes,
 	}
 	if agent != "" {
-		props.AgentPrincipalID = &agent
+		props.RuntimeAgentPrincipalID = &agent
 	}
 	c := must(delivery.NewCluster(props, nil))
 	if archived {

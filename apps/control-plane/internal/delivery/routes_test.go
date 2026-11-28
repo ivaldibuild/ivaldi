@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/api"
-	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/agentapi"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/applications"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/clusters"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/deployments"
@@ -16,6 +15,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/lifecycles"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/registries"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/releases"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/runtimeagentapi"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/variables"
 )
 
@@ -31,7 +31,7 @@ func TestControllersFitTogether(t *testing.T) {
 		applications.NewApplicationController(nil),
 		releases.NewReleaseController(nil),
 		deployments.NewController(nil),
-		agentapi.NewController(nil),
+		runtimeagentapi.NewController(nil),
 		variables.NewVariableController(nil),
 	} {
 		r.RegisterRoutes(h)

@@ -19,7 +19,7 @@ import (
 // Deployment and never cached across them.
 func (r *resolver) newStore(ctx context.Context, s apiclient.StoreSettings, open opening) (secretstore.Store, error) {
 	switch s.Access.Mode {
-	case apiclient.StoreAccessModeAgent:
+	case apiclient.StoreAccessModeRuntimeAgent:
 		return r.agentStore(ctx, s, open)
 	case apiclient.StoreAccessModeFederated:
 		if open.jwt == "" {

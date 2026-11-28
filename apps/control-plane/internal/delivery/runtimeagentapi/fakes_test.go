@@ -1,4 +1,4 @@
-package agentapi
+package runtimeagentapi
 
 import (
 	"context"
@@ -60,9 +60,9 @@ func (s *store) WithinTx(ctx context.Context, fn func(context.Context) error) er
 
 type fakeClusters struct{ *store }
 
-func (f fakeClusters) GetClusterByAgentPrincipalID(_ context.Context, organizationID, principalID string) (*delivery.Cluster, error) {
+func (f fakeClusters) GetClusterByRuntimeAgentPrincipalID(_ context.Context, organizationID, principalID string) (*delivery.Cluster, error) {
 	for _, c := range f.clusters {
-		if c.OrganizationID() == organizationID && c.AgentPrincipalID() != nil && *c.AgentPrincipalID() == principalID && !c.Archived() {
+		if c.OrganizationID() == organizationID && c.RuntimeAgentPrincipalID() != nil && *c.RuntimeAgentPrincipalID() == principalID && !c.Archived() {
 			return c, nil
 		}
 	}
@@ -193,7 +193,7 @@ func newWorld(t *testing.T) *world {
 	cluster := must(delivery.NewCluster(delivery.NewClusterProps{
 		OrganizationID: org, Slug: "prod-eu", DisplayName: "Prod EU", Runtime: delivery.RuntimeKubernetes,
 	}, ptr(clusterID)))
-	require.NoError(t, cluster.AssignAgent(agentID))
+	require.NoError(t, cluster.AssignRuntimeAgent(agentID))
 	other := must(delivery.NewCluster(delivery.NewClusterProps{
 		OrganizationID: org, Slug: "other", DisplayName: "Other", Runtime: delivery.RuntimeKubernetes,
 	}, ptr(otherClusterID)))
@@ -239,7 +239,7 @@ func newWorld(t *testing.T) *world {
 
 func ptr[T any](v T) *T { return &v }
 
-func agentCaller() identity.Caller {
+func runtimeAgentCaller() identity.Caller {
 	return identity.Caller{
 		Actor:          identity.Actor{PrincipalID: agentID, Kind: identity.ActorWorkload},
 		OrganizationID: org,

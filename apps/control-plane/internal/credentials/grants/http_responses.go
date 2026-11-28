@@ -7,15 +7,15 @@ import (
 )
 
 // GrantView is access to one store. Its JWT or credential is a credential:
-// the agent masks it, uses it for one Deployment's reads, and never stores
+// the runtime agent masks it, uses it for one Deployment's reads, and never stores
 // or reports it.
 type GrantView struct {
 	StoreID   string    `json:"store_id"`
 	Mode      string    `json:"mode" enum:"federated,brokered"`
 	ExpiresAt time.Time `json:"expires_at"`
-	// JWT is set for a federated grant: the agent exchanges it at the store.
+	// JWT is set for a federated grant: the runtime agent exchanges it at the store.
 	JWT string `json:"jwt,omitempty"`
-	// Credential is set for a brokered grant: the agent reads with it as it
+	// Credential is set for a brokered grant: the runtime agent reads with it as it
 	// is.
 	Credential *BrokeredCredentialView `json:"credential,omitempty"`
 }

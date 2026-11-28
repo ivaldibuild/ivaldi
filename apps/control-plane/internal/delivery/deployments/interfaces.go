@@ -16,10 +16,10 @@ type Applications interface {
 	GetChannel(ctx context.Context, organizationID, channelID string) (*delivery.Channel, error)
 	GetDefaultChannel(ctx context.Context, organizationID, applicationID string) (*delivery.Channel, error)
 	UpdatePlacementCurrent(ctx context.Context, p *delivery.Placement) error
-	// CreateArtifact records an image the agent saw that the Application did
+	// CreateArtifact records an image the runtime agent saw that the Application did
 	// not declare.
 	CreateArtifact(ctx context.Context, a *delivery.Artifact) error
-	// CreatePlacementIfAbsent records an Application the agent saw running
+	// CreatePlacementIfAbsent records an Application the runtime agent saw running
 	// on a Target, when nobody had placed it, and reports whether it inserted
 	// it. It never fails because the placement exists.
 	CreatePlacementIfAbsent(ctx context.Context, p *delivery.Placement) (bool, error)
@@ -38,11 +38,11 @@ type Targets interface {
 }
 
 // Clusters is where a Target's runtime agent lives: a Target is served by the
-// agent of the Cluster it names.
+// runtime agent of the Cluster it names.
 type Clusters interface {
 	GetCluster(ctx context.Context, organizationID, clusterID string) (*delivery.Cluster, error)
 	// GetClusterForShare is GetCluster that takes a shared lock until the
-	// transaction ends, so re-enrolment cannot change the agent meanwhile.
+	// transaction ends, so re-enrolment cannot change the runtime agent meanwhile.
 	GetClusterForShare(ctx context.Context, organizationID, clusterID string) (*delivery.Cluster, error)
 }
 

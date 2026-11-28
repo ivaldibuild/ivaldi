@@ -53,7 +53,7 @@ type options struct {
 	locks        delivery.DeploymentLocks
 	authz        authorization.Authorizer
 	writer       change.Writer
-	// heartbeat is how often a Cluster's agent must report; capabilities go
+	// heartbeat is how often a Cluster's runtime agent must report; capabilities go
 	// stale after three intervals, the same rule as a runner going offline.
 	heartbeat time.Duration
 }
@@ -491,18 +491,18 @@ func (s *service) saveStatus(ctx context.Context, actor identity.Actor, d *deliv
 }
 
 // ListClusterAssignments returns the active Deployments on any of the
-// Cluster's Targets. Only the Cluster's assigned agent may call it.
+// Cluster's Targets. Only the Cluster's assigned runtime agent may call it.
 func (s *service) ListClusterAssignments(ctx context.Context, actor identity.Actor, organizationID, clusterID string) ([]delivery.DeploymentAssignment, error) {
 	cluster, err := s.clusters.GetCluster(ctx, organizationID, clusterID)
 	if err != nil {
 		return nil, err
 	}
-	if err := requireClusterAgent(cluster, actor.PrincipalID); err != nil {
+	if err := requireRuntimeAgent(cluster, actor.PrincipalID); err != nil {
 		return nil, err
 	}
 	// The statuses are filtered in the query, not after it, so finished
 	// history never pushes in-flight work off the page, and the Cluster's
-	// Targets are matched in the same query: an agent polls this every few
+	// Targets are matched in the same query: a runtime agent polls this every few
 	// seconds, so it costs one query however many Targets the Cluster has.
 	query := delivery.ListDeploymentsQuery{
 		OrganizationID: organizationID, ClusterID: clusterID,
@@ -521,7 +521,7 @@ func (s *service) ListClusterAssignments(ctx context.Context, actor identity.Act
 			if errors.As(err, &unassignable) {
 				// One Deployment that can no longer be applied, such as one
 				// whose placement lost its apply config mid-flight, must not
-				// cut the agent off from every other Target: it fails, and
+				// cut the runtime agent off from every other Target: it fails, and
 				// the rest are returned.
 				if err := s.failUnassignable(ctx, d.OrganizationID(), d.ID(), unassignable.Message); err != nil {
 					return nil, err
@@ -541,7 +541,7 @@ func (s *service) ListClusterAssignments(ctx context.Context, actor identity.Act
 }
 
 // GetDeploymentAssignment returns one in-flight Deployment's assignment, for
-// the agent of the Cluster its Target is in.
+// the runtime agent of the Cluster its Target is in.
 func (s *service) GetDeploymentAssignment(ctx context.Context, actor identity.Actor, organizationID, deploymentID string) (*delivery.DeploymentAssignment, error) {
 	d, err := s.deployments.GetDeployment(ctx, organizationID, deploymentID)
 	if err != nil {
@@ -551,7 +551,7 @@ func (s *service) GetDeploymentAssignment(ctx context.Context, actor identity.Ac
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkTargetAgent(ctx, organizationID, target, actor.PrincipalID); err != nil {
+	if err := s.checkTargetRuntimeAgent(ctx, organizationID, target, actor.PrincipalID); err != nil {
 		return nil, err
 	}
 	if d.Status() != release.DeploymentApplying && d.Status() != release.DeploymentProgressing {
@@ -561,7 +561,7 @@ func (s *service) GetDeploymentAssignment(ctx context.Context, actor identity.Ac
 }
 
 // failUnassignable fails an in-flight Deployment whose assignment cannot be
-// built, recording why on its timeline. Ivaldi itself is the actor: the agent
+// built, recording why on its timeline. Ivaldi itself is the actor: the runtime agent
 // only asked for its work. A Deployment that finished meanwhile is left alone.
 func (s *service) failUnassignable(ctx context.Context, organizationID, deploymentID, reason string) error {
 	decision := authorization.Decision{
@@ -611,12 +611,12 @@ func (s *service) ReportDeployment(ctx context.Context, actor identity.Actor, in
 			return err
 		}
 		// The Target is locked so it cannot be archived mid-report, and the
-		// Cluster so re-enrolment cannot swap the agent mid-report.
+		// Cluster so re-enrolment cannot swap the runtime agent mid-report.
 		target, err := s.targets.GetTargetForUpdate(ctx, in.OrganizationID, d.TargetID())
 		if err != nil {
 			return err
 		}
-		if err := s.checkTargetAgentLocked(ctx, in.OrganizationID, target, actor.PrincipalID); err != nil {
+		if err := s.checkTargetRuntimeAgentLocked(ctx, in.OrganizationID, target, actor.PrincipalID); err != nil {
 			return err
 		}
 		event, err := delivery.NewDeploymentEvent(delivery.NewDeploymentEventProps{
@@ -663,8 +663,8 @@ func (s *service) ReportDeployment(ctx context.Context, actor identity.Actor, in
 	return s.detail(ctx, out)
 }
 
-// checkTargetAgent refuses anyone but the agent of the Target's Cluster.
-// recordSecrets stores which version of each secret the agent says it
+// checkTargetRuntimeAgent refuses anyone but the runtime agent of the Target's Cluster.
+// recordSecrets stores which version of each secret the runtime agent says it
 // resolved, with the path it read it from and a fingerprint, beside where the
 // Deployment's revision says the secret is kept. A report without secrets
 // changes nothing.
@@ -681,7 +681,7 @@ func (s *service) recordSecrets(ctx context.Context, d *delivery.Deployment, det
 		// values however the variable asks to be delivered.
 		SecretsInValues []string `json:"secrets_in_values"`
 	}
-	// The detail is the agent's to shape; one that is not an object simply
+	// The detail is the runtime agent's to shape; one that is not an object simply
 	// names no secrets.
 	if len(detail) == 0 || json.Unmarshal(detail, &reported) != nil || len(reported.Secrets) == 0 {
 		return nil
@@ -721,13 +721,13 @@ func (s *service) recordSecrets(ctx context.Context, d *delivery.Deployment, det
 		if !sent {
 			return delivery.NewErrInvalidInput(fmt.Sprintf("the report names secret %q, which the deployment was not sent", secret.Name))
 		}
-		// The agent reads the path its assignment gives, which the control
+		// The runtime agent reads the path its assignment gives, which the control
 		// plane filled in; one that read another is refused rather than
-		// recorded. An agent of an earlier version names none.
+		// recorded. A runtime agent of an earlier version names none.
 		path := paths[secret.Name]
 		if secret.Path != "" && secret.Path != path {
 			return delivery.NewErrInvalidInput(fmt.Sprintf(
-				"the agent read secret %s from %q, not from %q, the path the deployment was sent", secret.Name, secret.Path, path))
+				"the runtime agent read secret %s from %q, not from %q, the path the deployment was sent", secret.Name, secret.Path, path))
 		}
 		deliveredAs := delivery.VariableDeliverAsSecret
 		if secret.DeliveredAs == string(delivery.VariableDeliverAsValue) || slices.Contains(reported.SecretsInValues, secret.Name) {
@@ -742,9 +742,9 @@ func (s *service) recordSecrets(ctx context.Context, d *delivery.Deployment, det
 }
 
 // storeKinds returns the kinds of the stores, for a check that does not
-// concern what the agent can read.
-// readsAll is an agent that can read every one of the stores, for checking
-// a Deployment's stores again once the request has checked its agent.
+// concern what the runtime agent can read.
+// readsAll is a runtime agent that can read every one of the stores, for checking
+// a Deployment's stores again once the request has checked its runtime agent.
 func readsAll(stores map[string]delivery.SecretStoreRef) delivery.AgentSecrets {
 	var out delivery.AgentSecrets
 	for _, store := range stores {
@@ -754,30 +754,30 @@ func readsAll(stores map[string]delivery.SecretStoreRef) delivery.AgentSecrets {
 	return out
 }
 
-func (s *service) checkTargetAgent(ctx context.Context, organizationID string, target *delivery.Target, principalID string) error {
+func (s *service) checkTargetRuntimeAgent(ctx context.Context, organizationID string, target *delivery.Target, principalID string) error {
 	cluster, err := s.clusters.GetCluster(ctx, organizationID, target.ClusterID())
 	if err != nil {
 		return err
 	}
-	return requireClusterAgent(cluster, principalID)
+	return requireRuntimeAgent(cluster, principalID)
 }
 
-// checkTargetAgentLocked is checkTargetAgent that also takes a shared lock on
-// the Cluster, so a re-enrolment cannot change the agent between the check
+// checkTargetRuntimeAgentLocked is checkTargetRuntimeAgent that also takes a shared lock on
+// the Cluster, so a re-enrolment cannot change the runtime agent between the check
 // and the write. The lock is shared so a Cluster's reports do not queue
 // behind each other.
-func (s *service) checkTargetAgentLocked(ctx context.Context, organizationID string, target *delivery.Target, principalID string) error {
+func (s *service) checkTargetRuntimeAgentLocked(ctx context.Context, organizationID string, target *delivery.Target, principalID string) error {
 	cluster, err := s.clusters.GetClusterForShare(ctx, organizationID, target.ClusterID())
 	if err != nil {
 		return err
 	}
-	return requireClusterAgent(cluster, principalID)
+	return requireRuntimeAgent(cluster, principalID)
 }
 
-func requireClusterAgent(cluster *delivery.Cluster, principalID string) error {
-	agent := cluster.AgentPrincipalID()
+func requireRuntimeAgent(cluster *delivery.Cluster, principalID string) error {
+	agent := cluster.RuntimeAgentPrincipalID()
 	if agent == nil || *agent != principalID {
-		return fmt.Errorf("%w: %s does not serve cluster %s", delivery.ErrNotDeploymentAgent, principalID, cluster.ID())
+		return fmt.Errorf("%w: %s does not serve cluster %s", delivery.ErrNotDeploymentRuntimeAgent, principalID, cluster.ID())
 	}
 	return nil
 }
@@ -1111,22 +1111,22 @@ func (s *service) preflight(ctx context.Context, organizationID string, rel *del
 	if err != nil {
 		return nil, err
 	}
-	p.checks = append(p.checks, check("agent_assigned", p.cluster.AgentPrincipalID() != nil, "the target's cluster has no agent assigned"))
-	// Without an agent, agent_assigned already says why; agent_capable would
+	p.checks = append(p.checks, check("runtime_agent_assigned", p.cluster.RuntimeAgentPrincipalID() != nil, "the target's cluster has no runtime agent assigned"))
+	// Without a runtime agent, runtime_agent_assigned already says why; runtime_agent_capable would
 	// only fail again for the same cause.
-	if p.cluster.AgentPrincipalID() != nil {
-		// Only a heartbeat refreshes capabilities, so a Cluster whose agent
+	if p.cluster.RuntimeAgentPrincipalID() != nil {
+		// Only a heartbeat refreshes capabilities, so a Cluster whose runtime agent
 		// renews or reports but stops heartbeating is in contact yet stale.
-		capable, capableReason := false, "the cluster's agent has not reported recently"
+		capable, capableReason := false, "the cluster's runtime agent has not reported recently"
 		if reported := p.cluster.LastReportedAt(); reported != nil && !clock.Now().After(reported.Add(3*s.heartbeat)) {
 			capable = target.CanExecute()
 			if capable {
 				capableReason = ""
 			} else {
-				capableReason = "the cluster's agent cannot execute in this namespace"
+				capableReason = "the cluster's runtime agent cannot execute in this namespace"
 			}
 		}
-		p.checks = append(p.checks, check("agent_capable", capable, capableReason))
+		p.checks = append(p.checks, check("runtime_agent_capable", capable, capableReason))
 	}
 	inFlight, err := s.deployments.GetInFlightDeployment(ctx, organizationID, rel.ApplicationID(), targetID)
 	switch {
@@ -1149,7 +1149,7 @@ func (s *service) preflight(ctx context.Context, organizationID string, rel *del
 
 // checkVariables checks that the plan's revision of variables binds only
 // names with values, and reads secrets only from stores the Environment
-// and the cluster's agent may use.
+// and the cluster's runtime agent may use.
 func (s *service) checkVariables(ctx context.Context, p *plan, rel *delivery.Release) error {
 	resolved := s.resolve(p.variables, rel, p.target)
 	if err := refusal(&p.checks, "variables_defined", delivery.CheckBindings(resolved)); err != nil {
@@ -1178,10 +1178,10 @@ func refusal(checks *[]delivery.DeploymentCheck, name string, err error) error {
 	return nil
 }
 
-// agentSecrets returns what the Cluster's agent last said it can read
+// agentSecrets returns what the Cluster's runtime agent last said it can read
 // secrets with.
 func agentSecrets(cluster *delivery.Cluster) delivery.AgentSecrets {
-	capabilities := cluster.AgentCapabilities()
+	capabilities := cluster.RuntimeAgentCapabilities()
 	return delivery.AgentSecrets{
 		Kinds:       capabilityStrings(capabilities["secret_store_kinds"]),
 		Modes:       capabilityStrings(capabilities["secret_store_modes"]),
@@ -1189,7 +1189,7 @@ func agentSecrets(cluster *delivery.Cluster) delivery.AgentSecrets {
 	}
 }
 
-// capabilityStrings reads a list of strings from an agent's capabilities,
+// capabilityStrings reads a list of strings from a runtime agent's capabilities,
 // which hold []any once read back from the database.
 func capabilityStrings(value any) []string {
 	var out []string
@@ -1430,7 +1430,7 @@ func (s *service) assignment(ctx context.Context, d *delivery.Deployment) (*deli
 			return nil, fmt.Errorf("look up secret stores: %w", err)
 		}
 		// A store archived or narrowed since the request would leave the
-		// agent without a way to read the secret. Once applied, the agent
+		// runtime agent without a way to read the secret. Once applied, the runtime agent
 		// only watches the Deployment's health and reads no secret.
 		if d.Status() == release.DeploymentApplying {
 			if err := delivery.CheckSecretStores(resolved, stores, d.EnvironmentID(), readsAll(stores)); err != nil {
@@ -1438,8 +1438,8 @@ func (s *service) assignment(ctx context.Context, d *delivery.Deployment) (*deli
 			}
 		}
 		secrets = delivery.AssignmentSecrets(resolved, stores)
-		// The agent reads the path given, filled in here so the control
-		// plane knows exactly what it reads, and escaped so the agent's own
+		// The runtime agent reads the path given, filled in here so the control
+		// plane knows exactly what it reads, and escaped so the runtime agent's own
 		// filling in leaves it as it is.
 		paths, err := s.pathsOf(ctx, d, rel, target, env, resolved)
 		if err != nil {
@@ -1450,7 +1450,7 @@ func (s *service) assignment(ctx context.Context, d *delivery.Deployment) (*deli
 		}
 	}
 	// A rollback reads the versions the Deployment it restores read, and
-	// the agent refuses a secret whose value is no longer that one.
+	// the runtime agent refuses a secret whose value is no longer that one.
 	pins := map[string]delivery.SecretVersion{}
 	for _, pin := range restored {
 		pins[pin.Name] = pin
@@ -1535,7 +1535,7 @@ func (s *service) restoredPins(ctx context.Context, d *delivery.Deployment) ([]d
 
 // fixSecretPaths fixes where a Deployment being requested reads its secrets
 // from: each path filled in with its own values, or for a rollback the path
-// the Deployment it restores read. Fixed now, the agent's report is checked
+// the Deployment it restores read. Fixed now, the runtime agent's report is checked
 // against what was requested, whatever is renamed before it arrives.
 func (s *service) fixSecretPaths(ctx context.Context, d *delivery.Deployment, rel *delivery.Release, p *plan) error {
 	if p.variables == nil {
@@ -1643,7 +1643,7 @@ func (s *service) setCurrent(ctx context.Context, placement *delivery.Placement,
 	return s.applications.UpdatePlacementCurrent(ctx, placement)
 }
 
-// Observe records what a Cluster's agent sees running on a Target. When the
+// Observe records what a Cluster's runtime agent sees running on a Target. When the
 // images match the placement's current Release, it changes nothing and
 // returns the current Deployment; otherwise it records the missing artifacts
 // and Builds, an observed Release, and an observed Deployment, then makes it
@@ -1671,7 +1671,7 @@ func (s *service) Observe(ctx context.Context, actor identity.Actor, in delivery
 		// The Target is locked before the Cluster, the order reports, Target
 		// restores, and heartbeats use, so they cannot deadlock. The Target
 		// cannot be archived mid-observation, and the Cluster's shared lock
-		// keeps a re-enrolment from swapping the agent.
+		// keeps a re-enrolment from swapping the runtime agent.
 		target, err := s.targets.GetTargetForUpdate(ctx, in.OrganizationID, in.TargetID)
 		if err != nil {
 			return err
@@ -1683,7 +1683,7 @@ func (s *service) Observe(ctx context.Context, actor identity.Actor, in delivery
 		if err != nil {
 			return err
 		}
-		if err := requireClusterAgent(cluster, actor.PrincipalID); err != nil {
+		if err := requireRuntimeAgent(cluster, actor.PrincipalID); err != nil {
 			return err
 		}
 		if target.Archived() {
@@ -1706,7 +1706,7 @@ func (s *service) Observe(ctx context.Context, actor identity.Actor, in delivery
 		if app.WorkspaceID() != env.WorkspaceID() {
 			return delivery.NewErrInvalidInput("the application runs in another workspace")
 		}
-		// While Ivaldi is applying a Deployment, the agent sees its images
+		// While Ivaldi is applying a Deployment, the runtime agent sees its images
 		// mid-rollout. That rollout owns the placement until it finishes, so
 		// the observation records nothing and returns it. A Deployment that is
 		// only pending or awaiting approval has not touched the cluster, so it
@@ -1745,7 +1745,7 @@ func (s *service) Observe(ctx context.Context, actor identity.Actor, in delivery
 		}
 
 		now := clock.Now()
-		// The agent's clock may be skewed: an observation is never later
+		// The runtime agent's clock may be skewed: an observation is never later
 		// than the server's now.
 		observedAt := now
 		if in.ObservedAt != nil && in.ObservedAt.Before(now) {
@@ -1894,7 +1894,7 @@ func observedDetail(workloads []delivery.ObservedWorkload) (json.RawMessage, err
 }
 
 // sameDigests reports whether the Deployment's Release runs exactly the
-// images the agent reported.
+// images the runtime agent reported.
 func (s *service) sameDigests(ctx context.Context, current *delivery.Deployment, reported []delivery.ObservedArtifact) (bool, error) {
 	rel, err := s.releases.GetRelease(ctx, current.OrganizationID(), current.ReleaseID())
 	if err != nil {

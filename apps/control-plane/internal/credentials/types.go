@@ -73,12 +73,12 @@ type InfisicalSettings struct {
 type AccessMode string
 
 const (
-	// AccessAgent has the agent open the store with its own identity, or
+	// AccessRuntimeAgent has the runtime agent open the store with its own identity, or
 	// with a credential its operator configured under the name the access
 	// gives.
-	AccessAgent AccessMode = "agent"
+	AccessRuntimeAgent AccessMode = "runtime_agent"
 	// AccessFederated has the control plane sign a short-lived JWT for each
-	// Deployment, which the agent exchanges at the store, whose own
+	// Deployment, which the runtime agent exchanges at the store, whose own
 	// configuration trusts the control plane's federation issuer.
 	AccessFederated AccessMode = "federated"
 	// AccessBrokered has the control plane mint a short-lived credential
@@ -91,7 +91,7 @@ const (
 type AuthMethod string
 
 const (
-	// AuthKubernetes logs in with the agent's service-account token, which
+	// AuthKubernetes logs in with the runtime agent's service-account token, which
 	// the store checks with the cluster.
 	AuthKubernetes AuthMethod = "kubernetes"
 	// AuthUniversal logs in with a client ID and secret held in a named
@@ -108,29 +108,29 @@ const (
 // Access is how a Secret Store is opened: its mode, and the settings that
 // mode needs for the store's kind. It never holds a credential.
 type Access struct {
-	Mode AccessMode `json:"mode" enum:"agent,federated,brokered"`
-	// Method is, for infisical, how the agent logs in: kubernetes or
-	// universal_auth in agent mode, and oidc or jwt in federated mode.
+	Mode AccessMode `json:"mode" enum:"runtime_agent,federated,brokered"`
+	// Method is, for infisical, how the runtime agent logs in: kubernetes or
+	// universal_auth in runtime_agent mode, and oidc or jwt in federated mode.
 	Method AuthMethod `json:"method,omitempty" enum:"kubernetes,universal_auth,oidc,jwt"`
 	// RoleARN is, for aws_secrets_manager, a role assumed on top of the
-	// agent's own AWS identity in agent mode, or with the federated JWT.
+	// runtime agent's own AWS identity in runtime_agent mode, or with the federated JWT.
 	RoleARN string `json:"role_arn,omitempty"`
-	// Role is, for vault, the auth role the agent logs in as.
+	// Role is, for vault, the auth role the runtime agent logs in as.
 	Role string `json:"role,omitempty"`
 	// AuthMount is, for vault, the auth method's mount; empty means
-	// "kubernetes" in agent mode, "jwt" in federated mode, and "approle" in
+	// "kubernetes" in runtime_agent mode, "jwt" in federated mode, and "approle" in
 	// brokered mode.
 	AuthMount string `json:"auth_mount,omitempty"`
 	// TokenRole is, for vault in brokered mode, the token role the control
 	// plane creates each Deployment's token from.
 	TokenRole string `json:"token_role,omitempty"`
-	// Credential is the name of the credential the agent's operator
-	// configured: for doppler in agent mode, holding a Doppler token; for
+	// Credential is the name of the credential the runtime agent's operator
+	// configured: for doppler in runtime_agent mode, holding a Doppler token; for
 	// infisical with universal_auth, a Universal Auth client ID and secret.
 	Credential string `json:"credential,omitempty"`
 	// IdentityID is, for doppler in federated mode, the service account
 	// identity that trusts the federation issuer; for infisical, the machine
-	// identity the agent logs in as.
+	// identity the runtime agent logs in as.
 	IdentityID string `json:"identity_id,omitempty"`
 }
 
@@ -146,16 +146,16 @@ type accessRule struct {
 // accessRules are the fields each kind takes in each mode, and the ones it
 // needs, with what each is for. A kind missing from a mode cannot use it.
 var accessRules = map[AccessMode]map[secretstore.Kind]accessRule{
-	AccessAgent: {
+	AccessRuntimeAgent: {
 		secretstore.KindKubernetes:        {},
 		secretstore.KindAWSSecretsManager: {takes: []string{"role_arn"}},
 		secretstore.KindVault: {takes: []string{"role", "auth_mount"},
-			needs: map[string]string{"role": "the auth role the agent logs in as"}},
+			needs: map[string]string{"role": "the auth role the runtime agent logs in as"}},
 		secretstore.KindDoppler: {takes: []string{"credential"},
 			needs: map[string]string{"credential": "the name of the credential that holds its token"}},
 		secretstore.KindInfisical: {methods: map[AuthMethod]accessRule{
 			AuthKubernetes: {takes: []string{"identity_id"},
-				needs: map[string]string{"identity_id": "the identity_id of the machine identity whose Kubernetes auth the agent logs in with"}},
+				needs: map[string]string{"identity_id": "the identity_id of the machine identity whose Kubernetes auth the runtime agent logs in with"}},
 			AuthUniversal: {takes: []string{"credential"},
 				needs: map[string]string{"credential": "the name of the credential that holds its Universal Auth client ID and secret"}},
 		}},
@@ -164,7 +164,7 @@ var accessRules = map[AccessMode]map[secretstore.Kind]accessRule{
 		secretstore.KindAWSSecretsManager: {takes: []string{"role_arn"},
 			needs: map[string]string{"role_arn": "the role_arn of the role that trusts the federation issuer"}},
 		secretstore.KindVault: {takes: []string{"role", "auth_mount"},
-			needs: map[string]string{"role": "the JWT auth role the agent logs in as"}},
+			needs: map[string]string{"role": "the JWT auth role the runtime agent logs in as"}},
 		secretstore.KindDoppler: {takes: []string{"identity_id"},
 			needs: map[string]string{"identity_id": "the identity_id of the service account identity that trusts the federation issuer"}},
 		secretstore.KindInfisical: {methods: map[AuthMethod]accessRule{
@@ -185,19 +185,19 @@ var accessRules = map[AccessMode]map[secretstore.Kind]accessRule{
 }
 
 // normalize checks that an access has a mode the kind can use, the
-// settings that mode needs, and nothing else. An empty mode is agent.
+// settings that mode needs, and nothing else. An empty mode is runtime agent.
 func (a Access) normalize(kind secretstore.Kind, settings Settings) (Access, error) {
 	if a.Mode == "" {
-		a.Mode = AccessAgent
+		a.Mode = AccessRuntimeAgent
 	}
 	kinds, ok := accessRules[a.Mode]
 	if !ok {
-		return Access{}, NewErrInvalidInput(fmt.Sprintf("access mode %q must be agent, federated, or brokered", a.Mode))
+		return Access{}, NewErrInvalidInput(fmt.Sprintf("access mode %q must be runtime_agent, federated, or brokered", a.Mode))
 	}
 	rule, ok := kinds[kind]
 	if !ok {
 		if kind == secretstore.KindKubernetes {
-			return Access{}, NewErrInvalidInput("a kubernetes store is always in agent mode: the agent's RBAC is its grant")
+			return Access{}, NewErrInvalidInput("a kubernetes store is always in runtime_agent mode: the runtime agent's RBAC is its grant")
 		}
 		return Access{}, NewErrInvalidInput(fmt.Sprintf("a %s store cannot be in %s mode", kind, a.Mode))
 	}
@@ -243,7 +243,7 @@ func (a Access) normalize(kind secretstore.Kind, settings Settings) (Access, err
 	// A service account's token reads any config its account may, and a
 	// minted token is for one config, so the store must name the one it
 	// serves.
-	if kind == secretstore.KindDoppler && a.Mode != AccessAgent && settings.Doppler == nil {
+	if kind == secretstore.KindDoppler && a.Mode != AccessRuntimeAgent && settings.Doppler == nil {
 		return Access{}, NewErrInvalidInput(fmt.Sprintf("a doppler store in %s mode needs the Doppler project and config it reads", a.Mode))
 	}
 	return a, nil

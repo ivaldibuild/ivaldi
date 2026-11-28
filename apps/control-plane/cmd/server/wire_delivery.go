@@ -9,7 +9,6 @@ import (
 	credentialspg "github.com/ivaldibuild/ivaldi-control-plane/internal/credentials/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials/secretstores"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery"
-	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/agentapi"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/applications"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/clusters"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/deployments"
@@ -18,6 +17,7 @@ import (
 	deliverypg "github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/registries"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/releases"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/runtimeagentapi"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/variables"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/enrollment"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/authorizer"
@@ -184,7 +184,7 @@ func (a *app) wireDelivery(runners config.Runners) error {
 		return err
 	}
 
-	revoker, err := enrollment.NewAgentRevoker(
+	revoker, err := enrollment.NewRuntimeAgentRevoker(
 		iampg.NewPrincipalRepository(a.db),
 		iampg.NewWorkloadRepository(a.db),
 		iampg.NewWorkloadCredentialRepository(a.db),
@@ -196,7 +196,7 @@ func (a *app) wireDelivery(runners config.Runners) error {
 
 	clusterSvc, err := clusters.NewClusterService(
 		clusters.WithClusterRepo(clusterRepo),
-		clusters.WithAgentRevoker(revoker),
+		clusters.WithRuntimeAgentRevoker(revoker),
 		clusters.WithAuthorizer(a.authz),
 		clusters.WithTransactor(a.tx),
 		clusters.WithOutboxRecorder(a.outbox),
@@ -318,15 +318,15 @@ func (a *app) wireDelivery(runners config.Runners) error {
 		return err
 	}
 
-	agentSvc, err := agentapi.NewService(
-		agentapi.WithClusters(clusterRepo),
-		agentapi.WithTargets(targetRepo),
-		agentapi.WithApplications(applicationRepo),
-		agentapi.WithDeployments(deliverypg.NewDeploymentRepository(a.db)),
-		agentapi.WithAssignments(deps),
-		agentapi.WithObservations(deps),
-		agentapi.WithTransactor(a.tx),
-		agentapi.WithIntervals(agentapi.Intervals{
+	runtimeAgentSvc, err := runtimeagentapi.NewService(
+		runtimeagentapi.WithClusters(clusterRepo),
+		runtimeagentapi.WithTargets(targetRepo),
+		runtimeagentapi.WithApplications(applicationRepo),
+		runtimeagentapi.WithDeployments(deliverypg.NewDeploymentRepository(a.db)),
+		runtimeagentapi.WithAssignments(deps),
+		runtimeagentapi.WithObservations(deps),
+		runtimeagentapi.WithTransactor(a.tx),
+		runtimeagentapi.WithIntervals(runtimeagentapi.Intervals{
 			Heartbeat: runners.HeartbeatInterval,
 			Poll:      runners.AgentPollInterval,
 			Watch:     runners.AgentWatchInterval,
@@ -338,7 +338,7 @@ func (a *app) wireDelivery(runners config.Runners) error {
 
 	a.services.environments, a.services.registries, a.services.lifecycles = envs, regs, lifecycleSvc
 	a.services.clusters = clusterSvc
-	a.services.agent = agentSvc
+	a.services.runtimeAgent = runtimeAgentSvc
 	a.services.applications, a.services.releases = apps, rels
 	a.services.deployments = deps
 

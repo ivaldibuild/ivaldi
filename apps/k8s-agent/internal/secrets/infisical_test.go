@@ -61,7 +61,7 @@ func TestResolver_OpensInfisicalStores(t *testing.T) {
 			Ref: apiclient.SecretRef{Path: "API_KEY"},
 		}}
 	}
-	universal := apiclient.StoreAccess{Mode: apiclient.StoreAccessModeAgent,
+	universal := apiclient.StoreAccess{Mode: apiclient.StoreAccessModeRuntimeAgent,
 		Method: new(apiclient.StoreAccessMethodUniversalAuth), Credential: new("infisical-production")}
 
 	_, err := r.Resolve(t.Context(), "dpl_a", "payments", secret(universal))
@@ -79,7 +79,7 @@ func TestResolver_OpensInfisicalStores(t *testing.T) {
 		{"universal auth, with the named credential", universal,
 			"/api/v1/auth/universal-auth/login", map[string]string{"clientId": "client-id", "clientSecret": "client-secret"}},
 		{"kubernetes auth, with the projected token",
-			apiclient.StoreAccess{Mode: apiclient.StoreAccessModeAgent, Method: new(apiclient.StoreAccessMethodKubernetes), IdentityId: new("idt_1")},
+			apiclient.StoreAccess{Mode: apiclient.StoreAccessModeRuntimeAgent, Method: new(apiclient.StoreAccessMethodKubernetes), IdentityId: new("idt_1")},
 			"/api/v1/auth/kubernetes-auth/login", map[string]string{"identityId": "idt_1", "jwt": "infisical-audience-token"}},
 		{"federated, with the granted JWT",
 			apiclient.StoreAccess{Mode: apiclient.StoreAccessModeFederated, Method: new(apiclient.StoreAccessMethodOidc), IdentityId: new("idt_1")},

@@ -17,7 +17,7 @@ type Grant struct {
 	StoreID         string
 }
 
-// Token is a signed JWT. Its value is a credential: it is sent to the agent
+// Token is a signed JWT. Its value is a credential: it is sent to the runtime agent
 // and never stored, logged, or put in a record.
 type Token struct {
 	Value     string

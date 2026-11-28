@@ -25,7 +25,7 @@ const environmentPrefix = "env"
 // SecretStore is a secret manager a runtime agent can read: Kubernetes
 // Secrets in a Target's namespace, AWS Secrets Manager, Vault, Doppler, or
 // Infisical. Its settings say where the store is and its access how it is
-// opened. It never holds a credential: in agent mode the agent authenticates
+// opened. It never holds a credential: in runtime_agent mode the runtime agent authenticates
 // with its own identity, or with a credential its operator configured under
 // the name the access gives; in brokered mode it records only when and by
 // whom its minting credential was set, which is kept encrypted elsewhere
@@ -87,7 +87,7 @@ type NewSecretStoreProps struct {
 	DisplayName string
 	Kind        secretstore.Kind
 	Settings    Settings
-	// Access defaults to agent mode when its mode is empty.
+	// Access defaults to runtime_agent mode when its mode is empty.
 	Access          Access
 	EnvironmentIDs  []string
 	CredentialSetAt *time.Time

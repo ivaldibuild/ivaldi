@@ -1,4 +1,4 @@
-package agentapi
+package runtimeagentapi
 
 import (
 	"context"
@@ -24,7 +24,7 @@ func translateToHttpError(ctx context.Context, err error) error {
 		return huma.Error422UnprocessableEntity("the request is invalid")
 	case errors.Is(err, delivery.ErrNotFound):
 		return huma.Error404NotFound("not found")
-	case errors.Is(err, delivery.ErrNotClusterAgent), errors.Is(err, delivery.ErrNotDeploymentAgent):
+	case errors.Is(err, delivery.ErrNotRuntimeAgent), errors.Is(err, delivery.ErrNotDeploymentRuntimeAgent):
 		return huma.Error403Forbidden("the caller does not serve this cluster")
 	case errors.Is(err, delivery.ErrArchived),
 		errors.Is(err, delivery.ErrAlreadyExists),

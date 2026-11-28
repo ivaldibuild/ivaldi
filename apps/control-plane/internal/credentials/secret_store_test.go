@@ -68,7 +68,7 @@ func TestNewSecretStore(t *testing.T) {
 		s, err := NewSecretStore(props, nil)
 		require.NoError(t, err, props.Kind)
 		assert.Equal(t, "production-secrets", s.Slug(), "derived from the name")
-		assert.Equal(t, AccessAgent, s.Access().Mode, "agent mode when none is given")
+		assert.Equal(t, AccessRuntimeAgent, s.Access().Mode, "runtime_agent mode when none is given")
 		assert.Equal(t, []any{SecretStoreCreated{s.Snapshot()}}, []any{s.PullEvents()[0]})
 	}
 
@@ -87,12 +87,12 @@ func TestNewSecretStore(t *testing.T) {
 		{"doppler without a credential", storeProps(secretstore.KindDoppler, Settings{}, Access{}, testEnvA), "needs the name of the credential"},
 		{"a credential name that is not a DNS name", storeProps(secretstore.KindDoppler, Settings{}, Access{Credential: "Doppler_Prod"}, testEnvA), "lowercase letters"},
 		{"doppler for every environment", storeProps(secretstore.KindDoppler, Settings{}, dopplerAccess), "names the environments"},
-		{"an unknown mode", storeProps(secretstore.KindAWSSecretsManager, Settings{AWS: &AWSSettings{Region: "eu-west-1"}}, Access{Mode: "sealed"}), "must be agent, federated, or brokered"},
-		{"brokered kubernetes", storeProps(secretstore.KindKubernetes, Settings{}, Access{Mode: AccessBrokered}), "always in agent mode"},
+		{"an unknown mode", storeProps(secretstore.KindAWSSecretsManager, Settings{AWS: &AWSSettings{Region: "eu-west-1"}}, Access{Mode: "sealed"}), "must be runtime_agent, federated, or brokered"},
+		{"brokered kubernetes", storeProps(secretstore.KindKubernetes, Settings{}, Access{Mode: AccessBrokered}), "always in runtime_agent mode"},
 		{"brokered vault without a token role", storeProps(secretstore.KindVault, vault, Access{Mode: AccessBrokered}), "needs the token_role"},
 		{"brokered doppler without a config", storeProps(secretstore.KindDoppler, Settings{}, Access{Mode: AccessBrokered}, testEnvA), "needs the Doppler project and config"},
 		{"brokered infisical with a method", storeProps(secretstore.KindInfisical, infisical, Access{Mode: AccessBrokered, Method: AuthUniversal}), "takes no method"},
-		{"kubernetes federated", storeProps(secretstore.KindKubernetes, Settings{}, Access{Mode: AccessFederated}), "always in agent mode"},
+		{"kubernetes federated", storeProps(secretstore.KindKubernetes, Settings{}, Access{Mode: AccessFederated}), "always in runtime_agent mode"},
 		{"federated aws without a role", storeProps(secretstore.KindAWSSecretsManager, Settings{AWS: &AWSSettings{Region: "eu-west-1"}}, Access{Mode: AccessFederated}), "needs the role_arn"},
 		{"federated doppler without an identity", storeProps(secretstore.KindDoppler, Settings{Doppler: &DopplerSettings{Project: "payments", Config: "prd"}}, Access{Mode: AccessFederated}, testEnvA), "needs the identity_id"},
 		{"federated doppler without a config", storeProps(secretstore.KindDoppler, Settings{}, Access{Mode: AccessFederated, IdentityID: "said_1"}, testEnvA), "needs the Doppler project and config"},
@@ -152,7 +152,7 @@ func TestSecretStoreUpdate(t *testing.T) {
 	assert.Len(t, s.PullEvents(), 1)
 
 	require.NoError(t, s.Update(UpdateSecretStoreProps{Access: &Access{RoleARN: "arn:aws:iam::1:role/ivaldi"}}))
-	assert.Equal(t, Access{Mode: AccessAgent, RoleARN: "arn:aws:iam::1:role/ivaldi"}, s.Access())
+	assert.Equal(t, Access{Mode: AccessRuntimeAgent, RoleARN: "arn:aws:iam::1:role/ivaldi"}, s.Access())
 	assert.Len(t, s.PullEvents(), 1, "a change of access is a change")
 
 	require.NoError(t, s.Update(UpdateSecretStoreProps{Access: &Access{Mode: AccessFederated, RoleARN: "arn:aws:iam::1:role/ivaldi"}}))
@@ -163,7 +163,7 @@ func TestSecretStoreUpdate(t *testing.T) {
 }
 
 // An infisical store is on Infisical Cloud, at its project's root folder,
-// unless it says otherwise, so the agent is always sent both.
+// unless it says otherwise, so the runtime agent is always sent both.
 func TestInfisicalSettingsDefaults(t *testing.T) {
 	s, err := NewSecretStore(storeProps(secretstore.KindInfisical,
 		Settings{Infisical: &InfisicalSettings{ProjectID: "prj_1", Environment: "prod"}},
@@ -222,7 +222,7 @@ func TestSecretStoreMintingCredential(t *testing.T) {
 			return s.Update(UpdateSecretStoreProps{Settings: &Settings{Vault: &VaultSettings{Address: "https://elsewhere.example.com", Mount: "kv"}}})
 		}, true},
 		{"another mode", func(s *SecretStore) error {
-			return s.Update(UpdateSecretStoreProps{Access: &Access{Mode: AccessAgent, Role: "ivaldi"}})
+			return s.Update(UpdateSecretStoreProps{Access: &Access{Mode: AccessRuntimeAgent, Role: "ivaldi"}})
 		}, true},
 		{"archived", func(s *SecretStore) error { s.Archive(); return nil }, true},
 	}

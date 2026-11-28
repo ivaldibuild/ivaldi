@@ -20,7 +20,7 @@ type universalAuth struct {
 	ClientSecret string `json:"client_secret"`
 }
 
-// agentInfisical opens an infisical store in agent mode: with the agent's
+// agentInfisical opens an infisical store in runtime_agent mode: with the agent's
 // service-account token at the identity's Kubernetes auth, or with the
 // Universal Auth credential its operator configured.
 func (r *resolver) agentInfisical(s apiclient.StoreSettings, open opening) (secretstore.Store, error) {
@@ -56,7 +56,7 @@ func (r *resolver) agentInfisical(s apiclient.StoreSettings, open opening) (secr
 			return secretstore.InfisicalUniversalAuthLogin(ctx, nil, site, c.ClientID, c.ClientSecret)
 		})
 	}
-	return nil, deploy.Failf("secret store %s logs in to Infisical with method %q in agent mode, which this agent cannot use", s.Id, method(s.Access))
+	return nil, deploy.Failf("secret store %s logs in to Infisical with method %q in runtime_agent mode, which this agent cannot use", s.Id, method(s.Access))
 }
 
 // federatedInfisical opens an infisical store by logging in with the

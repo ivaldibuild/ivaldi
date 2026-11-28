@@ -10,7 +10,7 @@ const (
 	DiscoveryPath = Path + "/.well-known/openid-configuration"
 	// JWKSPath publishes the keys that verify the JWTs.
 	JWKSPath = Path + "/jwks.json"
-	// Lifetime is how long a JWT may be exchanged: long enough for an agent
+	// Lifetime is how long a JWT may be exchanged: long enough for a runtime agent
 	// to reach its store, short enough that one that leaks is soon useless.
 	Lifetime = 5 * time.Minute
 	// tokenType is the JWTs' typ header.

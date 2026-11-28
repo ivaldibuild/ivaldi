@@ -37,9 +37,9 @@ type Target struct {
 	displayName    string
 	runtime        Runtime
 	locator        map[string]string
-	// canObserve and canExecute are what the Cluster's agent last reported
+	// canObserve and canExecute are what the Cluster's runtime agent last reported
 	// it can do in this namespace, and capabilityReason why a capability is
-	// missing. They are set by the agent's heartbeat, never by the Target's
+	// missing. They are set by the runtime agent's heartbeat, never by the Target's
 	// configuration methods.
 	canObserve       bool
 	canExecute       bool
@@ -62,7 +62,7 @@ type TargetSnapshot struct {
 	Locator        map[string]string `json:"locator"`
 	CanObserve     bool              `json:"can_observe"`
 	CanExecute     bool              `json:"can_execute"`
-	// CapabilityReason is why the agent cannot observe or execute, when it
+	// CapabilityReason is why the runtime agent cannot observe or execute, when it
 	// cannot; empty otherwise.
 	CapabilityReason string     `json:"capability_reason"`
 	CreatedAt        time.Time  `json:"created_at"`
@@ -75,7 +75,7 @@ type TargetSnapshot struct {
 type NewTargetProps struct {
 	OrganizationID string
 	EnvironmentID  string
-	// ClusterID is the Cluster whose agent serves the Target. It cannot
+	// ClusterID is the Cluster whose runtime agent serves the Target. It cannot
 	// change; a Target that moves is archived and created again.
 	ClusterID string
 	// Slug is derived from DisplayName when empty.
@@ -262,10 +262,10 @@ func (t *Target) Update(props UpdateTargetProps) error {
 	return nil
 }
 
-// SetCapabilities records what the Cluster's agent last reported it can do in
+// SetCapabilities records what the Cluster's runtime agent last reported it can do in
 // the Target's namespace and why a capability is missing, and reports whether
 // anything changed. A reason is kept only while a capability is missing. Only
-// the service that checked the caller is the Cluster's agent may call it.
+// the service that checked the caller is the Cluster's runtime agent may call it.
 func (t *Target) SetCapabilities(canObserve, canExecute bool, reason string) (bool, error) {
 	if err := validateCapabilityReason(reason); err != nil {
 		return false, err

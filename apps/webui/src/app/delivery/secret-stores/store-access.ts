@@ -6,7 +6,7 @@ import {
   SecretStoreMode,
 } from '../../api/models';
 
-/** A secret manager, the modes it can be opened in, and what the agent reads from it. */
+/** A secret manager, the modes it can be opened in, and what the runtime agent reads from it. */
 export interface KindOption {
   value: SecretStoreKind;
   label: string;
@@ -19,40 +19,40 @@ export const kinds: KindOption[] = [
     value: 'kubernetes',
     label: 'Kubernetes Secrets',
     reads: 'Secrets in the namespace it deploys to, with its own RBAC',
-    modes: ['agent'],
+    modes: ['runtime_agent'],
   },
   {
     value: 'aws_secrets_manager',
     label: 'AWS Secrets Manager',
     reads: 'secrets in one region',
-    modes: ['agent', 'federated', 'brokered'],
+    modes: ['runtime_agent', 'federated', 'brokered'],
   },
   {
     value: 'vault',
     label: 'HashiCorp Vault',
     reads: 'a KV v2 mount',
-    modes: ['agent', 'federated', 'brokered'],
+    modes: ['runtime_agent', 'federated', 'brokered'],
   },
   {
     value: 'doppler',
     label: 'Doppler',
     reads: 'one config',
-    modes: ['agent', 'federated', 'brokered'],
+    modes: ['runtime_agent', 'federated', 'brokered'],
   },
   {
     value: 'infisical',
     label: 'Infisical',
     reads: 'one environment of a project, under one folder',
-    modes: ['agent', 'federated', 'brokered'],
+    modes: ['runtime_agent', 'federated', 'brokered'],
   },
 ];
 
 export const modes: { value: SecretStoreMode; label: string; description: string }[] = [
   {
-    value: 'agent',
+    value: 'runtime_agent',
     label: 'Agent',
     description:
-      "The agent opens the store with its own identity, or a credential its operator configured on it. Ivaldi can't open the store.",
+      "The runtime agent opens the store with its own identity, or a credential its operator configured on it. Ivaldi can't open the store.",
   },
   {
     value: 'federated',
@@ -73,9 +73,9 @@ export const infisicalMethods: Record<
   SecretStoreMode,
   { value: SecretStoreMethod; label: string }[]
 > = {
-  agent: [
+  runtime_agent: [
     { value: 'universal_auth', label: 'Universal Auth, with a credential on the agent' },
-    { value: 'kubernetes', label: "Kubernetes auth, with the agent's service account" },
+    { value: 'kubernetes', label: "Kubernetes auth, with the runtime agent's service account" },
   ],
   federated: [
     { value: 'oidc', label: 'OIDC auth, which fetches the issuer’s keys' },
@@ -110,7 +110,7 @@ export interface StoreFields {
 export const emptyStore = (): StoreFields => ({
   name: '',
   kind: 'kubernetes',
-  mode: 'agent',
+  mode: 'runtime_agent',
   method: '',
   region: '',
   roleArn: '',
@@ -132,9 +132,9 @@ export const emptyStore = (): StoreFields => ({
 /** The fields after a change, keeping the mode and method to ones the kind can use. */
 export function withChange(fields: StoreFields, change: Partial<StoreFields>): StoreFields {
   const next = { ...fields, ...change };
-  const allowed = kinds.find((k) => k.value === next.kind)?.modes ?? ['agent'];
+  const allowed = kinds.find((k) => k.value === next.kind)?.modes ?? ['runtime_agent'];
   if (!allowed.includes(next.mode)) {
-    next.mode = 'agent';
+    next.mode = 'runtime_agent';
   }
   const methods = next.kind === 'infisical' ? infisicalMethods[next.mode] : [];
   if (!methods.some((m) => m.value === next.method)) {
@@ -154,7 +154,7 @@ export function storeProblem(f: StoreFields, environmentIds: string[]): string |
       if (!has(f.region)) {
         return 'Give the AWS region the secrets are in.';
       }
-      if (f.mode !== 'agent' && !has(f.roleArn)) {
+      if (f.mode !== 'runtime_agent' && !has(f.roleArn)) {
         return f.mode === 'federated'
           ? 'Give the role that trusts the federation issuer.'
           : 'Give the role the control plane assumes.';
@@ -168,20 +168,20 @@ export function storeProblem(f: StoreFields, environmentIds: string[]): string |
         return 'Give the token role each Deployment’s token is created from.';
       }
       if (f.mode !== 'brokered' && !has(f.role)) {
-        return 'Give the auth role the agent logs in as.';
+        return 'Give the auth role the runtime agent logs in as.';
       }
       return null;
     case 'doppler':
-      if (f.mode === 'agent' && !has(f.credential)) {
-        return 'Name the credential, configured on the agent, that holds the Doppler token.';
+      if (f.mode === 'runtime_agent' && !has(f.credential)) {
+        return 'Name the credential, configured on the runtime agent, that holds the Doppler token.';
       }
       if (f.mode === 'federated' && !has(f.identityId)) {
         return 'Give the service account identity that trusts the federation issuer.';
       }
-      if (f.mode === 'agent' && has(f.project) !== has(f.config)) {
+      if (f.mode === 'runtime_agent' && has(f.project) !== has(f.config)) {
         return 'Give both the Doppler project and config, or neither for a service token.';
       }
-      if (f.mode !== 'agent' && !(has(f.project) && has(f.config))) {
+      if (f.mode !== 'runtime_agent' && !(has(f.project) && has(f.config))) {
         return 'Give the Doppler project and config the store reads.';
       }
       if (environmentIds.length === 0) {
@@ -196,10 +196,10 @@ export function storeProblem(f: StoreFields, environmentIds: string[]): string |
         return 'The folder starts with /.';
       }
       if (f.method === 'universal_auth' && !has(f.credential)) {
-        return 'Name the credential, configured on the agent, that holds the Universal Auth client ID and secret.';
+        return 'Name the credential, configured on the runtime agent, that holds the Universal Auth client ID and secret.';
       }
       if (f.mode !== 'brokered' && f.method !== 'universal_auth' && !has(f.identityId)) {
-        return 'Give the machine identity the agent logs in as.';
+        return 'Give the machine identity the runtime agent logs in as.';
       }
       return null;
     default:
@@ -244,7 +244,7 @@ export function storeAccess(f: StoreFields): SecretStore['access'] {
         ? { mode, token_role: set(f.tokenRole), auth_mount: set(f.authMount) }
         : { mode, role: set(f.role), auth_mount: set(f.authMount) };
     case 'doppler':
-      if (mode === 'agent') {
+      if (mode === 'runtime_agent') {
         return { mode, credential: set(f.credential) };
       }
       return mode === 'federated' ? { mode, identity_id: set(f.identityId) } : { mode };
@@ -256,7 +256,7 @@ export function storeAccess(f: StoreFields): SecretStore['access'] {
         ? { mode, method: f.method, credential: set(f.credential) }
         : { mode, method: f.method || undefined, identity_id: set(f.identityId) };
     default:
-      return { mode: 'agent' };
+      return { mode: 'runtime_agent' };
   }
 }
 
@@ -297,19 +297,19 @@ export function storeOpening(store: SecretStore): string {
   }
   switch (store.kind) {
     case 'kubernetes':
-      return "Agent: the agent's own RBAC";
+      return "Runtime agent: the runtime agent's own RBAC";
     case 'aws_secrets_manager':
       return a.role_arn
-        ? `Agent: its own AWS identity, as ${a.role_arn}`
-        : 'Agent: its own AWS identity';
+        ? `Runtime agent: its own AWS identity, as ${a.role_arn}`
+        : 'Runtime agent: its own AWS identity';
     case 'vault':
-      return `Agent: Kubernetes auth as role ${a.role}`;
+      return `Runtime agent: Kubernetes auth as role ${a.role}`;
     case 'infisical':
       return a.method === 'kubernetes'
-        ? `Agent: Kubernetes auth as identity ${a.identity_id}`
-        : `Agent: Universal Auth, credential ${a.credential}`;
+        ? `Runtime agent: Kubernetes auth as identity ${a.identity_id}`
+        : `Runtime agent: Universal Auth, credential ${a.credential}`;
     default:
-      return `Agent: credential ${a.credential}`;
+      return `Runtime agent: credential ${a.credential}`;
   }
 }
 

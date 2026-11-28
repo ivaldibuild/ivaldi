@@ -19,13 +19,13 @@ func TestClusterRepository(t *testing.T) {
 	t.Run("round trip", func(t *testing.T) {
 		c := newCluster(orgA, "prod-eu")
 		at(t, time.Second)
-		require.NoError(t, c.AssignAgent("agent-round-trip"))
+		require.NoError(t, c.AssignRuntimeAgent("agent-round-trip"))
 		require.NoError(t, c.RecordHeartbeat("agent-round-trip", map[string]any{
 			"agent_version":      "1.4.0",
 			"kubernetes_version": "v1.31.4",
 			"deployers":          []any{"helm"},
 		}))
-		require.NoError(t, c.RecordAgentFailure("identity_in_use: served by prod-eu-2"))
+		require.NoError(t, c.RecordRuntimeAgentFailure("identity_in_use: served by prod-eu-2"))
 		require.NoError(t, f.clusters.CreateCluster(ctx, c))
 
 		got, err := f.clusters.GetCluster(ctx, orgA, c.ID())
@@ -37,29 +37,29 @@ func TestClusterRepository(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, c.Snapshot(), bySlug.Snapshot())
 
-		byAgent, err := f.clusters.GetClusterByAgentPrincipalID(ctx, orgA, "agent-round-trip")
+		byAgent, err := f.clusters.GetClusterByRuntimeAgentPrincipalID(ctx, orgA, "agent-round-trip")
 		require.NoError(t, err)
 		assert.Equal(t, c.Snapshot(), byAgent.Snapshot())
 	})
 
-	t.Run("round trip without an agent", func(t *testing.T) {
+	t.Run("round trip without a runtime agent", func(t *testing.T) {
 		c := f.createCluster(t, orgA, "bare")
 		got, err := f.clusters.GetCluster(ctx, orgA, c.ID())
 		require.NoError(t, err)
 		assert.Equal(t, c.Snapshot(), got.Snapshot())
-		assert.Nil(t, got.AgentPrincipalID())
-		assert.Nil(t, got.AgentLastFailure())
+		assert.Nil(t, got.RuntimeAgentPrincipalID())
+		assert.Nil(t, got.RuntimeAgentLastFailure())
 		assert.Nil(t, got.LastReportedAt())
-		assert.Empty(t, got.AgentCapabilities())
+		assert.Empty(t, got.RuntimeAgentCapabilities())
 	})
 
-	t.Run("an agent serves one cluster", func(t *testing.T) {
+	t.Run("a runtime agent serves one cluster", func(t *testing.T) {
 		first := f.createCluster(t, orgA, "first")
-		require.NoError(t, first.AssignAgent("agent-shared"))
+		require.NoError(t, first.AssignRuntimeAgent("agent-shared"))
 		require.NoError(t, f.clusters.UpdateCluster(ctx, first))
 
 		second := newCluster(orgA, "second")
-		require.NoError(t, second.AssignAgent("agent-shared"))
+		require.NoError(t, second.AssignRuntimeAgent("agent-shared"))
 		assert.ErrorIs(t, f.clusters.CreateCluster(ctx, second), delivery.ErrConflict)
 	})
 
@@ -83,7 +83,7 @@ func TestClusterRepository(t *testing.T) {
 
 	t.Run("another organization sees nothing", func(t *testing.T) {
 		c := f.createCluster(t, orgA, "isolated")
-		require.NoError(t, c.AssignAgent("agent-isolated"))
+		require.NoError(t, c.AssignRuntimeAgent("agent-isolated"))
 		at(t, time.Minute)
 		require.NoError(t, f.clusters.UpdateCluster(ctx, c))
 
@@ -91,7 +91,7 @@ func TestClusterRepository(t *testing.T) {
 		assert.ErrorIs(t, err, delivery.ErrNotFound)
 		_, err = f.clusters.GetClusterBySlug(ctx, orgB, "isolated")
 		assert.ErrorIs(t, err, delivery.ErrNotFound)
-		_, err = f.clusters.GetClusterByAgentPrincipalID(ctx, orgB, "agent-isolated")
+		_, err = f.clusters.GetClusterByRuntimeAgentPrincipalID(ctx, orgB, "agent-isolated")
 		assert.ErrorIs(t, err, delivery.ErrNotFound)
 		page, err := f.clusters.ListClusters(ctx, delivery.ListClustersQuery{OrganizationID: orgB})
 		require.NoError(t, err)
@@ -101,7 +101,7 @@ func TestClusterRepository(t *testing.T) {
 	t.Run("update writes the whole state", func(t *testing.T) {
 		c := f.createCluster(t, orgA, "to-update")
 		at(t, time.Second)
-		require.NoError(t, c.AssignAgent("agent-update"))
+		require.NoError(t, c.AssignRuntimeAgent("agent-update"))
 		require.NoError(t, c.RecordHeartbeat("agent-update", map[string]any{"agent_version": "1.0.0"}))
 		require.NoError(t, f.clusters.UpdateCluster(ctx, c))
 		got, err := f.clusters.GetCluster(ctx, orgA, c.ID())
@@ -117,8 +117,8 @@ func TestClusterRepository(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, c.Snapshot(), got.Snapshot())
 		assert.True(t, got.Archived())
-		assert.Nil(t, got.AgentPrincipalID(), "archiving clears the agent")
-		assert.Empty(t, got.AgentCapabilities())
+		assert.Nil(t, got.RuntimeAgentPrincipalID(), "archiving clears the runtime agent")
+		assert.Empty(t, got.RuntimeAgentCapabilities())
 		_, err = f.clusters.GetClusterBySlug(ctx, orgA, "to-update")
 		assert.ErrorIs(t, err, delivery.ErrNotFound, "archived clusters are not found by slug")
 

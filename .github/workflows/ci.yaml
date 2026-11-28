@@ -75,7 +75,7 @@ jobs:
               - 'apps/webui/**'
               - 'api/openapi.json'
               # The cluster guide's values are checked against the chart's schema.
-              - 'deploy/helm/ivaldi-agent/values.schema.json'
+              - 'deploy/helm/ivaldi-k8s-agent/values.schema.json'
               - 'mise.toml'
             charts:
               - '.github/workflows/ci.yaml'
@@ -194,13 +194,13 @@ jobs:
       # must be one that was published. "0.0.0" means no agent release yet.
       - name: Check the agent chart pin names a published release
         run: |
-          pin=$(tr -d '[:space:]' < deploy/helm/ivaldi-agent/version.txt)
+          pin=$(tr -d '[:space:]' < deploy/helm/ivaldi-k8s-agent/version.txt)
           if [ "$pin" = '0.0.0' ]; then
             echo "No agent release is pinned yet."
             exit 0
           fi
           if ! git rev-parse -q --verify "refs/tags/ivaldi-k8s-agent/v$pin" >/dev/null; then
-            echo "::error::deploy/helm/ivaldi-agent/version.txt says $pin, but no ivaldi-k8s-agent/v$pin tag exists"
+            echo "::error::deploy/helm/ivaldi-k8s-agent/version.txt says $pin, but no ivaldi-k8s-agent/v$pin tag exists"
             exit 1
           fi
 
@@ -437,7 +437,7 @@ jobs:
           echo "commit=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           echo "built=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
           # The agent chart this build's onboarding guide offers (phase 3 pin).
-          echo "agent_chart=$(tr -d '[:space:]' < deploy/helm/ivaldi-agent/version.txt)" >> "$GITHUB_OUTPUT"
+          echo "agent_chart=$(tr -d '[:space:]' < deploy/helm/ivaldi-k8s-agent/version.txt)" >> "$GITHUB_OUTPUT"
       # Tags each image with the full commit SHA, and with `main` on main. The
       # labels include org.opencontainers.image.source, which links the ghcr.io
       # package to this repository so it inherits the repository's access.
@@ -500,7 +500,7 @@ jobs:
         run: |
           helm lint --strict deploy/helm/ivaldi
           # The agent chart requires the control plane's URL.
-          helm lint --strict deploy/helm/ivaldi-agent --set controlPlane.url=https://ivaldi.example.com
+          helm lint --strict deploy/helm/ivaldi-k8s-agent --set controlPlane.url=https://ivaldi.example.com
 
   # The agent against a kind cluster and a real control plane: connect the
   # cluster with the agent chart, deploy a Release, a second, and the first

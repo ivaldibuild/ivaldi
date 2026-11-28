@@ -25,7 +25,7 @@ function issued(chartVersion = '1.4.0') {
     expires_at: '2099-01-01T00:00:00Z',
     install: {
       server_url: 'https://cp.test',
-      chart: 'oci://ghcr.io/ivaldibuild/charts/ivaldi-agent',
+      chart: 'oci://ghcr.io/ivaldibuild/charts/ivaldi-k8s-agent',
       chart_version: chartVersion,
       credential_kinds: ['bearer'],
     },
@@ -128,7 +128,7 @@ describe('cluster guide', () => {
 
     const commands = el.textContent ?? '';
     expect(commands).toContain(
-      'helm upgrade --install ivaldi-agent oci://ghcr.io/ivaldibuild/charts/ivaldi-agent --namespace',
+      'helm upgrade --install ivaldi-k8s-agent oci://ghcr.io/ivaldibuild/charts/ivaldi-k8s-agent --namespace',
     );
     expect(commands).not.toContain('--version');
     expect(commands).toContain('read -rs IVALDI_ENROLMENT_TOKEN');

@@ -1,5 +1,5 @@
-{{- $fullname := include "ivaldi-agent.fullname" . }}
-{{- $sa := include "ivaldi-agent.serviceAccountName" . }}
+{{- $fullname := include "ivaldi-k8s-agent.fullname" . }}
+{{- $sa := include "ivaldi-k8s-agent.serviceAccountName" . }}
 # Its own namespace: its Secrets, by name, and its Lease.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -7,7 +7,7 @@ metadata:
   name: {{ $fullname }}
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "ivaldi-agent.labels" . | nindent 4 }}
+    {{- include "ivaldi-k8s-agent.labels" . | nindent 4 }}
 rules:
   - apiGroups: [""]
     resources: [secrets]
@@ -42,7 +42,7 @@ metadata:
   name: {{ $fullname }}
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "ivaldi-agent.labels" . | nindent 4 }}
+    {{- include "ivaldi-k8s-agent.labels" . | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
@@ -58,7 +58,7 @@ kind: ClusterRole
 metadata:
   name: {{ $fullname }}-observe
   labels:
-    {{- include "ivaldi-agent.labels" . | nindent 4 }}
+    {{- include "ivaldi-k8s-agent.labels" . | nindent 4 }}
 rules:
   - apiGroups: [""]
     resources: [pods, events]
@@ -73,7 +73,7 @@ kind: ClusterRoleBinding
 metadata:
   name: {{ $fullname }}-observe
   labels:
-    {{- include "ivaldi-agent.labels" . | nindent 4 }}
+    {{- include "ivaldi-k8s-agent.labels" . | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
@@ -83,7 +83,7 @@ subjects:
     name: {{ $sa }}
     namespace: {{ .Release.Namespace }}
 {{- else }}
-{{- range (include "ivaldi-agent.observedNamespaces" . | fromJsonArray) }}
+{{- range (include "ivaldi-k8s-agent.observedNamespaces" . | fromJsonArray) }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -91,7 +91,7 @@ metadata:
   name: {{ $fullname }}-observe
   namespace: {{ . }}
   labels:
-    {{- include "ivaldi-agent.labels" $ | nindent 4 }}
+    {{- include "ivaldi-k8s-agent.labels" $ | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
@@ -111,7 +111,7 @@ metadata:
   name: {{ $fullname }}-execute
   namespace: {{ . }}
   labels:
-    {{- include "ivaldi-agent.labels" $ | nindent 4 }}
+    {{- include "ivaldi-k8s-agent.labels" $ | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
@@ -130,7 +130,7 @@ metadata:
   name: {{ $fullname }}-secrets-read
   namespace: {{ . }}
   labels:
-    {{- include "ivaldi-agent.labels" $ | nindent 4 }}
+    {{- include "ivaldi-k8s-agent.labels" $ | nindent 4 }}
 rules:
   - apiGroups: [""]
     resources: [secrets]
@@ -142,7 +142,7 @@ metadata:
   name: {{ $fullname }}-secrets-read
   namespace: {{ . }}
   labels:
-    {{- include "ivaldi-agent.labels" $ | nindent 4 }}
+    {{- include "ivaldi-k8s-agent.labels" $ | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role

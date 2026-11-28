@@ -4,7 +4,7 @@ It enrols with {{ .Values.controlPlane.url }} using the token in the Secret
 {{ .Values.enrolment.secretName }}, then reports to the Cluster's page in Ivaldi.
 
   kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
-  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "ivaldi-agent.fullname" . }}
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "ivaldi-k8s-agent.fullname" . }}
 
 {{- if empty .Values.execute.namespaces }}
 

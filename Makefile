@@ -17,7 +17,7 @@ BUILDTIME ?= $(shell git log -1 --format=%cI 2>/dev/null || echo unknown)
 
 # The agent chart the control plane offers in its onboarding guide is the one
 # it was tested against, not the one whose version happens to equal its own.
-AGENT_CHART_VERSION ?= $(shell cat deploy/helm/ivaldi-agent/version.txt 2>/dev/null || echo 0.0.0)
+AGENT_CHART_VERSION ?= $(shell cat deploy/helm/ivaldi-k8s-agent/version.txt 2>/dev/null || echo 0.0.0)
 
 # The control plane's version is stamped into main; the CLI's lives in its own
 # cli package.

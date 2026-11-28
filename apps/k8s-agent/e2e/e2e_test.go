@@ -33,7 +33,7 @@ import (
 )
 
 const (
-	agentNamespace = "ivaldi-agent"
+	agentNamespace = "ivaldi-k8s-agent"
 	appNamespace   = "e2e-demo"
 	// The demo chart's overlay, and the annotation it sets from the
 	// Environment's slug.
@@ -113,7 +113,7 @@ func TestDeployAndRollBack(t *testing.T) {
 	}, metav1.CreateOptions{})
 	require.NoError(t, err)
 	repository, tag, _ := strings.Cut(s.agentImage, ":")
-	helm(t, "install", "ivaldi-agent", s.agentChartPath, "--namespace", agentNamespace,
+	helm(t, "install", "ivaldi-k8s-agent", s.agentChartPath, "--namespace", agentNamespace,
 		"--set", "controlPlane.url="+s.clusterAPIURL,
 		"--set", "controlPlane.allowInsecureHTTP=true",
 		"--set", "agent.authentication=bearer",

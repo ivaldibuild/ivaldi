@@ -43,7 +43,7 @@ Give the runtime agent's ServiceAccount an AWS identity with EKS Pod Identity or
 ```yaml
 serviceAccount:
   annotations:
-    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/ivaldi-agent
+    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/ivaldi-k8s-agent
 ```
 
 The role needs `secretsmanager:GetSecretValue` on the secrets it should read.

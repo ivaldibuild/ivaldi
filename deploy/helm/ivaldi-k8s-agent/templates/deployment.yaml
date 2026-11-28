@@ -1,10 +1,10 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "ivaldi-agent.fullname" . }}
+  name: {{ include "ivaldi-k8s-agent.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "ivaldi-agent.labels" . | nindent 4 }}
+    {{- include "ivaldi-k8s-agent.labels" . | nindent 4 }}
 spec:
   # One active agent per cluster: Recreate here, and a Lease in the agent.
   replicas: 1
@@ -12,7 +12,7 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      {{- include "ivaldi-agent.selectorLabels" . | nindent 6 }}
+      {{- include "ivaldi-k8s-agent.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       {{- with .Values.podAnnotations }}
@@ -20,12 +20,12 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       labels:
-        {{- include "ivaldi-agent.labels" . | nindent 8 }}
+        {{- include "ivaldi-k8s-agent.labels" . | nindent 8 }}
         {{- with .Values.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
-      serviceAccountName: {{ include "ivaldi-agent.serviceAccountName" . }}
+      serviceAccountName: {{ include "ivaldi-k8s-agent.serviceAccountName" . }}
       automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -65,7 +65,7 @@ spec:
             - name: IVALDI_FINGERPRINT_SECRET
               value: {{ .Values.fingerprint.secretName | quote }}
             - name: IVALDI_LEASE_NAME
-              value: {{ include "ivaldi-agent.fullname" . | quote }}
+              value: {{ include "ivaldi-k8s-agent.fullname" . | quote }}
             - name: IVALDI_MAX_CONCURRENT_APPLIES
               value: {{ .Values.maxConcurrentApplies | quote }}
             {{- with .Values.registry.pullSecret }}

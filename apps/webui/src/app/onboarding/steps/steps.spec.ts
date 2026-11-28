@@ -334,7 +334,7 @@ describe('setup steps', () => {
           expires_at: '2026-11-14T13:00:00Z',
           install: {
             server_url: 'https://cp.test',
-            chart: 'oci://ghcr.io/ivaldibuild/charts/ivaldi-agent',
+            chart: 'oci://ghcr.io/ivaldibuild/charts/ivaldi-k8s-agent',
             chart_version: '1.4.0',
             credential_kinds: ['bearer'],
           },

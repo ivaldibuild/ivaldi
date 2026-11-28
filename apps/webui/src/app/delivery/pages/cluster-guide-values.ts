@@ -1,5 +1,5 @@
 /**
- * The ivaldi-agent chart's values the cluster onboarding guide writes, from
+ * The ivaldi-k8s-agent chart's values the cluster onboarding guide writes, from
  * the person's choices in step 2 and what the control plane reports. A test
  * checks every combination against the chart's values.schema.json, so a
  * chart change that breaks the guide fails CI.

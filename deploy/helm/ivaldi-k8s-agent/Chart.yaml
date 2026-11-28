@@ -1,6 +1,6 @@
 apiVersion: v2
-name: ivaldi-agent
-description: The Ivaldi Kubernetes agent, which deploys Applications to the Targets in its cluster and reports what runs there
+name: ivaldi-k8s-agent
+description: The Ivaldi Kubernetes runtime agent, which deploys Applications to the Targets in its cluster and reports what runs there
 type: application
 # The Release workflow publishes the chart with --version and --app-version set
 # to the agent's release version (scripts/version.sh ivaldi-k8s-agent), which is

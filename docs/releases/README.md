@@ -5,7 +5,7 @@ Each component is released on its own schedule, from its own tag, by one workflo
 | Tag | Ships | Paths it covers |
 | --- | --- | --- |
 | `ivaldi/vX.Y.Z` | `ghcr.io/ivaldibuild/ivaldi:X.Y.Z` — the API **and** the web app, one image (`serve`, `gateway`, `worker`, `indexer`) | `apps/control-plane`, `apps/webui`, `pkg`, `api/openapi.json` |
-| `ivaldi-k8s-agent/vX.Y.Z` | `ghcr.io/ivaldibuild/ivaldi-k8s-agent:X.Y.Z` and `oci://ghcr.io/ivaldibuild/charts/ivaldi-agent:X.Y.Z` | `apps/k8s-agent`, `deploy/helm/ivaldi-agent`, `pkg` |
+| `ivaldi-k8s-agent/vX.Y.Z` | `ghcr.io/ivaldibuild/ivaldi-k8s-agent:X.Y.Z` and `oci://ghcr.io/ivaldibuild/charts/ivaldi-k8s-agent:X.Y.Z` | `apps/k8s-agent`, `deploy/helm/ivaldi-k8s-agent`, `pkg` |
 | `ivaldictl/vX.Y.Z` | `ivaldictl` archives for linux, darwin, and windows on amd64 and arm64, with `checksums.txt` | `apps/cli`, `pkg`, `api/openapi.json` |
 
 The web app has no tag of its own: it ships inside the control plane's image ([ADR 0016](../adr/0016-control-plane-serves-the-web-app.md)). The runtime agent chart has no tag of its own either: its version and `appVersion` are the runtime agent image's.
@@ -58,7 +58,7 @@ docker run --rm -e IVALDI_DATABASE_URL=… ghcr.io/ivaldibuild/ivaldi:1.4.0 migr
 
 | Between | Contract |
 | --- | --- |
-| control plane ↔ runtime agent | The control plane's onboarding guide offers the runtime agent chart version pinned in `deploy/helm/ivaldi-agent/version.txt`, which records the runtime agent release the control plane was tested against. `runners.agent_chart_version` overrides it. |
+| control plane ↔ runtime agent | The control plane's onboarding guide offers the runtime agent chart version pinned in `deploy/helm/ivaldi-k8s-agent/version.txt`, which records the runtime agent release the control plane was tested against. `runners.agent_chart_version` overrides it. |
 | control plane ↔ CLI, control plane ↔ web app | The API is `/v1`; clients are generated from `api/openapi.json` and released independently. A breaking change within `/v1` is not permitted; it moves to `/v2`. |
 | runtime agent ⟷ its chart | One version, always. |
 

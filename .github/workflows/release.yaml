@@ -347,12 +347,12 @@ jobs:
           set -eu
           repository="oci://ghcr.io/${{ github.repository_owner }}/charts"
           # Chart versions are immutable: refuse to overwrite one.
-          if helm show chart "$repository/ivaldi-agent" --version "$VERSION" >/dev/null 2>&1; then
-            echo "::error::ivaldi-agent $VERSION is already published"
+          if helm show chart "$repository/ivaldi-k8s-agent" --version "$VERSION" >/dev/null 2>&1; then
+            echo "::error::ivaldi-k8s-agent $VERSION is already published"
             exit 1
           fi
-          helm package deploy/helm/ivaldi-agent --version "$VERSION" --app-version "$VERSION" --destination dist
-          helm push "dist/ivaldi-agent-$VERSION.tgz" "$repository"
+          helm package deploy/helm/ivaldi-k8s-agent --version "$VERSION" --app-version "$VERSION" --destination dist
+          helm push "dist/ivaldi-k8s-agent-$VERSION.tgz" "$repository"
 
   # The CLI is a binary per platform rather than an image, so it is built at the
   # tagged commit and attached to the Release.
@@ -440,7 +440,7 @@ jobs:
               echo "  \"image\": \"ghcr.io/$OWNER/$image@$IMAGE_DIGEST\","
             fi
             if [ "$COMPONENT" = 'ivaldi-k8s-agent' ]; then
-              echo "  \"chart\": \"oci://ghcr.io/$OWNER/charts/ivaldi-agent:$VERSION\","
+              echo "  \"chart\": \"oci://ghcr.io/$OWNER/charts/ivaldi-k8s-agent:$VERSION\","
             fi
             if [ "$COMPONENT" = 'ivaldictl' ]; then
               echo "  \"binaries\": \"ivaldictl_${VERSION}_{linux,darwin,windows}_{amd64,arm64}\","

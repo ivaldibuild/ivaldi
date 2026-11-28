@@ -194,7 +194,7 @@ type fakeKubernetes struct{ *store }
 func (f fakeKubernetes) Verify(context.Context, string) (workloadauth.KubernetesIdentity, error) {
 	f.verifiedTx = append(f.verifiedTx, f.inTx)
 	return workloadauth.KubernetesIdentity{
-		Issuer: "https://kubernetes.example", Subject: "system:serviceaccount:default:ivaldi-agent",
+		Issuer: "https://kubernetes.example", Subject: "system:serviceaccount:default:ivaldi-k8s-agent",
 		Audience: "ivaldi", ExpiresAt: t0.Add(time.Hour),
 	}, nil
 }
@@ -235,7 +235,7 @@ func newWorld(t *testing.T, opts ...ServiceOption) *world {
 		WithKubernetesVerifier(fakeKubernetes{s}), WithAuthorizer(allow{}),
 		WithTransactor(s), WithOutboxRecorder(outboxLog{s}), WithAuditRecorder(auditLog{s}),
 		WithInstall(InstallDetails{
-			ServerURL: "https://ivaldi.example.com", Chart: "oci://ghcr.io/ivaldibuild/charts/ivaldi-agent",
+			ServerURL: "https://ivaldi.example.com", Chart: "oci://ghcr.io/ivaldibuild/charts/ivaldi-k8s-agent",
 			ChartVersion: "1.4.0", CredentialKinds: []string{"bearer", "kubernetes"},
 		}),
 	}
@@ -246,7 +246,7 @@ func newWorld(t *testing.T, opts ...ServiceOption) *world {
 
 func TestCreateRefusesAProjectedTokenNoIssuerTrusts(t *testing.T) {
 	w := newWorld(t, WithInstall(InstallDetails{
-		ServerURL: "https://ivaldi.example.com", Chart: "oci://ghcr.io/ivaldibuild/charts/ivaldi-agent",
+		ServerURL: "https://ivaldi.example.com", Chart: "oci://ghcr.io/ivaldibuild/charts/ivaldi-k8s-agent",
 		ChartVersion: "1.4.0", CredentialKinds: []string{"bearer"},
 	}))
 	_, err := w.svc.Create(ctx, ada, CreateInput{OrganizationID: org, ClusterID: clusterID, Method: MethodKubernetes})

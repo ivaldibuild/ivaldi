@@ -19,8 +19,8 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
-// AGENT_CHART_VERSION is the released ivaldi-agent chart this build was tested
-// against, stamped from deploy/helm/ivaldi-agent/version.txt with -ldflags
+// AGENT_CHART_VERSION is the released ivaldi-k8s-agent chart this build was tested
+// against, stamped from deploy/helm/ivaldi-k8s-agent/version.txt with -ldflags
 // "-X github.com/ivaldibuild/ivaldi-control-plane/cmd/server.AGENT_CHART_VERSION".
 // The components are released on their own schedules, so the control plane's
 // own version names no chart; "0.0.0" means no runtime agent release is pinned yet.

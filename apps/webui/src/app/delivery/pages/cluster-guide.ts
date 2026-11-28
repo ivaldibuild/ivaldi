@@ -254,7 +254,7 @@ export class ClusterGuide implements OnInit {
   protected helmCommand(): string {
     const install = this.enrolment()?.install;
     const version = install?.chart_version ? ` --version ${install.chart_version}` : '';
-    return `helm upgrade --install ivaldi-agent ${install?.chart ?? '<chart>'}${version} --namespace ${this.agentNamespace()} --create-namespace -f values.yaml`;
+    return `helm upgrade --install ivaldi-k8s-agent ${install?.chart ?? '<chart>'}${version} --namespace ${this.agentNamespace()} --create-namespace -f values.yaml`;
   }
 
   protected async copy(text: string, key: string): Promise<void> {
@@ -389,7 +389,7 @@ export class ClusterGuide implements OnInit {
       return tips;
     }
     return [
-      `The runtime agent enrolled but has not reported. Check its logs: kubectl -n ${ns} logs deploy/ivaldi-agent`,
+      `The runtime agent enrolled but has not reported. Check its logs: kubectl -n ${ns} logs deploy/ivaldi-k8s-agent`,
       'Can the cluster still reach the control plane? Check egress rules and any proxy.',
     ];
   });

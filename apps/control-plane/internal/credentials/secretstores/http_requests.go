@@ -29,7 +29,7 @@ type CreateSecretStoreRequest struct {
 		Slug           *string       `json:"slug,omitempty" required:"false" doc:"Url slug for the store; derived from the display name when omitted"`
 		Kind           string        `json:"kind" required:"true" enum:"kubernetes,aws_secrets_manager,vault,doppler,infisical" doc:"The secret manager"`
 		Settings       *SettingsBody `json:"settings,omitempty" required:"false" doc:"Where the store is; none for kubernetes"`
-		Access         *AccessBody   `json:"access,omitempty" required:"false" doc:"How the store is opened; agent mode with no settings when omitted"`
+		Access         *AccessBody   `json:"access,omitempty" required:"false" doc:"How the store is opened; runtime_agent mode with no settings when omitted"`
 		EnvironmentIDs []string      `json:"environment_ids,omitempty" required:"false" doc:"The Environments whose Deployments may read the store; every Environment in the Workspace when omitted. Required for doppler"`
 	}
 }
@@ -44,14 +44,14 @@ type SettingsBody struct {
 
 // AccessBody is how a store is opened.
 type AccessBody struct {
-	Mode       string `json:"mode" required:"true" enum:"agent,federated,brokered" doc:"How the store is opened: agent, with the agent's own identity or a credential its operator configured; federated, with a JWT the control plane signs for each Deployment, which the store trusts; or brokered, with a short-lived credential the control plane mints for each Deployment with the store's minting credential"`
-	Method     string `json:"method,omitempty" required:"false" enum:"kubernetes,universal_auth,oidc,jwt" doc:"For infisical: how the agent logs in; kubernetes (with identity_id) or universal_auth (with credential) in agent mode, and oidc or jwt (with identity_id) in federated mode"`
-	RoleARN    string `json:"role_arn,omitempty" required:"false" doc:"For aws_secrets_manager: the role to assume, on top of the agent's own AWS identity in agent mode, with the JWT in federated mode, or by the control plane in brokered mode, where it is required"`
-	Role       string `json:"role,omitempty" required:"false" doc:"For vault: the auth role the agent logs in as"`
-	AuthMount  string `json:"auth_mount,omitempty" required:"false" doc:"For vault: the auth method's mount; kubernetes in agent mode, jwt in federated mode, and approle in brokered mode when omitted"`
+	Mode       string `json:"mode" required:"true" enum:"runtime_agent,federated,brokered" doc:"How the store is opened: runtime_agent, with the runtime agent's own identity or a credential its operator configured; federated, with a JWT the control plane signs for each Deployment, which the store trusts; or brokered, with a short-lived credential the control plane mints for each Deployment with the store's minting credential"`
+	Method     string `json:"method,omitempty" required:"false" enum:"kubernetes,universal_auth,oidc,jwt" doc:"For infisical: how the runtime agent logs in; kubernetes (with identity_id) or universal_auth (with credential) in runtime_agent mode, and oidc or jwt (with identity_id) in federated mode"`
+	RoleARN    string `json:"role_arn,omitempty" required:"false" doc:"For aws_secrets_manager: the role to assume, on top of the runtime agent's own AWS identity in runtime_agent mode, with the JWT in federated mode, or by the control plane in brokered mode, where it is required"`
+	Role       string `json:"role,omitempty" required:"false" doc:"For vault: the auth role the runtime agent logs in as"`
+	AuthMount  string `json:"auth_mount,omitempty" required:"false" doc:"For vault: the auth method's mount; kubernetes in runtime_agent mode, jwt in federated mode, and approle in brokered mode when omitted"`
 	TokenRole  string `json:"token_role,omitempty" required:"false" doc:"For vault in brokered mode: the token role the control plane creates each Deployment's token from"`
-	Credential string `json:"credential,omitempty" required:"false" doc:"For doppler in agent mode, or infisical with universal_auth: the name of the credential, configured on the agent, that holds the Doppler token or the Universal Auth client ID and secret"`
-	IdentityID string `json:"identity_id,omitempty" required:"false" doc:"For doppler in federated mode: the service account identity that trusts the federation issuer. For infisical with kubernetes, oidc, or jwt: the machine identity the agent logs in as"`
+	Credential string `json:"credential,omitempty" required:"false" doc:"For doppler in runtime_agent mode, or infisical with universal_auth: the name of the credential, configured on the runtime agent, that holds the Doppler token or the Universal Auth client ID and secret"`
+	IdentityID string `json:"identity_id,omitempty" required:"false" doc:"For doppler in federated mode: the service account identity that trusts the federation issuer. For infisical with kubernetes, oidc, or jwt: the machine identity the runtime agent logs in as"`
 }
 
 func (b *AccessBody) access() credentials.Access {

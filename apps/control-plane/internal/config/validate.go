@@ -55,7 +55,7 @@ func (c *Config) Validate() error {
 
 func (c *Config) validateAuth(v *validator) {
 	// The control plane sends these intervals to runtime agents, which have
-	// no flags of their own: a zero would tell an agent to poll constantly.
+	// no flags of their own: a zero would tell a runtime agent to poll constantly.
 	for name, d := range map[string]int64{
 		"runners.heartbeat_interval":   int64(c.Runners.HeartbeatInterval),
 		"runners.agent_poll_interval":  int64(c.Runners.AgentPollInterval),

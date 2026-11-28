@@ -112,15 +112,15 @@ func TestCheckBindings(t *testing.T) {
 
 func TestSecretsForADeployment(t *testing.T) {
 	const kubernetes, vault, doppler = "sst_01BX5ZZKBKACTAV9WEVGEMMVRZ", "sst_01BX5ZZKBKACTAV9WEVGEMMVR0", "sst_01BX5ZZKBKACTAV9WEVGEMMVR1"
-	agentMode := StoreAccess{Mode: StoreAccessAgent}
+	agentMode := StoreAccess{Mode: StoreAccessRuntimeAgent}
 	stores := map[string]SecretStoreRef{
 		kubernetes: {ID: kubernetes, DisplayName: "In-cluster",
 			Settings: StoreSettings{ID: kubernetes, Kind: StoreKubernetes, Access: agentMode, Kubernetes: &KubernetesStore{}}},
 		vault: {ID: vault, DisplayName: "Vault", EnvironmentIDs: []string{"staging"},
-			Settings: StoreSettings{ID: vault, Kind: StoreVault, Access: StoreAccess{Mode: StoreAccessAgent, Role: "ivaldi"},
+			Settings: StoreSettings{ID: vault, Kind: StoreVault, Access: StoreAccess{Mode: StoreAccessRuntimeAgent, Role: "ivaldi"},
 				Vault: &VaultStore{Address: "https://vault.example.com", Mount: "kv"}}},
 		doppler: {ID: doppler, DisplayName: "Doppler",
-			Settings: StoreSettings{ID: doppler, Kind: StoreDoppler, Access: StoreAccess{Mode: StoreAccessAgent, Credential: "doppler-prd"},
+			Settings: StoreSettings{ID: doppler, Kind: StoreDoppler, Access: StoreAccess{Mode: StoreAccessRuntimeAgent, Credential: "doppler-prd"},
 				Doppler: &DopplerStore{}}},
 	}
 	secret := func(name, store, path string, deliverAs VariableDeliverAs, valuesPath *string) SnapshotVariable {
@@ -135,7 +135,7 @@ func TestSecretsForADeployment(t *testing.T) {
 	password := secret("Database.Password", kubernetes, "db-#{Region}", VariableDeliverAsSecret, nil)
 	region := snapshotVariable("Region", VariableSourceProject, SnapshotValue{Value: "eu"})
 
-	t.Run("the agent is sent the reference and how to reach its store", func(t *testing.T) {
+	t.Run("the runtime agent is sent the reference and how to reach its store", func(t *testing.T) {
 		resolved := resolve(password, region, secret("Api.Key", kubernetes, "api", VariableDeliverAsValue, new("api.key")))
 		require.NoError(t, CheckBindings(resolved))
 		require.NoError(t, CheckSecretStores(resolved, stores, "prod", AgentSecrets{Kinds: []string{"kubernetes"}}))
@@ -150,7 +150,7 @@ func TestSecretsForADeployment(t *testing.T) {
 			AssignmentVariables(resolved), "a secret is never sent as a variable")
 	})
 
-	t.Run("a store read with a named credential needs the agent to have it", func(t *testing.T) {
+	t.Run("a store read with a named credential needs the runtime agent to have it", func(t *testing.T) {
 		resolved := resolve(secret("Api.Key", doppler, "API_KEY", VariableDeliverAsSecret, nil))
 		require.NoError(t, CheckSecretStores(resolved, stores, "prod", AgentSecrets{Kinds: []string{"doppler"}, Credentials: []string{"doppler-prd"}}))
 	})
@@ -170,8 +170,8 @@ func TestSecretsForADeployment(t *testing.T) {
 		reason      string
 	}{
 		{"a store not allowed for the environment", stores, vault, []string{"vault"}, nil, "not allowed for this environment"},
-		{"a kind the agent cannot read", stores, kubernetes, []string{"vault"}, nil, "cannot read kubernetes secret stores"},
-		{"a credential the agent was not given", stores, doppler, []string{"doppler"}, []string{"doppler-dev"}, "has no credential named doppler-prd"},
+		{"a kind the runtime agent cannot read", stores, kubernetes, []string{"vault"}, nil, "cannot read kubernetes secret stores"},
+		{"a credential the runtime agent was not given", stores, doppler, []string{"doppler"}, []string{"doppler-dev"}, "has no credential named doppler-prd"},
 		{"an archived store", map[string]SecretStoreRef{kubernetes: {DisplayName: "In-cluster", Archived: true}}, kubernetes, []string{"kubernetes"}, nil, "is archived"},
 		{"a store that is gone", map[string]SecretStoreRef{}, kubernetes, []string{"kubernetes"}, nil, "no longer exists"},
 		{"a store the control plane cannot grant", map[string]SecretStoreRef{vault: {DisplayName: "Vault", Unusable: "this installation has no federation signing keys"}},
@@ -185,9 +185,9 @@ func TestSecretsForADeployment(t *testing.T) {
 		})
 	}
 
-	// An agent opens stores only in the modes it reported, and in agent
+	// A runtime agent opens stores only in the modes it reported, and in runtime agent
 	// mode only when it reported none, as one built before modes did.
-	t.Run("a mode the agent cannot open", func(t *testing.T) {
+	t.Run("a mode the runtime agent cannot open", func(t *testing.T) {
 		federated := map[string]SecretStoreRef{vault: {ID: vault, DisplayName: "Vault",
 			Settings: StoreSettings{ID: vault, Kind: StoreVault, Access: StoreAccess{Mode: StoreAccessFederated, Role: "ivaldi"},
 				Vault: &VaultStore{Address: "https://vault.example.com", Mount: "kv"}}}}

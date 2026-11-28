@@ -21,7 +21,7 @@ func httpError(ctx context.Context, err error) error {
 		return huma.Error422UnprocessableEntity(deliveryInvalid.Message)
 	case errors.As(err, &invalid):
 		return huma.Error422UnprocessableEntity(invalid.Message)
-	case errors.Is(err, delivery.ErrNotClusterAgent), errors.Is(err, delivery.ErrNotDeploymentAgent):
+	case errors.Is(err, delivery.ErrNotRuntimeAgent), errors.Is(err, delivery.ErrNotDeploymentRuntimeAgent):
 		return huma.Error403Forbidden("the caller does not serve this deployment's cluster")
 	case errors.Is(err, delivery.ErrNotFound), errors.Is(err, credentials.ErrNotFound):
 		return huma.Error404NotFound("not found")

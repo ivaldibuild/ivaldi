@@ -6,7 +6,6 @@ import (
 	storegrants "github.com/ivaldibuild/ivaldi-control-plane/internal/credentials/grants"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials/secretstores"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery"
-	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/agentapi"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/applications"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/clusters"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/deployments"
@@ -14,6 +13,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/lifecycles"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/registries"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/releases"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/runtimeagentapi"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/variables"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/enrollment"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
@@ -73,7 +73,7 @@ type services struct {
 	settings        workspace.SettingService
 	environments    delivery.EnvironmentService
 	clusters        delivery.ClusterService
-	agent           agentapi.Service
+	runtimeAgent    runtimeagentapi.Service
 	registries      delivery.RegistryService
 	lifecycles      delivery.LifecycleService
 	applications    delivery.ApplicationService
@@ -110,7 +110,7 @@ func (s services) routes(describe bool) []api.Routes {
 		settings.NewSettingController(s.settings),
 		environments.NewEnvironmentController(s.environments),
 		clusters.NewController(s.clusters),
-		agentapi.NewController(s.agent),
+		runtimeagentapi.NewController(s.runtimeAgent),
 		registries.NewRegistryController(s.registries),
 		lifecycles.NewLifecycleController(s.lifecycles),
 		applications.NewApplicationController(s.applications),

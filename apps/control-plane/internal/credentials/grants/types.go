@@ -8,7 +8,7 @@ import (
 
 // Grant is access to one store, for one Deployment: a JWT for a federated
 // store, or a credential minted for a brokered one. Both are credentials:
-// they go to the agent and nowhere else.
+// they go to the runtime agent and nowhere else.
 type Grant struct {
 	StoreID    string
 	Mode       credentials.AccessMode

@@ -107,7 +107,7 @@ export class ClustersPage {
         createdId = created.id;
       });
       if (done) {
-        // Its page is where the agent is installed.
+        // Its page is where the runtime agent is installed.
         await this.router.navigate(['/clusters', createdId]);
       }
       return undefined;

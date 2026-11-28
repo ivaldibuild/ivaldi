@@ -15,7 +15,7 @@ import (
 )
 
 // The access modes this agent can open stores in, for the heartbeat.
-var Modes = []string{"agent", "federated", "brokered"}
+var Modes = []string{"runtime_agent", "federated", "brokered"}
 
 // The kinds this agent can read, for the heartbeat.
 var Kinds = []string{
@@ -79,11 +79,11 @@ func (c Config) StoreKinds() []string {
 }
 
 // StoreModes lists the access modes an agent with this configuration can
-// open stores in: agent mode always, and federated and brokered when it can
+// open stores in: runtime_agent mode always, and federated and brokered when it can
 // ask the control plane for grants.
 func (c Config) StoreModes() []string {
 	if c.Grants == nil {
-		return []string{"agent"}
+		return []string{"runtime_agent"}
 	}
 	return slices.Clone(Modes)
 }

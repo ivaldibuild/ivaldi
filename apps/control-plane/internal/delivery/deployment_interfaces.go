@@ -19,7 +19,7 @@ type ListDeploymentsQuery struct {
 	ReleaseID      string
 	TargetID       string
 	// ClusterID, when set, keeps only Deployments on the Cluster's active
-	// Targets, so an agent's assignments are one query.
+	// Targets, so a runtime agent's assignments are one query.
 	ClusterID string
 	Status    release.DeploymentStatus
 	// Statuses, when set, keeps only Deployments in one of them.
@@ -74,7 +74,7 @@ type DeploymentDetail struct {
 	Events     []DeploymentEventSnapshot `json:"events"`
 }
 
-// AssignmentArtifact is one artifact and Build the agent needs to apply.
+// AssignmentArtifact is one artifact and Build the runtime agent needs to apply.
 type AssignmentArtifact struct {
 	ArtifactID   string       `json:"artifact_id"`
 	ArtifactName string       `json:"artifact_name"`
@@ -84,7 +84,7 @@ type AssignmentArtifact struct {
 	Digest       string       `json:"digest"`
 }
 
-// DeploymentAssignment is everything a Target's agent needs to execute a
+// DeploymentAssignment is everything a Target's runtime agent needs to execute a
 // Deployment. The apply block is deployer-neutral: Helm is today's deployer,
 // and Argo CD or Flux add a value and a sub-object without changing it.
 type DeploymentAssignment struct {
@@ -142,7 +142,7 @@ type ReleaseChanges struct {
 	RemovedChanges       []ReleaseChange   `json:"removed_changes"`
 }
 
-// ReportDeploymentInput is one agent report about a Deployment.
+// ReportDeploymentInput is one runtime agent report about a Deployment.
 type ReportDeploymentInput struct {
 	OrganizationID string
 	DeploymentID   string
@@ -153,25 +153,25 @@ type ReportDeploymentInput struct {
 	OccurredAt     *time.Time
 }
 
-// ObserveInput is one observation from a Cluster's agent: the images an
+// ObserveInput is one observation from a Cluster's runtime agent: the images an
 // Application is running on a Target, and the workloads they came from.
 type ObserveInput struct {
 	OrganizationID string
 	ClusterID      string
 	TargetID       string
 	ApplicationID  string
-	// Artifacts are the images the agent saw, by published artifact name.
+	// Artifacts are the images the runtime agent saw, by published artifact name.
 	Artifacts []ObservedArtifact
 	// Workloads name what the images came from, for the Deployment's record.
 	Workloads []ObservedWorkload
-	// ExternalRef names the deployer, when the agent can tell.
+	// ExternalRef names the deployer, when the runtime agent can tell.
 	ExternalRef json.RawMessage
 	// ReportID makes a retried observation recognizable in the record.
 	ReportID   string
 	ObservedAt *time.Time
 }
 
-// ObservedArtifact is one image the agent saw running, by digest.
+// ObservedArtifact is one image the runtime agent saw running, by digest.
 type ObservedArtifact struct {
 	ArtifactName string `json:"artifact_name"`
 	Digest       string `json:"digest"`
@@ -192,18 +192,18 @@ type DeploymentService interface {
 	ListDeployments(ctx context.Context, actor identity.Actor, query ListDeploymentsQuery) (*pagination.Result[DeploymentSnapshot], error)
 	CancelDeployment(ctx context.Context, actor identity.Actor, organizationID, deploymentID string) (*DeploymentDetail, error)
 	// ListClusterAssignments returns the active Deployments on any of the
-	// Cluster's Targets. Only the Cluster's assigned agent may call it.
+	// Cluster's Targets. Only the Cluster's assigned runtime agent may call it.
 	ListClusterAssignments(ctx context.Context, actor identity.Actor, organizationID, clusterID string) ([]DeploymentAssignment, error)
 	// GetDeploymentAssignment returns one in-flight Deployment's assignment,
-	// as ListClusterAssignments would. Only the agent of the Cluster its
+	// as ListClusterAssignments would. Only the runtime agent of the Cluster its
 	// Target is in may call it. A Deployment that is not in flight gets
 	// ErrDeploymentStatus, and one that can no longer be applied an
 	// ErrInvalidInput saying why.
 	GetDeploymentAssignment(ctx context.Context, actor identity.Actor, organizationID, deploymentID string) (*DeploymentAssignment, error)
 	// ReportDeployment records a progress or health report from the Cluster's
-	// assigned agent.
+	// assigned runtime agent.
 	ReportDeployment(ctx context.Context, actor identity.Actor, in ReportDeploymentInput) (*DeploymentDetail, error)
-	// Observe records what the Cluster's agent sees running on a Target,
+	// Observe records what the Cluster's runtime agent sees running on a Target,
 	// creating an observed Deployment when it differs from the current one.
 	Observe(ctx context.Context, actor identity.Actor, in ObserveInput) (*DeploymentDetail, error)
 	// ReleaseChanges returns what the Release would change on the Target and

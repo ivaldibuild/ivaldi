@@ -10,8 +10,8 @@
       </h2>
     </div>
     <p class="text-muted-foreground text-sm">
-      Name the cluster, install its agent, and wait for the first heartbeat. The guide never stores
-      a credential: the enrolment token is shown once and can be minted again here.
+      Name the cluster, install its runtime agent, and wait for the first heartbeat. The guide never
+      stores a credential: the enrolment token is shown once and can be minted again here.
     </p>
   </header>
 
@@ -88,7 +88,7 @@
     @case (2) {
       <div class="flex flex-col gap-5">
         <fieldset class="flex flex-col gap-2">
-          <legend class="text-heading font-semibold">What may the agent observe?</legend>
+          <legend class="text-heading font-semibold">What may the runtime agent observe?</legend>
           <label class="flex items-center gap-2 text-sm">
             <input
               type="radio"
@@ -110,7 +110,9 @@
             Only the namespaces listed below
           </label>
           @if (!observeAll()) {
-            <label class="sr-only" for="guide-observe">Namespaces the agent may observe</label>
+            <label class="sr-only" for="guide-observe"
+              >Namespaces the runtime agent may observe</label
+            >
             <input
               hlmInput
               id="guide-observe"
@@ -122,7 +124,9 @@
           }
         </fieldset>
         <div hlmField>
-          <label hlmFieldLabel for="guide-execute">Namespaces the agent may deploy in</label>
+          <label hlmFieldLabel for="guide-execute"
+            >Namespaces the runtime agent may deploy in</label
+          >
           <input
             hlmInput
             id="guide-execute"
@@ -152,7 +156,7 @@
         </label>
         <div class="grid gap-4 sm:grid-cols-2">
           <div hlmField>
-            <label hlmFieldLabel for="guide-namespace">Agent namespace</label>
+            <label hlmFieldLabel for="guide-namespace">Runtime agent namespace</label>
             <input
               hlmInput
               id="guide-namespace"
@@ -179,7 +183,7 @@
           <h3 hlmAlertTitle>Nothing here is stored in Ivaldi</h3>
           <p hlmAlertDescription>
             These choices only shape the chart values. Kubernetes RBAC in the cluster is what limits
-            the agent.
+            the runtime agent.
           </p>
         </div>
       </div>
@@ -336,20 +340,20 @@
             <h3 hlmAlertTitle>The last enrolment was refused</h3>
             <p hlmAlertDescription>
               {{ failure.reason }}. Archive the cluster that identity already serves, or install
-              this agent with a different ServiceAccount or certificate.
+              this runtime agent with a different ServiceAccount or certificate.
             </p>
           </div>
         }
         @if (connected()) {
           <div hlmAlert role="status">
             <ng-icon name="lucideCircleCheck" aria-hidden="true" />
-            <p hlmAlertDescription>The agent is in contact.</p>
+            <p hlmAlertDescription>The runtime agent is in contact.</p>
           </div>
         } @else if (tokenExpired()) {
           <div hlmAlert variant="destructive" role="alert">
             <h3 hlmAlertTitle>The enrolment token expired</h3>
             <p hlmAlertDescription>
-              No agent redeemed it in time. Mint a new one and create the Secret again.
+              No runtime agent redeemed it in time. Mint a new one and create the Secret again.
             </p>
           </div>
         } @else if (troubleshooting().length > 0) {
@@ -364,7 +368,7 @@
           </div>
         } @else {
           <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">
-            <hlm-spinner aria-hidden="true" /> Waiting for the agent…
+            <hlm-spinner aria-hidden="true" /> Waiting for the runtime agent…
           </p>
         }
       </div>
@@ -385,8 +389,8 @@
     @case (5) {
       <div class="flex flex-col gap-4">
         <p class="text-muted-foreground text-sm">
-          A Target is a namespace in this cluster. Each Target is served by the same agent, and
-          shows what it can do there after its next heartbeat.
+          A Target is a namespace in this cluster. Each Target is served by the same runtime agent,
+          and shows what it can do there after its next heartbeat.
         </p>
         @if (environments().length === 0) {
           <p class="text-foreground text-sm">

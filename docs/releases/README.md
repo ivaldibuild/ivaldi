@@ -1,6 +1,6 @@
 # Releasing Ivaldi
 
-Each component is released on its own schedule, from its own tag, by one workflow: **Release** (`.github/workflows/release.yaml`). A CLI fix never republishes the control plane, and an agent chart is never published for a commit that changed nothing it serves.
+Each component is released on its own schedule, from its own tag, by one workflow: **Release** (`.github/workflows/release.yaml`). A CLI fix never republishes the control plane, and a runtime agent chart is never published for a commit that changed nothing it serves.
 
 | Tag | Ships | Paths it covers |
 | --- | --- | --- |
@@ -8,13 +8,13 @@ Each component is released on its own schedule, from its own tag, by one workflo
 | `ivaldi-k8s-agent/vX.Y.Z` | `ghcr.io/ivaldibuild/ivaldi-k8s-agent:X.Y.Z` and `oci://ghcr.io/ivaldibuild/charts/ivaldi-agent:X.Y.Z` | `apps/k8s-agent`, `deploy/helm/ivaldi-agent`, `pkg` |
 | `ivaldictl/vX.Y.Z` | `ivaldictl` archives for linux, darwin, and windows on amd64 and arm64, with `checksums.txt` | `apps/cli`, `pkg`, `api/openapi.json` |
 
-The web app has no tag of its own: it ships inside the control plane's image ([ADR 0016](../adr/0016-control-plane-serves-the-web-app.md)). The agent chart has no tag of its own either: its version and `appVersion` are the agent image's.
+The web app has no tag of its own: it ships inside the control plane's image ([ADR 0016](../adr/0016-control-plane-serves-the-web-app.md)). The runtime agent chart has no tag of its own either: its version and `appVersion` are the runtime agent image's.
 
 ## Versions
 
 `scripts/version.sh <component>` prints a component's version from its tags: `1.4.0` on the tag, `1.4.0-3-gabc1234` three commits after it, `0.0.0-gabc1234` while the component has no tag yet, and a `-dirty` suffix for a build with uncommitted changes. `make build` stamps each binary with its own; CI stamps each image with its own and passes the commit and the commit's time beside it, so a rebuild of one commit is identical.
 
-**A released image reports the version it was built with, not the release's.** CI builds `:sha-<full>` on `main` before the release tag exists, and a release promotes that digest unchanged (see [Publishing a release](#publishing-a-release)). So the image tagged `1.4.0` says something like `1.3.2-7-gabc1234`, or `0.0.0-gabc1234` before the component's first tag, in `ivaldi --version`, the API description's version, the `org.opencontainers.image.version` label, and the `agent_version` an agent reports. That string still names the exact commit. The release's identity is its tag, its image tag, and `release.json`, which maps the version to the commit and digest. This is the price of shipping the artifact that passed CI rather than a second build of it. The CLI is the exception: it is built at the tag, so `ivaldictl version` prints the release version.
+**A released image reports the version it was built with, not the release's.** CI builds `:sha-<full>` on `main` before the release tag exists, and a release promotes that digest unchanged (see [Publishing a release](#publishing-a-release)). So the image tagged `1.4.0` says something like `1.3.2-7-gabc1234`, or `0.0.0-gabc1234` before the component's first tag, in `ivaldi --version`, the API description's version, the `org.opencontainers.image.version` label, and the `agent_version` a runtime agent reports. That string still names the exact commit. The release's identity is its tag, its image tag, and `release.json`, which maps the version to the commit and digest. This is the price of shipping the artifact that passed CI rather than a second build of it. The CLI is the exception: it is built at the tag, so `ivaldictl version` prints the release version.
 
 Components are released with [SemVer](https://semver.org/). Before 1.0, a minor version may break compatibility; after 1.0, only a major version may.
 
@@ -58,12 +58,12 @@ docker run --rm -e IVALDI_DATABASE_URL=… ghcr.io/ivaldibuild/ivaldi:1.4.0 migr
 
 | Between | Contract |
 | --- | --- |
-| control plane ↔ agent | The control plane's onboarding guide offers the agent chart version pinned in `deploy/helm/ivaldi-agent/version.txt`, which records the agent release the control plane was tested against. `runners.agent_chart_version` overrides it. |
+| control plane ↔ runtime agent | The control plane's onboarding guide offers the runtime agent chart version pinned in `deploy/helm/ivaldi-agent/version.txt`, which records the runtime agent release the control plane was tested against. `runners.agent_chart_version` overrides it. |
 | control plane ↔ CLI, control plane ↔ web app | The API is `/v1`; clients are generated from `api/openapi.json` and released independently. A breaking change within `/v1` is not permitted; it moves to `/v2`. |
-| agent ⟷ its chart | One version, always. |
+| runtime agent ⟷ its chart | One version, always. |
 
 A release that changes `api/openapi.json` in a way clients must follow should say so in its notes, and the CLI and web app releases that follow it are ordinary releases of their own.
 
 ## For a fork
 
-The workflows publish to `ghcr.io/${{ github.repository_owner }}`, so a fork publishes to its own namespace. Two settings are manual, once, in the fork's package settings: make the images and the chart public, and link them to the repository. The agent image links itself through its `org.opencontainers.image.source` label.
+The workflows publish to `ghcr.io/${{ github.repository_owner }}`, so a fork publishes to its own namespace. Two settings are manual, once, in the fork's package settings: make the images and the chart public, and link them to the repository. The runtime agent image links itself through its `org.opencontainers.image.source` label.

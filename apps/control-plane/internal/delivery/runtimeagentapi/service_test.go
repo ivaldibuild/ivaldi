@@ -1,4 +1,4 @@
-package agentapi
+package runtimeagentapi
 
 import (
 	"github.com/ivaldibuild/ivaldi/pkg/release"
@@ -26,7 +26,7 @@ var ctx = context.Background()
 
 func TestTargets(t *testing.T) {
 	w := newWorld(t)
-	resp, err := w.svc.Targets(ctx, agentCaller())
+	resp, err := w.svc.Targets(ctx, runtimeAgentCaller())
 	require.NoError(t, err)
 
 	assert.Equal(t, clusterID, resp.Cluster.ID)
@@ -56,33 +56,33 @@ func TestTargetsGiveTheCurrentDeploymentsStatus(t *testing.T) {
 		OrganizationID: org, ApplicationID: appID, TargetID: targetID, CurrentDeploymentID: ptr(current.ID()),
 	}))}
 
-	resp, err := w.svc.Targets(ctx, agentCaller())
+	resp, err := w.svc.Targets(ctx, runtimeAgentCaller())
 	require.NoError(t, err)
 	app := resp.Targets[0].Applications[0]
 	assert.Equal(t, current.ID(), *app.CurrentDeploymentID)
 	require.NotNil(t, app.CurrentDeploymentStatus)
 	assert.Equal(t, release.DeploymentDegraded, *app.CurrentDeploymentStatus,
-		"an agent that restarts learns the Deployment is degraded, not that it is healthy")
+		"a runtime agent that restarts learns the Deployment is degraded, not that it is healthy")
 }
 
 func TestTargetsRefusesANonAgent(t *testing.T) {
 	w := newWorld(t)
 	_, err := w.svc.Targets(ctx, userCaller())
-	assert.ErrorIs(t, err, delivery.ErrNotClusterAgent)
+	assert.ErrorIs(t, err, delivery.ErrNotRuntimeAgent)
 
 	other := identity.Caller{
 		Actor:          identity.Actor{PrincipalID: "prn_unknown", Kind: identity.ActorWorkload},
 		OrganizationID: org,
 	}
 	_, err = w.svc.Targets(ctx, other)
-	assert.ErrorIs(t, err, delivery.ErrNotClusterAgent)
+	assert.ErrorIs(t, err, delivery.ErrNotRuntimeAgent)
 }
 
 func TestAssignments(t *testing.T) {
 	w := newWorld(t)
 	w.assignments = []delivery.DeploymentAssignment{{Apply: delivery.ApplyAssignment{Helm: &delivery.HelmApply{ReleaseName: "ivaldi-app"}}}}
 
-	items, err := w.svc.Assignments(ctx, agentCaller())
+	items, err := w.svc.Assignments(ctx, runtimeAgentCaller())
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	assert.Equal(t, "ivaldi-app", items[0].Apply.Helm.ReleaseName)
@@ -95,12 +95,12 @@ func TestHeartbeat(t *testing.T) {
 		Deployers: []string{"helm"}, SecretStoreKinds: []string{"kubernetes"}, SecretStoreModes: []string{"agent", "federated"},
 		Targets: []TargetHeartbeat{{TargetID: targetID, Observe: true, Reason: "RBAC denies create on pods"}},
 	}
-	require.NoError(t, w.svc.Heartbeat(ctx, agentCaller(), in))
+	require.NoError(t, w.svc.Heartbeat(ctx, runtimeAgentCaller(), in))
 
 	cluster := w.clusters[clusterID]
-	assert.Equal(t, "1.4.0", cluster.AgentCapabilities()["agent_version"])
-	assert.Equal(t, "v1.31.4", cluster.AgentCapabilities()["kubernetes_version"])
-	assert.Equal(t, []any{"agent", "federated"}, cluster.AgentCapabilities()["secret_store_modes"])
+	assert.Equal(t, "1.4.0", cluster.RuntimeAgentCapabilities()["agent_version"])
+	assert.Equal(t, "v1.31.4", cluster.RuntimeAgentCapabilities()["kubernetes_version"])
+	assert.Equal(t, []any{"agent", "federated"}, cluster.RuntimeAgentCapabilities()["secret_store_modes"])
 	assert.NotNil(t, cluster.LastReportedAt())
 	assert.True(t, w.clusterSaved)
 	assert.Equal(t, []string{targetID}, w.updated, "a changed capability is written")
@@ -110,7 +110,7 @@ func TestHeartbeat(t *testing.T) {
 		"targets are locked before the cluster, the order reports and restores use")
 
 	w.updated, w.locks = nil, nil
-	require.NoError(t, w.svc.Heartbeat(ctx, agentCaller(), in))
+	require.NoError(t, w.svc.Heartbeat(ctx, runtimeAgentCaller(), in))
 	assert.Empty(t, w.updated, "a steady heartbeat writes no target rows")
 	assert.Equal(t, []string{"cluster:" + clusterID}, w.locks, "an unchanged target is not locked")
 }
@@ -133,7 +133,7 @@ func TestHeartbeatRefusesWhatItCannotWrite(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
 			in := in
-			err := w.svc.Heartbeat(ctx, agentCaller(), in)
+			err := w.svc.Heartbeat(ctx, runtimeAgentCaller(), in)
 			require.ErrorIs(t, err, delivery.ErrInvalid)
 			assert.Empty(t, w.updated)
 			assert.False(t, w.clusterSaved)
@@ -147,7 +147,7 @@ func TestHeartbeatRefusesANonAgent(t *testing.T) {
 	err := w.svc.Heartbeat(ctx, userCaller(), HeartbeatInput{
 		AgentVersion: "1.4.0", KubernetesVersion: "v1.31.4", WatchMode: "cluster",
 	})
-	assert.ErrorIs(t, err, delivery.ErrNotClusterAgent)
+	assert.ErrorIs(t, err, delivery.ErrNotRuntimeAgent)
 }
 
 func TestObserveFillsTheClusterAndCarriesADecision(t *testing.T) {
@@ -156,7 +156,7 @@ func TestObserveFillsTheClusterAndCarriesADecision(t *testing.T) {
 		TargetID: targetID, ApplicationID: appID,
 		Artifacts: []delivery.ObservedArtifact{{ArtifactName: "ghcr.io/acme/api", Digest: "sha256:" + strings.Repeat("c", 64)}},
 	}
-	_, err := w.svc.Observe(ctx, agentCaller(), in)
+	_, err := w.svc.Observe(ctx, runtimeAgentCaller(), in)
 	require.NoError(t, err)
 
 	require.Len(t, w.observed, 1)
@@ -216,10 +216,10 @@ func (h *httpWorld) call(t *testing.T, method, path, token, body string) (*httpt
 func TestEveryAgentOperationNeedsAToken(t *testing.T) {
 	h := newHTTPWorld(t)
 	for _, op := range []struct{ method, path string }{
-		{http.MethodGet, "/agent/targets"},
-		{http.MethodGet, "/agent/assignments"},
-		{http.MethodPost, "/agent/heartbeat"},
-		{http.MethodPost, "/agent/observations"},
+		{http.MethodGet, "/runtime-agent/targets"},
+		{http.MethodGet, "/runtime-agent/assignments"},
+		{http.MethodPost, "/runtime-agent/heartbeat"},
+		{http.MethodPost, "/runtime-agent/observations"},
 	} {
 		rec, _ := h.call(t, op.method, op.path, "", "")
 		assert.Equal(t, http.StatusUnauthorized, rec.Code, "%s %s", op.method, op.path)
@@ -229,16 +229,16 @@ func TestEveryAgentOperationNeedsAToken(t *testing.T) {
 func TestAgentOverHTTP(t *testing.T) {
 	h := newHTTPWorld(t)
 
-	rec, out := h.call(t, http.MethodGet, "/agent/targets", "agent", "")
+	rec, out := h.call(t, http.MethodGet, "/runtime-agent/targets", "agent", "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	data := out["data"].(map[string]any)
 	assert.Equal(t, clusterID, data["cluster"].(map[string]any)["id"])
 
-	rec, _ = h.call(t, http.MethodPost, "/agent/heartbeat", "agent",
+	rec, _ = h.call(t, http.MethodPost, "/runtime-agent/heartbeat", "agent",
 		`{"agent_version":"1.4.0","kubernetes_version":"v1.31.4","watch_mode":"cluster"}`)
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 
-	rec, _ = h.call(t, http.MethodPost, "/agent/observations", "agent",
+	rec, _ = h.call(t, http.MethodPost, "/runtime-agent/observations", "agent",
 		`{"report_id":"obs-1","target_id":"`+targetID+`","application_id":"`+appID+`",`+
 			`"artifacts":[{"artifact_name":"ghcr.io/acme/api","digest":"sha256:`+strings.Repeat("c", 64)+`"}]}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -252,10 +252,10 @@ func TestAgentOverHTTPRefuses(t *testing.T) {
 		method, path, body string
 		want               int
 	}{
-		{"a person", "ada", http.MethodGet, "/agent/targets", "", http.StatusForbidden},
-		{"an unknown watch mode", "agent", http.MethodPost, "/agent/heartbeat",
+		{"a person", "ada", http.MethodGet, "/runtime-agent/targets", "", http.StatusForbidden},
+		{"an unknown watch mode", "agent", http.MethodPost, "/runtime-agent/heartbeat",
 			`{"agent_version":"1.4.0","kubernetes_version":"v1.31.4","watch_mode":"sideways"}`, http.StatusUnprocessableEntity},
-		{"a target outside the cluster", "agent", http.MethodPost, "/agent/heartbeat",
+		{"a target outside the cluster", "agent", http.MethodPost, "/runtime-agent/heartbeat",
 			`{"agent_version":"1.4.0","kubernetes_version":"v1.31.4","watch_mode":"cluster","targets":[{"target_id":"` + otherTargetID + `","observe":true}]}`,
 			http.StatusUnprocessableEntity},
 	}

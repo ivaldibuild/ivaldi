@@ -40,7 +40,7 @@ type CreateEnvironmentRequest struct {
 		DisplayName      string  `json:"display_name" required:"true" minLength:"3" doc:"The display name for the environment"`
 		Tier             string  `json:"tier" required:"true" doc:"The environment tier for policy matching"`
 		Slug             *string `json:"slug,omitempty" required:"false" doc:"Url slug for the environment; derived from the display name when omitted"`
-		ExecutionEnabled bool    `json:"execution_enabled" required:"true" doc:"Whether agents may run work in the environment"`
+		ExecutionEnabled bool    `json:"execution_enabled" required:"true" doc:"Whether runtime agents may run work in the environment"`
 	}
 }
 
@@ -81,7 +81,7 @@ type UpdateEnvironmentRequest struct {
 		DisplayName      *string `json:"display_name,omitempty" required:"false" minLength:"3" doc:"New display name"`
 		Tier             *string `json:"tier,omitempty" required:"false" doc:"New tier"`
 		Slug             *string `json:"slug,omitempty" required:"false" doc:"New slug"`
-		ExecutionEnabled *bool   `json:"execution_enabled,omitempty" required:"false" doc:"Whether agents may run work in the environment"`
+		ExecutionEnabled *bool   `json:"execution_enabled,omitempty" required:"false" doc:"Whether runtime agents may run work in the environment"`
 	}
 }
 

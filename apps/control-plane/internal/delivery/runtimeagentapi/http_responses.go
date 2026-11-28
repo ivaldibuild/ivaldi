@@ -1,4 +1,4 @@
-package agentapi
+package runtimeagentapi
 
 import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/api"

@@ -44,8 +44,8 @@ func TestSnapshotEnumTagsMatchTheDomain(t *testing.T) {
 		enumTag(t, DeploymentSnapshot{}, "Findings"))
 }
 
-// The assignment is the agent's contract, frozen from slice 5 on: its enum
-// tags must list exactly the domain's values, or the agent's generated client
+// The assignment is the runtime agent's contract, frozen from slice 5 on: its enum
+// tags must list exactly the domain's values, or the runtime agent's generated client
 // refuses a real assignment.
 func TestAssignmentEnumTagsMatchTheDomain(t *testing.T) {
 	assert.ElementsMatch(t, []string{string(DeployerHelm)}, enumTag(t, ApplyAssignment{}, "Deployer"))
@@ -60,7 +60,7 @@ func TestAssignmentEnumTagsMatchTheDomain(t *testing.T) {
 	assert.ElementsMatch(t, deliverAs, enumTag(t, AssignmentSecret{}, "DeliverAs"))
 	assert.ElementsMatch(t, []string{string(StoreKubernetes), string(StoreAWSSecretsManager), string(StoreVault), string(StoreDoppler), string(StoreInfisical)},
 		enumTag(t, StoreSettings{}, "Kind"))
-	assert.ElementsMatch(t, []string{string(StoreAccessAgent), string(StoreAccessFederated), string(StoreAccessBrokered)}, enumTag(t, StoreAccess{}, "Mode"))
+	assert.ElementsMatch(t, []string{string(StoreAccessRuntimeAgent), string(StoreAccessFederated), string(StoreAccessBrokered)}, enumTag(t, StoreAccess{}, "Mode"))
 	assert.ElementsMatch(t, []string{string(StoreAuthKubernetes), string(StoreAuthUniversal), string(StoreAuthOIDC), string(StoreAuthJWT)},
 		enumTag(t, StoreAccess{}, "Method"))
 }

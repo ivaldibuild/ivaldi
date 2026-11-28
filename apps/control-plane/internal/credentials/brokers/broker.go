@@ -1,7 +1,7 @@
 // Package brokers mints and revokes the credentials brokered Secret Stores
 // are read with (ADR 0017). It is the only code that holds stores' minting
 // credentials in the clear, one file per kind, so it needs the same care as
-// the agent's masking: nothing here logs, records, or returns a minting
+// the runtime agent's masking: nothing here logs, records, or returns a minting
 // credential, and its errors never contain one.
 package brokers
 
@@ -15,7 +15,7 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/secretstore"
 )
 
-// requestTimeout bounds each call to a store, so an agent waiting on a
+// requestTimeout bounds each call to a store, so a runtime agent waiting on a
 // grant is answered.
 const requestTimeout = 15 * time.Second
 

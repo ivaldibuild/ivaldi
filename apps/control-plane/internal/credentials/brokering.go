@@ -63,7 +63,7 @@ func (c MintingCredential) normalize(kind secretstore.Kind) (MintingCredential, 
 }
 
 // BrokeredCredential is a credential minted for one Deployment: a token, or
-// AWS session credentials. It goes to the agent and nowhere else.
+// AWS session credentials. It goes to the runtime agent and nowhere else.
 type BrokeredCredential struct {
 	Token           string
 	AccessKeyID     string

@@ -1,4 +1,4 @@
-package agentapi
+package runtimeagentapi
 
 import (
 	"context"
@@ -22,14 +22,14 @@ func NewController(service Service) *Controller { return &Controller{service: se
 var bearer = []map[string][]string{{api.BearerAuth: {}}}
 
 func (c *Controller) RegisterRoutes(h huma.API) {
-	register(h, "agent-targets", http.MethodGet, "/agent/targets",
-		"List what the caller's Cluster's agent watches", 0, c.Targets)
-	register(h, "agent-assignments", http.MethodGet, "/agent/assignments",
+	register(h, "runtime-agent-targets", http.MethodGet, "/runtime-agent/targets",
+		"List what the caller's Cluster's runtime agent watches", 0, c.Targets)
+	register(h, "runtime-agent-assignments", http.MethodGet, "/runtime-agent/assignments",
 		"List the in-flight Deployments on the caller's Cluster's Targets", 0, c.Assignments)
-	register(h, "agent-heartbeat", http.MethodPost, "/agent/heartbeat",
-		"Report that the agent is in contact and what it can do", http.StatusNoContent, c.Heartbeat)
-	register(h, "agent-observation", http.MethodPost, "/agent/observations",
-		"Report what the agent sees running on a Target", 0, c.Observe)
+	register(h, "runtime-agent-heartbeat", http.MethodPost, "/runtime-agent/heartbeat",
+		"Report that the runtime agent is in contact and what it can do", http.StatusNoContent, c.Heartbeat)
+	register(h, "runtime-agent-observation", http.MethodPost, "/runtime-agent/observations",
+		"Report what the runtime agent sees running on a Target", 0, c.Observe)
 }
 
 func register[I, O any](h huma.API, id, method, path, summary string, status int, handler func(context.Context, *I) (*O, error)) {
@@ -38,7 +38,7 @@ func register[I, O any](h huma.API, id, method, path, summary string, status int
 		Method:        method,
 		Path:          path,
 		Summary:       summary,
-		Tags:          []string{"agent"},
+		Tags:          []string{"runtime-agent"},
 		DefaultStatus: status,
 		Security:      bearer,
 	}, handler)

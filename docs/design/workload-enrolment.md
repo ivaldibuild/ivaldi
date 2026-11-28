@@ -34,11 +34,11 @@ Neither raw token is stored by the control plane.
 
 `POST /v1/clusters/{cluster_id}/enrolments` asks for an enrolment token with a
 chosen method and requires `cluster.manage` on the Organization. Its response
-also carries `install`: the control plane's URL, the agent chart and its
+also carries `install`: the control plane's URL, the runtime agent chart and its
 version, and the credential methods this control plane accepts. The web
 onboarding guide uses it so its commands cannot drift from the release.
 
-`POST /v1/agent/enrolments/redeem` is public; the enrolment token is the
+`POST /v1/runtime-agent/enrolments/redeem` is public; the enrolment token is the
 credential. Redeem:
 
 1. locks and validates the enrolment token;
@@ -50,22 +50,22 @@ credential. Redeem:
    credential for the same certificate or service-account identity;
 5. redeems the token;
 6. suspends the Cluster's previous workload and revokes its credentials;
-7. sets `clusters.agent_principal_id`;
+7. sets `clusters.runtime_agent_principal_id`;
 8. records events and audit in one transaction.
 
 The response names the Cluster and the Organization, and returns the credential,
 its expiry, and a bearer token when the method is `bearer`.
 
 A certificate or service-account identity names one live workload, so enrolling
-it for a second active Cluster is refused rather than silently moving the agent
+it for a second active Cluster is refused rather than silently moving the runtime agent
 and leaving the first Cluster naming a credential that no longer works. The
-operator either archives the other Cluster or installs this agent with another
+operator either archives the other Cluster or installs this runtime agent with another
 identity.
 
 ## Renewal
 
-`POST /v1/agent/credentials/renew` is authenticated by the current workload
-credential. The workload must still be the Cluster's assigned agent.
+`POST /v1/runtime-agent/credentials/renew` is authenticated by the current workload
+credential. The workload must still be the Cluster's assigned runtime agent.
 
 - **Bearer:** issues a new token and credential. The old credential gets a
   5-minute grace period and records `replaced_by`.
@@ -80,7 +80,7 @@ while the current credential remains valid.
 ## Archiving
 
 Archiving a Cluster is refused while it has active Targets. Without them, it
-suspends the agent workload and revokes its credentials in the archive's
+suspends the runtime agent workload and revokes its credentials in the archive's
 transaction, so no credential outlives the Cluster that named it. Restoring the
 Cluster leaves it agentless until a new enrolment token is redeemed.
 

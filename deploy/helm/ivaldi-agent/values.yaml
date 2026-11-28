@@ -79,7 +79,7 @@ secrets:
     audience: vault
   infisical:
     # -- Mount a service-account token for Infisical stores that log in
-    # with Kubernetes auth in agent mode. Infisical checks it with this
+    # with Kubernetes auth in runtime_runtime_agent mode. Infisical checks it with this
     # cluster's TokenReview API.
     kubernetesAuth: false
     # -- The token's audience. Set the same Allowed Audience on the machine

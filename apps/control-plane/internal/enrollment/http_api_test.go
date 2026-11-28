@@ -62,16 +62,16 @@ func TestOverHTTP(t *testing.T) {
 	require.Equal(t, http.StatusCreated, code, out)
 	token := out["data"].(map[string]any)["token"].(string)
 
-	code, out = call(http.MethodPost, "/agent/enrolments/redeem", "", `{"token":"`+token+`","method":"bearer"}`)
+	code, out = call(http.MethodPost, "/runtime-agent/enrolments/redeem", "", `{"token":"`+token+`","method":"bearer"}`)
 	require.Equal(t, http.StatusCreated, code, out)
 	data := out["data"].(map[string]any)
 	assert.Contains(t, data["workload_token"], "iwt_")
 
-	code, out = call(http.MethodGet, "/clusters/"+clusterID+"/agent", "ada", "")
+	code, out = call(http.MethodGet, "/clusters/"+clusterID+"/runtime-agent", "ada", "")
 	require.Equal(t, http.StatusOK, code, out)
 	assert.Equal(t, "active", out["data"].(map[string]any)["status"])
 
-	code, out = call(http.MethodPost, "/agent/credentials/renew", "workload", `{}`)
+	code, out = call(http.MethodPost, "/runtime-agent/credentials/renew", "workload", `{}`)
 	require.Equal(t, http.StatusOK, code, out)
 	assert.Contains(t, out["data"].(map[string]any)["workload_token"], "iwt_")
 }

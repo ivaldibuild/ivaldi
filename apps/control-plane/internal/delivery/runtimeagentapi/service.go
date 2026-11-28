@@ -1,7 +1,7 @@
-// Package agentapi serves the operations a Cluster's runtime agent calls.
+// Package runtimeagentapi serves the operations a Cluster's runtime agent calls.
 // Every operation resolves the caller's Cluster from its workload principal:
-// an agent never names a Cluster in a path, so it cannot reach another one.
-package agentapi
+// a runtime agent never names a Cluster in a path, so it cannot reach another one.
+package runtimeagentapi
 
 import (
 	"context"
@@ -22,7 +22,7 @@ import (
 // The narrow contracts this package needs.
 
 type Clusters interface {
-	GetClusterByAgentPrincipalID(ctx context.Context, organizationID, principalID string) (*delivery.Cluster, error)
+	GetClusterByRuntimeAgentPrincipalID(ctx context.Context, organizationID, principalID string) (*delivery.Cluster, error)
 	GetClusterForUpdate(ctx context.Context, organizationID, clusterID string) (*delivery.Cluster, error)
 	UpdateCluster(ctx context.Context, c *delivery.Cluster) error
 }
@@ -52,7 +52,7 @@ type Observations interface {
 	Observe(ctx context.Context, actor identity.Actor, in delivery.ObserveInput) (*delivery.DeploymentDetail, error)
 }
 
-// Intervals are the pace the control plane tells an agent to run at.
+// Intervals are the pace the control plane tells a runtime agent to run at.
 type Intervals struct {
 	Heartbeat time.Duration
 	Poll      time.Duration
@@ -83,7 +83,7 @@ func WithObservations(o2 Observations) ServiceOption {
 func WithTransactor(tx transaction.Transactor) ServiceOption { return func(o *options) { o.tx = tx } }
 func WithIntervals(i Intervals) ServiceOption                { return func(o *options) { o.intervals = i } }
 
-// NewService returns the agent API service, or an error naming a missing
+// NewService returns the runtime agent API service, or an error naming a missing
 // dependency.
 func NewService(opts ...ServiceOption) (Service, error) {
 	var o options
@@ -104,7 +104,7 @@ func NewService(opts ...ServiceOption) (Service, error) {
 	}
 	for _, r := range required {
 		if !r.ok {
-			return nil, fmt.Errorf("agent api: %s is required", r.name)
+			return nil, fmt.Errorf("runtime agent api: %s is required", r.name)
 		}
 	}
 	return &service{options: o}, nil
@@ -113,14 +113,14 @@ func NewService(opts ...ServiceOption) (Service, error) {
 // Service serves the operations a Cluster's runtime agent calls. Each one
 // resolves the caller's Cluster from its workload principal.
 type Service interface {
-	// Targets returns what the caller's Cluster's agent should watch.
+	// Targets returns what the caller's Cluster's runtime agent should watch.
 	Targets(ctx context.Context, caller identity.Caller) (*TargetsResponse, error)
 	// Assignments returns the in-flight Deployments on the Cluster's Targets.
 	Assignments(ctx context.Context, caller identity.Caller) ([]delivery.DeploymentAssignment, error)
-	// Heartbeat records the agent's contact, its cluster-wide facts, and
+	// Heartbeat records the runtime agent's contact, its cluster-wide facts, and
 	// what it can do in each Target.
 	Heartbeat(ctx context.Context, caller identity.Caller, in HeartbeatInput) error
-	// Observe records what the agent sees running on a Target.
+	// Observe records what the runtime agent sees running on a Target.
 	Observe(ctx context.Context, caller identity.Caller, in delivery.ObserveInput) (*delivery.DeploymentDetail, error)
 }
 
@@ -130,7 +130,7 @@ type service struct {
 
 var _ Service = (*service)(nil)
 
-// TargetsResponse is what an agent watches: its Cluster, its Targets, the
+// TargetsResponse is what a runtime agent watches: its Cluster, its Targets, the
 // Applications on them, and the intervals to run at.
 type TargetsResponse struct {
 	Cluster                  ClusterView  `json:"cluster"`
@@ -168,7 +168,7 @@ type ApplicationView struct {
 	Artifacts           []ArtifactView    `json:"artifacts"`
 	CurrentDeploymentID *string           `json:"current_deployment_id"`
 	// CurrentDeploymentStatus is the current Deployment's status, so an
-	// agent that restarts resumes tracking its health from where it was.
+	// runtime agent that restarts resumes tracking its health from where it was.
 	CurrentDeploymentStatus *release.DeploymentStatus `json:"current_deployment_status" enum:"pending,awaiting_approval,rejected,cancelled,applying,progressing,healthy,degraded,failed,superseded"`
 }
 
@@ -177,7 +177,7 @@ type ArtifactView struct {
 	ArtifactName string `json:"artifact_name"`
 }
 
-// Targets returns what the caller's Cluster's agent should watch.
+// Targets returns what the caller's Cluster's runtime agent should watch.
 func (s *service) Targets(ctx context.Context, caller identity.Caller) (*TargetsResponse, error) {
 	cluster, err := s.clusterFor(ctx, caller)
 	if err != nil {
@@ -264,22 +264,22 @@ func (s *service) Assignments(ctx context.Context, caller identity.Caller) ([]de
 	return s.assignments.ListClusterAssignments(ctx, caller.Actor, caller.OrganizationID, cluster.ID())
 }
 
-// HeartbeatInput is one heartbeat from an agent.
+// HeartbeatInput is one heartbeat from a runtime agent.
 type HeartbeatInput struct {
 	AgentVersion      string
 	KubernetesVersion string
 	WatchMode         string
 	Deployers         []string
 	SecretStoreKinds  []string
-	// SecretStoreModes are the access modes the agent can open stores in.
+	// SecretStoreModes are the access modes the runtime agent can open stores in.
 	SecretStoreModes []string
-	// SecretCredentials name the credentials the agent's operator
+	// SecretCredentials name the credentials the runtime agent's operator
 	// configured for secret stores.
 	SecretCredentials []string
 	Targets           []TargetHeartbeat
 }
 
-// TargetHeartbeat is what the agent can do in one Target's namespace.
+// TargetHeartbeat is what the runtime agent can do in one Target's namespace.
 type TargetHeartbeat struct {
 	TargetID string
 	Observe  bool
@@ -287,7 +287,7 @@ type TargetHeartbeat struct {
 	Reason   string
 }
 
-// Heartbeat records the agent's contact, its cluster-wide facts, and what it
+// Heartbeat records the runtime agent's contact, its cluster-wide facts, and what it
 // can do in each Target. A heartbeat that names a Target outside the Cluster,
 // or an archived one, changes nothing.
 //
@@ -341,7 +341,7 @@ func (s *service) Heartbeat(ctx context.Context, caller identity.Caller, in Hear
 				}
 			}
 		}
-		// Locked so a re-enrolment cannot swap the agent between the check
+		// Locked so a re-enrolment cannot swap the runtime agent between the check
 		// in RecordHeartbeat and the write.
 		locked, err := s.clusters.GetClusterForUpdate(ctx, caller.OrganizationID, cluster.ID())
 		if err != nil {
@@ -386,34 +386,34 @@ func (s *service) activeTargets(ctx context.Context, organizationID, clusterID s
 	}
 }
 
-// Observe records what the agent sees running on a Target.
+// Observe records what the runtime agent sees running on a Target.
 func (s *service) Observe(ctx context.Context, caller identity.Caller, in delivery.ObserveInput) (*delivery.DeploymentDetail, error) {
 	cluster, err := s.clusterFor(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
 	in.OrganizationID, in.ClusterID = caller.OrganizationID, cluster.ID()
-	// The agent is authenticated by its workload credential, not a grant, but
+	// The runtime agent is authenticated by its workload credential, not a grant, but
 	// the change still carries the decision that allowed it, with an ID its
 	// audit record can be traced by.
 	decision := authorization.Decision{
 		ID: authorization.NewDecisionID(), Outcome: authorization.OutcomeAllow,
-		Reason: "the cluster's agent reported what runs on its own target",
+		Reason: "the cluster's runtime agent reported what runs on its own target",
 	}
 	ctx = authorization.WithDecision(ctx, "", decision)
 	return s.observations.Observe(ctx, caller.Actor, in)
 }
 
-// clusterFor resolves the Cluster whose agent the caller is. A caller that is
+// clusterFor resolves the Cluster whose runtime agent the caller is. A caller that is
 // not a workload, or whose workload serves no active Cluster, gets
-// ErrNotClusterAgent.
+// ErrNotRuntimeAgent.
 func (s *service) clusterFor(ctx context.Context, caller identity.Caller) (*delivery.Cluster, error) {
 	if caller.Actor.Kind != identity.ActorWorkload {
-		return nil, delivery.ErrNotClusterAgent
+		return nil, delivery.ErrNotRuntimeAgent
 	}
-	cluster, err := s.clusters.GetClusterByAgentPrincipalID(ctx, caller.OrganizationID, caller.Actor.PrincipalID)
+	cluster, err := s.clusters.GetClusterByRuntimeAgentPrincipalID(ctx, caller.OrganizationID, caller.Actor.PrincipalID)
 	if errors.Is(err, delivery.ErrNotFound) {
-		return nil, delivery.ErrNotClusterAgent
+		return nil, delivery.ErrNotRuntimeAgent
 	}
 	if err != nil {
 		return nil, err

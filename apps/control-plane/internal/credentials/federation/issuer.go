@@ -1,6 +1,6 @@
 // Package federation makes the control plane an OIDC issuer for Secret
 // Stores (ADR 0017). For each grant it signs a short-lived JWT naming the
-// Deployment it is for, which the agent exchanges at a store whose own
+// Deployment it is for, which the runtime agent exchanges at a store whose own
 // configuration trusts the issuer. It is not the API's token issuer: it has
 // its own path, keys, and audiences, so a store that trusts it accepts no
 // access token, and the API accepts none of its JWTs.

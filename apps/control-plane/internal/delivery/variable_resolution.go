@@ -112,7 +112,7 @@ func ResolveVariables(variables []SnapshotVariable, scope DeploymentScope) []Res
 // CheckBindings checks that the values a Deployment gets can be filled in:
 // every #{Name} a winning text value, or a winning secret's path, binds is
 // a system variable or a text variable the Deployment gets, and no
-// variables bind each other in a cycle. The agent would fail the Deployment on either; this says so before
+// variables bind each other in a cycle. The runtime agent would fail the Deployment on either; this says so before
 // it is requested.
 func CheckBindings(resolved []ResolvedVariable) error {
 	binds := map[string][]string{}
@@ -175,7 +175,7 @@ func CheckBindings(resolved []ResolvedVariable) error {
 	return nil
 }
 
-// AssignmentVariables returns the text variables an agent is sent for a
+// AssignmentVariables returns the text variables a runtime agent is sent for a
 // Deployment: each variable's winning value.
 func AssignmentVariables(resolved []ResolvedVariable) []AssignmentVariable {
 	out := []AssignmentVariable{}
@@ -193,13 +193,13 @@ func AssignmentVariables(resolved []ResolvedVariable) []AssignmentVariable {
 }
 
 // SecretStoreRef is a Secret Store as delivery needs it: enough to check a
-// secret value may use it and to tell an agent how to read it. The
+// secret value may use it and to tell a runtime agent how to read it. The
 // credentials capability owns Secret Stores.
 type SecretStoreRef struct {
 	ID          string
 	WorkspaceID string
 	DisplayName string
-	// Settings is what an agent is sent; it never carries a credential.
+	// Settings is what a runtime agent is sent; it never carries a credential.
 	Settings StoreSettings
 	// EnvironmentIDs are the Environments whose Deployments may read the
 	// store; empty means every Environment in its Workspace.
@@ -227,31 +227,31 @@ func SecretStoreIDs(resolved []ResolvedVariable) []string {
 	return out
 }
 
-// AgentSecrets is what a Cluster's agent last said it can read secrets
+// AgentSecrets is what a Cluster's runtime agent last said it can read secrets
 // with: the kinds of store, the access modes it can open them in, and the
-// names of the credentials its operator configured. An agent that named no
-// mode opens stores in agent mode only.
+// names of the credentials its operator configured. A runtime agent that named no
+// mode opens stores in runtime_agent mode only.
 type AgentSecrets struct {
 	Kinds       []string
 	Modes       []string
 	Credentials []string
 }
 
-// opens reports whether the agent can open stores in mode. An empty mode
-// is agent mode, as an empty access is.
+// opens reports whether the runtime agent can open stores in mode. An empty mode
+// is runtime_agent mode, as an empty access is.
 func (a AgentSecrets) opens(mode StoreAccessMode) bool {
 	if mode == "" {
-		mode = StoreAccessAgent
+		mode = StoreAccessRuntimeAgent
 	}
 	if len(a.Modes) == 0 {
-		return mode == StoreAccessAgent
+		return mode == StoreAccessRuntimeAgent
 	}
 	return slices.Contains(a.Modes, string(mode))
 }
 
 // CheckSecretStores checks that the secrets a Deployment to an Environment
 // gets are in active stores that Environment may read, of kinds and modes
-// its Cluster's agent can use, with the credentials they name.
+// its Cluster's runtime agent can use, with the credentials they name.
 func CheckSecretStores(resolved []ResolvedVariable, stores map[string]SecretStoreRef, environmentID string, agent AgentSecrets) error {
 	for _, r := range resolved {
 		if r.Winner == nil || r.Winner.Secret == nil {
@@ -268,19 +268,19 @@ func CheckSecretStores(resolved []ResolvedVariable, stores map[string]SecretStor
 		case store.Unusable != "":
 			return NewErrInvalidInput(fmt.Sprintf("secret store %s, which holds %s, cannot be read: %s", store.DisplayName, r.Name, store.Unusable))
 		case !slices.Contains(agent.Kinds, string(store.Settings.Kind)):
-			return NewErrInvalidInput(fmt.Sprintf("the cluster's agent cannot read %s secret stores, which %s needs", store.Settings.Kind, r.Name))
+			return NewErrInvalidInput(fmt.Sprintf("the cluster's runtime agent cannot read %s secret stores, which %s needs", store.Settings.Kind, r.Name))
 		case !agent.opens(store.Settings.Access.Mode):
-			return NewErrInvalidInput(fmt.Sprintf("the cluster's agent cannot open secret stores in %s mode, which secret store %s needs for %s; upgrade the agent",
+			return NewErrInvalidInput(fmt.Sprintf("the cluster's runtime agent cannot open secret stores in %s mode, which secret store %s needs for %s; upgrade the runtime agent",
 				store.Settings.Access.Mode, store.DisplayName, r.Name))
 		case store.Settings.Access.Credential != "" && !slices.Contains(agent.Credentials, store.Settings.Access.Credential):
-			return NewErrInvalidInput(fmt.Sprintf("the cluster's agent has no credential named %s, which secret store %s needs for %s; its operator configures credentials on the agent",
+			return NewErrInvalidInput(fmt.Sprintf("the cluster's runtime agent has no credential named %s, which secret store %s needs for %s; its operator configures credentials on the runtime agent",
 				store.Settings.Access.Credential, store.DisplayName, r.Name))
 		}
 	}
 	return nil
 }
 
-// AssignmentSecrets returns the secrets an agent is sent for a Deployment:
+// AssignmentSecrets returns the secrets a runtime agent is sent for a Deployment:
 // each secret variable's winning reference, with how to reach its store.
 func AssignmentSecrets(resolved []ResolvedVariable, stores map[string]SecretStoreRef) []AssignmentSecret {
 	out := []AssignmentSecret{}
@@ -384,7 +384,7 @@ func sameWinner(a, b ResolvedVariable) bool {
 }
 
 // DeploymentSystem is what the system variables stand for in d: the values
-// the agent fills them in with, from the same records.
+// the runtime agent fills them in with, from the same records.
 func DeploymentSystem(d *Deployment, rel *Release, target *Target, env *Environment, clusterSlug string) binding.System {
 	return binding.System{
 		ApplicationID:   d.ApplicationID(),

@@ -7,14 +7,14 @@ generate:
   client: true
 output-options:
   # Only the operations the agent calls, and the schemas they use. The
-  # agent-tagged operations take no Cluster in the path: the control plane
+  # runtime-agent-tagged operations take no Cluster in the path: the control plane
   # finds it from the agent's credential.
   include-operation-ids:
-    - agent-targets
-    - agent-assignments
-    - agent-heartbeat
-    - agent-observation
-    - agent-secret-grants
+    - runtime-agent-targets
+    - runtime-agent-assignments
+    - runtime-agent-heartbeat
+    - runtime-agent-observation
+    - runtime-agent-secret-grants
     - report-deployment
     - redeem-cluster-enrolment
     - renew-workload-credential

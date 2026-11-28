@@ -207,7 +207,7 @@ func TestBindingNames(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 }
 
-// A secret's path is filled in with the Deployment's own values, as the agent
+// A secret's path is filled in with the Deployment's own values, as the runtime agent
 // would, and a rollback reads again the path the Deployment it restores read.
 func TestSecretPaths(t *testing.T) {
 	secret := func(name, path string) ResolvedVariable {

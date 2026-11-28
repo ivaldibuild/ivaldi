@@ -43,7 +43,7 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 	register(h, "release-changes", http.MethodGet, "/releases/{release_id}/changes",
 		"Show what a Release would change on a Target, and its pre-flight checks", 0, c.ReleaseChanges)
 	register(h, "report-deployment", http.MethodPost, "/deployments/{deployment_id}/events",
-		"Report a Deployment's progress or health as its Target's agent", 0, c.ReportDeployment)
+		"Report a Deployment's progress or health as its Target's runtime agent", 0, c.ReportDeployment)
 }
 
 func register[I, O any](h huma.API, id, method, path, summary string, status int, handler func(context.Context, *I) (*O, error)) {
@@ -99,11 +99,11 @@ type ReleaseChangesRequest struct {
 type ReportDeploymentRequest struct {
 	DeploymentID string `path:"deployment_id" doc:"The Deployment"`
 	Body         struct {
-		ReportID   string          `json:"report_id" required:"true" minLength:"1" maxLength:"255" doc:"The agent's idempotent report ID"`
+		ReportID   string          `json:"report_id" required:"true" minLength:"1" maxLength:"255" doc:"The runtime agent's idempotent report ID"`
 		Kind       string          `json:"kind" required:"true" enum:"status_changed,progress,health" doc:"What the report describes"`
 		Status     string          `json:"status,omitempty" required:"false" enum:"progressing,healthy,degraded,failed" doc:"The Deployment status to move to, when the report changes it"`
 		Detail     json.RawMessage `json:"detail,omitempty" required:"false" doc:"Runtime-specific detail"`
-		OccurredAt *time.Time      `json:"occurred_at,omitempty" required:"false" doc:"When it happened, by the agent's clock"`
+		OccurredAt *time.Time      `json:"occurred_at,omitempty" required:"false" doc:"When it happened, by the runtime agent's clock"`
 	}
 }
 
@@ -231,7 +231,7 @@ func translateToHttpError(ctx context.Context, err error) error {
 		errors.Is(err, delivery.ErrArchived), errors.Is(err, delivery.ErrConflict),
 		errors.Is(err, delivery.ErrAlreadyExists):
 		return huma.Error409Conflict(err.Error())
-	case errors.Is(err, delivery.ErrNotDeploymentAgent):
+	case errors.Is(err, delivery.ErrNotDeploymentRuntimeAgent):
 		return huma.Error403Forbidden(err.Error())
 	case errors.As(err, &approval):
 		return huma.Error403Forbidden("the change needs approval; decision " + approval.DecisionID)

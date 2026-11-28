@@ -10,50 +10,50 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 )
 
-// agentRevoker suspends a runtime agent's workload and revokes its
+// runtimeAgentRevoker suspends a runtime agent's workload and revokes its
 // credentials. delivery calls it when it archives a Cluster, in the archive's
 // transaction, so no credential outlives the Cluster that named it.
-type agentRevoker struct {
+type runtimeAgentRevoker struct {
 	principals  iam.PrincipalRepository
 	workloads   iam.WorkloadRepository
 	credentials iam.WorkloadCredentialRepository
 	writer      change.Writer
 }
 
-var _ delivery.AgentRevoker = (*agentRevoker)(nil)
+var _ delivery.RuntimeAgentRevoker = (*runtimeAgentRevoker)(nil)
 
-// NewAgentRevoker returns the delivery.AgentRevoker. It opens no transaction
+// NewRuntimeAgentRevoker returns the delivery.RuntimeAgentRevoker. It opens no transaction
 // of its own: it writes through the caller's context, so the workload and
 // credential changes and their events commit with the Cluster's archive. Only
 // the writer's Outbox is used.
-func NewAgentRevoker(
+func NewRuntimeAgentRevoker(
 	principals iam.PrincipalRepository,
 	workloads iam.WorkloadRepository,
 	credentials iam.WorkloadCredentialRepository,
 	writer change.Writer,
-) (delivery.AgentRevoker, error) {
+) (delivery.RuntimeAgentRevoker, error) {
 	switch {
 	case principals == nil:
-		return nil, errors.New("agent revoker: PrincipalRepo is required")
+		return nil, errors.New("runtime agent revoker: PrincipalRepo is required")
 	case workloads == nil:
-		return nil, errors.New("agent revoker: WorkloadRepo is required")
+		return nil, errors.New("runtime agent revoker: WorkloadRepo is required")
 	case credentials == nil:
-		return nil, errors.New("agent revoker: CredentialRepo is required")
+		return nil, errors.New("runtime agent revoker: CredentialRepo is required")
 	case writer.Outbox == nil:
-		return nil, errors.New("agent revoker: an Outbox Recorder is required")
+		return nil, errors.New("runtime agent revoker: an Outbox Recorder is required")
 	}
-	return &agentRevoker{principals: principals, workloads: workloads, credentials: credentials, writer: writer}, nil
+	return &runtimeAgentRevoker{principals: principals, workloads: workloads, credentials: credentials, writer: writer}, nil
 }
 
-// RevokeAgent suspends the workload and revokes its live credentials. A
+// RevokeRuntimeAgent suspends the workload and revokes its live credentials. A
 // principal that is gone, or is not a workload, is left alone: there is
 // nothing of a runtime agent to revoke.
-func (r *agentRevoker) RevokeAgent(ctx context.Context, organizationID, principalID string) error {
+func (r *runtimeAgentRevoker) RevokeRuntimeAgent(ctx context.Context, organizationID, principalID string) error {
 	return revokePrincipal(ctx, r.principals, r.workloads, r.credentials, r.writer, organizationID, principalID)
 }
 
-// revokePrincipal is RevokeAgent's work, shared with enrollment's replacement
-// path, which revokes the agent a Target's previous enrolment left behind.
+// revokePrincipal is RevokeRuntimeAgent's work, shared with enrollment's replacement
+// path, which revokes the runtime agent a Target's previous enrolment left behind.
 func revokePrincipal(
 	ctx context.Context,
 	principals iam.PrincipalRepository,

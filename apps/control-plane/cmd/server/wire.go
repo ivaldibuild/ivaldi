@@ -107,7 +107,7 @@ type app struct {
 	kubernetes workloadauth.KubernetesVerifier
 	// services serve the API's operations; root.go builds its routes from them.
 	services services
-	// version is the binary's, used to name the agent chart when no version is
+	// version is the binary's, used to name the runtime agent's chart when no version is
 	// configured.
 	version string
 	// commitHistory reads commit ranges for delivery's release notes.
@@ -588,7 +588,7 @@ func (a *app) wireEnrollment(runners config.Runners, externalURL string, logger 
 }
 
 // enrollmentInstall is what the onboarding guide shows to connect a cluster:
-// where the control plane is, which agent chart to install, and how the agent
+// where the control plane is, which runtime agent chart to install, and how the runtime agent
 // may authenticate.
 func (a *app) enrollmentInstall(runners config.Runners, externalURL string) enrollment.InstallDetails {
 	version := runners.AgentChartVersion
@@ -608,9 +608,9 @@ func (a *app) enrollmentInstall(runners config.Runners, externalURL string) enro
 // prints a tag.
 var releaseVersion = regexp.MustCompile(`^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
 
-// agentChartVersion is the released agent chart this control plane was built
+// agentChartVersion is the released runtime agent chart this control plane was built
 // against, or "" when none is known: "0.0.0" is the placeholder for a build
-// made before the agent's first release, and a value that is not a released
+// made before the runtime agent's first release, and a value that is not a released
 // SemVer names no published chart. The guide then prints no version at all
 // rather than one Helm cannot find.
 //

@@ -10,12 +10,19 @@ import { SetupStep } from '../setup-step';
 
 /**
  * Step 5: connect the first cluster. The Cluster onboarding guide installs
- * the agent and adds the first Targets; the setup's Environments are the ones
+ * the runtime agent and adds the first Targets; the setup's Environments are the ones
  * a Target can belong to.
  */
 @Component({
   selector: 'app-cluster-step',
-  imports: [RouterLink, SetupStep, ClusterGuide, HlmAlertImports, HlmButtonImports, HlmSpinnerImports],
+  imports: [
+    RouterLink,
+    SetupStep,
+    ClusterGuide,
+    HlmAlertImports,
+    HlmButtonImports,
+    HlmSpinnerImports,
+  ],
   templateUrl: './cluster-step.html',
 })
 export class ClusterStep {

@@ -159,7 +159,7 @@ func (v *verifier) fromCredentialRecord(ctx context.Context, c *iam.WorkloadCred
 	now := clock.Now()
 	if w.LastSeenAt() == nil || now.Sub(*w.LastSeenAt()) >= lastSeenInterval {
 		w.Seen()
-		// Contact is a convenience for people watching agents; failing to
+		// Contact is a convenience for people watching runtime agents; failing to
 		// record it does not fail the request. Only the last-seen time is
 		// written, so a concurrent suspension is never undone.
 		_ = v.workloads.UpdateLastSeen(ctx, w)

@@ -251,8 +251,8 @@ func rebuildTarget(s delivery.TargetSnapshot) *delivery.Target {
 func rebuildCluster(s delivery.ClusterSnapshot) *delivery.Cluster {
 	return must(delivery.NewCluster(delivery.NewClusterProps{
 		OrganizationID: s.OrganizationID, Slug: s.Slug, DisplayName: s.DisplayName, Runtime: s.Runtime,
-		AgentPrincipalID: s.AgentPrincipalID, AgentCapabilities: s.AgentCapabilities,
-		AgentLastFailure: s.AgentLastFailure, LastReportedAt: s.LastReportedAt,
+		RuntimeAgentPrincipalID: s.RuntimeAgentPrincipalID, RuntimeAgentCapabilities: s.RuntimeAgentCapabilities,
+		RuntimeAgentLastFailure: s.RuntimeAgentLastFailure, LastReportedAt: s.LastReportedAt,
 		CreatedAt: &s.CreatedAt, UpdatedAt: &s.UpdatedAt, DeletedAt: s.DeletedAt,
 	}, &s.ID))
 }

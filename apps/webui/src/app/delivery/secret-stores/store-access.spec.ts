@@ -14,13 +14,13 @@ const fields = (change: Partial<StoreFields>): StoreFields => withChange(emptySt
 
 describe('store access', () => {
   it('keeps the mode and method to ones the kind can use', () => {
-    expect(fields({ kind: 'kubernetes', mode: 'brokered' }).mode).toBe('agent');
-    expect(fields({ kind: 'infisical', mode: 'agent' }).method).toBe('universal_auth');
+    expect(fields({ kind: 'kubernetes', mode: 'brokered' }).mode).toBe('runtime_agent');
+    expect(fields({ kind: 'infisical', mode: 'runtime_agent' }).method).toBe('universal_auth');
     expect(fields({ kind: 'infisical', mode: 'federated', method: 'kubernetes' }).method).toBe(
       'oidc',
     );
     expect(fields({ kind: 'infisical', mode: 'brokered', method: 'oidc' }).method).toBe('');
-    expect(fields({ kind: 'vault', mode: 'agent', method: 'oidc' }).method).toBe('');
+    expect(fields({ kind: 'vault', mode: 'runtime_agent', method: 'oidc' }).method).toBe('');
   });
 
   it('sends only the fields the kind takes in its mode', () => {
@@ -53,8 +53,8 @@ describe('store access', () => {
       method: 'oidc',
       identity_id: 'idt_1',
     });
-    expect(storeAccess(fields({ ...typed, kind: 'infisical', mode: 'agent' }))).toEqual({
-      mode: 'agent',
+    expect(storeAccess(fields({ ...typed, kind: 'infisical', mode: 'runtime_agent' }))).toEqual({
+      mode: 'runtime_agent',
       method: 'universal_auth',
       credential: 'doppler-production',
     });
@@ -136,7 +136,7 @@ describe('changing a store', () => {
             secret_path: '/app',
           },
         },
-        access: { mode: 'agent', method: 'kubernetes', identity_id: 'idt_1' },
+        access: { mode: 'runtime_agent', method: 'kubernetes', identity_id: 'idt_1' },
       }),
       stored({
         kind: 'doppler',
@@ -162,9 +162,12 @@ describe('changing a store', () => {
     expect(
       credentialDropped(store, { ...fieldsOf(store), address: 'https://elsewhere.example.com' }),
     ).toBe(true);
-    expect(credentialDropped(store, { ...fieldsOf(store), mode: 'agent' })).toBe(true);
+    expect(credentialDropped(store, { ...fieldsOf(store), mode: 'runtime_agent' })).toBe(true);
     expect(
-      credentialDropped(stored({ credential_set_at: null }), { ...fieldsOf(store), mode: 'agent' }),
+      credentialDropped(stored({ credential_set_at: null }), {
+        ...fieldsOf(store),
+        mode: 'runtime_agent',
+      }),
     ).toBe(false);
   });
 });

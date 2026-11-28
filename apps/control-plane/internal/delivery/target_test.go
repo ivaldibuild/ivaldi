@@ -63,7 +63,7 @@ func TestNewTargetDefaults(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "eu-west", tgt.Slug(), "the slug is derived from the display name")
-	assert.False(t, tgt.CanObserve(), "an agent that has not reported can do nothing")
+	assert.False(t, tgt.CanObserve(), "a runtime agent that has not reported can do nothing")
 	assert.False(t, tgt.CanExecute())
 }
 

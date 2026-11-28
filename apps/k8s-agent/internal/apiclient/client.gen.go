@@ -541,19 +541,19 @@ func (e StoreAccessMethod) Valid() bool {
 
 // Defines values for StoreAccessMode.
 const (
-	StoreAccessModeAgent     StoreAccessMode = "agent"
-	StoreAccessModeBrokered  StoreAccessMode = "brokered"
-	StoreAccessModeFederated StoreAccessMode = "federated"
+	StoreAccessModeBrokered     StoreAccessMode = "brokered"
+	StoreAccessModeFederated    StoreAccessMode = "federated"
+	StoreAccessModeRuntimeAgent StoreAccessMode = "runtime_agent"
 )
 
 // Valid indicates whether the value is a known member of the StoreAccessMode enum.
 func (e StoreAccessMode) Valid() bool {
 	switch e {
-	case StoreAccessModeAgent:
-		return true
 	case StoreAccessModeBrokered:
 		return true
 	case StoreAccessModeFederated:
+		return true
+	case StoreAccessModeRuntimeAgent:
 		return true
 	default:
 		return false
@@ -881,32 +881,32 @@ type HeartbeatRequestBody struct {
 	// Example: https://example.com/schemas/HeartbeatRequestBody.json
 	Schema *string `json:"$schema,omitempty"`
 
-	// AgentVersion The agent's version
+	// AgentVersion The runtime agent's version
 	AgentVersion string `json:"agent_version"`
 
-	// Deployers The deployers the agent has, such as helm
+	// Deployers The deployers the runtime agent has, such as helm
 	Deployers *[]string `json:"deployers,omitempty"`
 
-	// KubernetesVersion The Kubernetes version the agent runs on
+	// KubernetesVersion The Kubernetes version the runtime agent runs on
 	KubernetesVersion string `json:"kubernetes_version"`
 
-	// SecretStoreCredentials The names of the credentials the agent's operator configured for secret stores, never their values
+	// SecretStoreCredentials The names of the credentials the runtime agent's operator configured for secret stores, never their values
 	SecretStoreCredentials *[]string `json:"secret_store_credentials,omitempty"`
 
-	// SecretStoreKinds The secret-store kinds the agent can read
+	// SecretStoreKinds The secret-store kinds the runtime agent can read
 	SecretStoreKinds *[]string `json:"secret_store_kinds,omitempty"`
 
-	// SecretStoreModes The access modes the agent can open secret stores in: agent, federated, brokered. An agent that reports none opens stores in agent mode only
+	// SecretStoreModes The access modes the runtime agent can open secret stores in: runtime_agent, federated, brokered. A runtime agent that reports none opens stores in runtime_agent mode only
 	SecretStoreModes *[]string `json:"secret_store_modes,omitempty"`
 
-	// Targets What the agent can do in each Target's namespace
+	// Targets What the runtime agent can do in each Target's namespace
 	Targets *[]TargetHeartbeatRequest `json:"targets,omitempty"`
 
-	// WatchMode Whether the agent watches the whole cluster or only listed namespaces
+	// WatchMode Whether the runtime agent watches the whole cluster or only listed namespaces
 	WatchMode HeartbeatRequestBodyWatchMode `json:"watch_mode"`
 }
 
-// HeartbeatRequestBodyWatchMode Whether the agent watches the whole cluster or only listed namespaces
+// HeartbeatRequestBodyWatchMode Whether the runtime agent watches the whole cluster or only listed namespaces
 type HeartbeatRequestBodyWatchMode string
 
 // HelmApply defines model for HelmApply.
@@ -935,16 +935,16 @@ type ObservationRequestBody struct {
 	// ApplicationId The Application the images belong to
 	ApplicationId string `json:"application_id"`
 
-	// Artifacts The images the agent saw, by published artifact name
+	// Artifacts The images the runtime agent saw, by published artifact name
 	Artifacts []ObservedArtifactRequest `json:"artifacts"`
 
-	// ExternalRef Who deployed it, when the agent can tell
+	// ExternalRef Who deployed it, when the runtime agent can tell
 	ExternalRef interface{} `json:"external_ref,omitempty"`
 
-	// ObservedAt When the agent saw it, by its clock
+	// ObservedAt When the runtime agent saw it, by its clock
 	ObservedAt *time.Time `json:"observed_at,omitempty"`
 
-	// ReportId The agent's idempotent report ID
+	// ReportId The runtime agent's idempotent report ID
 	ReportId string `json:"report_id"`
 
 	// TargetId The Target the images run on
@@ -981,14 +981,14 @@ type RedeemRequestBody struct {
 	// KubernetesToken The projected service-account token, for kubernetes
 	KubernetesToken *string `json:"kubernetes_token,omitempty"`
 
-	// Method How the agent will authenticate
+	// Method How the runtime agent will authenticate
 	Method RedeemRequestBodyMethod `json:"method"`
 
 	// Token The single-use enrolment token
 	Token string `json:"token"`
 }
 
-// RedeemRequestBodyMethod How the agent will authenticate
+// RedeemRequestBodyMethod How the runtime agent will authenticate
 type RedeemRequestBodyMethod string
 
 // Redeemed defines model for Redeemed.
@@ -1065,10 +1065,10 @@ type ReportDeploymentRequestBody struct {
 	// Kind What the report describes
 	Kind ReportDeploymentRequestBodyKind `json:"kind"`
 
-	// OccurredAt When it happened, by the agent's clock
+	// OccurredAt When it happened, by the runtime agent's clock
 	OccurredAt *time.Time `json:"occurred_at,omitempty"`
 
-	// ReportId The agent's idempotent report ID
+	// ReportId The runtime agent's idempotent report ID
 	ReportId string `json:"report_id"`
 
 	// Status The Deployment status to move to, when the report changes it
@@ -1243,10 +1243,10 @@ type StoreSettingsKind string
 
 // TargetHeartbeatRequest defines model for TargetHeartbeatRequest.
 type TargetHeartbeatRequest struct {
-	// Execute Whether the agent can change the namespace
+	// Execute Whether the runtime agent can change the namespace
 	Execute bool `json:"execute"`
 
-	// Observe Whether the agent can read the namespace
+	// Observe Whether the runtime agent can read the namespace
 	Observe bool `json:"observe"`
 
 	// Reason Why a capability is false, when it is
@@ -1300,20 +1300,20 @@ type VaultStore struct {
 	Namespace *string `json:"namespace,omitempty"`
 }
 
+// ReportDeploymentJSONRequestBody defines body for ReportDeployment for application/json ContentType.
+type ReportDeploymentJSONRequestBody = ReportDeploymentRequestBody
+
 // RenewWorkloadCredentialJSONRequestBody defines body for RenewWorkloadCredential for application/json ContentType.
 type RenewWorkloadCredentialJSONRequestBody = RenewRequestBody
 
 // RedeemClusterEnrolmentJSONRequestBody defines body for RedeemClusterEnrolment for application/json ContentType.
 type RedeemClusterEnrolmentJSONRequestBody = RedeemRequestBody
 
-// AgentHeartbeatJSONRequestBody defines body for AgentHeartbeat for application/json ContentType.
-type AgentHeartbeatJSONRequestBody = HeartbeatRequestBody
+// RuntimeAgentHeartbeatJSONRequestBody defines body for RuntimeAgentHeartbeat for application/json ContentType.
+type RuntimeAgentHeartbeatJSONRequestBody = HeartbeatRequestBody
 
-// AgentObservationJSONRequestBody defines body for AgentObservation for application/json ContentType.
-type AgentObservationJSONRequestBody = ObservationRequestBody
-
-// ReportDeploymentJSONRequestBody defines body for ReportDeployment for application/json ContentType.
-type ReportDeploymentJSONRequestBody = ReportDeploymentRequestBody
+// RuntimeAgentObservationJSONRequestBody defines body for RuntimeAgentObservation for application/json ContentType.
+type RuntimeAgentObservationJSONRequestBody = ObservationRequestBody
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -1389,278 +1389,95 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
-	// AgentAssignments List the in-flight Deployments on the caller's Cluster's Targets
-	//
-	// Corresponds with GET /v1/agent/assignments (the `AgentAssignments` operationId).
-	AgentAssignments(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RenewWorkloadCredentialWithBody Renew the credential that authenticated the workload
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/agent/credentials/renew (the `RenewWorkloadCredential` operationId).
-	RenewWorkloadCredentialWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RenewWorkloadCredential Renew the credential that authenticated the workload
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/agent/credentials/renew (the `RenewWorkloadCredential` operationId).
-	RenewWorkloadCredential(ctx context.Context, body RenewWorkloadCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AgentSecretGrants Grant the caller's Cluster's agent access to the Secret Stores an applying Deployment reads
-	//
-	// The agent names only the Deployment. Access is granted to every store its secrets are in whose mode needs a grant, or to none. A Deployment whose stores need none gets no grant.
-	//
-	// Corresponds with POST /v1/agent/deployments/{deployment_id}/secret-grants (the `AgentSecretGrants` operationId).
-	AgentSecretGrants(ctx context.Context, deploymentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RedeemClusterEnrolmentWithBody Redeem a Cluster enrolment token for a workload credential
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
-	RedeemClusterEnrolmentWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RedeemClusterEnrolment Redeem a Cluster enrolment token for a workload credential
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
-	RedeemClusterEnrolment(ctx context.Context, body RedeemClusterEnrolmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AgentHeartbeatWithBody Report that the agent is in contact and what it can do
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/agent/heartbeat (the `AgentHeartbeat` operationId).
-	AgentHeartbeatWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AgentHeartbeat Report that the agent is in contact and what it can do
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/agent/heartbeat (the `AgentHeartbeat` operationId).
-	AgentHeartbeat(ctx context.Context, body AgentHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AgentObservationWithBody Report what the agent sees running on a Target
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/agent/observations (the `AgentObservation` operationId).
-	AgentObservationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AgentObservation Report what the agent sees running on a Target
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/agent/observations (the `AgentObservation` operationId).
-	AgentObservation(ctx context.Context, body AgentObservationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AgentTargets List what the caller's Cluster's agent watches
-	//
-	// Corresponds with GET /v1/agent/targets (the `AgentTargets` operationId).
-	AgentTargets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ReportDeploymentWithBody Report a Deployment's progress or health as its Target's agent
+	// ReportDeploymentWithBody Report a Deployment's progress or health as its Target's runtime agent
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /v1/deployments/{deployment_id}/events (the `ReportDeployment` operationId).
 	ReportDeploymentWithBody(ctx context.Context, deploymentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ReportDeployment Report a Deployment's progress or health as its Target's agent
+	// ReportDeployment Report a Deployment's progress or health as its Target's runtime agent
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /v1/deployments/{deployment_id}/events (the `ReportDeployment` operationId).
 	ReportDeployment(ctx context.Context, deploymentId string, body ReportDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RuntimeAgentAssignments List the in-flight Deployments on the caller's Cluster's Targets
+	//
+	// Corresponds with GET /v1/runtime-agent/assignments (the `RuntimeAgentAssignments` operationId).
+	RuntimeAgentAssignments(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenewWorkloadCredentialWithBody Renew the credential that authenticated the workload
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/runtime-agent/credentials/renew (the `RenewWorkloadCredential` operationId).
+	RenewWorkloadCredentialWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenewWorkloadCredential Renew the credential that authenticated the workload
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/runtime-agent/credentials/renew (the `RenewWorkloadCredential` operationId).
+	RenewWorkloadCredential(ctx context.Context, body RenewWorkloadCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RuntimeAgentSecretGrants Grant the caller's Cluster's runtime agent access to the Secret Stores an applying Deployment reads
+	//
+	// The runtime agent names only the Deployment. Access is granted to every store its secrets are in whose mode needs a grant, or to none. A Deployment whose stores need none gets no grant.
+	//
+	// Corresponds with POST /v1/runtime-agent/deployments/{deployment_id}/secret-grants (the `RuntimeAgentSecretGrants` operationId).
+	RuntimeAgentSecretGrants(ctx context.Context, deploymentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RedeemClusterEnrolmentWithBody Redeem a Cluster enrolment token for a workload credential
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/runtime-agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
+	RedeemClusterEnrolmentWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RedeemClusterEnrolment Redeem a Cluster enrolment token for a workload credential
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/runtime-agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
+	RedeemClusterEnrolment(ctx context.Context, body RedeemClusterEnrolmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RuntimeAgentHeartbeatWithBody Report that the runtime agent is in contact and what it can do
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/runtime-agent/heartbeat (the `RuntimeAgentHeartbeat` operationId).
+	RuntimeAgentHeartbeatWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RuntimeAgentHeartbeat Report that the runtime agent is in contact and what it can do
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/runtime-agent/heartbeat (the `RuntimeAgentHeartbeat` operationId).
+	RuntimeAgentHeartbeat(ctx context.Context, body RuntimeAgentHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RuntimeAgentObservationWithBody Report what the runtime agent sees running on a Target
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/runtime-agent/observations (the `RuntimeAgentObservation` operationId).
+	RuntimeAgentObservationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RuntimeAgentObservation Report what the runtime agent sees running on a Target
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/runtime-agent/observations (the `RuntimeAgentObservation` operationId).
+	RuntimeAgentObservation(ctx context.Context, body RuntimeAgentObservationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RuntimeAgentTargets List what the caller's Cluster's runtime agent watches
+	//
+	// Corresponds with GET /v1/runtime-agent/targets (the `RuntimeAgentTargets` operationId).
+	RuntimeAgentTargets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
-// AgentAssignments List the in-flight Deployments on the caller's Cluster's Targets
-//
-// Corresponds with GET /v1/agent/assignments (the `AgentAssignments` operationId).
-func (c *Client) AgentAssignments(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAgentAssignmentsRequest(c.Server)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// RenewWorkloadCredentialWithBody Renew the credential that authenticated the workload
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/agent/credentials/renew (the `RenewWorkloadCredential` operationId).
-func (c *Client) RenewWorkloadCredentialWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRenewWorkloadCredentialRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// RenewWorkloadCredential Renew the credential that authenticated the workload
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/agent/credentials/renew (the `RenewWorkloadCredential` operationId).
-func (c *Client) RenewWorkloadCredential(ctx context.Context, body RenewWorkloadCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRenewWorkloadCredentialRequest(c.Server, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// AgentSecretGrants Grant the caller's Cluster's agent access to the Secret Stores an applying Deployment reads
-//
-// The agent names only the Deployment. Access is granted to every store its secrets are in whose mode needs a grant, or to none. A Deployment whose stores need none gets no grant.
-//
-// Corresponds with POST /v1/agent/deployments/{deployment_id}/secret-grants (the `AgentSecretGrants` operationId).
-func (c *Client) AgentSecretGrants(ctx context.Context, deploymentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAgentSecretGrantsRequest(c.Server, deploymentId)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// RedeemClusterEnrolmentWithBody Redeem a Cluster enrolment token for a workload credential
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
-func (c *Client) RedeemClusterEnrolmentWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRedeemClusterEnrolmentRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// RedeemClusterEnrolment Redeem a Cluster enrolment token for a workload credential
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
-func (c *Client) RedeemClusterEnrolment(ctx context.Context, body RedeemClusterEnrolmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRedeemClusterEnrolmentRequest(c.Server, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// AgentHeartbeatWithBody Report that the agent is in contact and what it can do
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/agent/heartbeat (the `AgentHeartbeat` operationId).
-func (c *Client) AgentHeartbeatWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAgentHeartbeatRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// AgentHeartbeat Report that the agent is in contact and what it can do
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/agent/heartbeat (the `AgentHeartbeat` operationId).
-func (c *Client) AgentHeartbeat(ctx context.Context, body AgentHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAgentHeartbeatRequest(c.Server, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// AgentObservationWithBody Report what the agent sees running on a Target
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/agent/observations (the `AgentObservation` operationId).
-func (c *Client) AgentObservationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAgentObservationRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// AgentObservation Report what the agent sees running on a Target
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/agent/observations (the `AgentObservation` operationId).
-func (c *Client) AgentObservation(ctx context.Context, body AgentObservationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAgentObservationRequest(c.Server, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// AgentTargets List what the caller's Cluster's agent watches
-//
-// Corresponds with GET /v1/agent/targets (the `AgentTargets` operationId).
-func (c *Client) AgentTargets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAgentTargetsRequest(c.Server)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// ReportDeploymentWithBody Report a Deployment's progress or health as its Target's agent
+// ReportDeploymentWithBody Report a Deployment's progress or health as its Target's runtime agent
 //
 // Takes any type of body and a specified content type.
 //
@@ -1677,7 +1494,7 @@ func (c *Client) ReportDeploymentWithBody(ctx context.Context, deploymentId stri
 	return c.Client.Do(req)
 }
 
-// ReportDeployment Report a Deployment's progress or health as its Target's agent
+// ReportDeployment Report a Deployment's progress or health as its Target's runtime agent
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1694,252 +1511,187 @@ func (c *Client) ReportDeployment(ctx context.Context, deploymentId string, body
 	return c.Client.Do(req)
 }
 
-// NewAgentAssignmentsRequest constructs an http.Request for the AgentAssignments method
-func NewAgentAssignmentsRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
+// RuntimeAgentAssignments List the in-flight Deployments on the caller's Cluster's Targets
+//
+// Corresponds with GET /v1/runtime-agent/assignments (the `RuntimeAgentAssignments` operationId).
+func (c *Client) RuntimeAgentAssignments(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRuntimeAgentAssignmentsRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
-
-	operationPath := fmt.Sprintf("/v1/agent/assignments")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
 	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
+	return c.Client.Do(req)
 }
 
-// NewRenewWorkloadCredentialRequest calls the generic RenewWorkloadCredential builder with application/json body
-func NewRenewWorkloadCredentialRequest(server string, body RenewWorkloadCredentialJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
+// RenewWorkloadCredentialWithBody Renew the credential that authenticated the workload
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/runtime-agent/credentials/renew (the `RenewWorkloadCredential` operationId).
+func (c *Client) RenewWorkloadCredentialWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewWorkloadCredentialRequestWithBody(c.Server, contentType, body)
 	if err != nil {
 		return nil, err
 	}
-	bodyReader = bytes.NewReader(buf)
-	return NewRenewWorkloadCredentialRequestWithBody(server, "application/json", bodyReader)
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
-// NewRenewWorkloadCredentialRequestWithBody constructs an http.Request for the RenewWorkloadCredential method, with any body, and a specified content type
-func NewRenewWorkloadCredentialRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
+// RenewWorkloadCredential Renew the credential that authenticated the workload
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/runtime-agent/credentials/renew (the `RenewWorkloadCredential` operationId).
+func (c *Client) RenewWorkloadCredential(ctx context.Context, body RenewWorkloadCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewWorkloadCredentialRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
-
-	operationPath := fmt.Sprintf("/v1/agent/credentials/renew")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
 	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
+	return c.Client.Do(req)
 }
 
-// NewAgentSecretGrantsRequest constructs an http.Request for the AgentSecretGrants method
-func NewAgentSecretGrantsRequest(server string, deploymentId string) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "deployment_id", deploymentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+// RuntimeAgentSecretGrants Grant the caller's Cluster's runtime agent access to the Secret Stores an applying Deployment reads
+//
+// The runtime agent names only the Deployment. Access is granted to every store its secrets are in whose mode needs a grant, or to none. A Deployment whose stores need none gets no grant.
+//
+// Corresponds with POST /v1/runtime-agent/deployments/{deployment_id}/secret-grants (the `RuntimeAgentSecretGrants` operationId).
+func (c *Client) RuntimeAgentSecretGrants(ctx context.Context, deploymentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRuntimeAgentSecretGrantsRequest(c.Server, deploymentId)
 	if err != nil {
 		return nil, err
 	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
 	}
-
-	operationPath := fmt.Sprintf("/v1/agent/deployments/%s/secret-grants", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
+	return c.Client.Do(req)
 }
 
-// NewRedeemClusterEnrolmentRequest calls the generic RedeemClusterEnrolment builder with application/json body
-func NewRedeemClusterEnrolmentRequest(server string, body RedeemClusterEnrolmentJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
+// RedeemClusterEnrolmentWithBody Redeem a Cluster enrolment token for a workload credential
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/runtime-agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
+func (c *Client) RedeemClusterEnrolmentWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRedeemClusterEnrolmentRequestWithBody(c.Server, contentType, body)
 	if err != nil {
 		return nil, err
 	}
-	bodyReader = bytes.NewReader(buf)
-	return NewRedeemClusterEnrolmentRequestWithBody(server, "application/json", bodyReader)
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
-// NewRedeemClusterEnrolmentRequestWithBody constructs an http.Request for the RedeemClusterEnrolment method, with any body, and a specified content type
-func NewRedeemClusterEnrolmentRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
+// RedeemClusterEnrolment Redeem a Cluster enrolment token for a workload credential
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/runtime-agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
+func (c *Client) RedeemClusterEnrolment(ctx context.Context, body RedeemClusterEnrolmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRedeemClusterEnrolmentRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
-
-	operationPath := fmt.Sprintf("/v1/agent/enrolments/redeem")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
 	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
+	return c.Client.Do(req)
 }
 
-// NewAgentHeartbeatRequest calls the generic AgentHeartbeat builder with application/json body
-func NewAgentHeartbeatRequest(server string, body AgentHeartbeatJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
+// RuntimeAgentHeartbeatWithBody Report that the runtime agent is in contact and what it can do
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/runtime-agent/heartbeat (the `RuntimeAgentHeartbeat` operationId).
+func (c *Client) RuntimeAgentHeartbeatWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRuntimeAgentHeartbeatRequestWithBody(c.Server, contentType, body)
 	if err != nil {
 		return nil, err
 	}
-	bodyReader = bytes.NewReader(buf)
-	return NewAgentHeartbeatRequestWithBody(server, "application/json", bodyReader)
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
-// NewAgentHeartbeatRequestWithBody constructs an http.Request for the AgentHeartbeat method, with any body, and a specified content type
-func NewAgentHeartbeatRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
+// RuntimeAgentHeartbeat Report that the runtime agent is in contact and what it can do
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/runtime-agent/heartbeat (the `RuntimeAgentHeartbeat` operationId).
+func (c *Client) RuntimeAgentHeartbeat(ctx context.Context, body RuntimeAgentHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRuntimeAgentHeartbeatRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
-
-	operationPath := fmt.Sprintf("/v1/agent/heartbeat")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
 	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
+	return c.Client.Do(req)
 }
 
-// NewAgentObservationRequest calls the generic AgentObservation builder with application/json body
-func NewAgentObservationRequest(server string, body AgentObservationJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
+// RuntimeAgentObservationWithBody Report what the runtime agent sees running on a Target
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/runtime-agent/observations (the `RuntimeAgentObservation` operationId).
+func (c *Client) RuntimeAgentObservationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRuntimeAgentObservationRequestWithBody(c.Server, contentType, body)
 	if err != nil {
 		return nil, err
 	}
-	bodyReader = bytes.NewReader(buf)
-	return NewAgentObservationRequestWithBody(server, "application/json", bodyReader)
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
-// NewAgentObservationRequestWithBody constructs an http.Request for the AgentObservation method, with any body, and a specified content type
-func NewAgentObservationRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
+// RuntimeAgentObservation Report what the runtime agent sees running on a Target
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/runtime-agent/observations (the `RuntimeAgentObservation` operationId).
+func (c *Client) RuntimeAgentObservation(ctx context.Context, body RuntimeAgentObservationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRuntimeAgentObservationRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
-
-	operationPath := fmt.Sprintf("/v1/agent/observations")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
 	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
+	return c.Client.Do(req)
 }
 
-// NewAgentTargetsRequest constructs an http.Request for the AgentTargets method
-func NewAgentTargetsRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
+// RuntimeAgentTargets List what the caller's Cluster's runtime agent watches
+//
+// Corresponds with GET /v1/runtime-agent/targets (the `RuntimeAgentTargets` operationId).
+func (c *Client) RuntimeAgentTargets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRuntimeAgentTargetsRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
-
-	operationPath := fmt.Sprintf("/v1/agent/targets")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
 		return nil, err
 	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
+	return c.Client.Do(req)
 }
 
 // NewReportDeploymentRequest calls the generic ReportDeployment builder with application/json body
@@ -1989,6 +1741,254 @@ func NewReportDeploymentRequestWithBody(server string, deploymentId string, cont
 	return req, nil
 }
 
+// NewRuntimeAgentAssignmentsRequest constructs an http.Request for the RuntimeAgentAssignments method
+func NewRuntimeAgentAssignmentsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/runtime-agent/assignments")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRenewWorkloadCredentialRequest calls the generic RenewWorkloadCredential builder with application/json body
+func NewRenewWorkloadCredentialRequest(server string, body RenewWorkloadCredentialJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRenewWorkloadCredentialRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRenewWorkloadCredentialRequestWithBody constructs an http.Request for the RenewWorkloadCredential method, with any body, and a specified content type
+func NewRenewWorkloadCredentialRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/runtime-agent/credentials/renew")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRuntimeAgentSecretGrantsRequest constructs an http.Request for the RuntimeAgentSecretGrants method
+func NewRuntimeAgentSecretGrantsRequest(server string, deploymentId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "deployment_id", deploymentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/runtime-agent/deployments/%s/secret-grants", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRedeemClusterEnrolmentRequest calls the generic RedeemClusterEnrolment builder with application/json body
+func NewRedeemClusterEnrolmentRequest(server string, body RedeemClusterEnrolmentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRedeemClusterEnrolmentRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRedeemClusterEnrolmentRequestWithBody constructs an http.Request for the RedeemClusterEnrolment method, with any body, and a specified content type
+func NewRedeemClusterEnrolmentRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/runtime-agent/enrolments/redeem")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRuntimeAgentHeartbeatRequest calls the generic RuntimeAgentHeartbeat builder with application/json body
+func NewRuntimeAgentHeartbeatRequest(server string, body RuntimeAgentHeartbeatJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRuntimeAgentHeartbeatRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRuntimeAgentHeartbeatRequestWithBody constructs an http.Request for the RuntimeAgentHeartbeat method, with any body, and a specified content type
+func NewRuntimeAgentHeartbeatRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/runtime-agent/heartbeat")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRuntimeAgentObservationRequest calls the generic RuntimeAgentObservation builder with application/json body
+func NewRuntimeAgentObservationRequest(server string, body RuntimeAgentObservationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRuntimeAgentObservationRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRuntimeAgentObservationRequestWithBody constructs an http.Request for the RuntimeAgentObservation method, with any body, and a specified content type
+func NewRuntimeAgentObservationRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/runtime-agent/observations")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRuntimeAgentTargetsRequest constructs an http.Request for the RuntimeAgentTargets method
+func NewRuntimeAgentTargetsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/runtime-agent/targets")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -2033,101 +2033,149 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
-	// AgentAssignmentsWithResponse List the in-flight Deployments on the caller's Cluster's Targets
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /v1/agent/assignments (the `AgentAssignments` operationId).
-	AgentAssignmentsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AgentAssignmentsResponse, error)
-
-	// RenewWorkloadCredentialWithBodyWithResponse Renew the credential that authenticated the workload
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/agent/credentials/renew (the `RenewWorkloadCredential` operationId).
-	RenewWorkloadCredentialWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewWorkloadCredentialResponse, error)
-
-	// RenewWorkloadCredentialWithResponse Renew the credential that authenticated the workload
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/agent/credentials/renew (the `RenewWorkloadCredential` operationId).
-	RenewWorkloadCredentialWithResponse(ctx context.Context, body RenewWorkloadCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewWorkloadCredentialResponse, error)
-
-	// AgentSecretGrantsWithResponse Grant the caller's Cluster's agent access to the Secret Stores an applying Deployment reads
-	//
-	// The agent names only the Deployment. Access is granted to every store its secrets are in whose mode needs a grant, or to none. A Deployment whose stores need none gets no grant.
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/agent/deployments/{deployment_id}/secret-grants (the `AgentSecretGrants` operationId).
-	AgentSecretGrantsWithResponse(ctx context.Context, deploymentId string, reqEditors ...RequestEditorFn) (*AgentSecretGrantsResponse, error)
-
-	// RedeemClusterEnrolmentWithBodyWithResponse Redeem a Cluster enrolment token for a workload credential
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
-	RedeemClusterEnrolmentWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RedeemClusterEnrolmentResponse, error)
-
-	// RedeemClusterEnrolmentWithResponse Redeem a Cluster enrolment token for a workload credential
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
-	RedeemClusterEnrolmentWithResponse(ctx context.Context, body RedeemClusterEnrolmentJSONRequestBody, reqEditors ...RequestEditorFn) (*RedeemClusterEnrolmentResponse, error)
-
-	// AgentHeartbeatWithBodyWithResponse Report that the agent is in contact and what it can do
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/agent/heartbeat (the `AgentHeartbeat` operationId).
-	AgentHeartbeatWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentHeartbeatResponse, error)
-
-	// AgentHeartbeatWithResponse Report that the agent is in contact and what it can do
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/agent/heartbeat (the `AgentHeartbeat` operationId).
-	AgentHeartbeatWithResponse(ctx context.Context, body AgentHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentHeartbeatResponse, error)
-
-	// AgentObservationWithBodyWithResponse Report what the agent sees running on a Target
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/agent/observations (the `AgentObservation` operationId).
-	AgentObservationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentObservationResponse, error)
-
-	// AgentObservationWithResponse Report what the agent sees running on a Target
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/agent/observations (the `AgentObservation` operationId).
-	AgentObservationWithResponse(ctx context.Context, body AgentObservationJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentObservationResponse, error)
-
-	// AgentTargetsWithResponse List what the caller's Cluster's agent watches
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /v1/agent/targets (the `AgentTargets` operationId).
-	AgentTargetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AgentTargetsResponse, error)
-
-	// ReportDeploymentWithBodyWithResponse Report a Deployment's progress or health as its Target's agent
+	// ReportDeploymentWithBodyWithResponse Report a Deployment's progress or health as its Target's runtime agent
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/deployments/{deployment_id}/events (the `ReportDeployment` operationId).
 	ReportDeploymentWithBodyWithResponse(ctx context.Context, deploymentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportDeploymentResponse, error)
 
-	// ReportDeploymentWithResponse Report a Deployment's progress or health as its Target's agent
+	// ReportDeploymentWithResponse Report a Deployment's progress or health as its Target's runtime agent
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/deployments/{deployment_id}/events (the `ReportDeployment` operationId).
 	ReportDeploymentWithResponse(ctx context.Context, deploymentId string, body ReportDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportDeploymentResponse, error)
+
+	// RuntimeAgentAssignmentsWithResponse List the in-flight Deployments on the caller's Cluster's Targets
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/runtime-agent/assignments (the `RuntimeAgentAssignments` operationId).
+	RuntimeAgentAssignmentsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RuntimeAgentAssignmentsResponse, error)
+
+	// RenewWorkloadCredentialWithBodyWithResponse Renew the credential that authenticated the workload
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runtime-agent/credentials/renew (the `RenewWorkloadCredential` operationId).
+	RenewWorkloadCredentialWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewWorkloadCredentialResponse, error)
+
+	// RenewWorkloadCredentialWithResponse Renew the credential that authenticated the workload
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runtime-agent/credentials/renew (the `RenewWorkloadCredential` operationId).
+	RenewWorkloadCredentialWithResponse(ctx context.Context, body RenewWorkloadCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewWorkloadCredentialResponse, error)
+
+	// RuntimeAgentSecretGrantsWithResponse Grant the caller's Cluster's runtime agent access to the Secret Stores an applying Deployment reads
+	//
+	// The runtime agent names only the Deployment. Access is granted to every store its secrets are in whose mode needs a grant, or to none. A Deployment whose stores need none gets no grant.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runtime-agent/deployments/{deployment_id}/secret-grants (the `RuntimeAgentSecretGrants` operationId).
+	RuntimeAgentSecretGrantsWithResponse(ctx context.Context, deploymentId string, reqEditors ...RequestEditorFn) (*RuntimeAgentSecretGrantsResponse, error)
+
+	// RedeemClusterEnrolmentWithBodyWithResponse Redeem a Cluster enrolment token for a workload credential
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runtime-agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
+	RedeemClusterEnrolmentWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RedeemClusterEnrolmentResponse, error)
+
+	// RedeemClusterEnrolmentWithResponse Redeem a Cluster enrolment token for a workload credential
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runtime-agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
+	RedeemClusterEnrolmentWithResponse(ctx context.Context, body RedeemClusterEnrolmentJSONRequestBody, reqEditors ...RequestEditorFn) (*RedeemClusterEnrolmentResponse, error)
+
+	// RuntimeAgentHeartbeatWithBodyWithResponse Report that the runtime agent is in contact and what it can do
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runtime-agent/heartbeat (the `RuntimeAgentHeartbeat` operationId).
+	RuntimeAgentHeartbeatWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RuntimeAgentHeartbeatResponse, error)
+
+	// RuntimeAgentHeartbeatWithResponse Report that the runtime agent is in contact and what it can do
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runtime-agent/heartbeat (the `RuntimeAgentHeartbeat` operationId).
+	RuntimeAgentHeartbeatWithResponse(ctx context.Context, body RuntimeAgentHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*RuntimeAgentHeartbeatResponse, error)
+
+	// RuntimeAgentObservationWithBodyWithResponse Report what the runtime agent sees running on a Target
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runtime-agent/observations (the `RuntimeAgentObservation` operationId).
+	RuntimeAgentObservationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RuntimeAgentObservationResponse, error)
+
+	// RuntimeAgentObservationWithResponse Report what the runtime agent sees running on a Target
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/runtime-agent/observations (the `RuntimeAgentObservation` operationId).
+	RuntimeAgentObservationWithResponse(ctx context.Context, body RuntimeAgentObservationJSONRequestBody, reqEditors ...RequestEditorFn) (*RuntimeAgentObservationResponse, error)
+
+	// RuntimeAgentTargetsWithResponse List what the caller's Cluster's runtime agent watches
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/runtime-agent/targets (the `RuntimeAgentTargets` operationId).
+	RuntimeAgentTargetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RuntimeAgentTargetsResponse, error)
 }
 
-type AgentAssignmentsResponse struct {
+type ReportDeploymentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseDeploymentDetail
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReportDeploymentResponse) GetJSON200() *ResponseDeploymentDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReportDeploymentResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReportDeploymentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportDeploymentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportDeploymentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReportDeploymentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RuntimeAgentAssignmentsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
@@ -2137,22 +2185,22 @@ type AgentAssignmentsResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AgentAssignmentsResponse) GetJSON200() *ResponseListDeploymentAssignment {
+func (r RuntimeAgentAssignmentsResponse) GetJSON200() *ResponseListDeploymentAssignment {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r AgentAssignmentsResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+func (r RuntimeAgentAssignmentsResponse) GetApplicationproblemJSONDefault() *ErrorModel {
 	return r.ApplicationproblemJSONDefault
 }
 
 // GetBody returns the raw response body bytes
-func (r AgentAssignmentsResponse) GetBody() []byte {
+func (r RuntimeAgentAssignmentsResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r AgentAssignmentsResponse) Status() string {
+func (r RuntimeAgentAssignmentsResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -2160,7 +2208,7 @@ func (r AgentAssignmentsResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r AgentAssignmentsResponse) StatusCode() int {
+func (r RuntimeAgentAssignmentsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -2168,7 +2216,7 @@ func (r AgentAssignmentsResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r AgentAssignmentsResponse) ContentType() string {
+func (r RuntimeAgentAssignmentsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -2223,7 +2271,7 @@ func (r RenewWorkloadCredentialResponse) ContentType() string {
 	return ""
 }
 
-type AgentSecretGrantsResponse struct {
+type RuntimeAgentSecretGrantsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
@@ -2233,22 +2281,22 @@ type AgentSecretGrantsResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AgentSecretGrantsResponse) GetJSON200() *ResponseGrantsView {
+func (r RuntimeAgentSecretGrantsResponse) GetJSON200() *ResponseGrantsView {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r AgentSecretGrantsResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+func (r RuntimeAgentSecretGrantsResponse) GetApplicationproblemJSONDefault() *ErrorModel {
 	return r.ApplicationproblemJSONDefault
 }
 
 // GetBody returns the raw response body bytes
-func (r AgentSecretGrantsResponse) GetBody() []byte {
+func (r RuntimeAgentSecretGrantsResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r AgentSecretGrantsResponse) Status() string {
+func (r RuntimeAgentSecretGrantsResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -2256,7 +2304,7 @@ func (r AgentSecretGrantsResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r AgentSecretGrantsResponse) StatusCode() int {
+func (r RuntimeAgentSecretGrantsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -2264,7 +2312,7 @@ func (r AgentSecretGrantsResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r AgentSecretGrantsResponse) ContentType() string {
+func (r RuntimeAgentSecretGrantsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -2319,7 +2367,7 @@ func (r RedeemClusterEnrolmentResponse) ContentType() string {
 	return ""
 }
 
-type AgentHeartbeatResponse struct {
+type RuntimeAgentHeartbeatResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
@@ -2327,17 +2375,17 @@ type AgentHeartbeatResponse struct {
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r AgentHeartbeatResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+func (r RuntimeAgentHeartbeatResponse) GetApplicationproblemJSONDefault() *ErrorModel {
 	return r.ApplicationproblemJSONDefault
 }
 
 // GetBody returns the raw response body bytes
-func (r AgentHeartbeatResponse) GetBody() []byte {
+func (r RuntimeAgentHeartbeatResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r AgentHeartbeatResponse) Status() string {
+func (r RuntimeAgentHeartbeatResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -2345,7 +2393,7 @@ func (r AgentHeartbeatResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r AgentHeartbeatResponse) StatusCode() int {
+func (r RuntimeAgentHeartbeatResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -2353,14 +2401,14 @@ func (r AgentHeartbeatResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r AgentHeartbeatResponse) ContentType() string {
+func (r RuntimeAgentHeartbeatResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type AgentObservationResponse struct {
+type RuntimeAgentObservationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
@@ -2370,22 +2418,22 @@ type AgentObservationResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AgentObservationResponse) GetJSON200() *ResponseDeploymentSnapshot {
+func (r RuntimeAgentObservationResponse) GetJSON200() *ResponseDeploymentSnapshot {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r AgentObservationResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+func (r RuntimeAgentObservationResponse) GetApplicationproblemJSONDefault() *ErrorModel {
 	return r.ApplicationproblemJSONDefault
 }
 
 // GetBody returns the raw response body bytes
-func (r AgentObservationResponse) GetBody() []byte {
+func (r RuntimeAgentObservationResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r AgentObservationResponse) Status() string {
+func (r RuntimeAgentObservationResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -2393,7 +2441,7 @@ func (r AgentObservationResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r AgentObservationResponse) StatusCode() int {
+func (r RuntimeAgentObservationResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -2401,14 +2449,14 @@ func (r AgentObservationResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r AgentObservationResponse) ContentType() string {
+func (r RuntimeAgentObservationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type AgentTargetsResponse struct {
+type RuntimeAgentTargetsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
@@ -2418,22 +2466,22 @@ type AgentTargetsResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AgentTargetsResponse) GetJSON200() *ResponseTargetsResponse {
+func (r RuntimeAgentTargetsResponse) GetJSON200() *ResponseTargetsResponse {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r AgentTargetsResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+func (r RuntimeAgentTargetsResponse) GetApplicationproblemJSONDefault() *ErrorModel {
 	return r.ApplicationproblemJSONDefault
 }
 
 // GetBody returns the raw response body bytes
-func (r AgentTargetsResponse) GetBody() []byte {
+func (r RuntimeAgentTargetsResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r AgentTargetsResponse) Status() string {
+func (r RuntimeAgentTargetsResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -2441,7 +2489,7 @@ func (r AgentTargetsResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r AgentTargetsResponse) StatusCode() int {
+func (r RuntimeAgentTargetsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -2449,207 +2497,14 @@ func (r AgentTargetsResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r AgentTargetsResponse) ContentType() string {
+func (r RuntimeAgentTargetsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type ReportDeploymentResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ResponseDeploymentDetail
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *ErrorModel
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ReportDeploymentResponse) GetJSON200() *ResponseDeploymentDetail {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r ReportDeploymentResponse) GetApplicationproblemJSONDefault() *ErrorModel {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r ReportDeploymentResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ReportDeploymentResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ReportDeploymentResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ReportDeploymentResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-// AgentAssignmentsWithResponse List the in-flight Deployments on the caller's Cluster's Targets
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /v1/agent/assignments (the `AgentAssignments` operationId).
-func (c *ClientWithResponses) AgentAssignmentsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AgentAssignmentsResponse, error) {
-	rsp, err := c.AgentAssignments(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAgentAssignmentsResponse(rsp)
-}
-
-// RenewWorkloadCredentialWithBodyWithResponse Renew the credential that authenticated the workload
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/agent/credentials/renew (the `RenewWorkloadCredential` operationId).
-func (c *ClientWithResponses) RenewWorkloadCredentialWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewWorkloadCredentialResponse, error) {
-	rsp, err := c.RenewWorkloadCredentialWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRenewWorkloadCredentialResponse(rsp)
-}
-
-// RenewWorkloadCredentialWithResponse Renew the credential that authenticated the workload
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/agent/credentials/renew (the `RenewWorkloadCredential` operationId).
-func (c *ClientWithResponses) RenewWorkloadCredentialWithResponse(ctx context.Context, body RenewWorkloadCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewWorkloadCredentialResponse, error) {
-	rsp, err := c.RenewWorkloadCredential(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRenewWorkloadCredentialResponse(rsp)
-}
-
-// AgentSecretGrantsWithResponse Grant the caller's Cluster's agent access to the Secret Stores an applying Deployment reads
-//
-// The agent names only the Deployment. Access is granted to every store its secrets are in whose mode needs a grant, or to none. A Deployment whose stores need none gets no grant.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/agent/deployments/{deployment_id}/secret-grants (the `AgentSecretGrants` operationId).
-func (c *ClientWithResponses) AgentSecretGrantsWithResponse(ctx context.Context, deploymentId string, reqEditors ...RequestEditorFn) (*AgentSecretGrantsResponse, error) {
-	rsp, err := c.AgentSecretGrants(ctx, deploymentId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAgentSecretGrantsResponse(rsp)
-}
-
-// RedeemClusterEnrolmentWithBodyWithResponse Redeem a Cluster enrolment token for a workload credential
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
-func (c *ClientWithResponses) RedeemClusterEnrolmentWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RedeemClusterEnrolmentResponse, error) {
-	rsp, err := c.RedeemClusterEnrolmentWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRedeemClusterEnrolmentResponse(rsp)
-}
-
-// RedeemClusterEnrolmentWithResponse Redeem a Cluster enrolment token for a workload credential
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
-func (c *ClientWithResponses) RedeemClusterEnrolmentWithResponse(ctx context.Context, body RedeemClusterEnrolmentJSONRequestBody, reqEditors ...RequestEditorFn) (*RedeemClusterEnrolmentResponse, error) {
-	rsp, err := c.RedeemClusterEnrolment(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRedeemClusterEnrolmentResponse(rsp)
-}
-
-// AgentHeartbeatWithBodyWithResponse Report that the agent is in contact and what it can do
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/agent/heartbeat (the `AgentHeartbeat` operationId).
-func (c *ClientWithResponses) AgentHeartbeatWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentHeartbeatResponse, error) {
-	rsp, err := c.AgentHeartbeatWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAgentHeartbeatResponse(rsp)
-}
-
-// AgentHeartbeatWithResponse Report that the agent is in contact and what it can do
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/agent/heartbeat (the `AgentHeartbeat` operationId).
-func (c *ClientWithResponses) AgentHeartbeatWithResponse(ctx context.Context, body AgentHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentHeartbeatResponse, error) {
-	rsp, err := c.AgentHeartbeat(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAgentHeartbeatResponse(rsp)
-}
-
-// AgentObservationWithBodyWithResponse Report what the agent sees running on a Target
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/agent/observations (the `AgentObservation` operationId).
-func (c *ClientWithResponses) AgentObservationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AgentObservationResponse, error) {
-	rsp, err := c.AgentObservationWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAgentObservationResponse(rsp)
-}
-
-// AgentObservationWithResponse Report what the agent sees running on a Target
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/agent/observations (the `AgentObservation` operationId).
-func (c *ClientWithResponses) AgentObservationWithResponse(ctx context.Context, body AgentObservationJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentObservationResponse, error) {
-	rsp, err := c.AgentObservation(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAgentObservationResponse(rsp)
-}
-
-// AgentTargetsWithResponse List what the caller's Cluster's agent watches
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /v1/agent/targets (the `AgentTargets` operationId).
-func (c *ClientWithResponses) AgentTargetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AgentTargetsResponse, error) {
-	rsp, err := c.AgentTargets(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAgentTargetsResponse(rsp)
-}
-
-// ReportDeploymentWithBodyWithResponse Report a Deployment's progress or health as its Target's agent
+// ReportDeploymentWithBodyWithResponse Report a Deployment's progress or health as its Target's runtime agent
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2662,7 +2517,7 @@ func (c *ClientWithResponses) ReportDeploymentWithBodyWithResponse(ctx context.C
 	return ParseReportDeploymentResponse(rsp)
 }
 
-// ReportDeploymentWithResponse Report a Deployment's progress or health as its Target's agent
+// ReportDeploymentWithResponse Report a Deployment's progress or health as its Target's runtime agent
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2675,15 +2530,193 @@ func (c *ClientWithResponses) ReportDeploymentWithResponse(ctx context.Context, 
 	return ParseReportDeploymentResponse(rsp)
 }
 
-// ParseAgentAssignmentsResponse parses an HTTP response from a AgentAssignmentsWithResponse call
-func ParseAgentAssignmentsResponse(rsp *http.Response) (*AgentAssignmentsResponse, error) {
+// RuntimeAgentAssignmentsWithResponse List the in-flight Deployments on the caller's Cluster's Targets
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/runtime-agent/assignments (the `RuntimeAgentAssignments` operationId).
+func (c *ClientWithResponses) RuntimeAgentAssignmentsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RuntimeAgentAssignmentsResponse, error) {
+	rsp, err := c.RuntimeAgentAssignments(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRuntimeAgentAssignmentsResponse(rsp)
+}
+
+// RenewWorkloadCredentialWithBodyWithResponse Renew the credential that authenticated the workload
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runtime-agent/credentials/renew (the `RenewWorkloadCredential` operationId).
+func (c *ClientWithResponses) RenewWorkloadCredentialWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewWorkloadCredentialResponse, error) {
+	rsp, err := c.RenewWorkloadCredentialWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewWorkloadCredentialResponse(rsp)
+}
+
+// RenewWorkloadCredentialWithResponse Renew the credential that authenticated the workload
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runtime-agent/credentials/renew (the `RenewWorkloadCredential` operationId).
+func (c *ClientWithResponses) RenewWorkloadCredentialWithResponse(ctx context.Context, body RenewWorkloadCredentialJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewWorkloadCredentialResponse, error) {
+	rsp, err := c.RenewWorkloadCredential(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewWorkloadCredentialResponse(rsp)
+}
+
+// RuntimeAgentSecretGrantsWithResponse Grant the caller's Cluster's runtime agent access to the Secret Stores an applying Deployment reads
+//
+// The runtime agent names only the Deployment. Access is granted to every store its secrets are in whose mode needs a grant, or to none. A Deployment whose stores need none gets no grant.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runtime-agent/deployments/{deployment_id}/secret-grants (the `RuntimeAgentSecretGrants` operationId).
+func (c *ClientWithResponses) RuntimeAgentSecretGrantsWithResponse(ctx context.Context, deploymentId string, reqEditors ...RequestEditorFn) (*RuntimeAgentSecretGrantsResponse, error) {
+	rsp, err := c.RuntimeAgentSecretGrants(ctx, deploymentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRuntimeAgentSecretGrantsResponse(rsp)
+}
+
+// RedeemClusterEnrolmentWithBodyWithResponse Redeem a Cluster enrolment token for a workload credential
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runtime-agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
+func (c *ClientWithResponses) RedeemClusterEnrolmentWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RedeemClusterEnrolmentResponse, error) {
+	rsp, err := c.RedeemClusterEnrolmentWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRedeemClusterEnrolmentResponse(rsp)
+}
+
+// RedeemClusterEnrolmentWithResponse Redeem a Cluster enrolment token for a workload credential
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runtime-agent/enrolments/redeem (the `RedeemClusterEnrolment` operationId).
+func (c *ClientWithResponses) RedeemClusterEnrolmentWithResponse(ctx context.Context, body RedeemClusterEnrolmentJSONRequestBody, reqEditors ...RequestEditorFn) (*RedeemClusterEnrolmentResponse, error) {
+	rsp, err := c.RedeemClusterEnrolment(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRedeemClusterEnrolmentResponse(rsp)
+}
+
+// RuntimeAgentHeartbeatWithBodyWithResponse Report that the runtime agent is in contact and what it can do
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runtime-agent/heartbeat (the `RuntimeAgentHeartbeat` operationId).
+func (c *ClientWithResponses) RuntimeAgentHeartbeatWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RuntimeAgentHeartbeatResponse, error) {
+	rsp, err := c.RuntimeAgentHeartbeatWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRuntimeAgentHeartbeatResponse(rsp)
+}
+
+// RuntimeAgentHeartbeatWithResponse Report that the runtime agent is in contact and what it can do
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runtime-agent/heartbeat (the `RuntimeAgentHeartbeat` operationId).
+func (c *ClientWithResponses) RuntimeAgentHeartbeatWithResponse(ctx context.Context, body RuntimeAgentHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*RuntimeAgentHeartbeatResponse, error) {
+	rsp, err := c.RuntimeAgentHeartbeat(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRuntimeAgentHeartbeatResponse(rsp)
+}
+
+// RuntimeAgentObservationWithBodyWithResponse Report what the runtime agent sees running on a Target
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runtime-agent/observations (the `RuntimeAgentObservation` operationId).
+func (c *ClientWithResponses) RuntimeAgentObservationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RuntimeAgentObservationResponse, error) {
+	rsp, err := c.RuntimeAgentObservationWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRuntimeAgentObservationResponse(rsp)
+}
+
+// RuntimeAgentObservationWithResponse Report what the runtime agent sees running on a Target
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/runtime-agent/observations (the `RuntimeAgentObservation` operationId).
+func (c *ClientWithResponses) RuntimeAgentObservationWithResponse(ctx context.Context, body RuntimeAgentObservationJSONRequestBody, reqEditors ...RequestEditorFn) (*RuntimeAgentObservationResponse, error) {
+	rsp, err := c.RuntimeAgentObservation(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRuntimeAgentObservationResponse(rsp)
+}
+
+// RuntimeAgentTargetsWithResponse List what the caller's Cluster's runtime agent watches
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/runtime-agent/targets (the `RuntimeAgentTargets` operationId).
+func (c *ClientWithResponses) RuntimeAgentTargetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RuntimeAgentTargetsResponse, error) {
+	rsp, err := c.RuntimeAgentTargets(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRuntimeAgentTargetsResponse(rsp)
+}
+
+// ParseReportDeploymentResponse parses an HTTP response from a ReportDeploymentWithResponse call
+func ParseReportDeploymentResponse(rsp *http.Response) (*ReportDeploymentResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &AgentAssignmentsResponse{
+	response := &ReportDeploymentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseDeploymentDetail
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRuntimeAgentAssignmentsResponse parses an HTTP response from a RuntimeAgentAssignmentsWithResponse call
+func ParseRuntimeAgentAssignmentsResponse(rsp *http.Response) (*RuntimeAgentAssignmentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RuntimeAgentAssignmentsResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -2741,15 +2774,15 @@ func ParseRenewWorkloadCredentialResponse(rsp *http.Response) (*RenewWorkloadCre
 	return response, nil
 }
 
-// ParseAgentSecretGrantsResponse parses an HTTP response from a AgentSecretGrantsWithResponse call
-func ParseAgentSecretGrantsResponse(rsp *http.Response) (*AgentSecretGrantsResponse, error) {
+// ParseRuntimeAgentSecretGrantsResponse parses an HTTP response from a RuntimeAgentSecretGrantsWithResponse call
+func ParseRuntimeAgentSecretGrantsResponse(rsp *http.Response) (*RuntimeAgentSecretGrantsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &AgentSecretGrantsResponse{
+	response := &RuntimeAgentSecretGrantsResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -2807,15 +2840,15 @@ func ParseRedeemClusterEnrolmentResponse(rsp *http.Response) (*RedeemClusterEnro
 	return response, nil
 }
 
-// ParseAgentHeartbeatResponse parses an HTTP response from a AgentHeartbeatWithResponse call
-func ParseAgentHeartbeatResponse(rsp *http.Response) (*AgentHeartbeatResponse, error) {
+// ParseRuntimeAgentHeartbeatResponse parses an HTTP response from a RuntimeAgentHeartbeatWithResponse call
+func ParseRuntimeAgentHeartbeatResponse(rsp *http.Response) (*RuntimeAgentHeartbeatResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &AgentHeartbeatResponse{
+	response := &RuntimeAgentHeartbeatResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -2836,15 +2869,15 @@ func ParseAgentHeartbeatResponse(rsp *http.Response) (*AgentHeartbeatResponse, e
 	return response, nil
 }
 
-// ParseAgentObservationResponse parses an HTTP response from a AgentObservationWithResponse call
-func ParseAgentObservationResponse(rsp *http.Response) (*AgentObservationResponse, error) {
+// ParseRuntimeAgentObservationResponse parses an HTTP response from a RuntimeAgentObservationWithResponse call
+func ParseRuntimeAgentObservationResponse(rsp *http.Response) (*RuntimeAgentObservationResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &AgentObservationResponse{
+	response := &RuntimeAgentObservationResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -2869,15 +2902,15 @@ func ParseAgentObservationResponse(rsp *http.Response) (*AgentObservationRespons
 	return response, nil
 }
 
-// ParseAgentTargetsResponse parses an HTTP response from a AgentTargetsWithResponse call
-func ParseAgentTargetsResponse(rsp *http.Response) (*AgentTargetsResponse, error) {
+// ParseRuntimeAgentTargetsResponse parses an HTTP response from a RuntimeAgentTargetsWithResponse call
+func ParseRuntimeAgentTargetsResponse(rsp *http.Response) (*RuntimeAgentTargetsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &AgentTargetsResponse{
+	response := &RuntimeAgentTargetsResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -2885,39 +2918,6 @@ func ParseAgentTargetsResponse(rsp *http.Response) (*AgentTargetsResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ResponseTargetsResponse
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest ErrorModel
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseReportDeploymentResponse parses an HTTP response from a ReportDeploymentWithResponse call
-func ParseReportDeploymentResponse(rsp *http.Response) (*ReportDeploymentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &ReportDeploymentResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ResponseDeploymentDetail
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

@@ -25,7 +25,7 @@ redis:
   password_file: .local/valkey-password
 
 # Runtime agents. The control plane tells an enrolled agent these intervals
-# through GET /v1/agent/targets, so the agent has no interval flags of its own.
+# through GET /v1/runtime-agent/targets, so the runtime agent has no interval flags of its own.
 # One silent for three heartbeat intervals is treated as offline.
 runners:
   heartbeat_interval: 30s

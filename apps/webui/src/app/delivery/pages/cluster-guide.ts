@@ -28,7 +28,7 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { ApiError } from '../../api/api-client';
-import { AgentStatus, Cluster, Environment, IssuedEnrolment } from '../../api/models';
+import { RuntimeAgentStatus, Cluster, Environment, IssuedEnrolment } from '../../api/models';
 import { RequestStatus } from '../../shared/request-status';
 import { ClustersApi } from '../clusters-api';
 import { DeliveryApi, slugify } from '../delivery-api';
@@ -42,14 +42,14 @@ import {
 
 const emptyCluster = { display_name: '', slug: '' };
 const dnsLabel = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-/** How often step 4 polls the agent's status. */
+/** How often step 4 polls the runtime agent's status. */
 const pollMs = 3000;
 /** How long a step may make no progress before the guide offers help. */
 const stallMs = 2 * 60 * 1000;
 
 /**
  * The guided path from "I have a cluster" to "Ivaldi sees it": name the
- * Cluster, choose what the agent may do, install the chart, wait for the
+ * Cluster, choose what the runtime agent may do, install the chart, wait for the
  * first heartbeat, and add Targets. It is the first-run setup's cluster step
  * and the Clusters pages' connect and re-enrol flow.
  */
@@ -136,7 +136,7 @@ export class ClusterGuide implements OnInit {
     });
   }
 
-  // Step 2: what the agent may do. These only shape the chart values; the
+  // Step 2: what the runtime agent may do. These only shape the chart values; the
   // cluster's RBAC is the control.
   protected readonly choices = signal<AgentChoices>({
     observeAll: true,
@@ -175,7 +175,7 @@ export class ClusterGuide implements OnInit {
   protected readonly choicesError = computed(() => {
     const c = this.choices();
     if (!dnsLabel.test(c.agentNamespace)) {
-      return 'The agent namespace must be a Kubernetes namespace: lower-case letters, digits and hyphens.';
+      return 'The runtime agent namespace must be a Kubernetes namespace: lower-case letters, digits and hyphens.';
     }
     const named = [
       ...(c.observeAll ? [] : namespaceList(c.observeNamespaces)),
@@ -195,8 +195,8 @@ export class ClusterGuide implements OnInit {
   protected readonly copied = signal<string | null>(null);
   protected readonly copyError = signal<string | null>(null);
   /**
-   * The Cluster's agent when the token was minted, so step 4 waits for a new
-   * one: re-enrolling a Cluster must not tick off the old agent's reports.
+   * The Cluster's runtime agent when the token was minted, so step 4 waits for a new
+   * one: re-enrolling a Cluster must not tick off the old runtime agent's reports.
    */
   private readonly previousAgent = signal<string | null>(null);
   /** When the token was minted and when it expires, kept after it is cleared. */
@@ -211,7 +211,7 @@ export class ClusterGuide implements OnInit {
     await this.minting.run(async () => {
       const issued = await this.clusters.createEnrolment(cluster.id, this.choices().authentication);
       this.previousAgent.set(
-        this.status()?.agent_principal_id ?? cluster.agent_principal_id ?? null,
+        this.status()?.runtime_agent_principal_id ?? cluster.runtime_agent_principal_id ?? null,
       );
       this.mintedAt.set(Date.now());
       this.expiresAt.set(Date.parse(issued.expires_at));
@@ -271,8 +271,8 @@ export class ClusterGuide implements OnInit {
     }
   }
 
-  // Step 4: wait for the agent.
-  protected readonly status = signal<AgentStatus | null>(null);
+  // Step 4: wait for the runtime agent.
+  protected readonly status = signal<RuntimeAgentStatus | null>(null);
   private timer: ReturnType<typeof setInterval> | undefined;
   /** The clock step 4 reads, advanced by each poll. */
   private readonly now = signal(Date.now());
@@ -322,13 +322,15 @@ export class ClusterGuide implements OnInit {
   }
 
   /**
-   * The status of the agent enrolled with this guide's token, or null while
-   * the Cluster still has the agent it had before: re-enrolment waits for a
+   * The status of the runtime agent enrolled with this guide's token, or null while
+   * the Cluster still has the runtime agent it had before: re-enrolment waits for a
    * new principal, which every redeem creates.
    */
   private readonly fresh = computed(() => {
     const s = this.status();
-    return s?.agent_principal_id && s.agent_principal_id !== this.previousAgent() ? s : null;
+    return s?.runtime_agent_principal_id && s.runtime_agent_principal_id !== this.previousAgent()
+      ? s
+      : null;
   });
 
   protected readonly checks = computed(() => {
@@ -343,10 +345,10 @@ export class ClusterGuide implements OnInit {
         ok: !!s?.kubernetes_version,
       },
       {
-        label: s?.agent_version
-          ? `Agent version reported: ${s.agent_version}`
-          : 'Agent version reported',
-        ok: !!s?.agent_version,
+        label: s?.runtime_agent_version
+          ? `Runtime agent version reported: ${s.runtime_agent_version}`
+          : 'Runtime agent version reported',
+        ok: !!s?.runtime_agent_version,
       },
     ];
   });
@@ -359,7 +361,7 @@ export class ClusterGuide implements OnInit {
     return failure && Date.parse(failure.at) >= this.mintedAt() - 1000 ? failure : null;
   });
 
-  /** The token expired before an agent redeemed it. */
+  /** The token expired before a runtime agent redeemed it. */
   protected readonly tokenExpired = computed(
     () => !this.fresh()?.redeemed_at && this.expiresAt() > 0 && this.now() > this.expiresAt(),
   );
@@ -375,7 +377,7 @@ export class ClusterGuide implements OnInit {
     const ns = this.agentNamespace();
     if (!this.fresh()?.redeemed_at) {
       const tips = [
-        `Is the agent's pod running? kubectl -n ${ns} get pods,events`,
+        `Is the runtime agent's pod running? kubectl -n ${ns} get pods,events`,
         'Can the cluster reach the control plane? Check egress rules, any proxy, and that the cluster trusts its TLS certificate.',
         'Was the token already used, or is the Secret missing? Mint a new token and create the Secret again.',
       ];
@@ -387,7 +389,7 @@ export class ClusterGuide implements OnInit {
       return tips;
     }
     return [
-      `The agent enrolled but has not reported. Check its logs: kubectl -n ${ns} logs deploy/ivaldi-agent`,
+      `The runtime agent enrolled but has not reported. Check its logs: kubectl -n ${ns} logs deploy/ivaldi-agent`,
       'Can the cluster still reach the control plane? Check egress rules and any proxy.',
     ];
   });

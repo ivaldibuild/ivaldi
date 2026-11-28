@@ -13,7 +13,7 @@ const enrolled = {
   id: 'cls_1',
   slug: 'prod-eu',
   display_name: 'Prod EU',
-  agent_principal_id: 'prn_old',
+  runtime_agent_principal_id: 'prn_old',
 } as unknown as Cluster;
 
 function issued(chartVersion = '1.4.0') {
@@ -32,15 +32,15 @@ function issued(chartVersion = '1.4.0') {
   });
 }
 
-/** The status of an agent that has enrolled, heartbeated, and reported. */
+/** The status of a runtime agent that has enrolled, heartbeated, and reported. */
 function reporting(principal: string) {
   return ok({
     cluster_id: 'cls_1',
     status: 'active',
-    agent_principal_id: principal,
+    runtime_agent_principal_id: principal,
     redeemed_at: '2026-11-14T12:00:00Z',
     last_seen_at: '2026-11-14T12:00:30Z',
-    agent_version: '1.4.0',
+    runtime_agent_version: '1.4.0',
     kubernetes_version: 'v1.31.4',
   });
 }
@@ -92,7 +92,7 @@ describe('cluster guide', () => {
     http.verify();
   });
 
-  it('re-enrolling mints a token and waits for a new agent, not the old one', async () => {
+  it('re-enrolling mints a token and waits for a new runtime agent, not the old one', async () => {
     const { fixture, el } = render(enrolled, 3);
     http
       .expectOne((r) => r.method === 'POST' && r.url === `${v1}/clusters/cls_1/enrolments`)
@@ -102,18 +102,20 @@ describe('cluster guide', () => {
 
     click(el, "I've installed it");
     await settle(fixture);
-    http.expectOne(`${v1}/clusters/cls_1/agent`).flush(reporting('prn_old'));
+    http.expectOne(`${v1}/clusters/cls_1/runtime-agent`).flush(reporting('prn_old'));
     await settle(fixture);
-    expect(el.textContent, 'the old agent does not count').not.toContain('The agent is in contact');
+    expect(el.textContent, 'the old runtime agent does not count').not.toContain(
+      'The runtime agent is in contact',
+    );
     expect(el.querySelectorAll('ng-icon[name="lucideCheck"]').length).toBe(0);
     expect(el.textContent, 'the token is gone once the install step is left').not.toContain(
       'iwe_secret',
     );
 
     fixture.componentInstance['refresh']();
-    http.expectOne(`${v1}/clusters/cls_1/agent`).flush(reporting('prn_new'));
+    http.expectOne(`${v1}/clusters/cls_1/runtime-agent`).flush(reporting('prn_new'));
     await settle(fixture);
-    expect(el.textContent).toContain('The agent is in contact');
+    expect(el.textContent).toContain('The runtime agent is in contact');
     expect(el.querySelectorAll('ng-icon[name="lucideCheck"]').length).toBe(4);
   });
 
@@ -137,7 +139,7 @@ describe('cluster guide', () => {
 
   it('refuses namespaces that would corrupt the values file', async () => {
     const { fixture, el } = render(
-      { ...enrolled, agent_principal_id: null } as unknown as Cluster,
+      { ...enrolled, runtime_agent_principal_id: null } as unknown as Cluster,
       2,
     );
     await settle(fixture);

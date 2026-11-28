@@ -24,7 +24,7 @@
     <div hlmField>
       <span hlmFieldLabel>Secret manager</span>
       <p class="text-sm">{{ kind().label }}</p>
-      <p class="text-muted-foreground text-[13px]">The agent reads {{ kind().reads }}.</p>
+      <p class="text-muted-foreground text-[13px]">The runtime agent reads {{ kind().reads }}.</p>
     </div>
   } @else {
     <div hlmField>
@@ -40,7 +40,7 @@
         }
       </select>
       <p id="store-kind-hint" class="text-muted-foreground text-[13px]">
-        The agent reads {{ kind().reads }}. It can't be changed later.
+        The runtime agent reads {{ kind().reads }}. It can't be changed later.
       </p>
     </div>
   }
@@ -70,7 +70,7 @@
     @case ('doppler') {
       <div hlmField>
         <label hlmFieldLabel for="store-project">
-          Project{{ fields().mode === 'agent' ? ' (optional)' : '' }}
+          Project{{ fields().mode === 'runtime_agent' ? ' (optional)' : '' }}
         </label>
         <input
           hlmInput
@@ -82,7 +82,7 @@
       </div>
       <div hlmField>
         <label hlmFieldLabel for="store-config">
-          Config{{ fields().mode === 'agent' ? ' (optional)' : '' }}
+          Config{{ fields().mode === 'runtime_agent' ? ' (optional)' : '' }}
         </label>
         <input
           hlmInput
@@ -92,7 +92,7 @@
           [formField]="store.config"
         />
         <p id="store-config-hint" class="text-muted-foreground text-[13px]">
-          @if (fields().mode === 'agent') {
+          @if (fields().mode === 'runtime_agent') {
             A service token implies its config; another token needs both.
           } @else {
             The config the store reads.
@@ -119,8 +119,8 @@
           [formField]="store.siteUrl"
         />
         <p id="store-site-hint" class="text-muted-foreground text-[13px]">
-          Infisical Cloud's US site when empty. A self-hosted Infisical must be listed in the agent
-          chart's <code>secrets.addresses</code>.
+          Infisical Cloud's US site when empty. A self-hosted Infisical must be listed in the
+          runtime agent chart's <code>secrets.addresses</code>.
         </p>
       </div>
       <div hlmField>
@@ -141,7 +141,7 @@
 
   @if (modes().length > 1) {
     <fieldset class="flex flex-col gap-2 md:col-span-2">
-      <legend class="text-sm font-semibold">How the agent opens it</legend>
+      <legend class="text-sm font-semibold">How the runtime agent opens it</legend>
       @for (mode of modes(); track mode.value) {
         <label class="flex items-start gap-2 text-sm">
           <input
@@ -180,7 +180,7 @@
     @case ('aws_secrets_manager') {
       <div hlmField class="md:col-span-2">
         <label hlmFieldLabel for="store-role">
-          Role{{ fields().mode === 'agent' ? ' to assume (optional)' : '' }}
+          Role{{ fields().mode === 'runtime_agent' ? ' to assume (optional)' : '' }}
         </label>
         <input
           hlmInput
@@ -191,8 +191,8 @@
         />
         <p id="store-role-hint" class="text-muted-foreground text-[13px]">
           @switch (fields().mode) {
-            @case ('agent') {
-              Assumed on top of the agent's own AWS identity.
+            @case ('runtime_agent') {
+              Assumed on top of the runtime agent's own AWS identity.
             }
             @case ('federated') {
               It trusts the federation issuer, with the store's audience and subject.
@@ -231,8 +231,8 @@
             [formField]="store.role"
           />
           <p id="store-auth-role-hint" class="text-muted-foreground text-[13px]">
-            The {{ fields().mode === 'agent' ? 'Kubernetes' : 'JWT' }} auth role the agent logs in
-            as.
+            The {{ fields().mode === 'runtime_agent' ? 'Kubernetes' : 'JWT' }} auth role the runtime
+            agent logs in as.
           </p>
         </div>
       }
@@ -246,7 +246,7 @@
         />
         <p id="store-auth-mount-hint" class="text-muted-foreground text-[13px]">
           <code>{{
-            fields().mode === 'agent'
+            fields().mode === 'runtime_agent'
               ? 'kubernetes'
               : fields().mode === 'federated'
                 ? 'jwt'
@@ -259,11 +259,11 @@
   }
 
   @if (
-    (fields().kind === 'doppler' && fields().mode === 'agent') ||
+    (fields().kind === 'doppler' && fields().mode === 'runtime_agent') ||
     fields().method === 'universal_auth'
   ) {
     <div hlmField class="md:col-span-2">
-      <label hlmFieldLabel for="store-credential">Credential on the agent</label>
+      <label hlmFieldLabel for="store-credential">Credential on the runtime agent</label>
       <input
         hlmInput
         id="store-credential"
@@ -272,7 +272,7 @@
         [formField]="store.credential"
       />
       <p id="store-credential-hint" class="text-muted-foreground text-[13px]">
-        The name the agent's operator maps to a Secret in the chart's
+        The name the runtime agent's operator maps to a Secret in the chart's
         <code>secrets.credentials</code>. Ivaldi never sees what it holds.
       </p>
     </div>
@@ -295,7 +295,7 @@
         @if (fields().kind === 'doppler') {
           The service account identity that trusts the federation issuer.
         } @else {
-          The machine identity the agent logs in as.
+          The machine identity the runtime agent logs in as.
         }
       </p>
     </div>

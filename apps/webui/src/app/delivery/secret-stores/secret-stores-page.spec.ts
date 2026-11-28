@@ -18,7 +18,7 @@ const store = (changes: Partial<SecretStore>): SecretStore => ({
   display_name: 'In-cluster',
   kind: 'kubernetes',
   settings: {},
-  access: { mode: 'agent' },
+  access: { mode: 'runtime_agent' },
   environment_ids: [],
   credential_set_at: null,
   credential_set_by: null,
@@ -57,7 +57,7 @@ describe('SecretStoresPage', () => {
                   settings: {
                     vault: { address: 'https://vault.example.com', mount: 'kv' },
                   },
-                  access: { mode: 'agent', role: 'ivaldi' },
+                  access: { mode: 'runtime_agent', role: 'ivaldi' },
                   environment_ids: [production],
                 }),
                 store({
@@ -157,7 +157,7 @@ describe('SecretStoresPage', () => {
     expect(items[0]).toContain("Secrets in each Target's namespace");
     expect(items[0]).toContain('Read by Every Environment');
     expect(items[1]).toContain('https://vault.example.com, mount kv');
-    expect(items[1]).toContain('Agent: Kubernetes auth as role ivaldi');
+    expect(items[1]).toContain('Runtime agent: Kubernetes auth as role ivaldi');
     expect(items[1]).toContain('Read by Production');
     expect(items[2]).toContain('Brokered');
     expect(items[2]).toContain('No minting credential yet');
@@ -203,7 +203,7 @@ describe('SecretStoresPage', () => {
         changes: {
           display_name: 'Vault',
           settings: { vault: { address: 'https://vault.example.com', mount: 'kv' } },
-          access: { mode: 'agent', role: 'ivaldi-production', auth_mount: undefined },
+          access: { mode: 'runtime_agent', role: 'ivaldi-production', auth_mount: undefined },
           environment_ids: [production],
         },
       },
@@ -268,13 +268,13 @@ describe('SecretStoresPage', () => {
         display_name: 'Production secrets',
         kind: 'aws_secrets_manager',
         settings: { aws: { region: 'eu-west-1' } },
-        access: { mode: 'agent', role_arn: undefined },
+        access: { mode: 'runtime_agent', role_arn: undefined },
         environment_ids: [production],
       },
     ]);
   });
 
-  it('creates a Doppler store with the credential the agent holds its token under', async () => {
+  it('creates a Doppler store with the credential the runtime agent holds its token under', async () => {
     const { fixture, el } = await render();
     button(el, 'Add secret store').click();
     fixture.detectChanges();
@@ -298,7 +298,7 @@ describe('SecretStoresPage', () => {
         display_name: 'Doppler production',
         kind: 'doppler',
         settings: { doppler: { project: 'payments', config: 'prd' } },
-        access: { mode: 'agent', credential: 'doppler-production' },
+        access: { mode: 'runtime_agent', credential: 'doppler-production' },
         environment_ids: [production],
       },
     ]);

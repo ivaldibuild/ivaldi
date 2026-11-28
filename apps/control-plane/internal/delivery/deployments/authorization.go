@@ -123,12 +123,12 @@ func (a *authorized) CancelDeployment(ctx context.Context, actor identity.Actor,
 }
 
 // ListClusterAssignments is not checked by the authorizer: only the
-// Cluster's agent may read its assignments, which the service enforces.
+// Cluster's runtime agent may read its assignments, which the service enforces.
 func (a *authorized) ListClusterAssignments(ctx context.Context, actor identity.Actor, organizationID, clusterID string) ([]delivery.DeploymentAssignment, error) {
 	return a.next.ListClusterAssignments(ctx, actor, organizationID, clusterID)
 }
 
-// GetDeploymentAssignment is not checked by the authorizer: only the agent
+// GetDeploymentAssignment is not checked by the authorizer: only the runtime agent
 // of the Deployment's Cluster may read it, which the service enforces.
 func (a *authorized) GetDeploymentAssignment(ctx context.Context, actor identity.Actor, organizationID, deploymentID string) (*delivery.DeploymentAssignment, error) {
 	return a.next.GetDeploymentAssignment(ctx, actor, organizationID, deploymentID)
@@ -138,7 +138,7 @@ func (a *authorized) ReportDeployment(ctx context.Context, actor identity.Actor,
 	return a.next.ReportDeployment(ctx, actor, in)
 }
 
-// Observe is not checked by the authorizer: only the Cluster's agent may
+// Observe is not checked by the authorizer: only the Cluster's runtime agent may
 // report what it sees, which the service enforces.
 func (a *authorized) Observe(ctx context.Context, actor identity.Actor, in delivery.ObserveInput) (*delivery.DeploymentDetail, error) {
 	return a.next.Observe(ctx, actor, in)

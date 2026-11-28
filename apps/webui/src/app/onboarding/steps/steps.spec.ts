@@ -344,13 +344,13 @@ describe('setup steps', () => {
 
     click(el, "I've installed it");
     await settle(fixture);
-    http.expectOne(`${v1}/clusters/cls_1/agent`).flush(
+    http.expectOne(`${v1}/clusters/cls_1/runtime-agent`).flush(
       ok({
         status: 'active',
-        agent_principal_id: 'prn_agent',
+        runtime_agent_principal_id: 'prn_agent',
         redeemed_at: '2026-11-14T12:00:00Z',
         last_seen_at: '2026-11-14T12:00:30Z',
-        agent_version: '1.4.0',
+        runtime_agent_version: '1.4.0',
         kubernetes_version: 'v1.31.4',
       }),
     );

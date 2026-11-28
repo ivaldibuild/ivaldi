@@ -127,15 +127,15 @@ func TestArchiveClusterRevokesTheAgent(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.True(t, got.Archived())
-	assert.Nil(t, got.AgentPrincipalID())
+	assert.Nil(t, got.RuntimeAgentPrincipalID())
 	assert.Equal(t, []string{"wkp_agent"}, w.revoked)
 	stored := w.clusters[c.ID()]
-	assert.Nil(t, stored.AgentPrincipalID, "the agent is cleared")
-	assert.Empty(t, stored.AgentCapabilities)
+	assert.Nil(t, stored.RuntimeAgentPrincipalID, "the runtime agent is cleared")
+	assert.Empty(t, stored.RuntimeAgentCapabilities)
 	assert.Equal(t, []string{"delivery.v1.cluster.archived"}, w.eventTypes())
 	require.Len(t, w.audit, 1)
 	assert.Equal(t, delivery.EventClusterArchived, w.audit[0].Type)
-	assert.Equal(t, c.Snapshot().AgentPrincipalID, w.audit[0].Before.(delivery.ClusterSnapshot).AgentPrincipalID)
+	assert.Equal(t, c.Snapshot().RuntimeAgentPrincipalID, w.audit[0].Before.(delivery.ClusterSnapshot).RuntimeAgentPrincipalID)
 }
 
 func TestArchiveClusterWithActiveTargets(t *testing.T) {
@@ -198,7 +198,7 @@ func TestRestoreLeavesTheClusterWithoutAnAgent(t *testing.T) {
 	got, err := w.svc.RestoreCluster(ctx, ada, org, c.ID())
 	require.NoError(t, err)
 	assert.False(t, got.Archived())
-	assert.Nil(t, got.AgentPrincipalID(), "re-enrolment is needed after a restore")
+	assert.Nil(t, got.RuntimeAgentPrincipalID(), "re-enrolment is needed after a restore")
 }
 
 func TestUpdateCluster(t *testing.T) {

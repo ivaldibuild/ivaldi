@@ -40,7 +40,7 @@ type world struct {
 
 func (w *world) GetDeploymentAssignment(_ context.Context, actor identity.Actor, _, _ string) (*delivery.DeploymentAssignment, error) {
 	if actor.PrincipalID != agent.Actor.PrincipalID {
-		return nil, delivery.ErrNotDeploymentAgent
+		return nil, delivery.ErrNotDeploymentRuntimeAgent
 	}
 	return w.assignment, nil
 }
@@ -82,7 +82,7 @@ func newWorld(t *testing.T, withIssuer bool) (*world, Service, token.KeyRing) {
 		Target:      delivery.TargetSnapshot{ID: "tgt_a", ClusterID: "cls_a"},
 		Environment: delivery.EnvironmentSnapshot{ID: "env_a", WorkspaceID: "wsp_a", Tier: delivery.TierProduction},
 		Apply: delivery.ApplyAssignment{Secrets: []delivery.AssignmentSecret{
-			store("sst_k8s", delivery.StoreAccessAgent),
+			store("sst_k8s", delivery.StoreAccessRuntimeAgent),
 			store("sst_aws", delivery.StoreAccessFederated),
 			store("sst_aws", delivery.StoreAccessFederated),
 			store("sst_vault", delivery.StoreAccessFederated),
@@ -102,7 +102,7 @@ func newWorld(t *testing.T, withIssuer bool) (*world, Service, token.KeyRing) {
 }
 
 // Each federated store the Deployment reads gets one JWT for it; a store in
-// agent mode gets none. Each grant is recorded and audited without the JWT.
+// runtime_agent mode gets none. Each grant is recorded and audited without the JWT.
 func TestGrantSignsAJWTPerFederatedStore(t *testing.T) {
 	w, svc, keys := newWorld(t, true)
 	got, err := svc.Grant(context.Background(), agent, "dpl_a")
@@ -139,14 +139,14 @@ func TestGrantRefusals(t *testing.T) {
 	t.Run("a caller that is not a workload", func(t *testing.T) {
 		_, svc, _ := newWorld(t, true)
 		_, err := svc.Grant(context.Background(), identity.Caller{OrganizationID: org, Actor: identity.Actor{PrincipalID: "prn_ada", Kind: identity.ActorUser}}, "dpl_a")
-		assert.ErrorIs(t, err, delivery.ErrNotClusterAgent)
+		assert.ErrorIs(t, err, delivery.ErrNotRuntimeAgent)
 	})
-	t.Run("another cluster's agent", func(t *testing.T) {
+	t.Run("another cluster's runtime agent", func(t *testing.T) {
 		_, svc, _ := newWorld(t, true)
 		other := agent
 		other.Actor.PrincipalID = "prn_other"
 		_, err := svc.Grant(context.Background(), other, "dpl_a")
-		assert.ErrorIs(t, err, delivery.ErrNotDeploymentAgent)
+		assert.ErrorIs(t, err, delivery.ErrNotDeploymentRuntimeAgent)
 	})
 	t.Run("a deployment that has applied", func(t *testing.T) {
 		w, svc, _ := newWorld(t, true)

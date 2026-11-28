@@ -84,7 +84,7 @@ func WithGracePeriod(d time.Duration) ServiceOption {
 	return func(o *options) { o.grace = d }
 }
 
-// WithInstall sets what the onboarding guide shows for installing the agent.
+// WithInstall sets what the onboarding guide shows for installing the runtime agent.
 func WithInstall(d InstallDetails) ServiceOption {
 	return func(o *options) { o.install = d }
 }
@@ -138,7 +138,7 @@ func (s *service) Create(ctx context.Context, actor identity.Actor, in CreateInp
 	// plane trusts the cluster's OIDC issuer, so a token it could never
 	// redeem is refused now rather than failing silently in the cluster.
 	if in.Method == MethodKubernetes && !slices.Contains(s.install.CredentialKinds, string(MethodKubernetes)) {
-		return nil, delivery.NewErrInvalidInput("this control plane trusts no Kubernetes OIDC issuer, so the agent must use a bearer token; set runners.kubernetes_issuers to enable projected tokens")
+		return nil, delivery.NewErrInvalidInput("this control plane trusts no Kubernetes OIDC issuer, so the runtime agent must use a bearer token; set runners.kubernetes_issuers to enable projected tokens")
 	}
 	secret, err := iam.NewWorkloadEnrollmentTokenSecret()
 	if err != nil {
@@ -255,10 +255,10 @@ func (s *service) Redeem(ctx context.Context, in RedeemInput) (*Redeemed, error)
 		if err := s.tokens.Write(ctx, token); err != nil {
 			return err
 		}
-		if err := s.revokeOldAgent(ctx, organizationID, cluster); err != nil {
+		if err := s.revokeOldRuntimeAgent(ctx, organizationID, cluster); err != nil {
 			return err
 		}
-		if err := cluster.AssignAgent(workload.ID()); err != nil {
+		if err := cluster.AssignRuntimeAgent(workload.ID()); err != nil {
 			return err
 		}
 		if err := s.clusters.UpdateCluster(ctx, cluster); err != nil {
@@ -283,7 +283,7 @@ func (s *service) Redeem(ctx context.Context, in RedeemInput) (*Redeemed, error)
 	})
 	if err != nil {
 		if conflict != nil {
-			s.recordAgentFailure(outer, organizationID, clusterID, tokenID, conflict.reason())
+			s.recordRuntimeAgentFailure(outer, organizationID, clusterID, tokenID, conflict.reason())
 		}
 		return nil, err
 	}
@@ -307,17 +307,17 @@ func (e *identityInUseError) reason() string {
 	return "identity_in_use: this workload identity already serves cluster " + e.clusterSlug
 }
 
-// recordAgentFailure notes a refused redeem on the Cluster being enrolled and
+// recordRuntimeAgentFailure notes a refused redeem on the Cluster being enrolled and
 // audits it, in its own transaction so the refusal survives the rollback. It
 // is best effort: the redeem already failed, and its error is what the caller
 // sees, so a failure here is logged rather than returned.
-func (s *service) recordAgentFailure(ctx context.Context, organizationID, clusterID, tokenID, reason string) {
+func (s *service) recordRuntimeAgentFailure(ctx context.Context, organizationID, clusterID, tokenID, reason string) {
 	err := s.writer.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		cluster, err := s.clusters.GetClusterForUpdate(ctx, organizationID, clusterID)
 		if err != nil {
 			return err
 		}
-		if err := cluster.RecordAgentFailure(reason); err != nil {
+		if err := cluster.RecordRuntimeAgentFailure(reason); err != nil {
 			return err
 		}
 		if err := s.clusters.UpdateCluster(ctx, cluster); err != nil {
@@ -326,7 +326,7 @@ func (s *service) recordAgentFailure(ctx context.Context, organizationID, cluste
 		// The caller holds only a token, so Ivaldi itself is the actor.
 		return s.auditRecord(ctx, identity.Actor{Kind: identity.ActorSystem},
 			iam.EventWorkloadEnrollmentRefused, organizationID, tokenID, refusedEnrolment{
-				ClusterID: clusterID, Failure: cluster.AgentLastFailure(),
+				ClusterID: clusterID, Failure: cluster.RuntimeAgentLastFailure(),
 			})
 	})
 	if err != nil {
@@ -339,8 +339,8 @@ func (s *service) recordAgentFailure(ctx context.Context, organizationID, cluste
 
 // refusedEnrolment is the audit record of a refused redeem.
 type refusedEnrolment struct {
-	ClusterID string                 `json:"cluster_id"`
-	Failure   *delivery.AgentFailure `json:"failure"`
+	ClusterID string                        `json:"cluster_id"`
+	Failure   *delivery.RuntimeAgentFailure `json:"failure"`
 }
 
 // verifyKubernetes verifies the projected service-account token of a
@@ -432,9 +432,9 @@ func (s *service) Renew(ctx context.Context, caller identity.Caller) (*Renewed, 
 		if !workload.Active() {
 			return fmt.Errorf("%w: workload is %s", iam.ErrStatus, workload.Status())
 		}
-		if _, err := s.clusters.GetClusterByAgentPrincipalID(ctx, caller.OrganizationID, workload.ID()); err != nil {
+		if _, err := s.clusters.GetClusterByRuntimeAgentPrincipalID(ctx, caller.OrganizationID, workload.ID()); err != nil {
 			if errors.Is(err, delivery.ErrNotFound) {
-				return fmt.Errorf("%w: workload is not a cluster's assigned agent", delivery.ErrNotClusterAgent)
+				return fmt.Errorf("%w: workload is not a cluster's assigned runtime agent", delivery.ErrNotRuntimeAgent)
 			}
 			return err
 		}
@@ -516,39 +516,39 @@ func (s *service) Renew(ctx context.Context, caller identity.Caller) (*Renewed, 
 	return out, nil
 }
 
-func (s *service) Status(ctx context.Context, _ identity.Actor, organizationID, clusterID string) (*AgentStatus, error) {
+func (s *service) Status(ctx context.Context, _ identity.Actor, organizationID, clusterID string) (*RuntimeAgentStatus, error) {
 	cluster, err := s.clusters.GetCluster(ctx, organizationID, clusterID)
 	if err != nil {
 		return nil, err
 	}
-	out := &AgentStatus{
-		ClusterID:        cluster.ID(),
-		AgentPrincipalID: cluster.AgentPrincipalID(),
-		LastSeenAt:       cluster.LastReportedAt(),
-		LastFailure:      cluster.AgentLastFailure(),
+	out := &RuntimeAgentStatus{
+		ClusterID:               cluster.ID(),
+		RuntimeAgentPrincipalID: cluster.RuntimeAgentPrincipalID(),
+		LastSeenAt:              cluster.LastReportedAt(),
+		LastFailure:             cluster.RuntimeAgentLastFailure(),
 	}
-	capabilities := cluster.AgentCapabilities()
+	capabilities := cluster.RuntimeAgentCapabilities()
 	if v, ok := capabilities["agent_version"].(string); ok {
-		out.AgentVersion = v
+		out.RuntimeAgentVersion = v
 	}
 	if v, ok := capabilities["kubernetes_version"].(string); ok {
 		out.KubernetesVersion = v
 	}
-	if cluster.AgentPrincipalID() == nil {
+	if cluster.RuntimeAgentPrincipalID() == nil {
 		out.Status = "unassigned"
 		return out, nil
 	}
-	workload, err := s.workloads.Get(ctx, organizationID, *cluster.AgentPrincipalID())
+	workload, err := s.workloads.Get(ctx, organizationID, *cluster.RuntimeAgentPrincipalID())
 	if err != nil {
 		return nil, err
 	}
 	out.Component = workload.Component()
 	enrolledAt := workload.EnrolledAt()
 	out.RedeemedAt = &enrolledAt
-	// The agent's own last-seen time wins over the Cluster's last heartbeat:
+	// The runtime agent's own last-seen time wins over the Cluster's last heartbeat:
 	// the verifier stamps it on every authenticated request (renewals and
 	// reports too), so it is the truest sign of contact. The heartbeat is the
-	// fallback for an agent that has not been stamped yet.
+	// fallback for a runtime agent that has not been stamped yet.
 	if workload.LastSeenAt() != nil {
 		out.LastSeenAt = workload.LastSeenAt()
 	}
@@ -582,7 +582,7 @@ func (s *service) Status(ctx context.Context, _ identity.Actor, organizationID, 
 // the same certificate or Kubernetes service account, so re-enrolment can
 // register the identity again. Bearer tokens are already unique. An identity
 // that already serves another active Cluster is refused instead of revoked:
-// silently cutting that Cluster off would leave it naming an agent that can
+// silently cutting that Cluster off would leave it naming a runtime agent that can
 // no longer authenticate.
 func (s *service) revokeSameIdentity(ctx context.Context, organizationID string, enrolling *delivery.Cluster, next *iam.WorkloadCredential) error {
 	if next.Kind() == iam.CredentialBearerToken {
@@ -593,7 +593,7 @@ func (s *service) revokeSameIdentity(ctx context.Context, organizationID string,
 		return err
 	}
 	for _, credential := range previous {
-		other, err := s.clusters.GetClusterByAgentPrincipalID(ctx, organizationID, credential.PrincipalID())
+		other, err := s.clusters.GetClusterByRuntimeAgentPrincipalID(ctx, organizationID, credential.PrincipalID())
 		switch {
 		case err == nil && other.ID() != enrolling.ID():
 			return &identityInUseError{clusterSlug: other.Slug()}
@@ -611,13 +611,13 @@ func (s *service) revokeSameIdentity(ctx context.Context, organizationID string,
 	return nil
 }
 
-// revokeOldAgent suspends the Cluster's previous agent and revokes its
-// credentials, so only the agent that just enrolled can report.
-func (s *service) revokeOldAgent(ctx context.Context, organizationID string, cluster *delivery.Cluster) error {
-	if cluster.AgentPrincipalID() == nil {
+// revokeOldRuntimeAgent suspends the Cluster's previous runtime agent and revokes its
+// credentials, so only the runtime agent that just enrolled can report.
+func (s *service) revokeOldRuntimeAgent(ctx context.Context, organizationID string, cluster *delivery.Cluster) error {
+	if cluster.RuntimeAgentPrincipalID() == nil {
 		return nil
 	}
-	return revokePrincipal(ctx, s.principals, s.workloads, s.credentials, s.writer, organizationID, *cluster.AgentPrincipalID())
+	return revokePrincipal(ctx, s.principals, s.workloads, s.credentials, s.writer, organizationID, *cluster.RuntimeAgentPrincipalID())
 }
 
 func (s *service) events(ctx context.Context, workload *iam.Workload, credential *iam.WorkloadCredential, token *iam.WorkloadEnrollmentToken, cluster *delivery.Cluster) error {

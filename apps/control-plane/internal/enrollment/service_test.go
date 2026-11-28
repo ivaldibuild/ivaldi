@@ -174,9 +174,9 @@ func (f fakeClusters) GetClusterForUpdate(ctx context.Context, organizationID, i
 	return f.GetCluster(ctx, organizationID, id)
 }
 
-func (f fakeClusters) GetClusterByAgentPrincipalID(_ context.Context, organizationID, principalID string) (*delivery.Cluster, error) {
+func (f fakeClusters) GetClusterByRuntimeAgentPrincipalID(_ context.Context, organizationID, principalID string) (*delivery.Cluster, error) {
 	for _, c := range f.clusters {
-		if c.OrganizationID() == organizationID && c.AgentPrincipalID() != nil && *c.AgentPrincipalID() == principalID && !c.Archived() {
+		if c.OrganizationID() == organizationID && c.RuntimeAgentPrincipalID() != nil && *c.RuntimeAgentPrincipalID() == principalID && !c.Archived() {
 			return c, nil
 		}
 	}
@@ -277,7 +277,7 @@ func TestRedeemBearer(t *testing.T) {
 	assert.Contains(t, *got.WorkloadToken, iam.WorkloadTokenPrefix)
 	assert.Equal(t, iam.CredentialBearerToken, got.CredentialKind)
 	assert.NotNil(t, got.ExpiresAt)
-	assert.Equal(t, got.WorkloadPrincipalID, *w.clusters[clusterID].AgentPrincipalID())
+	assert.Equal(t, got.WorkloadPrincipalID, *w.clusters[clusterID].RuntimeAgentPrincipalID())
 	assert.True(t, w.tokens[mustOneID(w.tokens)].Used())
 }
 
@@ -320,7 +320,7 @@ func TestReenrolmentRevokesOldWorker(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, iam.PrincipalSuspended, oldWorkload.Status())
 	assert.True(t, oldCredential.Revoked())
-	assert.Equal(t, next.WorkloadPrincipalID, *w.clusters[clusterID].AgentPrincipalID())
+	assert.Equal(t, next.WorkloadPrincipalID, *w.clusters[clusterID].RuntimeAgentPrincipalID())
 }
 
 func TestRenewBearer(t *testing.T) {
@@ -417,14 +417,14 @@ func TestRenewRefusedWhenNoLongerClusterAgent(t *testing.T) {
 	w := newWorld(t)
 	got := mustRedeem(t, w, MethodBearer)
 	cluster := w.clusters[clusterID]
-	require.NoError(t, cluster.UnassignAgent())
+	require.NoError(t, cluster.UnassignRuntimeAgent())
 	w.clusters[clusterID] = cluster
 	caller := identity.Caller{
 		Actor:          identity.Actor{PrincipalID: got.WorkloadPrincipalID, Kind: identity.ActorWorkload},
 		OrganizationID: org, CredentialID: got.CredentialID, CredentialExpiresAt: *got.ExpiresAt,
 	}
 	_, err := w.svc.Renew(ctx, caller)
-	assert.ErrorIs(t, err, delivery.ErrNotClusterAgent)
+	assert.ErrorIs(t, err, delivery.ErrNotRuntimeAgent)
 }
 
 func mustCreate(t *testing.T, w *world, method CredentialMethod) *IssuedEnrolment {
@@ -472,7 +472,7 @@ func TestReenrolmentReusesCertificateIdentity(t *testing.T) {
 	second := mustRedeem(t, w, MethodMTLS)
 	assert.NotEqual(t, first.CredentialID, second.CredentialID)
 	assert.True(t, firstCredential.Revoked(), "the previous certificate credential is revoked")
-	assert.Equal(t, second.WorkloadPrincipalID, *w.clusters[clusterID].AgentPrincipalID())
+	assert.Equal(t, second.WorkloadPrincipalID, *w.clusters[clusterID].RuntimeAgentPrincipalID())
 }
 
 func TestReenrolmentReusesKubernetesIdentity(t *testing.T) {
@@ -492,8 +492,8 @@ func TestAgentStatus(t *testing.T) {
 	status, err := w.svc.Status(ctx, ada, org, clusterID)
 	require.NoError(t, err)
 	assert.Equal(t, clusterID, status.ClusterID)
-	require.NotNil(t, status.AgentPrincipalID)
-	assert.Equal(t, got.WorkloadPrincipalID, *status.AgentPrincipalID)
+	require.NotNil(t, status.RuntimeAgentPrincipalID)
+	assert.Equal(t, got.WorkloadPrincipalID, *status.RuntimeAgentPrincipalID)
 	assert.Equal(t, "active", status.Status)
 	assert.NotNil(t, status.RedeemedAt)
 	assert.Nil(t, status.LastFailure)
@@ -511,14 +511,14 @@ func TestReenrolmentRefusesAnIdentityUsedByAnotherCluster(t *testing.T) {
 	})
 	require.ErrorIs(t, err, delivery.ErrIdentityInUse)
 
-	assert.Equal(t, first.WorkloadPrincipalID, *w.clusters[clusterID].AgentPrincipalID(), "the first cluster keeps its agent")
-	assert.Nil(t, w.clusters[otherClusterID].AgentPrincipalID())
-	require.NotNil(t, w.clusters[otherClusterID].AgentLastFailure())
-	assert.Contains(t, w.clusters[otherClusterID].AgentLastFailure().Reason, "identity_in_use")
-	assert.Contains(t, w.clusters[otherClusterID].AgentLastFailure().Reason, "cluster")
+	assert.Equal(t, first.WorkloadPrincipalID, *w.clusters[clusterID].RuntimeAgentPrincipalID(), "the first cluster keeps its runtime agent")
+	assert.Nil(t, w.clusters[otherClusterID].RuntimeAgentPrincipalID())
+	require.NotNil(t, w.clusters[otherClusterID].RuntimeAgentLastFailure())
+	assert.Contains(t, w.clusters[otherClusterID].RuntimeAgentLastFailure().Reason, "identity_in_use")
+	assert.Contains(t, w.clusters[otherClusterID].RuntimeAgentLastFailure().Reason, "cluster")
 
 	refused := w.audit[len(w.audit)-1]
 	assert.Equal(t, iam.EventWorkloadEnrollmentRefused, refused.Type, "the refusal is audited")
 	assert.True(t, refused.Actor.IsSystem(), "the caller holds only a token, so Ivaldi is the actor")
-	assert.Equal(t, refusedEnrolment{ClusterID: otherClusterID, Failure: w.clusters[otherClusterID].AgentLastFailure()}, refused.After)
+	assert.Equal(t, refusedEnrolment{ClusterID: otherClusterID, Failure: w.clusters[otherClusterID].RuntimeAgentLastFailure()}, refused.After)
 }

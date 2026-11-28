@@ -145,9 +145,9 @@ type ClusterRepository interface {
 	// locators name their Cluster by slug, so this is how a Target is
 	// resolved to its Cluster.
 	GetClusterBySlug(ctx context.Context, organizationID, slug string) (*Cluster, error)
-	// GetClusterByAgentPrincipalID returns the active Cluster whose agent is
+	// GetClusterByRuntimeAgentPrincipalID returns the active Cluster whose runtime agent is
 	// the workload principal. A credential serves at most one Cluster.
-	GetClusterByAgentPrincipalID(ctx context.Context, organizationID, principalID string) (*Cluster, error)
+	GetClusterByRuntimeAgentPrincipalID(ctx context.Context, organizationID, principalID string) (*Cluster, error)
 	ListClusters(ctx context.Context, query ListClustersQuery) (*pagination.Result[*Cluster], error)
 	// UpdateCluster writes the cluster's state.
 	UpdateCluster(ctx context.Context, c *Cluster) error
@@ -234,7 +234,7 @@ type ApplicationRepository interface {
 	GetPlacement(ctx context.Context, organizationID, applicationID, targetID string) (*Placement, error)
 	ListPlacements(ctx context.Context, organizationID, applicationID string) ([]*Placement, error)
 	// ListPlacementsByTarget returns the applications placed on a Target,
-	// which is what the agent watches.
+	// which is what the runtime agent watches.
 	ListPlacementsByTarget(ctx context.Context, organizationID, targetID string) ([]*Placement, error)
 	// ListRunsOn reads where the Applications run: each placement with its
 	// Target, Environment, and current Release and Deployment. Archived
@@ -310,10 +310,10 @@ type CreateTargetInput struct {
 	Locator     map[string]string
 }
 
-// AgentRevoker suspends a Cluster's former agent and revokes its live
+// RuntimeAgentRevoker suspends a Cluster's former runtime agent and revokes its live
 // credentials. It must write through ctx so it commits with the archive.
-type AgentRevoker interface {
-	RevokeAgent(ctx context.Context, organizationID, principalID string) error
+type RuntimeAgentRevoker interface {
+	RevokeRuntimeAgent(ctx context.Context, organizationID, principalID string) error
 }
 
 // CreateClusterInput describes a new Cluster.
@@ -333,10 +333,10 @@ type ClusterService interface {
 	GetCluster(ctx context.Context, actor identity.Actor, organizationID, clusterID string) (*Cluster, error)
 	ListClusters(ctx context.Context, actor identity.Actor, query ListClustersQuery) (*pagination.Result[*Cluster], error)
 	UpdateCluster(ctx context.Context, actor identity.Actor, organizationID, clusterID string, props UpdateClusterProps) (*Cluster, error)
-	// ArchiveCluster archives a Cluster, suspends its agent, and revokes its
+	// ArchiveCluster archives a Cluster, suspends its runtime agent, and revokes its
 	// credentials.
 	ArchiveCluster(ctx context.Context, actor identity.Actor, organizationID, clusterID string) (*Cluster, error)
-	// RestoreCluster restores an archived Cluster, which has no agent until a
+	// RestoreCluster restores an archived Cluster, which has no runtime agent until a
 	// new enrolment token is redeemed.
 	RestoreCluster(ctx context.Context, actor identity.Actor, organizationID, clusterID string) (*Cluster, error)
 }
@@ -539,7 +539,7 @@ type ReleaseRepository interface {
 	// GetReleaseWithImages returns the Application's Release whose
 	// container-image Builds are exactly buildIDs, which is how an
 	// observation finds the Release it runs. Other artifacts, such as a
-	// chart, are not compared: the agent sees only images. When several
+	// chart, are not compared: the runtime agent sees only images. When several
 	// match, a Release someone created wins over an observed one, then the
 	// newest. ErrNotFound when none matches.
 	GetReleaseWithImages(ctx context.Context, organizationID, applicationID string, buildIDs []string) (*Release, error)

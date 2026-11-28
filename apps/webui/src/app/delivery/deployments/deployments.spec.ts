@@ -82,7 +82,7 @@ const checks = (failing?: { name: string; reason: string }) => [
   { name: 'placement', ok: true, reason: '' },
   failing
     ? { name: failing.name, ok: false, reason: failing.reason }
-    : { name: 'agent_assigned', ok: true, reason: '' },
+    : { name: 'runtime_agent_assigned', ok: true, reason: '' },
 ];
 const deployment = (overrides: Record<string, unknown> = {}) => ({
   id: 'dep_1',
@@ -288,7 +288,7 @@ describe('deployments', () => {
       await choose(fixture, el, 'prod-eu-1');
       http.expectOne(`${v1}/releases/rel_2/changes?target_id=tgt_prd`).flush(
         changes('tgt_prd', {
-          name: 'agent_assigned',
+          name: 'runtime_agent_assigned',
           reason: 'the target has no agent assigned',
         }),
       );

@@ -381,7 +381,7 @@ func TestCreateTarget(t *testing.T) {
 		return delivery.CreateTargetInput{OrganizationID: org, EnvironmentID: envID, DisplayName: "Workers", Runtime: delivery.RuntimeKubernetes, Locator: locator()}
 	}
 
-	t.Run("adds it with no agent capabilities", func(t *testing.T) {
+	t.Run("adds it with no runtime agent capabilities", func(t *testing.T) {
 		w := newWorld(t)
 		env := w.env(t, wsActive, "staging", false)
 		tg, err := w.svc.CreateTarget(ctx, ada, in(env.ID()))

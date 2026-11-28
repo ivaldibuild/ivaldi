@@ -53,9 +53,9 @@ func (r *clusterRepository) GetClusterBySlug(ctx context.Context, organizationID
 		"organization_id = ? AND slug = ? AND deleted_at IS NULL", organizationID, slug))
 }
 
-func (r *clusterRepository) GetClusterByAgentPrincipalID(ctx context.Context, organizationID, principalID string) (*delivery.Cluster, error) {
+func (r *clusterRepository) GetClusterByRuntimeAgentPrincipalID(ctx context.Context, organizationID, principalID string) (*delivery.Cluster, error) {
 	return r.get(r.conn(ctx).Where(
-		"organization_id = ? AND agent_principal_id = ? AND deleted_at IS NULL", organizationID, principalID))
+		"organization_id = ? AND runtime_agent_principal_id = ? AND deleted_at IS NULL", organizationID, principalID))
 }
 
 func (r *clusterRepository) get(q *gorm.DB) (*delivery.Cluster, error) {
@@ -89,15 +89,15 @@ func (r *clusterRepository) UpdateCluster(ctx context.Context, c *delivery.Clust
 	return updated(r.conn(ctx).Model(&clusterEntity{}).
 		Where("organization_id = ? AND id = ?", e.OrganizationID, e.ID).
 		Updates(map[string]any{
-			"slug":               e.Slug,
-			"display_name":       e.DisplayName,
-			"runtime":            e.Runtime,
-			"agent_principal_id": e.AgentPrincipalID,
-			"agent_capabilities": e.AgentCapabilities,
-			"agent_last_failure": e.AgentLastFailure,
-			"last_reported_at":   e.LastReportedAt,
-			"updated_at":         e.UpdatedAt,
-			"deleted_at":         e.DeletedAt,
+			"slug":                       e.Slug,
+			"display_name":               e.DisplayName,
+			"runtime":                    e.Runtime,
+			"runtime_agent_principal_id": e.RuntimeAgentPrincipalID,
+			"runtime_agent_capabilities": e.RuntimeAgentCapabilities,
+			"runtime_agent_last_failure": e.RuntimeAgentLastFailure,
+			"last_reported_at":           e.LastReportedAt,
+			"updated_at":                 e.UpdatedAt,
+			"deleted_at":                 e.DeletedAt,
 		}))
 }
 

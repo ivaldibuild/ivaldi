@@ -20,7 +20,7 @@ type ReleaseSource string
 const (
 	// ReleaseCreated is a Release a person, an agent Session, or CI created through the API.
 	ReleaseCreated ReleaseSource = "created"
-	// ReleaseObserved is a Release the control plane made from digests the agent saw running.
+	// ReleaseObserved is a Release the control plane made from digests the runtime agent saw running.
 	ReleaseObserved ReleaseSource = "observed"
 )
 

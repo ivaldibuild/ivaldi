@@ -12,7 +12,7 @@ import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { ApiError } from '../../api/api-client';
 import { CurrentUser } from '../../api/current-user';
-import { AgentStatus, Cluster, Environment } from '../../api/models';
+import { RuntimeAgentStatus, Cluster, Environment } from '../../api/models';
 import { RequestStatus } from '../../shared/request-status';
 import { ClustersApi } from '../clusters-api';
 import { DeliveryApi } from '../delivery-api';
@@ -21,8 +21,8 @@ import { WorkspaceContext } from '../workspace-context';
 import { ClusterGuide } from './cluster-guide';
 
 /**
- * One Cluster: its agent, credential, and what it last reported; renaming and
- * archiving it; and the onboarding guide that installs or re-enrols the agent.
+ * One Cluster: its runtime agent, credential, and what it last reported; renaming and
+ * archiving it; and the onboarding guide that installs or re-enrols the runtime agent.
  */
 @Component({
   selector: 'app-cluster-page',
@@ -71,7 +71,9 @@ export class ClusterPage {
     this.details.hasValue() ? this.details.value() : undefined,
   );
   protected readonly cluster = computed(() => this.loaded()?.cluster ?? null);
-  protected readonly agent = computed<AgentStatus | null>(() => this.loaded()?.agent ?? null);
+  protected readonly agent = computed<RuntimeAgentStatus | null>(
+    () => this.loaded()?.agent ?? null,
+  );
   protected readonly environments = computed<Environment[]>(() =>
     this.environmentList.hasValue() ? this.environmentList.value() : [],
   );
@@ -87,13 +89,13 @@ export class ClusterPage {
   }
 
   /**
-   * The guide is shown while an active Cluster has no agent, or when
+   * The guide is shown while an active Cluster has no runtime agent, or when
    * re-enrolling, and only to people who can create its enrolment token.
-   * Archiving clears the agent, but an archived Cluster cannot be enrolled.
+   * Archiving clears the runtime agent, but an archived Cluster cannot be enrolled.
    */
   protected readonly connecting = signal(false);
   private readonly needsAgent = computed(
-    () => !!this.cluster() && !this.archived() && !this.cluster()!.agent_principal_id,
+    () => !!this.cluster() && !this.archived() && !this.cluster()!.runtime_agent_principal_id,
   );
   protected readonly showGuide = computed(
     () => this.canManage() && !this.archived() && (this.connecting() || this.needsAgent()),
@@ -108,7 +110,7 @@ export class ClusterPage {
   }
 
   protected capabilities(): string[] {
-    const capabilities = this.cluster()?.agent_capabilities as
+    const capabilities = this.cluster()?.runtime_agent_capabilities as
       Record<string, unknown> | null | undefined;
     if (!capabilities) {
       return [];

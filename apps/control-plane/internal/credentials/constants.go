@@ -18,7 +18,7 @@ const (
 )
 
 // BrokeredLifetime is how long a brokered credential lasts where the store
-// lets the control plane choose: long enough for an agent to read a
+// lets the control plane choose: long enough for a runtime agent to read a
 // Deployment's secrets, and no longer.
 const BrokeredLifetime = 15 * time.Minute
 
@@ -49,7 +49,7 @@ const (
 	EventSecretStoreUpdated  = "secret_store.updated"
 	EventSecretStoreArchived = "secret_store.archived"
 	// EventSecretStoreAccessGranted is recorded for each grant, by the
-	// agent it was made to, on the Deployment it is for.
+	// runtime agent it was made to, on the Deployment it is for.
 	EventSecretStoreAccessGranted = "secret_store.access_granted"
 	// EventSecretStoreAccessRevoked is recorded, by the system, for each
 	// brokered grant revoked when its Deployment leaves applying.

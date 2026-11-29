@@ -1080,6 +1080,7 @@ func TestReleaseChangesListsCommitsBetweenBuilds(t *testing.T) {
 	deployment := mustDeployment(org, previousRelease.ID(), w.app.ID(), envID, targetID, release.DeploymentHealthy)
 	placement := w.placements[placementKey(w.app.ID(), targetID)]
 	require.NoError(t, placement.SetCurrent(deployment.ID(), previousRelease.ID()))
+	w.deployments[deployment.ID()] = deployment
 	w.placements[placementKey(w.app.ID(), targetID)] = placement
 
 	committedAt := t0.Add(-time.Hour)
@@ -1143,6 +1144,7 @@ func TestReleaseChangesListsTheCommitsARollbackRemoves(t *testing.T) {
 	deployment := mustDeployment(org, currentRelease.ID(), w.app.ID(), envID, targetID, release.DeploymentHealthy)
 	placement := w.placements[placementKey(w.app.ID(), targetID)]
 	require.NoError(t, placement.SetCurrent(deployment.ID(), currentRelease.ID()))
+	w.deployments[deployment.ID()] = deployment
 	w.placements[placementKey(w.app.ID(), targetID)] = placement
 
 	w.history.comparison = vcs.Comparison{Added: []vcs.Commit{}, Removed: []vcs.Commit{{
@@ -2083,4 +2085,77 @@ func TestRequestDeploymentsRefusesFactsThatChanged(t *testing.T) {
 	out, err := s.RequestDeployments(withAuthorizedFacts(decided, targetID, facts), ada, in)
 	require.NoError(t, err)
 	assert.Len(t, out, 1)
+}
+
+// The deploy sheet and a Deployment's approval say how its variables differ
+// from what the Target runs, so a refreshed value is seen before it ships.
+func TestADeploymentSaysHowItsVariablesChange(t *testing.T) {
+	w := newWorld(t)
+	first := w.withVariables(
+		textVariable("Log.Level", "log.level", delivery.SnapshotValue{Value: "info"}),
+		textVariable("Same", "same", delivery.SnapshotValue{Value: "s"}),
+		textVariable("Old", "old", delivery.SnapshotValue{Value: "x"}),
+	)
+	value := func(name, path, v string) *delivery.ResolvedVariable {
+		return &delivery.ResolvedVariable{
+			Name: name, Kind: delivery.VariableKindText, ValuesPath: &path,
+			Winner: &delivery.ResolvedValue{Value: v, Source: delivery.VariableSourceApplication},
+		}
+	}
+
+	changes, err := w.svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: w.rel.ID(), TargetID: targetID})
+	require.NoError(t, err)
+	assert.Equal(t, delivery.VariableBaselineNothing, changes.VariableChanges.Against)
+	assert.Len(t, changes.VariableChanges.Changes, 3, "with nothing running, every variable is new")
+
+	running := w.deployHealthy(t, w.rel)
+	first.Supersede()
+	w.withVariables(
+		textVariable("Log.Level", "log.level", delivery.SnapshotValue{Value: "debug"}),
+		textVariable("Same", "same", delivery.SnapshotValue{Value: "s"}),
+		textVariable("New", "new", delivery.SnapshotValue{Value: "y"}),
+	)
+	want := delivery.VariableChanges{
+		Against: delivery.VariableBaselineDeployment, DeploymentID: new(running.ID()),
+		Changes: []delivery.VariableChange{
+			{Name: "Log.Level", Before: value("Log.Level", "log.level", "info"), After: value("Log.Level", "log.level", "debug")},
+			{Name: "New", After: value("New", "new", "y")},
+			{Name: "Old", Before: value("Old", "old", "x")},
+		},
+	}
+	changes, err = w.svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: w.rel.ID(), TargetID: targetID})
+	require.NoError(t, err)
+	assert.Equal(t, want, changes.VariableChanges, "a redeploy after a refresh")
+
+	rule, err := policy.NewApprovalRule(policy.NewApprovalRuleProps{
+		Scope: policy.OrganizationRuleScope(org), Action: policy.RuleActionDeploymentCreate,
+		EnvironmentTiers: []policy.EnvironmentTier{policy.TierProduction}, CreatedByPrincipalID: ada.PrincipalID,
+	}, nil)
+	require.NoError(t, err)
+	w.rules.rule = rule
+	svc, err := NewService(append(w.opts, WithAuthorizer(policy.NewAuthorizer(w.authz, nil, w.rules)))...)
+	require.NoError(t, err)
+	out, err := svc.RequestDeployments(ctx, ada, delivery.RequestDeploymentsInput{
+		OrganizationID: org, ReleaseID: w.rel.ID(), TargetIDs: []string{targetID},
+	})
+	require.NoError(t, err)
+	require.Equal(t, release.DeploymentAwaitingApproval, out[0].Status())
+	summary := w.approvals.opened[len(w.approvals.opened)-1].Summary.(delivery.DeploymentApprovalSummary)
+	assert.Equal(t, want, summary.VariableChanges, "the approver sees the refreshed value")
+
+	// What a Deployment made outside Ivaldi got is not known.
+	now := clock.Now()
+	observed := must(delivery.NewDeployment(delivery.NewDeploymentProps{
+		OrganizationID: org, ApplicationID: w.app.ID(), ReleaseID: w.rel.ID(), EnvironmentID: envID, TargetID: targetID,
+		Source: delivery.DeploymentObserved, Reason: delivery.DeploymentRollout, Status: release.DeploymentHealthy,
+		RequestedAt: &now, StartedAt: &now, FinishedAt: &now, SucceededAt: &now,
+	}, nil))
+	w.deployments[observed.ID()] = observed
+	placement := w.placements[placementKey(w.app.ID(), targetID)]
+	require.NoError(t, placement.SetCurrent(observed.ID(), w.rel.ID()))
+	changes, err = w.svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: w.rel.ID(), TargetID: targetID})
+	require.NoError(t, err)
+	assert.Equal(t, delivery.VariableBaselineUnknown, changes.VariableChanges.Against)
+	assert.Equal(t, new(observed.ID()), changes.VariableChanges.DeploymentID)
+	assert.Len(t, changes.VariableChanges.Changes, 3, "every variable it would get is listed")
 }

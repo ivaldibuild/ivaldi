@@ -650,10 +650,10 @@ type ReleaseService interface {
 	GetReleaseVariables(ctx context.Context, actor identity.Actor, organizationID, releaseID, targetID, deploymentID string) (*ReleaseVariablesView, error)
 	// RefreshReleaseVariables snapshots the Application's variables as they
 	// are now as the Release's next revision, which later Deployments use.
-	// With preview it only says what would change. It needs release.manage,
-	// is not allowed on a withdrawn Release, and is refused with
-	// ErrProductionChange when it would change what a production Target
-	// gets, since that needs an approval that cannot be requested yet.
+	// With preview it only says what would change, including the production
+	// Targets that would get another value. It needs release.manage and no
+	// approval: the Deployment that ships the revision is authorized when it
+	// is requested. It is not allowed on a withdrawn Release.
 	RefreshReleaseVariables(ctx context.Context, actor identity.Actor, organizationID, releaseID string, preview bool) (*ReleaseVariablesRefresh, error)
 }
 

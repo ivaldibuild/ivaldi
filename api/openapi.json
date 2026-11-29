@@ -2709,6 +2709,9 @@
           },
           "target_id": {
             "type": "string"
+          },
+          "variable_changes": {
+            "$ref": "#/components/schemas/VariableChanges"
           }
         },
         "required": [
@@ -2720,7 +2723,8 @@
           "target_id",
           "reason",
           "restores_deployment_id",
-          "secrets_latest"
+          "secrets_latest",
+          "variable_changes"
         ],
         "type": "object"
       },
@@ -5062,6 +5066,9 @@
           },
           "target_id": {
             "type": "string"
+          },
+          "variable_changes": {
+            "$ref": "#/components/schemas/VariableChanges"
           }
         },
         "required": [
@@ -5074,6 +5081,7 @@
           "checks",
           "changes",
           "removed_changes",
+          "variable_changes",
           "approval"
         ],
         "type": "object"
@@ -10601,6 +10609,55 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "VariableChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/ResolvedVariable"
+          },
+          "before": {
+            "$ref": "#/components/schemas/ResolvedVariable"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "before",
+          "after"
+        ],
+        "type": "object"
+      },
+      "VariableChanges": {
+        "additionalProperties": false,
+        "properties": {
+          "against": {
+            "enum": [
+              "deployment",
+              "nothing",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/VariableChange"
+            },
+            "type": "array"
+          },
+          "deployment_id": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "against",
+          "deployment_id",
+          "changes"
         ],
         "type": "object"
       },

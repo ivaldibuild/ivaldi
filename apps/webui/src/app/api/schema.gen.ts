@@ -3687,6 +3687,7 @@ export interface components {
       restores_deployment_id: string | null;
       secrets_latest: boolean;
       target_id: string;
+      variable_changes: components['schemas']['VariableChanges'];
     };
     DeploymentAssignment: {
       apply: components['schemas']['ApplyAssignment'];
@@ -4447,6 +4448,7 @@ export interface components {
       removed_changes: components['schemas']['ReleaseChange'][];
       restores_deployment_id: string | null;
       target_id: string;
+      variable_changes: components['schemas']['VariableChanges'];
     };
     ReleaseSnapshot: {
       application_id: string;
@@ -6643,6 +6645,17 @@ export interface components {
       values?: components['schemas']['ValueBody'][];
       /** @description Dotted path in the chart's values the variable is written to, such as database.host; omit for a variable only used through bindings */
       values_path?: string;
+    };
+    VariableChange: {
+      after: components['schemas']['ResolvedVariable'];
+      before: components['schemas']['ResolvedVariable'];
+      name: string;
+    };
+    VariableChanges: {
+      /** @enum {string} */
+      against: 'deployment' | 'nothing' | 'unknown';
+      changes: components['schemas']['VariableChange'][];
+      deployment_id: string | null;
     };
     VariableScope: {
       channel_ids: string[];

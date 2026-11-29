@@ -47,6 +47,8 @@ func TestSnapshotEnumTagsMatchTheDomain(t *testing.T) {
 	assert.ElementsMatch(t, []string{string(VariableKindText), string(VariableKindSecret)}, enumTag(t, VariableSnapshot{}, "Kind"))
 	assert.ElementsMatch(t, []string{string(ReleaseVariablesCurrent), string(ReleaseVariablesSuperseded)}, enumTag(t, ReleaseVariablesSnapshot{}, "Status"))
 	assert.ElementsMatch(t, []string{string(VariableDeliverAsSecret), string(VariableDeliverAsValue)}, enumTag(t, VariableSnapshot{}, "DeliverAs"))
+	assert.ElementsMatch(t, []string{string(VariableBaselineDeployment), string(VariableBaselineNothing), string(VariableBaselineUnknown)},
+		enumTag(t, VariableChanges{}, "Against"))
 	assert.ElementsMatch(t, []string{string(FindingOutsideLifecycle), string(FindingPhaseNotOpen), string(FindingWouldRequireApproval), string(FindingWouldDeny)},
 		enumTag(t, DeploymentSnapshot{}, "Findings"))
 }

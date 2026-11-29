@@ -352,30 +352,76 @@ func sameSnapshotVariable(a, b SnapshotVariable) bool {
 // differently from two revisions: another value or secret reference, or
 // one where it got none. It is what a refresh changes for a Target.
 func ChangedWinners(before, after []SnapshotVariable, scope DeploymentScope) []string {
-	index := func(variables []SnapshotVariable) map[string]ResolvedVariable {
-		out := map[string]ResolvedVariable{}
-		for _, r := range ResolveVariables(variables, scope) {
+	changes := DiffVariables(ResolveVariables(before, scope), ResolveVariables(after, scope))
+	names := make([]string, len(changes))
+	for i, c := range changes {
+		names[i] = c.Name
+	}
+	return names
+}
+
+// VariableBaseline is what a Deployment's variables are compared with.
+type VariableBaseline string
+
+const (
+	// VariableBaselineDeployment compares with what the Target's current
+	// Deployment got.
+	VariableBaselineDeployment VariableBaseline = "deployment"
+	// VariableBaselineNothing means nothing runs on the Target yet.
+	VariableBaselineNothing VariableBaseline = "nothing"
+	// VariableBaselineUnknown means the Target's current Deployment was
+	// observed, so Ivaldi did not set its variables and does not know them.
+	VariableBaselineUnknown VariableBaseline = "unknown"
+)
+
+// VariableChanges is how a Deployment's variables would differ from what
+// the Target runs. Against says what they are compared with; when it is
+// not a Deployment, every variable the Deployment would get is listed as
+// new.
+type VariableChanges struct {
+	Against VariableBaseline `json:"against" enum:"deployment,nothing,unknown"`
+	// DeploymentID is the Target's current Deployment, compared with.
+	DeploymentID *string          `json:"deployment_id"`
+	Changes      []VariableChange `json:"changes"`
+}
+
+// VariableChange is a variable a Deployment would get differently: Before
+// is what the Target runs with and After what it would get, either null
+// when there is none. Secrets are references, never values.
+type VariableChange struct {
+	Name   string            `json:"name"`
+	Before *ResolvedVariable `json:"before"`
+	After  *ResolvedVariable `json:"after"`
+}
+
+// DiffVariables returns the variables two resolutions give differently,
+// by name: another value, secret reference, values path, or delivery, or
+// one only one of them gives. Beaten values are left out.
+func DiffVariables(before, after []ResolvedVariable) []VariableChange {
+	index := func(resolved []ResolvedVariable) map[string]*ResolvedVariable {
+		out := map[string]*ResolvedVariable{}
+		for _, r := range resolved {
 			if r.Winner != nil {
-				out[strings.ToLower(r.Name)] = r
+				r.Beaten = nil
+				out[strings.ToLower(r.Name)] = &r
 			}
 		}
 		return out
 	}
 	old, next := index(before), index(after)
-	var changed []string
+	changes := []VariableChange{}
 	for key, r := range old {
-		other, ok := next[key]
-		if !ok || !sameWinner(r, other) {
-			changed = append(changed, r.Name)
+		if other, ok := next[key]; !ok || !sameWinner(*r, *other) {
+			changes = append(changes, VariableChange{Name: r.Name, Before: r, After: next[key]})
 		}
 	}
 	for key, r := range next {
 		if _, ok := old[key]; !ok {
-			changed = append(changed, r.Name)
+			changes = append(changes, VariableChange{Name: r.Name, After: r})
 		}
 	}
-	slices.Sort(changed)
-	return changed
+	slices.SortFunc(changes, func(a, b VariableChange) int { return strings.Compare(a.Name, b.Name) })
+	return changes
 }
 
 func sameWinner(a, b ResolvedVariable) bool {

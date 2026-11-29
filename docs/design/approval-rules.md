@@ -115,7 +115,7 @@ Each change records an audit record (`approval_rule.created`, `.updated`, `.arch
 
 - **Two approvers.** As in [approvals](approvals.md#deferred): approvals would become child records of a request, and a rule would say how many it needs.
 - **Exempting principals or Applications.** For example, a CI service account that deploys only commits reviewed elsewhere, or a low-risk Application. This needs care: an exemption is a way around the rule, and the requester of a Deployment is whoever triggered CI.
-- **Other actions.** A refresh of a Release's variables that changes production is refused today with `delivery.ErrProductionChange` until approvals exist ([deployment variables](deployment-variables.md)). It can become a rule action, `variable.refresh`, whose subject waits as a pending revision. Publishing a Release is another candidate.
+- **Other actions.** Publishing a Release is a candidate. A refresh of a Release's variables needs no action of its own: it changes nothing that runs, and rules match the Deployment that ships it ([deployment variables](deployment-variables.md#refreshes-need-no-approval-of-their-own)).
 - **Deny rules**, such as deployment freezes. The same record could carry an `effect`. They are left out until someone needs them.
 - **Expiry.** A Deployment waiting for approval holds its Target until it is decided ([approvals](approvals.md#deferred)).
 

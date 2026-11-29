@@ -274,10 +274,6 @@ Implemented, and what the runtime agent is built against:
 4. **Refuse what cannot run.** A Deployment request is refused when the Target's Cluster has no runtime agent, when the runtime agent last reported longer ago than three heartbeat intervals, or when it reported it cannot execute in the Target's namespace.
 5. **The web onboarding guide.** It names the Cluster, mints a token, shows the values and install commands from the `install` details, polls the runtime agent's status, and adds Targets.
 
-Still to build, and designed elsewhere:
-
-- Approval of a refresh of a Release's variables that changes production ([deployment variables](deployment-variables.md#refreshes-that-change-production-need-approval)).
-
 Secret Stores (`credentials.secret_stores`, `/v1/workspaces/{id}/secret-stores` and `/v1/secret-stores/{id}`, with `secret_store.read`/`secret_store.manage` on the Workspace) and deployment variables, with rollbacks that replay a Deployment's revision, secret versions, and fingerprints, are implemented; setting stores up is in [the self-hosting guide](../self-hosting/secret-stores.md).
 
 The separate runner listener (`runners.port`, 8661) is configured but not served; the runtime agent uses the API listener until it is.

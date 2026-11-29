@@ -2,6 +2,7 @@ package deployments
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
@@ -158,5 +159,42 @@ func (a *authorized) ReleaseChanges(ctx context.Context, actor identity.Actor, o
 	if err := a.read(ctx, actor, delivery.ActionDeploymentChanges, organizationID, rel.ApplicationID()); err != nil {
 		return nil, err
 	}
-	return a.next.ReleaseChanges(ctx, actor, organizationID, releaseID, targetID)
+	changes, err := a.next.ReleaseChanges(ctx, actor, organizationID, releaseID, targetID)
+	if err != nil {
+		return nil, err
+	}
+	if changes.Approval, err = a.approval(ctx, actor, organizationID, rel, targetID); err != nil {
+		return nil, err
+	}
+	return changes, nil
+}
+
+// approval asks the authorizer what a request to deploy rel to the Target
+// would be answered, which changes nothing: the same question
+// RequestDeployments asks, without acting on the decision.
+func (a *authorized) approval(ctx context.Context, actor identity.Actor, organizationID string, rel *delivery.Release, targetID string) (*delivery.DeploymentApproval, error) {
+	app, err := a.applications.GetApplication(ctx, organizationID, rel.ApplicationID())
+	if err != nil {
+		return nil, err
+	}
+	target, err := a.targets.GetTarget(ctx, organizationID, targetID)
+	if err != nil {
+		return nil, err
+	}
+	env, err := a.environments.GetEnvironment(ctx, organizationID, target.EnvironmentID())
+	if err != nil {
+		return nil, err
+	}
+	d, err := a.authz.Authorize(ctx, deploymentCreateRequest(actor, organizationID, deploymentFacts(rel, app, target, env)))
+	if err != nil {
+		return nil, fmt.Errorf("authorize %s: %w", delivery.ActionDeploymentCreate, err)
+	}
+	switch d.Outcome {
+	case authorization.OutcomeAllow:
+		return &delivery.DeploymentApproval{}, nil
+	case authorization.OutcomeRequiresApproval:
+		return &delivery.DeploymentApproval{Required: true, Rule: d.Rule, Reason: d.Reason}, nil
+	default:
+		return nil, nil
+	}
 }

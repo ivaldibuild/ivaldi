@@ -516,6 +516,7 @@ type world struct {
 	svc       delivery.DeploymentService
 	authz     *fakeAuthorizer
 	approvals *fakeApprovals
+	rules     *matchingRule
 	// opts built svc; handler and canceller are built from them too.
 	opts      []ServiceOption
 	handler   policy.SubjectHandler
@@ -578,10 +579,11 @@ func newWorld(t *testing.T) *world {
 	history := &fakeHistory{}
 	recorded := &fakeChanges{}
 	approvals := &fakeApprovals{}
+	rules := &matchingRule{}
 	opts := []ServiceOption{
 		WithDeploymentRepo(fakeDeployments{s}), WithReleaseRepo(fakeReleases{s}), WithBuildRepo(fakeBuilds{s}),
 		WithApplications(fakeApplications{s}), WithEnvironments(fakeEnvironments{s}), WithTargets(fakeTargets{s}), WithClusters(fakeClusters{s}),
-		WithLifecycles(fakeLifecycles{s}), WithVariables(s), WithVariableSnapshots(s), WithSecretStores(s), WithHeartbeatInterval(30 * time.Second), WithCommitHistory(history), WithChanges(recorded), WithApprovals(approvals), WithDeploymentLocks(s), WithAuthorizer(authz), WithTransactor(s),
+		WithLifecycles(fakeLifecycles{s}), WithVariables(s), WithVariableSnapshots(s), WithSecretStores(s), WithHeartbeatInterval(30 * time.Second), WithCommitHistory(history), WithChanges(recorded), WithApprovals(approvals), WithApprovalRules(rules), WithDeploymentLocks(s), WithAuthorizer(authz), WithTransactor(s),
 		WithOutboxRecorder(outboxLog{s}), WithAuditRecorder(auditLog{s}),
 	}
 	svc, err := NewService(opts...)
@@ -590,7 +592,7 @@ func newWorld(t *testing.T) *world {
 	require.NoError(t, err)
 	canceller, err := NewWaitingDeploymentCanceller(opts...)
 	require.NoError(t, err)
-	return &world{store: s, svc: svc, authz: authz, approvals: approvals, opts: opts, handler: handler, canceller: canceller,
+	return &world{store: s, svc: svc, authz: authz, approvals: approvals, rules: rules, opts: opts, handler: handler, canceller: canceller,
 		history: history, changes: recorded, rel: s.releases[mustOneID(s.releases)], app: app, env: env}
 }
 
@@ -672,7 +674,8 @@ func TestAgentSessionDeploymentsWaitForApproval(t *testing.T) {
 }
 
 // matchingRule is a policy.ApprovalRules that matches every Deployment
-// with one rule, recording the facts it was asked about.
+// with one rule, or none while rule is nil, recording the facts it was
+// asked about.
 type matchingRule struct {
 	rule  *policy.ApprovalRule
 	asked []policy.DeploymentFacts
@@ -683,17 +686,24 @@ func (m *matchingRule) MatchDeploymentRule(_ context.Context, _ string, f policy
 	return m.rule, nil
 }
 
-// A Deployment an approval rule matches waits, whoever requests it, and its
-// request says which rule and why.
-func TestApprovalRuleDeploymentsWaitForApproval(t *testing.T) {
-	w := newWorld(t)
+func mustProductionRule(t *testing.T) *policy.ApprovalRule {
+	t.Helper()
 	rule, err := policy.NewApprovalRule(policy.NewApprovalRuleProps{
 		Scope: policy.OrganizationRuleScope(org), Action: policy.RuleActionDeploymentCreate,
 		EnvironmentTiers: []policy.EnvironmentTier{policy.TierProduction}, Reason: "Production needs a second person",
 		CreatedByPrincipalID: ada.PrincipalID,
 	}, nil)
 	require.NoError(t, err)
-	rules := &matchingRule{rule: rule}
+	return rule
+}
+
+// A Deployment an approval rule matches waits, whoever requests it, and its
+// request says which rule and why.
+func TestApprovalRuleDeploymentsWaitForApproval(t *testing.T) {
+	w := newWorld(t)
+	rule := mustProductionRule(t)
+	rules := w.rules
+	rules.rule = rule
 	svc, err := NewService(append(w.opts, WithAuthorizer(policy.NewAuthorizer(w.authz, nil, rules)))...)
 	require.NoError(t, err)
 
@@ -1013,6 +1023,30 @@ func TestReleaseChanges(t *testing.T) {
 	assert.Contains(t, changes.Artifacts[0].Unresolved, "the artifact is new on this Target")
 	assert.Empty(t, changes.Changes)
 	assert.NotEmpty(t, changes.Checks)
+}
+
+// The deploy sheet says whether a Deployment would wait, asking the
+// authorizer what a request would be answered and changing nothing.
+func TestReleaseChangesPreviewsApproval(t *testing.T) {
+	w := newWorld(t)
+	changes, err := w.svc.ReleaseChanges(ctx, ada, org, w.rel.ID(), targetID)
+	require.NoError(t, err)
+	assert.Equal(t, &delivery.DeploymentApproval{}, changes.Approval)
+
+	w.authz.onCreate = authorization.OutcomeRequiresApproval
+	changes, err = w.svc.ReleaseChanges(ctx, ada, org, w.rel.ID(), targetID)
+	require.NoError(t, err)
+	assert.Equal(t, &delivery.DeploymentApproval{Required: true, Rule: "builtin.test", Reason: "a test asked for approval"}, changes.Approval)
+	asked := w.authz.asked[len(w.authz.asked)-1]
+	assert.Equal(t, delivery.ActionDeploymentCreate, asked.Action, "it asks what a request would")
+	assert.IsType(t, policy.DeploymentFacts{}, asked.Proposal)
+	assert.Empty(t, w.approvals.opened)
+	assert.Empty(t, w.deployments)
+
+	w.authz.onCreate = authorization.OutcomeDeny
+	changes, err = w.svc.ReleaseChanges(ctx, ada, org, w.rel.ID(), targetID)
+	require.NoError(t, err, "a reader who cannot deploy still sees the changes")
+	assert.Nil(t, changes.Approval)
 }
 
 func TestReleaseChangesListsCommitsBetweenBuilds(t *testing.T) {
@@ -1431,6 +1465,15 @@ func TestObserve(t *testing.T) {
 		assert.Equal(t, created.ID(), detail.Deployment.ReleaseID)
 		assert.Len(t, w.releases, releases, "no observed Release is made")
 		assert.Equal(t, created.ID(), *w.placements[placementKey(appID, targetID)].CurrentReleaseID())
+	})
+
+	t.Run("records the approval it bypassed", func(t *testing.T) {
+		w := newWorld(t)
+		w.rules.rule = mustProductionRule(t)
+		detail := observe(t, w, "obs-1", digest)
+		assert.Equal(t, []delivery.Finding{delivery.FindingWouldRequireApproval}, detail.Deployment.Findings)
+		require.Len(t, w.rules.asked, 1)
+		assert.Equal(t, envID, w.rules.asked[0].EnvironmentID, "it matches on the Environment alone")
 	})
 
 	t.Run("records the lifecycle rules it broke", func(t *testing.T) {

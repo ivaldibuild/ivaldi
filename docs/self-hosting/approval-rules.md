@@ -34,11 +34,11 @@ Managing a rule needs `policy.manage` at its level: on the Organization for an O
 
 During an incident, waiting for a second person can cost more than the rollback risks. A rule with **Let rollbacks to the previous Release start without approval** on (`"exempt_rollbacks": true` in the API) lets a rollback start at once when all of these hold:
 
-- it goes to the Release that ran on the Target just before the current one;
+- it goes to the Release the current one replaced when it was rolled out;
 - that Release was healthy there;
 - it brings back the variables and secret versions it last ran with there. A rollback that asks for the latest secrets (`"secrets": "latest"`) waits.
 
-Everything else the rule matches still waits, including a rollback to an older Release. So does every rollback an agent Session asks for: an autonomous Agent can prepare a rollback, but a person approves it ([ADR 0007](../adr/0007-teams-and-agent-identity.md)). If several rules match, the Deployment waits unless every one of them exempts rollbacks.
+Everything else the rule matches still waits, including a rollback to an older Release. So does going forward again: after rolling back from 2.0 to 1.0, deploying 2.0 again waits, and so does rolling back further from 1.0, until a new Release has been rolled out. So does every rollback an agent Session asks for: an autonomous Agent can prepare a rollback, but a person approves it ([ADR 0007](../adr/0007-teams-and-agent-identity.md)). If several rules match, the Deployment waits unless every one of them exempts rollbacks.
 
 The deploy page says when a rollback will start without approval. Its decision names the rule that exempted it, so the audit trail shows the rule applied.
 

@@ -116,8 +116,8 @@ type ApprovalRuleSnapshot struct {
 	EnvironmentIDs   []string          `json:"environment_ids"`
 	// Reason is what approvers and requesters are shown; it may be empty.
 	Reason string `json:"reason"`
-	// ExemptRollbacks lets a rollback to the Release that ran on the Target
-	// just before the current one start without approval.
+	// ExemptRollbacks lets a rollback to the Release the Target's current
+	// one replaced start without approval.
 	ExemptRollbacks       bool       `json:"exempt_rollbacks"`
 	CreatedByPrincipalID  string     `json:"created_by_principal_id"`
 	CreatedAt             time.Time  `json:"created_at"`

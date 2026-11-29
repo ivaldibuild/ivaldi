@@ -14,9 +14,10 @@ type DeploymentFacts struct {
 	TargetID        string          `json:"target_id"`
 	EnvironmentID   string          `json:"environment_id"`
 	EnvironmentTier EnvironmentTier `json:"environment_tier"`
-	// Rollback says the Deployment rolls the Target back to the Release that
-	// ran there just before the current one, replaying the Deployment Ivaldi
-	// ran then with its variables and secret versions. A rule that exempts
-	// rollbacks lets such a Deployment start without approval.
+	// Rollback says the Deployment rolls the Target back to the Release the
+	// current one replaced when it was rolled out, replaying the Deployment
+	// Ivaldi ran then with its variables and secret versions. Moving forward
+	// again to a Release the Target backed out of is not one. A rule that
+	// exempts rollbacks lets such a Deployment start without approval.
 	Rollback bool `json:"rollback"`
 }

@@ -453,10 +453,11 @@ func (s *service) deploymentFactsFor(ctx context.Context, organizationID string,
 
 // rollsBackToPrevious says whether a Deployment of rel, for the reason
 // given and restoring the Deployment given, rolls the Target back to the
-// Release that ran there just before the current one, replaying the
-// Deployment Ivaldi ran then with its variables and secret versions: what
-// a rule that exempts rollbacks lets start without approval. One asked to
-// read the latest secrets does not replay it.
+// previous Release (delivery.PreviousRelease), replaying the Deployment
+// Ivaldi ran then with its variables and secret versions: what a rule
+// that exempts rollbacks lets start without approval. Moving forward again
+// to a Release the Target backed out of is not one, and neither is one
+// asked to read the latest secrets, which does not replay it.
 func (s *service) rollsBackToPrevious(ctx context.Context, rel *delivery.Release, placement *delivery.Placement,
 	reason delivery.DeploymentReason, restores *delivery.Deployment, secretsLatest bool) (bool, error) {
 	if reason != delivery.DeploymentRollback || restores == nil || secretsLatest || placement == nil {
@@ -466,14 +467,18 @@ func (s *service) rollsBackToPrevious(ctx context.Context, rel *delivery.Release
 	if current == nil {
 		return false, nil
 	}
-	previous, err := s.deployments.GetPreviousSucceededDeployment(ctx, rel.OrganizationID(), rel.ApplicationID(), placement.TargetID(), *current)
-	if errors.Is(err, delivery.ErrNotFound) {
-		return false, nil
-	}
+	history, err := s.deployments.ListSucceededReleaseIDs(ctx, rel.OrganizationID(), rel.ApplicationID(), placement.TargetID())
 	if err != nil {
 		return false, err
 	}
-	return previous.ReleaseID() == rel.ID(), nil
+	// The history ends with the current Release unless the placement
+	// moved on without a healthy Deployment, such as an unhealthy observed
+	// one; then nothing is known to be previous.
+	if len(history) == 0 || history[len(history)-1] != *current {
+		return false, nil
+	}
+	previous, ok := delivery.PreviousRelease(history)
+	return ok && previous == rel.ID(), nil
 }
 
 func (s *service) GetDeployment(ctx context.Context, _ identity.Actor, organizationID, deploymentID string) (*delivery.DeploymentDetail, error) {

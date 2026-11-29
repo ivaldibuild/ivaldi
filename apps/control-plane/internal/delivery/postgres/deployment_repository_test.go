@@ -162,9 +162,10 @@ func TestDeploymentRepositoryFindsTheDeploymentARollbackReplays(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, stored.SecretPaths(), "a deployment whose paths were never fixed")
 
-	_, err = deployments.GetPreviousSucceededDeployment(f.ctx, orgA, app.ID(), target.ID(), rel.ID())
-	require.ErrorIs(t, err, delivery.ErrNotFound, "no other release has run there")
-	previous, err := deployments.GetPreviousSucceededDeployment(f.ctx, orgA, app.ID(), target.ID(), "rel_01ARZ3NDEKTSV4RRFFQ69G5FAV")
+	history, err := deployments.ListSucceededReleaseIDs(f.ctx, orgA, app.ID(), target.ID())
 	require.NoError(t, err)
-	assert.Equal(t, second.ID(), previous.ID(), "the latest healthy deployment of a release other than the current one")
+	assert.Equal(t, []string{rel.ID(), rel.ID()}, history, "each healthy deployment's release, oldest first")
+	history, err = deployments.ListSucceededReleaseIDs(f.ctx, orgB, app.ID(), target.ID())
+	require.NoError(t, err)
+	assert.Empty(t, history, "another organization's")
 }

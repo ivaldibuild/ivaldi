@@ -3310,7 +3310,7 @@ export interface components {
       environment_ids?: string[];
       /** @description The tiers of the Environments it matches */
       environment_tiers?: ('development' | 'staging' | 'production' | 'other')[];
-      /** @description Let a rollback to the Release that ran on the Target just before the current one start without approval, when it replays what that Release ran there. Agent Sessions' Deployments still wait. */
+      /** @description Let a rollback to the Release the Target's current one replaced when it was rolled out start without approval, when it replays what that Release ran there. Moving forward again to a Release the Target backed out of still waits. Agent Sessions' Deployments still wait. */
       exempt_rollbacks?: boolean;
       /** @description What approvers and requesters are shown, such as why the Environment needs a second person */
       reason?: string;

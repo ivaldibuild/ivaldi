@@ -48,11 +48,11 @@ type DeploymentRepository interface {
 	// the Target that reached healthy, executed or observed, or ErrNotFound:
 	// what a rollback to the Release replays.
 	GetLastSucceededDeployment(ctx context.Context, organizationID, releaseID, targetID string) (*Deployment, error)
-	// GetPreviousSucceededDeployment returns the Application's latest
-	// Deployment to the Target that reached healthy with a Release other
-	// than currentReleaseID, executed or observed, or ErrNotFound: what ran
-	// there before the current Release.
-	GetPreviousSucceededDeployment(ctx context.Context, organizationID, applicationID, targetID, currentReleaseID string) (*Deployment, error)
+	// ListSucceededReleaseIDs returns the Release of each of the
+	// Application's Deployments to the Target that reached healthy,
+	// executed or observed, in the order they did: the history
+	// PreviousRelease reads.
+	ListSucceededReleaseIDs(ctx context.Context, organizationID, applicationID, targetID string) ([]string, error)
 	// AppendDeploymentEvent inserts the event unless a report with the same
 	// ID is already stored, and reports whether it inserted it.
 	AppendDeploymentEvent(ctx context.Context, event *DeploymentEvent) (bool, error)

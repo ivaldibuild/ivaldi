@@ -415,21 +415,19 @@ func (f fakeDeployments) GetLastSucceededDeployment(_ context.Context, organizat
 	}
 	return last, nil
 }
-func (f fakeDeployments) GetPreviousSucceededDeployment(_ context.Context, organizationID, applicationID, targetID, currentReleaseID string) (*delivery.Deployment, error) {
-	var last *delivery.Deployment
+func (f fakeDeployments) ListSucceededReleaseIDs(_ context.Context, organizationID, applicationID, targetID string) ([]string, error) {
+	var succeeded []*delivery.Deployment
 	for _, d := range f.deployments {
-		if d.OrganizationID() != organizationID || d.ApplicationID() != applicationID || d.TargetID() != targetID ||
-			d.ReleaseID() == currentReleaseID || d.SucceededAt() == nil {
-			continue
-		}
-		if last == nil || d.SucceededAt().After(*last.SucceededAt()) {
-			last = d
+		if d.OrganizationID() == organizationID && d.ApplicationID() == applicationID && d.TargetID() == targetID && d.SucceededAt() != nil {
+			succeeded = append(succeeded, d)
 		}
 	}
-	if last == nil {
-		return nil, delivery.ErrNotFound
+	slices.SortFunc(succeeded, func(a, b *delivery.Deployment) int { return a.SucceededAt().Compare(*b.SucceededAt()) })
+	ids := make([]string, len(succeeded))
+	for i, d := range succeeded {
+		ids[i] = d.ReleaseID()
 	}
-	return last, nil
+	return ids, nil
 }
 func (f fakeDeployments) ListSucceededEnvironmentIDs(_ context.Context, organizationID, releaseID string) ([]string, error) {
 	var out []string
@@ -1994,8 +1992,8 @@ func (w *world) newRelease(version string) *delivery.Release {
 	return rel
 }
 
-// A rule that exempts rollbacks lets a rollback to the Release that ran
-// just before the current one start at once, and only that.
+// A rule that exempts rollbacks lets a rollback to the Release the current
+// one replaced start at once, and only that.
 func TestRollbackToThePreviousReleaseSkipsAnExemptingRule(t *testing.T) {
 	w := newWorld(t)
 	first := w.rel
@@ -2041,6 +2039,19 @@ func TestRollbackToThePreviousReleaseSkipsAnExemptingRule(t *testing.T) {
 	waiting := request(agent, second, false)
 	assert.Equal(t, release.DeploymentAwaitingApproval, waiting.Status(), "an agent Session's rollback still waits for a person")
 	assert.Equal(t, policy.RuleAgentSessionDeployment, w.approvals.opened[len(w.approvals.opened)-1].Decision.Rule)
+
+	// Once the Target has backed out of the third Release, moving forward
+	// to it again is not a rollback, nor is backing out further.
+	w.deployHealthy(t, second)
+	assert.Equal(t, release.DeploymentAwaitingApproval, request(ada, third, false).Status(), "the release backed out of waits")
+	assert.Equal(t, release.DeploymentAwaitingApproval, request(ada, first, false).Status(), "the one before waits")
+	changes, err = svc.ReleaseChanges(ctx, ada, org, third.ID(), targetID)
+	require.NoError(t, err)
+	assert.True(t, changes.Approval.Required, "the deploy sheet says it waits")
+
+	// Moved forward to it, the Release it replaced is the previous one again.
+	w.deployHealthy(t, third)
+	assert.Equal(t, release.DeploymentApplying, request(ada, second, false).Status())
 }
 
 // A request acts on its decision only if the facts it was made on still

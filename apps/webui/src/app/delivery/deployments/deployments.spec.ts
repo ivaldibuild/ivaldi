@@ -282,6 +282,29 @@ describe('deployments', () => {
       expect(removed.textContent).toContain('Work item wki_1');
     });
 
+    it('says when a Deployment would wait for approval, and still deploys', async () => {
+      const { fixture, el } = await renderDeploy();
+
+      await choose(fixture, el, 'prod-eu-1');
+      const answer = changes('tgt_prd');
+      const approval = {
+        required: true,
+        rule: 'arl_1',
+        reason: 'Production changes need a second person',
+      };
+      http
+        .expectOne(`${v1}/releases/rel_2/changes?target_id=tgt_prd`)
+        .flush({ ...answer, data: { ...answer.data, approval } });
+      await settle(fixture);
+
+      const preview = el.querySelector('article[aria-label="prod-eu-1"]')!;
+      expect(preview.querySelector('[role="note"]')?.textContent).toContain(
+        'Needs approval: Production changes need a second person',
+      );
+      expect(el.textContent).toContain('It waits for a person’s approval before it starts.');
+      expect(button(el, 'Deploy 1.5.0')?.disabled).toBe(false);
+    });
+
     it('holds back while a chosen Target fails a check, and says why', async () => {
       const { fixture, el } = await renderDeploy();
 

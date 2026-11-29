@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, resource, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck, lucideRocket, lucideX } from '@ng-icons/lucide';
+import { lucideCheck, lucideRocket, lucideShieldCheck, lucideX } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
@@ -40,7 +40,7 @@ type Preview =
     HlmButtonImports,
     HlmSpinnerImports,
   ],
-  providers: [provideIcons({ lucideCheck, lucideRocket, lucideX })],
+  providers: [provideIcons({ lucideCheck, lucideRocket, lucideShieldCheck, lucideX })],
   templateUrl: './deploy-page.html',
 })
 export class DeployPage {
@@ -181,6 +181,14 @@ export class DeployPage {
 
   protected readonly blocked = computed(() =>
     this.chosen().some((c) => c.preview.state !== 'ready' || !c.preview.ready),
+  );
+
+  /** How many chosen Targets' Deployments would wait for a person's approval. */
+  protected readonly waiting = computed(
+    () =>
+      this.chosen().filter(
+        (c) => c.preview.state === 'ready' && c.preview.changes.approval?.required,
+      ).length,
   );
 
   /** Whether any chosen Target would be rolled back to this Release. */

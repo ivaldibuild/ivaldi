@@ -4,7 +4,10 @@ import { signal, Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { CurrentUser } from '../../api/current-user';
+import { ApprovalRule } from '../../api/models';
+import { PermissionsApi } from '../../api/permissions-api';
 import { API_BASE_URL } from '../../api-base-url';
+import { ApprovalRuleFields, ApprovalRulesApi } from '../approval-rules/approval-rules-api';
 import { WorkspaceContext } from '../workspace-context';
 import { EnvironmentPage } from './environment-page';
 import { EnvironmentsPage } from './environments-page';
@@ -50,9 +53,34 @@ const target = {
   deleted_at: null,
 };
 
+const rule = (changes: Partial<ApprovalRule>): ApprovalRule => ({
+  id: 'arl_1',
+  organization_id: 'org_1',
+  workspace_id: '',
+  level: 'organization',
+  action: 'deployment.create',
+  environment_tiers: ['production'],
+  environment_ids: [],
+  reason: '',
+  created_by_principal_id: 'prn_ada',
+  created_at: '2026-11-29T10:00:00Z',
+  updated_at: '2026-11-29T10:00:00Z',
+  archived_at: null,
+  archived_by_principal_id: null,
+  ...changes,
+});
+
 describe('Environment pages', () => {
   let http: HttpTestingController;
   let navigate: ReturnType<typeof vi.spyOn>;
+  /** The approval rules in effect in the Workspace, and the rules added. */
+  let rules: ApprovalRule[];
+  let addedRules: { workspaceId: string | null; fields: ApprovalRuleFields }[];
+
+  beforeEach(() => {
+    rules = [];
+    addedRules = [];
+  });
 
   function render<T>(
     component: Type<T>,
@@ -73,6 +101,25 @@ describe('Environment pages', () => {
         {
           provide: CurrentUser,
           useValue: { canManageOrganization: signal(role === 'admin') },
+        },
+        {
+          provide: ApprovalRulesApi,
+          useValue: {
+            list: () => Promise.resolve(rules),
+            create: (workspaceId: string | null, fields: ApprovalRuleFields) => {
+              addedRules.push({ workspaceId, fields });
+              rules = [
+                rule({ id: 'arl_new', level: 'workspace', workspace_id: 'wsp_1', ...fields }),
+              ];
+              return Promise.resolve(rules[0]);
+            },
+          },
+        },
+        {
+          provide: PermissionsApi,
+          useValue: {
+            granted: () => Promise.resolve(new Set(role === 'admin' ? ['policy.manage'] : [])),
+          },
         },
       ],
     });
@@ -193,6 +240,40 @@ describe('Environment pages', () => {
         .flush(page(targets));
       http.expectOne(`${v1}/clusters`).flush(page([cluster, usCluster]));
     }
+
+    it('says which approval rules apply', async () => {
+      rules = [
+        rule({ environment_tiers: ['staging'], reason: 'Staging is shared' }),
+        rule({ id: 'arl_2', environment_tiers: ['production'] }),
+      ];
+      const { el } = await open('member');
+
+      const applying = el.querySelector('[aria-label="Approval rules that apply"]')!;
+      expect(applying.textContent).toContain('Staging is shared');
+      expect(applying.textContent).toContain('Organisation rule on Staging Environments');
+      expect(applying.querySelectorAll('li').length).toBe(1);
+    });
+
+    it('offers to require approval on a production Environment no rule covers', async () => {
+      const production = { ...staging, tier: 'production' };
+      const rendered = render(EnvironmentPage, 'admin', { id: 'env_stg' });
+      await settle(rendered.fixture);
+      flushDetails(production);
+      await settle(rendered.fixture);
+      const { fixture, el } = rendered;
+      expect(el.textContent).toContain('No approval rule applies here');
+
+      button(el, 'Require approval for Deployments here')!.click();
+      await settle(fixture);
+      expect(addedRules).toEqual([
+        {
+          workspaceId: 'wsp_1',
+          fields: { environment_tiers: [], environment_ids: ['env_stg'], reason: '' },
+        },
+      ]);
+      expect(button(el, 'Require approval for Deployments here')).toBeUndefined();
+      expect(el.textContent).toContain('Workspace rule on Staging');
+    });
 
     it('saves only what changed', async () => {
       const { fixture, el } = await open('admin');

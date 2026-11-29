@@ -136,6 +136,25 @@
                 }
                 @case ('ready') {
                   @if (item.preview.state === 'ready') {
+                    @if (item.preview.changes.approval?.required) {
+                      <p
+                        class="border-border flex items-start gap-2 border px-3 py-2 text-sm"
+                        role="note"
+                      >
+                        <ng-icon
+                          name="lucideShieldCheck"
+                          class="mt-0.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          <span class="font-semibold">Needs approval:</span>
+                          {{ item.preview.changes.approval!.reason }}
+                          <span class="text-muted-foreground block text-[13px]">
+                            The Deployment waits until someone who didn't ask for it approves.
+                          </span>
+                        </span>
+                      </p>
+                    }
                     @switch (item.preview.changes.reason) {
                       @case ('rollback') {
                         <p class="text-foreground text-sm" role="note">
@@ -307,6 +326,12 @@
         <p class="text-muted-foreground text-sm">
           @if (blocked() && selected().length > 0) {
             Every chosen Target must pass its checks.
+          } @else if (waiting() > 0) {
+            {{
+              waiting() === selected().length
+                ? 'It waits for a person’s approval before it starts.'
+                : waiting() + ' of the Deployments wait for a person’s approval before they start.'
+            }}
           } @else {
             Policy can make a Deployment wait for a person’s approval, such as to production.
           }

@@ -15,6 +15,7 @@ import {
   lucideMoon,
   lucideServer,
   lucideSettings,
+  lucideShieldCheck,
   lucideSun,
 } from '@ng-icons/lucide';
 import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
@@ -61,6 +62,7 @@ interface NavItem {
       lucideFolder,
       lucideGitBranch,
       lucideKeyRound,
+      lucideShieldCheck,
       lucideLayers,
       lucideLogOut,
       lucideMoon,
@@ -104,6 +106,7 @@ export class AppShell {
         { path: '/environments', label: 'Environments', icon: 'lucideLayers' },
         { path: '/lifecycles', label: 'Lifecycles', icon: 'lucideGitBranch' },
         { path: '/secret-stores', label: 'Secret Stores', icon: 'lucideKeyRound' },
+        { path: '/approval-rules', label: 'Approval rules', icon: 'lucideShieldCheck' },
       ],
     },
   ];

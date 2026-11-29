@@ -1,0 +1,95 @@
+<form
+  class="border-border grid gap-5 border p-5 md:grid-cols-2"
+  novalidate
+  [attr.aria-label]="existing() ? 'Change approval rule' : 'Add an approval rule'"
+  (submit)="save($event)"
+>
+  @if (status.error(); as message) {
+    <div hlmAlert variant="destructive" role="alert" class="md:col-span-2">
+      <p hlmAlertDescription>{{ message }}</p>
+    </div>
+  }
+  @if (invalid(); as message) {
+    <p class="text-destructive-text text-sm md:col-span-2" role="alert">{{ message }}</p>
+  }
+
+  @if (!existing() && canChooseOrganization()) {
+    <div hlmField class="md:col-span-2">
+      <label hlmFieldLabel [for]="idFor('level')">Applies to</label>
+      <select
+        class="border-input bg-background text-foreground h-9 border px-2"
+        [id]="idFor('level')"
+        [value]="level()"
+        (change)="setLevel($event)"
+      >
+        <option value="workspace">This Workspace</option>
+        <option value="organization">Every Workspace in the Organisation</option>
+      </select>
+    </div>
+  }
+
+  <fieldset class="flex flex-col gap-2">
+    <legend class="text-sm font-semibold">Environments of these tiers</legend>
+    @for (tier of tierOptions; track tier.value) {
+      <label class="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          class="accent-primary size-4"
+          [checked]="tiers().includes(tier.value)"
+          (change)="toggleTier(tier.value, $event)"
+        />
+        {{ tier.label }}
+      </label>
+    }
+  </fieldset>
+
+  <fieldset class="flex flex-col gap-2">
+    <legend class="text-sm font-semibold">And these Environments</legend>
+    <p class="text-muted-foreground text-[13px]">
+      A tier also covers Environments added later; naming one picks out a single Environment.
+    </p>
+    @for (environment of environments(); track environment.id) {
+      <label class="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          class="accent-primary size-4"
+          [checked]="environmentIds().includes(environment.id)"
+          (change)="toggleEnvironment(environment.id, $event)"
+        />
+        {{ environment.display_name }}
+      </label>
+    } @empty {
+      <p class="text-muted-foreground text-sm">The Workspace has no Environments yet.</p>
+    }
+  </fieldset>
+
+  <div hlmField class="md:col-span-2">
+    <label hlmFieldLabel [for]="idFor('reason')">Reason</label>
+    <input
+      hlmInput
+      placeholder="Production changes need a second person"
+      [id]="idFor('reason')"
+      [attr.maxlength]="maxReasonLength"
+      [attr.aria-describedby]="idFor('reason-hint')"
+      [value]="reason()"
+      (input)="setReason($event)"
+    />
+    <p class="text-muted-foreground text-[13px]" [id]="idFor('reason-hint')">
+      Shown to whoever asks and whoever approves. Without one, they're told which tier or
+      Environment matched.
+    </p>
+  </div>
+
+  <div class="flex flex-wrap gap-2 md:col-span-2">
+    <button hlmBtn type="submit" [disabled]="status.saving()">
+      @if (status.saving()) {
+        <hlm-spinner aria-hidden="true" /> Saving…
+      } @else if (existing()) {
+        Save changes
+      } @else {
+        Add rule
+      }
+    </button>
+    <button hlmBtn variant="outline" type="button" (click)="cancelled.emit()">Cancel</button>
+  </div>
+</form>

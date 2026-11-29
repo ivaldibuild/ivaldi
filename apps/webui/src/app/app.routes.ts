@@ -230,6 +230,12 @@ export const routes: Routes = [
           import('./delivery/secret-stores/secret-stores-page').then((m) => m.SecretStoresPage),
       },
       {
+        path: 'approval-rules',
+        title: 'Approval rules · Ivaldi',
+        loadComponent: () =>
+          import('./delivery/approval-rules/approval-rules-page').then((m) => m.ApprovalRulesPage),
+      },
+      {
         path: 'lifecycles',
         title: 'Lifecycles · Ivaldi',
         loadComponent: () =>

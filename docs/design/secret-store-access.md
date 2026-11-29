@@ -1,6 +1,6 @@
 # Secret-store access
 
-- Status: Draft for review
+- Status: Accepted; built ([#87](https://github.com/ivaldibuild/ivaldi/pull/87)–[#98](https://github.com/ivaldibuild/ivaldi/pull/98)), with Doppler's brokered and federated modes run end to end against a real account; what is left is tracked in [#117](https://github.com/ivaldibuild/ivaldi/issues/117)
 - Date: 2026-11-20
 - Related: [ADR 0017](../adr/0017-control-plane-grants-secret-store-access.md), [ADR 0004](../adr/0004-credentials-and-keys.md), [ADR 0008](../adr/0008-reaching-customer-systems.md), [ADR 0012](../adr/0012-token-issuer-and-signing-keys.md), [ADR 0013](../adr/0013-one-agent-per-runtime.md), [Kubernetes runtime agent](k8s-agent.md), [deployment variables](deployment-variables.md), [Secret Stores (self-hosting)](../self-hosting/secret-stores.md)
 

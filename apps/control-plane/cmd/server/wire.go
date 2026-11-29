@@ -148,12 +148,14 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 		_ = closeDB()
 		return nil, nil, err
 	}
-	close = func() error {
+	// An early return clears the named result close, so the deferred cleanup
+	// holds its own reference.
+	closeAll := func() error {
 		return errors.Join(closeDB(), redisClient.Close())
 	}
 	defer func() {
 		if err != nil {
-			_ = close()
+			_ = closeAll()
 		}
 	}()
 	logger.Info("database connected")
@@ -342,7 +344,7 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	if cfg.Mode() == config.DeploymentModeCloud && cfg.Auth.BuiltinAccounts {
 		a.services.onboarding = a.onboarding
 	}
-	return a, close, nil
+	return a, closeAll, nil
 }
 
 // wireOutbox publishes the domain events services record. The relay reads the

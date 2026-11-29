@@ -17,6 +17,19 @@ func (o iamAnswer) Authorize(context.Context, authorization.Request) (authorizat
 	return authorization.Decision{ID: authorization.NewDecisionID(), Outcome: authorization.Outcome(o)}, nil
 }
 
+// ruleList is an in-memory ApprovalRules over rules in the order the
+// repository reads them.
+type ruleList []*ApprovalRule
+
+func (l ruleList) MatchDeploymentRule(_ context.Context, _ string, f DeploymentFacts) (*ApprovalRule, error) {
+	for _, r := range l {
+		if r.Matches(RuleActionDeploymentCreate, f) {
+			return r, nil
+		}
+	}
+	return nil, nil
+}
+
 type requestReader struct{ r *ApprovalRequest }
 
 func (f requestReader) GetApprovalRequest(context.Context, string, string) (*ApprovalRequest, error) {
@@ -28,7 +41,7 @@ func TestAuthorizerApproverRule(t *testing.T) {
 	grace := identity.Actor{PrincipalID: "prn_grace", Kind: identity.ActorUser}
 	decide := func(iam authorization.Outcome, actor identity.Actor, action string) authorization.Decision {
 		t.Helper()
-		d, err := NewAuthorizer(iamAnswer(iam), requestReader{r}).Authorize(context.Background(), authorization.Request{
+		d, err := NewAuthorizer(iamAnswer(iam), requestReader{r}, nil).Authorize(context.Background(), authorization.Request{
 			Actor: actor, Action: action, Proposal: DecisionProposal{ApprovalRequestID: r.ID()},
 		})
 		require.NoError(t, err)
@@ -85,7 +98,7 @@ func TestAuthorizerAgentSessionRules(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			d, err := NewAuthorizer(iamAnswer(authorization.OutcomeAllow), requestReader{}).Authorize(context.Background(), authorization.Request{
+			d, err := NewAuthorizer(iamAnswer(authorization.OutcomeAllow), requestReader{}, nil).Authorize(context.Background(), authorization.Request{
 				Actor: tc.actor, Permission: tc.permission, Action: tc.action,
 			})
 			require.NoError(t, err)
@@ -93,4 +106,51 @@ func TestAuthorizerAgentSessionRules(t *testing.T) {
 			assert.Equal(t, tc.rule, d.Rule)
 		})
 	}
+}
+
+func TestAuthorizerApprovalRules(t *testing.T) {
+	prod := DeploymentFacts{WorkspaceID: "wsp_a", EnvironmentID: "env_prod", EnvironmentTier: TierProduction}
+	staging := DeploymentFacts{WorkspaceID: "wsp_a", EnvironmentID: "env_staging", EnvironmentTier: TierStaging}
+	rule := newTestRule(t, NewApprovalRuleProps{EnvironmentTiers: []EnvironmentTier{TierProduction}, Reason: "Production needs a second person"})
+	rules := ruleList{rule}
+	ada := identity.Actor{PrincipalID: "prn_ada", Kind: identity.ActorUser}
+	ci := identity.Actor{PrincipalID: "prn_ci", Kind: identity.ActorServiceAccount}
+	agent := identity.Actor{PrincipalID: "prn_agent", Kind: identity.ActorAgentSession, SessionID: "ses_1"}
+	deploy := func(iam authorization.Outcome, actor identity.Actor, permission string, facts DeploymentFacts) (authorization.Decision, error) {
+		return NewAuthorizer(iamAnswer(iam), requestReader{}, rules).Authorize(context.Background(), authorization.Request{
+			Actor: actor, Permission: permission, Action: "deployment.create", OrganizationID: "org_a",
+			ResourceID: facts.EnvironmentID, Proposal: facts,
+		})
+	}
+
+	for name, actor := range map[string]identity.Actor{"a user's": ada, "a service account's": ci} {
+		t.Run(name+" deployment to production waits", func(t *testing.T) {
+			d, err := deploy(authorization.OutcomeAllow, actor, "deployment.create", prod)
+			require.NoError(t, err)
+			assert.Equal(t, authorization.OutcomeRequiresApproval, d.Outcome)
+			assert.Equal(t, rule.ID(), d.Rule)
+			assert.Equal(t, "Production needs a second person", d.Reason)
+		})
+	}
+
+	d, err := deploy(authorization.OutcomeAllow, ada, "deployment.create", staging)
+	require.NoError(t, err)
+	assert.Equal(t, authorization.OutcomeAllow, d.Outcome, "a deployment no rule matches goes ahead")
+
+	d, err = deploy(authorization.OutcomeAllow, ada, "application.read", prod)
+	require.NoError(t, err)
+	assert.Equal(t, authorization.OutcomeAllow, d.Outcome, "reading the application for a deployment never waits")
+
+	d, err = deploy(authorization.OutcomeDeny, ada, "deployment.create", prod)
+	require.NoError(t, err)
+	assert.Equal(t, authorization.OutcomeDeny, d.Outcome, "a rule never allows what IAM refused")
+
+	d, err = deploy(authorization.OutcomeAllow, agent, "deployment.create", prod)
+	require.NoError(t, err)
+	assert.Equal(t, RuleAgentSessionDeployment, d.Rule, "the built-in rule comes first")
+
+	_, err = NewAuthorizer(iamAnswer(authorization.OutcomeAllow), requestReader{}, rules).Authorize(context.Background(), authorization.Request{
+		Actor: ada, Permission: "deployment.create", Action: "deployment.create", OrganizationID: "org_a", ResourceID: "env_staging", Proposal: prod,
+	})
+	assert.Error(t, err, "facts about another environment are refused")
 }

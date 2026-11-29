@@ -24,6 +24,12 @@ func NewApprovalRuleRepository(db *gorm.DB) policy.ApprovalRuleRepository {
 	return &approvalRuleRepository{db: db}
 }
 
+// NewApprovalRules returns the PostgreSQL policy.ApprovalRules, which
+// matches Deployments against the rules NewApprovalRuleRepository stores.
+func NewApprovalRules(db *gorm.DB) policy.ApprovalRules {
+	return &approvalRuleRepository{db: db}
+}
+
 // approvalRuleKeyset sorts rules by when they were created.
 var approvalRuleKeyset = database.Keyset[approvalRuleEntity]{
 	Keys: map[string]database.SortKey[approvalRuleEntity]{
@@ -99,4 +105,24 @@ func (r *approvalRuleRepository) ListApprovalRules(ctx context.Context, q policy
 		return nil, translate(err)
 	}
 	return database.ToResult(page, r.mapper.ToDomain)
+}
+
+// MatchDeploymentRule reads the first active deployment.create rule of the
+// Organization or the facts' Workspace that names the Environment's tier
+// or ID, through the index on active rules by action.
+func (r *approvalRuleRepository) MatchDeploymentRule(ctx context.Context, organizationID string, f policy.DeploymentFacts) (*policy.ApprovalRule, error) {
+	var e approvalRuleEntity
+	err := r.conn(ctx).
+		Where("organization_id = ? AND action = ? AND archived_at IS NULL", organizationID, string(policy.RuleActionDeploymentCreate)).
+		Where("(workspace_id IS NULL OR workspace_id = ?)", f.WorkspaceID).
+		Where("(? = ANY(environment_tiers) OR ? = ANY(environment_ids))", string(f.EnvironmentTier), f.EnvironmentID).
+		Order("workspace_id IS NOT NULL, created_at, id").
+		Take(&e).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, translate(err)
+	}
+	return r.mapper.ToDomain(&e)
 }

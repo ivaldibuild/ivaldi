@@ -14,15 +14,17 @@ type ApprovalRequestReader interface {
 }
 
 // NewAuthorizer returns the single authorizer (ADR 0003): IAM's, which
-// checks grants, followed by policy's built-in rules once IAM allows.
-// Callers still make one call.
-func NewAuthorizer(iam authorization.Authorizer, requests ApprovalRequestReader) authorization.Authorizer {
-	return &authorizer{iam: iam, requests: requests}
+// checks grants, followed by policy's built-in rules and then the approval
+// rules Organizations write, once IAM allows. Callers still make one call.
+// With nil rules, no approval rule ever matches.
+func NewAuthorizer(iam authorization.Authorizer, requests ApprovalRequestReader, rules ApprovalRules) authorization.Authorizer {
+	return &authorizer{iam: iam, requests: requests, rules: rules}
 }
 
 type authorizer struct {
 	iam      authorization.Authorizer
 	requests ApprovalRequestReader
+	rules    ApprovalRules
 }
 
 func (a *authorizer) Authorize(ctx context.Context, req authorization.Request) (authorization.Decision, error) {
@@ -34,7 +36,45 @@ func (a *authorizer) Authorize(ctx context.Context, req authorization.Request) (
 	case req.Action == ActionApprovalApprove, req.Action == ActionApprovalReject:
 		return a.approver(ctx, req, d)
 	case req.Actor.IsAgent():
-		return agentSessionRules(req, d), nil
+		// A built-in rule that matches decides; the approval rules come
+		// after them.
+		if applied := agentSessionRules(req, d); applied.Rule != d.Rule {
+			return applied, nil
+		}
+	}
+	if isDeploymentCreate(req) {
+		return a.approvalRules(ctx, req, d)
+	}
+	return d, nil
+}
+
+// isDeploymentCreate says whether a request asks to deploy to an
+// Environment. Requesting a Deployment also checks application.read under
+// the same action, which no rule gates.
+func isDeploymentCreate(req authorization.Request) bool {
+	return req.Permission == permissionDeploymentCreate && req.Action == actionDeploymentCreate
+}
+
+// approvalRules makes a Deployment that IAM allowed wait for approval when
+// an active approval rule matches it. The decision names the first rule
+// that matches, and says why.
+func (a *authorizer) approvalRules(ctx context.Context, req authorization.Request, d authorization.Decision) (authorization.Decision, error) {
+	if a.rules == nil || d.Outcome != authorization.OutcomeAllow {
+		return d, nil
+	}
+	facts, ok := req.Proposal.(DeploymentFacts)
+	if !ok {
+		return authorization.Decision{}, fmt.Errorf("authorize %s: the proposal must be DeploymentFacts, not %T", req.Action, req.Proposal)
+	}
+	if facts.EnvironmentID != req.ResourceID {
+		return authorization.Decision{}, fmt.Errorf("authorize %s: the facts describe environment %s, not %s", req.Action, facts.EnvironmentID, req.ResourceID)
+	}
+	rule, err := a.rules.MatchDeploymentRule(ctx, req.OrganizationID, facts)
+	if err != nil {
+		return authorization.Decision{}, fmt.Errorf("authorize %s: match approval rules: %w", req.Action, err)
+	}
+	if rule != nil {
+		d.Outcome, d.Rule, d.Reason = authorization.OutcomeRequiresApproval, rule.ID(), rule.DecisionReason(facts)
 	}
 	return d, nil
 }
@@ -50,7 +90,7 @@ func agentSessionRules(req authorization.Request, d authorization.Decision) auth
 	case agentSessionAdministration[req.Permission], agentSessionAdministrationActions[req.Action]:
 		d.Outcome, d.Rule = authorization.OutcomeDeny, RuleAgentSessionAdministration
 		d.Reason = "an agent session cannot manage access, credentials, approval rules, or the organization"
-	case req.Permission == permissionDeploymentCreate && req.Action == actionDeploymentCreate:
+	case isDeploymentCreate(req):
 		d.Outcome, d.Rule = authorization.OutcomeRequiresApproval, RuleAgentSessionDeployment
 		d.Reason = "a deployment requested by an agent session waits for a person's approval"
 	}

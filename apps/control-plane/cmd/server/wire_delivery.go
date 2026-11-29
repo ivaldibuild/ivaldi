@@ -50,7 +50,7 @@ func (a *app) wireAccess(logger logging.Logger) error {
 		return err
 	}
 	approvalRepo := policypg.NewApprovalRequestRepository(a.db)
-	a.authz = policy.NewAuthorizer(grants, approvalRepo)
+	a.authz = policy.NewAuthorizer(grants, approvalRepo, policypg.NewApprovalRules(a.db))
 	a.audit = auditpg.NewRecorder(a.db)
 	a.approvalSubjects = policy.NewSubjects()
 	a.approvals, err = approvals.NewApprovals(

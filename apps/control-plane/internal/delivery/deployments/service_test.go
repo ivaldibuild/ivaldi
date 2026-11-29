@@ -651,7 +651,7 @@ func TestRequestDeploymentsWaitsForApproval(t *testing.T) {
 // while a person with the same grants deploys at once (ADR 0007).
 func TestAgentSessionDeploymentsWaitForApproval(t *testing.T) {
 	w := newWorld(t)
-	svc, err := NewService(append(w.opts, WithAuthorizer(policy.NewAuthorizer(w.authz, nil)))...)
+	svc, err := NewService(append(w.opts, WithAuthorizer(policy.NewAuthorizer(w.authz, nil, nil)))...)
 	require.NoError(t, err)
 	agent := identity.Actor{PrincipalID: "prn_01ARZ3NDEKTSV4RRFFQ69G5FAS", Kind: identity.ActorAgentSession, SessionID: "ses_1"}
 	in := delivery.RequestDeploymentsInput{OrganizationID: org, ReleaseID: w.rel.ID(), TargetIDs: []string{targetID}}
@@ -669,6 +669,47 @@ func TestAgentSessionDeploymentsWaitForApproval(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, release.DeploymentApplying, out[0].Status())
 	assert.Len(t, w.approvals.opened, 1, "a person's deployment opens no request")
+}
+
+// matchingRule is a policy.ApprovalRules that matches every Deployment
+// with one rule, recording the facts it was asked about.
+type matchingRule struct {
+	rule  *policy.ApprovalRule
+	asked []policy.DeploymentFacts
+}
+
+func (m *matchingRule) MatchDeploymentRule(_ context.Context, _ string, f policy.DeploymentFacts) (*policy.ApprovalRule, error) {
+	m.asked = append(m.asked, f)
+	return m.rule, nil
+}
+
+// A Deployment an approval rule matches waits, whoever requests it, and its
+// request says which rule and why.
+func TestApprovalRuleDeploymentsWaitForApproval(t *testing.T) {
+	w := newWorld(t)
+	rule, err := policy.NewApprovalRule(policy.NewApprovalRuleProps{
+		Scope: policy.OrganizationRuleScope(org), Action: policy.RuleActionDeploymentCreate,
+		EnvironmentTiers: []policy.EnvironmentTier{policy.TierProduction}, Reason: "Production needs a second person",
+		CreatedByPrincipalID: ada.PrincipalID,
+	}, nil)
+	require.NoError(t, err)
+	rules := &matchingRule{rule: rule}
+	svc, err := NewService(append(w.opts, WithAuthorizer(policy.NewAuthorizer(w.authz, nil, rules)))...)
+	require.NoError(t, err)
+
+	out, err := svc.RequestDeployments(ctx, ada, delivery.RequestDeploymentsInput{OrganizationID: org, ReleaseID: w.rel.ID(), TargetIDs: []string{targetID}})
+	require.NoError(t, err)
+	assert.Equal(t, release.DeploymentAwaitingApproval, out[0].Status())
+	facts := policy.DeploymentFacts{
+		WorkspaceID: w.env.WorkspaceID(), ProjectID: w.app.ProjectID(), ApplicationID: w.app.ID(), ReleaseID: w.rel.ID(),
+		TargetID: targetID, EnvironmentID: envID, EnvironmentTier: policy.EnvironmentTier(w.env.Tier()),
+	}
+	assert.Equal(t, []policy.DeploymentFacts{facts}, rules.asked, "the request states the facts rules match on")
+	require.Len(t, w.approvals.opened, 1)
+	opened := w.approvals.opened[0]
+	assert.Equal(t, rule.ID(), opened.Decision.Rule)
+	assert.Equal(t, "Production needs a second person", opened.Decision.Reason)
+	assert.Equal(t, facts, opened.Request.Proposal, "the request that waits is the one the authorizer answered")
 }
 
 // A title longer than an approval request allows is shortened, not refused:

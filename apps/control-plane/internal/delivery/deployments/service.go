@@ -157,8 +157,8 @@ func NewService(opts ...ServiceOption) (delivery.DeploymentService, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &authorized{next: s, authz: s.authz, releases: s.releases,
-		targets: s.targets, applications: s.applications, deployments: s.deployments}, nil
+	return &authorized{next: s, authz: s.authz, releases: s.releases, targets: s.targets,
+		environments: s.environments, applications: s.applications, deployments: s.deployments}, nil
 }
 
 // NewApprovalHandler returns the handler policy calls when a Deployment's
@@ -336,7 +336,7 @@ func (s *service) awaitApproval(ctx context.Context, actor identity.Actor, in de
 	r, err := s.approvals.Open(ctx, policy.OpenApprovalInput{
 		Subject:  deploymentSubject(d),
 		Title:    deploymentTitle(p.application, rel, p.environment, p.target),
-		Request:  deploymentCreateRequest(actor, in, d.EnvironmentID()),
+		Request:  deploymentCreateRequest(actor, in.OrganizationID, deploymentFacts(rel, p.application, p.target, p.environment)),
 		Decision: decision,
 		Requirements: []policy.Requirement{
 			{Permission: delivery.PermissionDeploymentCreate, ResourceID: d.EnvironmentID()},
@@ -372,10 +372,21 @@ func deploymentSubject(d *delivery.Deployment) policy.Subject {
 
 // deploymentCreateRequest is the authorization request for deploying to
 // an Environment. The approval request a Deployment waits for records it.
-func deploymentCreateRequest(actor identity.Actor, in delivery.RequestDeploymentsInput, environmentID string) authorization.Request {
+// deploymentCreateRequest asks to deploy to one Target's Environment. Its
+// proposal is the facts approval rules match on.
+func deploymentCreateRequest(actor identity.Actor, organizationID string, facts policy.DeploymentFacts) authorization.Request {
 	return authorization.Request{
-		Actor: actor, Permission: delivery.PermissionDeploymentCreate, OrganizationID: in.OrganizationID,
-		ResourceID: environmentID, Action: delivery.ActionDeploymentCreate, Proposal: in,
+		Actor: actor, Permission: delivery.PermissionDeploymentCreate, OrganizationID: organizationID,
+		ResourceID: facts.EnvironmentID, Action: delivery.ActionDeploymentCreate, Proposal: facts,
+	}
+}
+
+// deploymentFacts states what policy needs to know about a Deployment of
+// rel to target, whose Environment is env.
+func deploymentFacts(rel *delivery.Release, app *delivery.Application, target *delivery.Target, env *delivery.Environment) policy.DeploymentFacts {
+	return policy.DeploymentFacts{
+		WorkspaceID: env.WorkspaceID(), ProjectID: app.ProjectID(), ApplicationID: app.ID(), ReleaseID: rel.ID(),
+		TargetID: target.ID(), EnvironmentID: env.ID(), EnvironmentTier: policy.EnvironmentTier(env.Tier()),
 	}
 }
 

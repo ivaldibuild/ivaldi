@@ -11,12 +11,14 @@ import (
 
 // authorized asks the authorizer before each operation and passes its
 // decision to next in the context. A Deployment request asks per Target,
-// because each Target's Environment is its own resource.
+// because each Target's Environment is its own resource, with the facts
+// approval rules match on as its proposal.
 type authorized struct {
 	next         delivery.DeploymentService
 	authz        authorization.Authorizer
 	releases     Releases
 	targets      Targets
+	environments Environments
 	applications Applications
 	deployments  delivery.DeploymentRepository
 }
@@ -62,7 +64,11 @@ func (a *authorized) RequestDeployments(ctx context.Context, actor identity.Acto
 		if err != nil {
 			return nil, err
 		}
-		d, err := a.decide(ctx, deploymentCreateRequest(actor, in, target.EnvironmentID()))
+		env, err := a.environments.GetEnvironment(ctx, in.OrganizationID, target.EnvironmentID())
+		if err != nil {
+			return nil, err
+		}
+		d, err := a.decide(ctx, deploymentCreateRequest(actor, in.OrganizationID, deploymentFacts(rel, app, target, env)))
 		if err != nil {
 			return nil, err
 		}

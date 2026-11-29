@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
 	"github.com/ivaldibuild/ivaldi/pkg/release"
 )
 
@@ -26,6 +27,12 @@ func enumTag(t *testing.T, v any, field string) []string {
 func TestSnapshotEnumTagsMatchTheDomain(t *testing.T) {
 	assert.ElementsMatch(t, []Tier{TierDevelopment, TierStaging, TierProduction, TierOther}, toTier(enumTag(t, EnvironmentSnapshot{}, "Tier")))
 	assert.ElementsMatch(t, []Tier{TierDevelopment, TierStaging, TierProduction, TierOther}, toTier(enumTag(t, DeploymentApprovalSummary{}, "EnvironmentTier")))
+	// Approval rules match the tiers policy knows, which must be delivery's.
+	policyTiers := make([]string, len(policy.EnvironmentTiers))
+	for i, tier := range policy.EnvironmentTiers {
+		policyTiers[i] = string(tier)
+	}
+	assert.ElementsMatch(t, []Tier{TierDevelopment, TierStaging, TierProduction, TierOther}, toTier(policyTiers))
 	assert.ElementsMatch(t, []string{string(DeploymentRollout), string(DeploymentRedeploy), string(DeploymentRollback)},
 		enumTag(t, DeploymentApprovalSummary{}, "Reason"))
 	kinds := []string{string(ArtifactContainerImage), string(ArtifactHelmChart), string(ArtifactArchive)}

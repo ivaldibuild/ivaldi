@@ -1,17 +1,22 @@
 // Package policy is the control plane's policy capability: the governance
 // rules Organizations author about what work may happen (ADR 0003).
 //
-// So far it holds one kind of rule, setting locks: an Organization can lock
-// a setting key for all its Workspaces and Projects, and a Workspace for its
-// Projects (docs/design/workspace-data-model.md). The workspace capability
-// reads them through workspace.LockSource, which NewLockSource implements,
-// to refuse changes below a lock and to resolve locked values. There is no
-// evaluation engine and no approval workflow yet; pkg/policy stays empty
-// until there is.
+// It holds two kinds of rule Organizations write. Setting locks: an
+// Organization can lock a setting key for all its Workspaces and Projects,
+// and a Workspace for its Projects (docs/design/workspace-data-model.md).
+// The workspace capability reads them through workspace.LockSource, which
+// NewLockSource implements, to refuse changes below a lock and to resolve
+// locked values. Approval rules: an Organization or a Workspace makes
+// Deployments to matching Environments wait for a person's approval
+// (docs/design/approval-rules.md, ADR 0019). It also holds approval
+// requests, and the built-in rules the single authorizer applies after IAM
+// (NewAuthorizer). There is no evaluation engine yet; pkg/policy stays
+// empty until there is.
 //
 // This package holds the domain types and the repository and service
-// interfaces. The service lives in the locks sub-package, with its HTTP
-// API, and the PostgreSQL repository in postgres. Domain objects are the
+// interfaces. The services live in the locks, approvalrules, and approvals
+// sub-packages, each with its HTTP API, and the PostgreSQL repositories in
+// postgres. Domain objects are the
 // only way to change domain state: their fields are unexported, they are
 // created with New functions that apply the creation rules, and repositories
 // rebuild stored ones with the same functions.
@@ -30,6 +35,7 @@ import (
 func init() {
 	id.MustRegister(SettingLock{}.Prefix(), "policy.SettingLock")
 	id.MustRegister(ApprovalRequest{}.Prefix(), "policy.ApprovalRequest")
+	id.MustRegister(ApprovalRule{}.Prefix(), "policy.ApprovalRule")
 }
 
 // newRoot returns an aggregate's identity: storedID, a stored row's ID given

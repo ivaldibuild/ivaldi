@@ -61,6 +61,90 @@ type SettingLockInput struct {
 	Key   string
 }
 
+// ApprovalRuleRepository persists and retrieves approval rules, and nothing
+// more. Every method is scoped to an Organization and returns ErrNotFound
+// when no row matches.
+type ApprovalRuleRepository interface {
+	CreateApprovalRule(ctx context.Context, r *ApprovalRule) error
+	// UpdateApprovalRule writes what r.Snapshot() holds.
+	UpdateApprovalRule(ctx context.Context, r *ApprovalRule) error
+	GetApprovalRule(ctx context.Context, organizationID, ruleID string) (*ApprovalRule, error)
+	// GetApprovalRuleForUpdate is GetApprovalRule that also locks the row
+	// until the transaction ends.
+	GetApprovalRuleForUpdate(ctx context.Context, organizationID, ruleID string) (*ApprovalRule, error)
+	// ListApprovalRules lists the rules in effect at a level, oldest first
+	// unless the page says otherwise.
+	ListApprovalRules(ctx context.Context, q ListApprovalRulesQuery) (*pagination.Result[*ApprovalRule], error)
+}
+
+// ListApprovalRulesQuery lists the rules in effect at a level: the
+// Organization's and, when WorkspaceID is set, that Workspace's.
+type ListApprovalRulesQuery struct {
+	OrganizationID  string
+	WorkspaceID     string
+	IncludeArchived bool
+	Page            pagination.Query
+}
+
+// Scope is the level whose rules are listed.
+func (q ListApprovalRulesQuery) Scope() RuleScope {
+	return RuleScope{OrganizationID: q.OrganizationID, WorkspaceID: q.WorkspaceID}
+}
+
+// RuleEnvironment is what policy needs to know about an Environment a rule
+// names.
+type RuleEnvironment struct {
+	ID          string
+	WorkspaceID string
+	Tier        EnvironmentTier
+	Archived    bool
+}
+
+// Environments looks up Environments in the delivery capability, without
+// authorizing, so a rule names only Environments in its scope. It returns
+// ErrNotFound for an Environment not in the Organization.
+// delivery.NewRuleEnvironments implements it.
+type Environments interface {
+	LookupRuleEnvironment(ctx context.Context, organizationID, environmentID string) (*RuleEnvironment, error)
+}
+
+// ApprovalRuleService manages approval rules on behalf of an actor. The
+// approvalrules sub-package implements it, and serves it over HTTP. Its
+// constructor returns the service wrapped in an authorizing layer, so the
+// interface is the only way in.
+type ApprovalRuleService interface {
+	// ListApprovalRules lists the rules in effect at a level: an
+	// Organization's, or a Workspace's and its Organization's.
+	ListApprovalRules(ctx context.Context, actor identity.Actor, q ListApprovalRulesQuery) (*pagination.Result[*ApprovalRule], error)
+	GetApprovalRule(ctx context.Context, actor identity.Actor, organizationID, ruleID string) (*ApprovalRule, error)
+	// CreateApprovalRule creates a rule at an Organization or an active
+	// Workspace, naming only active Environments in its scope.
+	CreateApprovalRule(ctx context.Context, actor identity.Actor, in CreateApprovalRuleInput) (*ApprovalRule, error)
+	// UpdateApprovalRule changes an active rule's tiers, Environments, or
+	// reason. Environments it adds must be active and in its scope.
+	UpdateApprovalRule(ctx context.Context, actor identity.Actor, in UpdateApprovalRuleInput) (*ApprovalRule, error)
+	// ArchiveApprovalRule stops a rule from matching, and RestoreApprovalRule
+	// undoes it. Neither changes a decision already made.
+	ArchiveApprovalRule(ctx context.Context, actor identity.Actor, organizationID, ruleID string) (*ApprovalRule, error)
+	RestoreApprovalRule(ctx context.Context, actor identity.Actor, organizationID, ruleID string) (*ApprovalRule, error)
+}
+
+// CreateApprovalRuleInput describes a rule to create.
+type CreateApprovalRuleInput struct {
+	Scope            RuleScope
+	Action           RuleAction
+	EnvironmentTiers []EnvironmentTier
+	EnvironmentIDs   []string
+	Reason           string
+}
+
+// UpdateApprovalRuleInput changes a rule. A nil field is left as it is.
+type UpdateApprovalRuleInput struct {
+	OrganizationID string
+	RuleID         string
+	UpdateApprovalRuleProps
+}
+
 // ApprovalRequestRepository persists and retrieves approval requests with
 // their requirements, and nothing more. Every method is scoped to an
 // Organization and returns ErrNotFound when no row matches.

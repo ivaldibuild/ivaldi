@@ -24,6 +24,22 @@ const (
 	// so IAM checks the decider holds them.
 	ActionApprovalApprove = "approval.approve"
 	ActionApprovalReject  = "approval.reject"
+
+	ActionApprovalRuleList    = "approval_rule.list"
+	ActionApprovalRuleRead    = "approval_rule.read"
+	ActionApprovalRuleCreate  = "approval_rule.create"
+	ActionApprovalRuleUpdate  = "approval_rule.update"
+	ActionApprovalRuleArchive = "approval_rule.archive"
+	ActionApprovalRuleRestore = "approval_rule.restore"
+)
+
+// Limits on approval rules.
+const (
+	// MaxApprovalRuleReasonLength is the most characters a rule's reason
+	// may have.
+	MaxApprovalRuleReasonLength = 500
+	// MaxApprovalRuleEnvironments is the most Environments a rule may name.
+	MaxApprovalRuleEnvironments = 100
 )
 
 // Built-in rules policy applies, named in the decisions they make.
@@ -35,7 +51,8 @@ const (
 	// requests wait for a person's approval (ADR 0007).
 	RuleAgentSessionDeployment = "builtin.agent_session_deployment"
 	// RuleAgentSessionAdministration refuses agent Sessions the permissions
-	// in agentSessionAdministration, whatever their delegator holds.
+	// in agentSessionAdministration and the actions in
+	// agentSessionAdministrationActions, whatever their delegator holds.
 	RuleAgentSessionAdministration = "builtin.agent_session_administration"
 )
 
@@ -66,10 +83,22 @@ var agentSessionAdministration = map[string]bool{
 	"cluster.manage":           true,
 }
 
+// agentSessionAdministrationActions holds the actions no agent Session may
+// take, for permissions it may otherwise use. An approval rule decides what
+// waits for a person, so a Session could otherwise remove the rule its own
+// work, or its delegator's, would wait for.
+var agentSessionAdministrationActions = map[string]bool{
+	ActionApprovalRuleCreate:  true,
+	ActionApprovalRuleUpdate:  true,
+	ActionApprovalRuleArchive: true,
+	ActionApprovalRuleRestore: true,
+}
+
 // Aggregate types name the domain objects that raise events.
 const (
 	AggregateSettingLock     = "policy.SettingLock"
 	AggregateApprovalRequest = "policy.ApprovalRequest"
+	AggregateApprovalRule    = "policy.ApprovalRule"
 )
 
 // Audit event types this capability emits.
@@ -81,4 +110,9 @@ const (
 	EventApprovalRequestApproved  = "approval_request.approved"
 	EventApprovalRequestRejected  = "approval_request.rejected"
 	EventApprovalRequestCancelled = "approval_request.cancelled"
+
+	EventApprovalRuleCreated  = "approval_rule.created"
+	EventApprovalRuleUpdated  = "approval_rule.updated"
+	EventApprovalRuleArchived = "approval_rule.archived"
+	EventApprovalRuleRestored = "approval_rule.restored"
 )

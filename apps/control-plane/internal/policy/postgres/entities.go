@@ -58,3 +58,20 @@ type approvalRequirementEntity struct {
 }
 
 func (approvalRequirementEntity) TableName() string { return "policy.approval_requirements" }
+
+type approvalRuleEntity struct {
+	ID                    string             `gorm:"column:id;primaryKey"`
+	OrganizationID        string             `gorm:"column:organization_id"`
+	WorkspaceID           *string            `gorm:"column:workspace_id"`
+	Action                string             `gorm:"column:action"`
+	EnvironmentTiers      database.TextArray `gorm:"column:environment_tiers"`
+	EnvironmentIDs        database.TextArray `gorm:"column:environment_ids"`
+	Reason                string             `gorm:"column:reason"`
+	CreatedByPrincipalID  string             `gorm:"column:created_by_principal_id"`
+	CreatedAt             time.Time          `gorm:"column:created_at;autoCreateTime:false"`
+	UpdatedAt             time.Time          `gorm:"column:updated_at;autoUpdateTime:false"`
+	ArchivedAt            *time.Time         `gorm:"column:archived_at"`
+	ArchivedByPrincipalID *string            `gorm:"column:archived_by_principal_id"`
+}
+
+func (approvalRuleEntity) TableName() string { return "policy.approval_rules" }

@@ -78,6 +78,10 @@ func TestAuthorizerAgentSessionRules(t *testing.T) {
 		{"nor mint API tokens", agent, "service_account.manage", "api_token.create", authorization.OutcomeDeny, RuleAgentSessionAdministration},
 		{"nor enrol a Cluster's agent", agent, "cluster.manage", "cluster.create_enrolment", authorization.OutcomeDeny, RuleAgentSessionAdministration},
 		{"a person can", ada, "grant.manage", "grant.create", authorization.OutcomeAllow, ""},
+		{"an agent session cannot archive an approval rule", agent, PermissionPolicyManage, ActionApprovalRuleArchive, authorization.OutcomeDeny, RuleAgentSessionAdministration},
+		{"nor create one", agent, PermissionPolicyManage, ActionApprovalRuleCreate, authorization.OutcomeDeny, RuleAgentSessionAdministration},
+		{"but can list them", agent, PermissionPolicyRead, ActionApprovalRuleList, authorization.OutcomeAllow, ""},
+		{"a person can archive one", ada, PermissionPolicyManage, ActionApprovalRuleArchive, authorization.OutcomeAllow, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

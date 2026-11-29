@@ -104,6 +104,14 @@ func TestSnapshotJSONKeys(t *testing.T) {
 		{ApprovalRequestApproved{}, []string{"approval_request"}},
 		{ApprovalRequestRejected{}, []string{"approval_request"}},
 		{ApprovalRequestCancelled{}, []string{"approval_request"}},
+		{ApprovalRuleSnapshot{}, []string{
+			"id", "organization_id", "workspace_id", "level", "action", "environment_tiers", "environment_ids", "reason",
+			"created_by_principal_id", "created_at", "updated_at", "archived_at", "archived_by_principal_id",
+		}},
+		{ApprovalRuleCreated{}, []string{"approval_rule"}},
+		{ApprovalRuleUpdated{}, []string{"approval_rule"}},
+		{ApprovalRuleArchived{}, []string{"approval_rule"}},
+		{ApprovalRuleRestored{}, []string{"approval_rule"}},
 	}
 	for _, tt := range tests {
 		b, err := json.Marshal(tt.value)

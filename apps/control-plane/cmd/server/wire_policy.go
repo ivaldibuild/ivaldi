@@ -5,6 +5,7 @@ import (
 	deliverypg "github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/postgres"
 	iampg "github.com/ivaldibuild/ivaldi-control-plane/internal/iam/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/approvalrules"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/approvals"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/locks"
 	policypg "github.com/ivaldibuild/ivaldi-control-plane/internal/policy/postgres"
@@ -45,6 +46,29 @@ func (a *app) wireSettings() error {
 		return err
 	}
 	a.services.settingLocks = lockSvc
+	return nil
+}
+
+// wireApprovalRules serves the approval rules Organizations and Workspaces
+// write. Delivery tells it about the Environments a rule names.
+func (a *app) wireApprovalRules() error {
+	environments, err := delivery.NewRuleEnvironments(deliverypg.NewEnvironmentRepository(a.db))
+	if err != nil {
+		return err
+	}
+	svc, err := approvalrules.NewApprovalRuleService(
+		approvalrules.WithApprovalRuleRepo(policypg.NewApprovalRuleRepository(a.db)),
+		approvalrules.WithEnvironments(environments),
+		approvalrules.WithWorkspaces(workspace.NewLookups(workspacepg.NewRepository(a.db))),
+		approvalrules.WithAuthorizer(a.authz),
+		approvalrules.WithTransactor(a.tx),
+		approvalrules.WithOutboxRecorder(a.outbox),
+		approvalrules.WithAuditRecorder(a.audit),
+	)
+	if err != nil {
+		return err
+	}
+	a.services.approvalRules = svc
 	return nil
 }
 

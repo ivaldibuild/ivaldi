@@ -65,11 +65,11 @@ The deploy sheet (`GET /v1/releases/{id}/changes?target_id=`) gains an `approval
 The rules have their own API, under `policy.read` and `policy.manage` on the rule's level (the Organization, or the Workspace):
 
 - `GET /v1/approval-rules?workspace_id=`: a Workspace's rules and its Organization's. Without `workspace_id`, the Organization's.
-- `POST /v1/approval-rules`: creates a rule with `workspace_id` (omitted for an Organization rule), `action`, `environment_tiers`, `environment_ids`, and `reason`. Policy checks each Environment through `policy.EnvironmentLookup`, which delivery implements: the Environment must exist, be active, and belong to the rule's Workspace or Organization.
+- `POST /v1/approval-rules`: creates a rule with `workspace_id` (omitted for an Organization rule), `action`, `environment_tiers`, `environment_ids`, and `reason`. Policy checks each Environment through `policy.Environments`, which delivery implements (`delivery.NewRuleEnvironments`): the Environment must exist, be active, and belong to the rule's Workspace or Organization. A change checks only the Environments it adds, so a rule whose Environment was archived since can still be changed.
 - `GET`, `PATCH /v1/approval-rules/{id}`: reads or changes a rule's tiers, Environments, and reason. The action and level cannot change.
 - `POST /v1/approval-rules/{id}/archive` and `/restore`.
 
-Each change records an audit record (`approval_rule.created`, `.changed`, `.archived`, `.restored`) and an event (`policy.v1.approval_rule.*`) with the rule's snapshot.
+Each change records an audit record (`approval_rule.created`, `.updated`, `.archived`, `.restored`) and an event (`policy.v1.approval_rule.*`) with the rule's snapshot.
 
 ### In the web app
 
@@ -88,7 +88,7 @@ Each change records an audit record (`approval_rule.created`, `.changed`, `.arch
 
 ## Building it
 
-1. **Rules in policy.** The `ApprovalRule` domain type and its events, the migration, the repository, and the service and HTTP API in `policy/approvalrules`. Also `policy.EnvironmentLookup` and delivery's implementation of it, the approval-rule actions in `builtin.agent_session_administration`, and `make openapi`.
+1. **Rules in policy.** The `ApprovalRule` domain type and its events, the migration, the repository, and the service and HTTP API in `policy/approvalrules`. Also `policy.Environments` and delivery's implementation of it, the approval-rule actions in `builtin.agent_session_administration`, and `make openapi`.
 2. **Evaluation.** `policy.DeploymentFacts`, which delivery's wrapper passes. `policy.NewAuthorizer` matching rules for `deployment.create`. Tests cover:
    - a user's Deployment to production waits;
    - another user approves it;

@@ -80,6 +80,23 @@
     </p>
   </div>
 
+  <div class="flex flex-col gap-1 md:col-span-2">
+    <label class="flex items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        class="accent-primary size-4"
+        [attr.aria-describedby]="idFor('rollbacks-hint')"
+        [checked]="exemptRollbacks()"
+        (change)="setExemptRollbacks($event)"
+      />
+      Let rollbacks to the previous Release start without approval
+    </label>
+    <p class="text-muted-foreground text-[13px]" [id]="idFor('rollbacks-hint')">
+      Only a rollback to the Release that ran just before the current one, with the variables and
+      secret versions it ran with. Rollbacks by agent Sessions still wait for a person.
+    </p>
+  </div>
+
   <div class="flex flex-wrap gap-2 md:col-span-2">
     <button hlmBtn type="submit" [disabled]="status.saving()">
       @if (status.saving()) {

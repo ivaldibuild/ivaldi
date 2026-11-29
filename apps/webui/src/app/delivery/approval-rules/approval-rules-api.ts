@@ -7,6 +7,7 @@ export interface ApprovalRuleFields {
   environment_tiers: Tier[];
   environment_ids: string[];
   reason: string;
+  exempt_rollbacks: boolean;
 }
 
 /**

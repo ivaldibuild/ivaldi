@@ -164,8 +164,8 @@ func NewService(opts ...ServiceOption) (delivery.DeploymentService, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &authorized{next: s, authz: s.authz, releases: s.releases, targets: s.targets,
-		environments: s.environments, applications: s.applications, deployments: s.deployments}, nil
+	return &authorized{next: s, facts: s, authz: s.authz, releases: s.releases, targets: s.targets,
+		applications: s.applications, deployments: s.deployments}, nil
 }
 
 // NewApprovalHandler returns the handler policy calls when a Deployment's
@@ -272,6 +272,19 @@ func (s *service) RequestDeployments(ctx context.Context, actor identity.Actor, 
 			if !ok {
 				return change.ErrUnauthorized
 			}
+			facts, err := s.factsOf(ctx, rel, plan, in.SecretsLatest)
+			if err != nil {
+				return err
+			}
+			// The decision holds only for the facts it was made on. A
+			// Deployment that finished on the Target meanwhile can turn a
+			// rollback to the previous Release into something a rule does
+			// not exempt, so the request is refused rather than let through.
+			if authorized, ok := authorizedFacts(ctx, targetID); !ok {
+				return change.ErrUnauthorized
+			} else if authorized != facts {
+				return fmt.Errorf("%w: target %s changed while the deployment was authorized; request it again", delivery.ErrConflict, targetID)
+			}
 			status := release.DeploymentApplying
 			if decision.Outcome == authorization.OutcomeRequiresApproval {
 				status = release.DeploymentAwaitingApproval
@@ -305,7 +318,7 @@ func (s *service) RequestDeployments(ctx context.Context, actor identity.Actor, 
 			}
 			dctx := authorization.WithDecision(ctx, d.ID(), decision)
 			if status == release.DeploymentAwaitingApproval {
-				if err := s.awaitApproval(dctx, actor, in, rel, plan, d, decision); err != nil {
+				if err := s.awaitApproval(dctx, actor, in, rel, plan, d, facts, decision); err != nil {
 					return err
 				}
 			}
@@ -339,12 +352,12 @@ func (s *service) RequestDeployments(ctx context.Context, actor identity.Actor, 
 // did: deployment.create on the Environment and application.read on the
 // Project, where the request is also read.
 func (s *service) awaitApproval(ctx context.Context, actor identity.Actor, in delivery.RequestDeploymentsInput,
-	rel *delivery.Release, p *plan, d *delivery.Deployment, decision authorization.Decision) error {
+	rel *delivery.Release, p *plan, d *delivery.Deployment, facts policy.DeploymentFacts, decision authorization.Decision) error {
 	projectID := p.application.ProjectID()
 	r, err := s.approvals.Open(ctx, policy.OpenApprovalInput{
 		Subject:  deploymentSubject(d),
 		Title:    deploymentTitle(p.application, rel, p.environment, p.target),
-		Request:  deploymentCreateRequest(actor, in.OrganizationID, deploymentFacts(rel, p.application, p.target, p.environment)),
+		Request:  deploymentCreateRequest(actor, in.OrganizationID, facts),
 		Decision: decision,
 		Requirements: []policy.Requirement{
 			{Permission: delivery.PermissionDeploymentCreate, ResourceID: d.EnvironmentID()},
@@ -391,11 +404,76 @@ func deploymentCreateRequest(actor identity.Actor, organizationID string, facts 
 
 // deploymentFacts states what policy needs to know about a Deployment of
 // rel to target, whose Environment is env.
-func deploymentFacts(rel *delivery.Release, app *delivery.Application, target *delivery.Target, env *delivery.Environment) policy.DeploymentFacts {
+func deploymentFacts(rel *delivery.Release, app *delivery.Application, target *delivery.Target, env *delivery.Environment, rollback bool) policy.DeploymentFacts {
 	return policy.DeploymentFacts{
 		WorkspaceID: env.WorkspaceID(), ProjectID: app.ProjectID(), ApplicationID: app.ID(), ReleaseID: rel.ID(),
 		TargetID: target.ID(), EnvironmentID: env.ID(), EnvironmentTier: policy.EnvironmentTier(env.Tier()),
+		Rollback: rollback,
 	}
+}
+
+// factsOf states the facts of the Deployment a plan would request.
+func (s *service) factsOf(ctx context.Context, rel *delivery.Release, p *plan, secretsLatest bool) (policy.DeploymentFacts, error) {
+	rollback, err := s.rollsBackToPrevious(ctx, rel, p.placement, p.reason, p.restores, secretsLatest)
+	if err != nil {
+		return policy.DeploymentFacts{}, err
+	}
+	return deploymentFacts(rel, p.application, p.target, p.environment, rollback), nil
+}
+
+// deploymentFactsFor states the facts of a Deployment of rel to the Target
+// requested now, from the records the deploy plan reads, without checking
+// the plan. The authorization wrapper asks before the request runs.
+func (s *service) deploymentFactsFor(ctx context.Context, organizationID string, rel *delivery.Release, targetID string, secretsLatest bool) (policy.DeploymentFacts, error) {
+	target, err := s.targets.GetTarget(ctx, organizationID, targetID)
+	if err != nil {
+		return policy.DeploymentFacts{}, err
+	}
+	env, err := s.environments.GetEnvironment(ctx, organizationID, target.EnvironmentID())
+	if err != nil {
+		return policy.DeploymentFacts{}, err
+	}
+	app, err := s.applications.GetApplication(ctx, organizationID, rel.ApplicationID())
+	if err != nil {
+		return policy.DeploymentFacts{}, err
+	}
+	placement, err := s.applications.GetPlacement(ctx, organizationID, rel.ApplicationID(), targetID)
+	if errors.Is(err, delivery.ErrNotFound) {
+		placement, err = nil, nil
+	}
+	if err != nil {
+		return policy.DeploymentFacts{}, err
+	}
+	p := &plan{target: target, environment: env, application: app, placement: placement}
+	if p.reason, p.restores, err = s.reasonFor(ctx, rel, placement, targetID); err != nil {
+		return policy.DeploymentFacts{}, err
+	}
+	return s.factsOf(ctx, rel, p, secretsLatest)
+}
+
+// rollsBackToPrevious says whether a Deployment of rel, for the reason
+// given and restoring the Deployment given, rolls the Target back to the
+// Release that ran there just before the current one, replaying the
+// Deployment Ivaldi ran then with its variables and secret versions: what
+// a rule that exempts rollbacks lets start without approval. One asked to
+// read the latest secrets does not replay it.
+func (s *service) rollsBackToPrevious(ctx context.Context, rel *delivery.Release, placement *delivery.Placement,
+	reason delivery.DeploymentReason, restores *delivery.Deployment, secretsLatest bool) (bool, error) {
+	if reason != delivery.DeploymentRollback || restores == nil || secretsLatest || placement == nil {
+		return false, nil
+	}
+	current := placement.CurrentReleaseID()
+	if current == nil {
+		return false, nil
+	}
+	previous, err := s.deployments.GetPreviousSucceededDeployment(ctx, rel.OrganizationID(), rel.ApplicationID(), placement.TargetID(), *current)
+	if errors.Is(err, delivery.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return previous.ReleaseID() == rel.ID(), nil
 }
 
 func (s *service) GetDeployment(ctx context.Context, _ identity.Actor, organizationID, deploymentID string) (*delivery.DeploymentDetail, error) {
@@ -1849,7 +1927,7 @@ func (s *service) Observe(ctx context.Context, actor identity.Actor, in delivery
 		findings := position.findings()
 		// An observed Deployment has no requester, so it matches the rules
 		// on its Environment alone.
-		rule, err := s.rules.MatchDeploymentRule(ctx, in.OrganizationID, deploymentFacts(rel, app, target, env))
+		rule, err := s.rules.MatchDeploymentRule(ctx, in.OrganizationID, deploymentFacts(rel, app, target, env, false))
 		if err != nil {
 			return err
 		}

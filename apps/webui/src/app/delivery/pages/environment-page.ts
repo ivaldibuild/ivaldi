@@ -145,6 +145,7 @@ export class EnvironmentPage {
           environment_tiers: [],
           environment_ids: [environment.id],
           reason: '',
+          exempt_rollbacks: false,
         }),
       ))
     ) {

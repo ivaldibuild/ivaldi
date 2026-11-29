@@ -38,6 +38,7 @@ type CreateApprovalRuleRequest struct {
 		EnvironmentTiers []string `json:"environment_tiers,omitempty" required:"false" enum:"development,staging,production,other" doc:"The tiers of the Environments it matches"`
 		EnvironmentIDs   []string `json:"environment_ids,omitempty" required:"false" maxItems:"100" doc:"The Environments it matches, in its Workspace or Organization"`
 		Reason           string   `json:"reason,omitempty" required:"false" maxLength:"500" doc:"What approvers and requesters are shown, such as why the Environment needs a second person"`
+		ExemptRollbacks  bool     `json:"exempt_rollbacks,omitempty" required:"false" doc:"Let a rollback to the Release that ran on the Target just before the current one start without approval, when it replays what that Release ran there. Agent Sessions' Deployments still wait."`
 	}
 }
 
@@ -45,7 +46,7 @@ func (r *CreateApprovalRuleRequest) input(organizationID string) policy.CreateAp
 	return policy.CreateApprovalRuleInput{
 		Scope:  policy.RuleScope{OrganizationID: organizationID, WorkspaceID: r.Body.WorkspaceID},
 		Action: policy.RuleAction(r.Body.Action), EnvironmentTiers: tiers(r.Body.EnvironmentTiers),
-		EnvironmentIDs: r.Body.EnvironmentIDs, Reason: r.Body.Reason,
+		EnvironmentIDs: r.Body.EnvironmentIDs, Reason: r.Body.Reason, ExemptRollbacks: r.Body.ExemptRollbacks,
 	}
 }
 
@@ -55,6 +56,7 @@ type UpdateApprovalRuleRequest struct {
 		EnvironmentTiers *[]string `json:"environment_tiers,omitempty" required:"false" enum:"development,staging,production,other" doc:"The tiers it matches, replacing the list"`
 		EnvironmentIDs   *[]string `json:"environment_ids,omitempty" required:"false" maxItems:"100" doc:"The Environments it matches, replacing the list"`
 		Reason           *string   `json:"reason,omitempty" required:"false" maxLength:"500" doc:"New reason; empty clears it"`
+		ExemptRollbacks  *bool     `json:"exempt_rollbacks,omitempty" required:"false" doc:"Whether a rollback to the previous Release starts without approval"`
 	}
 }
 
@@ -66,6 +68,7 @@ func (r *UpdateApprovalRuleRequest) input(organizationID string) policy.UpdateAp
 	}
 	in.EnvironmentIDs = r.Body.EnvironmentIDs
 	in.Reason = r.Body.Reason
+	in.ExemptRollbacks = r.Body.ExemptRollbacks
 	return in
 }
 

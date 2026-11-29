@@ -48,6 +48,11 @@ type DeploymentRepository interface {
 	// the Target that reached healthy, executed or observed, or ErrNotFound:
 	// what a rollback to the Release replays.
 	GetLastSucceededDeployment(ctx context.Context, organizationID, releaseID, targetID string) (*Deployment, error)
+	// GetPreviousSucceededDeployment returns the Application's latest
+	// Deployment to the Target that reached healthy with a Release other
+	// than currentReleaseID, executed or observed, or ErrNotFound: what ran
+	// there before the current Release.
+	GetPreviousSucceededDeployment(ctx context.Context, organizationID, applicationID, targetID, currentReleaseID string) (*Deployment, error)
 	// AppendDeploymentEvent inserts the event unless a report with the same
 	// ID is already stored, and reports whether it inserted it.
 	AppendDeploymentEvent(ctx context.Context, event *DeploymentEvent) (bool, error)
@@ -147,9 +152,13 @@ type ReleaseChanges struct {
 
 // DeploymentApproval is the authorizer's answer to a Deployment not yet
 // requested: whether it would wait for approval, and if so the rule that
-// would make it wait and why. It is a preview, not a check.
+// would make it wait and why. Exempt says a rule matched but lets it start
+// at once, since it rolls back to the previous Release; Rule then names
+// that rule. It is a preview, not a check, and assumes the request keeps
+// the secret versions a rollback replays.
 type DeploymentApproval struct {
 	Required bool   `json:"required"`
+	Exempt   bool   `json:"exempt"`
 	Rule     string `json:"rule"`
 	Reason   string `json:"reason"`
 }

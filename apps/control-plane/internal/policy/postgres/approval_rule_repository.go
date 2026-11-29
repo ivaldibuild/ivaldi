@@ -116,7 +116,9 @@ func (r *approvalRuleRepository) MatchDeploymentRule(ctx context.Context, organi
 		Where("organization_id = ? AND action = ? AND archived_at IS NULL", organizationID, string(policy.RuleActionDeploymentCreate)).
 		Where("(workspace_id IS NULL OR workspace_id = ?)", f.WorkspaceID).
 		Where("(? = ANY(environment_tiers) OR ? = ANY(environment_ids))", string(f.EnvironmentTier), f.EnvironmentID).
-		Order("workspace_id IS NOT NULL, created_at, id").
+		// A rule that would exempt the Deployment comes after every rule
+		// that makes it wait.
+		Order(clause.OrderBy{Expression: clause.Expr{SQL: "(exempt_rollbacks AND ?::boolean), workspace_id IS NOT NULL, created_at, id", Vars: []any{f.Rollback}}}).
 		Take(&e).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil

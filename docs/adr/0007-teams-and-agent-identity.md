@@ -93,7 +93,7 @@ Team and Agent are added to the domain vocabulary in `AGENTS.md`. Agent is alrea
 ## Open questions
 
 - **What may start an autonomous Session.** Which triggers are allowed (incident events, schedules, Work Item assignment), and who may configure them?
-- **Emergency rollback.** Should there be a narrow exception, for example rolling back to the previous healthy Release in an Environment, if policy allows it explicitly? Or should the human approval stay absolute?
+- **Emergency rollback.** Should there be a narrow exception, for example rolling back to the previous healthy Release in an Environment, if policy allows it explicitly? Or should the human approval stay absolute? *Settled in the [approval rules design](../design/approval-rules.md): it stays absolute for agent Sessions. An Organization's approval rule may let people's and service accounts' rollbacks to the previous Release start at once, but never a Session's.*
 - **Approval routing.** Approvals go to the owning Team of the thing being shipped, such as the Application. If no one approves in time, should the request expire or escalate?
 - **Shared ownership.** Is one owning Team per Application enough, or are co-owners or a separate on-call Team needed?
 - **Team scope.** Teams belong to the Organization here, so one Team can own Applications in several Workspaces. Do some customers need Workspace-scoped Teams?

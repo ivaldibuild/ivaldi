@@ -127,7 +127,7 @@ func (s *service) GetApprovalRule(ctx context.Context, _ identity.Actor, organiz
 func (s *service) CreateApprovalRule(ctx context.Context, actor identity.Actor, in policy.CreateApprovalRuleInput) (*policy.ApprovalRule, error) {
 	rule, err := policy.NewApprovalRule(policy.NewApprovalRuleProps{
 		Scope: in.Scope, Action: in.Action, EnvironmentTiers: in.EnvironmentTiers, EnvironmentIDs: in.EnvironmentIDs,
-		Reason: in.Reason, CreatedByPrincipalID: actor.PrincipalID,
+		Reason: in.Reason, ExemptRollbacks: in.ExemptRollbacks, CreatedByPrincipalID: actor.PrincipalID,
 	}, nil)
 	if err != nil {
 		return nil, err

@@ -6,7 +6,7 @@ An approval rule makes Deployments to some Environments wait until a person appr
 
 - It matches Environments by tier (`development`, `staging`, `production`, or `other`), by ID, or both. A tier also covers Environments added later.
 - An Organization's rule applies in every Workspace. A Workspace's rule applies only to its own Environments.
-- Every Deployment it matches waits, whoever requests it: people, service accounts, and agent Sessions. That includes rollouts, redeploys, and rollbacks.
+- Every Deployment it matches waits, whoever requests it: people, service accounts, and agent Sessions. That includes rollouts, redeploys, and rollbacks, unless the rule exempts rollbacks (below).
 - A rule never lets anyone deploy who couldn't otherwise. Who may deploy at all is up to their grants.
 - The waiting Deployment needs one approval from a human user. That user must hold the access the Deployment needs, and must not be its requester or the person whose agent Session asked. The people who could approve it are notified ([notifications](notifications.md)).
 - Changing or archiving a rule affects only Deployments requested afterwards. One already waiting keeps waiting until it is decided or cancelled.
@@ -29,6 +29,18 @@ curl -X POST "$IVALDI_URL/v1/approval-rules" \
 Add `"workspace_id"` to make it a Workspace's rule.
 
 Managing a rule needs `policy.manage` at its level: on the Organization for an Organization rule, and on the Workspace for a Workspace rule. Owners and admins hold it, so a Workspace admin can't change or archive an Organization's rules. Agent Sessions can't manage rules at all.
+
+## Letting rollbacks to the previous Release start at once
+
+During an incident, waiting for a second person can cost more than the rollback risks. A rule with **Let rollbacks to the previous Release start without approval** on (`"exempt_rollbacks": true` in the API) lets a rollback start at once when all of these hold:
+
+- it goes to the Release that ran on the Target just before the current one;
+- that Release was healthy there;
+- it brings back the variables and secret versions it last ran with there. A rollback that asks for the latest secrets (`"secrets": "latest"`) waits.
+
+Everything else the rule matches still waits, including a rollback to an older Release. So does every rollback an agent Session asks for: an autonomous Agent can prepare a rollback, but a person approves it ([ADR 0007](../adr/0007-teams-and-agent-identity.md)). If several rules match, the Deployment waits unless every one of them exempts rollbacks.
+
+The deploy page says when a rollback will start without approval. Its decision names the rule that exempted it, so the audit trail shows the rule applied.
 
 ## Deployments made outside Ivaldi
 

@@ -67,6 +67,7 @@ type approvalRuleEntity struct {
 	EnvironmentTiers      database.TextArray `gorm:"column:environment_tiers"`
 	EnvironmentIDs        database.TextArray `gorm:"column:environment_ids"`
 	Reason                string             `gorm:"column:reason"`
+	ExemptRollbacks       bool               `gorm:"column:exempt_rollbacks"`
 	CreatedByPrincipalID  string             `gorm:"column:created_by_principal_id"`
 	CreatedAt             time.Time          `gorm:"column:created_at;autoCreateTime:false"`
 	UpdatedAt             time.Time          `gorm:"column:updated_at;autoUpdateTime:false"`

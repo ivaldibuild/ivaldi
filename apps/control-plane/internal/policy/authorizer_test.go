@@ -18,16 +18,21 @@ func (o iamAnswer) Authorize(context.Context, authorization.Request) (authorizat
 }
 
 // ruleList is an in-memory ApprovalRules over rules in the order the
-// repository reads them.
+// repository reads them, rules that exempt the Deployment last.
 type ruleList []*ApprovalRule
 
 func (l ruleList) MatchDeploymentRule(_ context.Context, _ string, f DeploymentFacts) (*ApprovalRule, error) {
+	var exempting *ApprovalRule
 	for _, r := range l {
-		if r.Matches(RuleActionDeploymentCreate, f) {
+		switch {
+		case !r.Matches(RuleActionDeploymentCreate, f):
+		case !r.Exempts(f):
 			return r, nil
+		case exempting == nil:
+			exempting = r
 		}
 	}
-	return nil, nil
+	return exempting, nil
 }
 
 type requestReader struct{ r *ApprovalRequest }
@@ -153,4 +158,31 @@ func TestAuthorizerApprovalRules(t *testing.T) {
 		Actor: ada, Permission: "deployment.create", Action: "deployment.create", OrganizationID: "org_a", ResourceID: "env_staging", Proposal: prod,
 	})
 	assert.Error(t, err, "facts about another environment are refused")
+
+	t.Run("a rollback to the previous release", func(t *testing.T) {
+		rollback := prod
+		rollback.Rollback = true
+		lenient := newTestRule(t, NewApprovalRuleProps{EnvironmentTiers: []EnvironmentTier{TierProduction}, ExemptRollbacks: true})
+		rules = ruleList{lenient}
+		d, err := deploy(authorization.OutcomeAllow, ada, "deployment.create", rollback)
+		require.NoError(t, err)
+		assert.Equal(t, authorization.OutcomeAllow, d.Outcome, "goes ahead when every rule that matches exempts it")
+		assert.Equal(t, lenient.ID(), d.Rule, "and the decision names the rule that exempted it")
+
+		d, err = deploy(authorization.OutcomeAllow, ada, "deployment.create", prod)
+		require.NoError(t, err)
+		assert.Equal(t, authorization.OutcomeRequiresApproval, d.Outcome, "a rollout still waits")
+
+		rules = ruleList{lenient, rule}
+		d, err = deploy(authorization.OutcomeAllow, ada, "deployment.create", rollback)
+		require.NoError(t, err)
+		assert.Equal(t, authorization.OutcomeRequiresApproval, d.Outcome, "a rule that does not exempt it still applies")
+		assert.Equal(t, rule.ID(), d.Rule)
+
+		rules = ruleList{lenient}
+		d, err = deploy(authorization.OutcomeAllow, agent, "deployment.create", rollback)
+		require.NoError(t, err)
+		assert.Equal(t, authorization.OutcomeRequiresApproval, d.Outcome, "an agent Session's rollback waits for a person")
+		assert.Equal(t, RuleAgentSessionDeployment, d.Rule)
+	})
 }

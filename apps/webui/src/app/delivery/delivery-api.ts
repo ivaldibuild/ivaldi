@@ -185,11 +185,20 @@ export class DeliveryApi {
     return this.api.send('POST', `/deployments/${id}/cancel`);
   }
 
-  /** What the Release would change on the Target, and the checks a Deployment there must pass. */
-  releaseChanges(releaseId: string, targetId: string): Promise<ReleaseChanges> {
-    return this.api.get(
-      `/releases/${releaseId}/changes?${new URLSearchParams({ target_id: targetId })}`,
-    );
+  /**
+   * What the Release would change on the Target, and the checks a Deployment there must pass.
+   * With latestSecrets, it previews a rollback that reads the latest secrets.
+   */
+  releaseChanges(
+    releaseId: string,
+    targetId: string,
+    latestSecrets = false,
+  ): Promise<ReleaseChanges> {
+    const query = new URLSearchParams({ target_id: targetId });
+    if (latestSecrets) {
+      query.set('secrets', 'latest');
+    }
+    return this.api.get(`/releases/${releaseId}/changes?${query}`);
   }
 
   /** Deploys a published Release to Targets: one Deployment each, applying or awaiting approval. */

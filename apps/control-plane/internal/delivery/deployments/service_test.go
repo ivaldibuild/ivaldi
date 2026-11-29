@@ -1031,7 +1031,7 @@ func TestAssignmentCarriesImagesAndOverlays(t *testing.T) {
 
 func TestReleaseChanges(t *testing.T) {
 	w := newWorld(t)
-	changes, err := w.svc.ReleaseChanges(ctx, ada, org, w.rel.ID(), targetID)
+	changes, err := w.svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: w.rel.ID(), TargetID: targetID})
 	require.NoError(t, err)
 	require.Len(t, changes.Artifacts, 1)
 	assert.Nil(t, changes.Artifacts[0].Previous)
@@ -1044,12 +1044,12 @@ func TestReleaseChanges(t *testing.T) {
 // authorizer what a request would be answered and changing nothing.
 func TestReleaseChangesPreviewsApproval(t *testing.T) {
 	w := newWorld(t)
-	changes, err := w.svc.ReleaseChanges(ctx, ada, org, w.rel.ID(), targetID)
+	changes, err := w.svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: w.rel.ID(), TargetID: targetID})
 	require.NoError(t, err)
 	assert.Equal(t, &delivery.DeploymentApproval{}, changes.Approval)
 
 	w.authz.onCreate = authorization.OutcomeRequiresApproval
-	changes, err = w.svc.ReleaseChanges(ctx, ada, org, w.rel.ID(), targetID)
+	changes, err = w.svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: w.rel.ID(), TargetID: targetID})
 	require.NoError(t, err)
 	assert.Equal(t, &delivery.DeploymentApproval{Required: true, Rule: "builtin.test", Reason: "a test asked for approval"}, changes.Approval)
 	asked := w.authz.asked[len(w.authz.asked)-1]
@@ -1059,7 +1059,7 @@ func TestReleaseChangesPreviewsApproval(t *testing.T) {
 	assert.Empty(t, w.deployments)
 
 	w.authz.onCreate = authorization.OutcomeDeny
-	changes, err = w.svc.ReleaseChanges(ctx, ada, org, w.rel.ID(), targetID)
+	changes, err = w.svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: w.rel.ID(), TargetID: targetID})
 	require.NoError(t, err, "a reader who cannot deploy still sees the changes")
 	assert.Nil(t, changes.Approval)
 }
@@ -1096,7 +1096,7 @@ func TestReleaseChangesListsCommitsBetweenBuilds(t *testing.T) {
 	}, nil))
 	w.changes.changes = []*provenance.Change{recorded}
 
-	changes, err := w.svc.ReleaseChanges(ctx, ada, org, nextRelease.ID(), targetID)
+	changes, err := w.svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: nextRelease.ID(), TargetID: targetID})
 	require.NoError(t, err)
 	require.Len(t, changes.Artifacts, 1)
 	item := changes.Artifacts[0]
@@ -1119,7 +1119,7 @@ func TestReleaseChangesListsCommitsBetweenBuilds(t *testing.T) {
 	w.builds[withoutCommit.ID()] = withoutCommit
 	nextWithoutCommit := releaseOf(w.rel, artifact, withoutCommit, "1.0.1")
 	w.releases[nextWithoutCommit.ID()] = nextWithoutCommit
-	changes, err = w.svc.ReleaseChanges(ctx, ada, org, nextWithoutCommit.ID(), targetID)
+	changes, err = w.svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: nextWithoutCommit.ID(), TargetID: targetID})
 	require.NoError(t, err)
 	require.Len(t, changes.Artifacts, 1)
 	assert.Contains(t, changes.Artifacts[0].Unresolved, "the Build has no commit")
@@ -1155,7 +1155,7 @@ func TestReleaseChangesListsTheCommitsARollbackRemoves(t *testing.T) {
 	}, nil))
 	w.changes.changes = []*provenance.Change{recorded}
 
-	changes, err := w.svc.ReleaseChanges(ctx, ada, org, olderRelease.ID(), targetID)
+	changes, err := w.svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: olderRelease.ID(), TargetID: targetID})
 	require.NoError(t, err)
 	require.Len(t, changes.Artifacts, 1)
 	assert.Empty(t, changes.Artifacts[0].CommitSHAs)
@@ -1660,7 +1660,7 @@ func TestRequestDeploymentsRefusesABindingWithNoValue(t *testing.T) {
 	assert.Contains(t, err.Error(), "#{Database.Host}")
 	assert.Empty(t, w.deployments)
 
-	changes, err := w.svc.ReleaseChanges(ctx, ada, org, w.rel.ID(), targetID)
+	changes, err := w.svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: w.rel.ID(), TargetID: targetID})
 	require.NoError(t, err)
 	failed := false
 	for _, c := range changes.Checks {
@@ -1907,7 +1907,7 @@ func TestRollbackReplaysTheDeploymentItRestores(t *testing.T) {
 	released.Supersede()
 	w.withVariables(password, textVariable("Log.Level", "log.level", delivery.SnapshotValue{Value: "debug"}))
 
-	changes, err := w.svc.ReleaseChanges(ctx, ada, org, w.rel.ID(), targetID)
+	changes, err := w.svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: w.rel.ID(), TargetID: targetID})
 	require.NoError(t, err)
 	assert.Equal(t, delivery.DeploymentRollback, changes.Reason, "the deploy sheet says so before it is requested")
 	assert.Equal(t, again.ID(), *changes.RestoresDeploymentID)
@@ -2020,11 +2020,16 @@ func TestRollbackToThePreviousReleaseSkipsAnExemptingRule(t *testing.T) {
 		return out[0]
 	}
 
-	changes, err := svc.ReleaseChanges(ctx, ada, org, second.ID(), targetID)
+	changes, err := svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: second.ID(), TargetID: targetID})
 	require.NoError(t, err)
 	assert.Equal(t, &delivery.DeploymentApproval{
 		Exempt: true, Rule: rule.ID(), Reason: "a rollback to the previous release is exempt from this approval rule",
 	}, changes.Approval, "the deploy sheet says the rule lets it start")
+	latest, err := svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{
+		OrganizationID: org, ReleaseID: second.ID(), TargetID: targetID, SecretsLatest: true,
+	})
+	require.NoError(t, err)
+	assert.True(t, latest.Approval.Required, "and that with the latest secrets it waits")
 
 	d := request(ada, second, false)
 	assert.Equal(t, release.DeploymentApplying, d.Status(), "a rollback to the previous release")
@@ -2045,7 +2050,7 @@ func TestRollbackToThePreviousReleaseSkipsAnExemptingRule(t *testing.T) {
 	w.deployHealthy(t, second)
 	assert.Equal(t, release.DeploymentAwaitingApproval, request(ada, third, false).Status(), "the release backed out of waits")
 	assert.Equal(t, release.DeploymentAwaitingApproval, request(ada, first, false).Status(), "the one before waits")
-	changes, err = svc.ReleaseChanges(ctx, ada, org, third.ID(), targetID)
+	changes, err = svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: third.ID(), TargetID: targetID})
 	require.NoError(t, err)
 	assert.True(t, changes.Approval.Required, "the deploy sheet says it waits")
 

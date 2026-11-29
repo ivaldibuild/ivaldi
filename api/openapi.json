@@ -18038,6 +18038,20 @@
               "description": "The Target to compare against",
               "type": "string"
             }
+          },
+          {
+            "description": "For a rollback: preview a request with these secrets, as in the request's secrets. A rule that exempts rollbacks exempts only pinned, the default",
+            "explode": false,
+            "in": "query",
+            "name": "secrets",
+            "schema": {
+              "description": "For a rollback: preview a request with these secrets, as in the request's secrets. A rule that exempts rollbacks exempts only pinned, the default",
+              "enum": [
+                "pinned",
+                "latest"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {

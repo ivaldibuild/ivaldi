@@ -170,19 +170,19 @@ func (a *authorized) Observe(ctx context.Context, actor identity.Actor, in deliv
 	return a.next.Observe(ctx, actor, in)
 }
 
-func (a *authorized) ReleaseChanges(ctx context.Context, actor identity.Actor, organizationID, releaseID, targetID string) (*delivery.ReleaseChanges, error) {
-	rel, err := a.releases.GetRelease(ctx, organizationID, releaseID)
+func (a *authorized) ReleaseChanges(ctx context.Context, actor identity.Actor, query delivery.ReleaseChangesQuery) (*delivery.ReleaseChanges, error) {
+	rel, err := a.releases.GetRelease(ctx, query.OrganizationID, query.ReleaseID)
 	if err != nil {
 		return nil, err
 	}
-	if err := a.read(ctx, actor, delivery.ActionDeploymentChanges, organizationID, rel.ApplicationID()); err != nil {
+	if err := a.read(ctx, actor, delivery.ActionDeploymentChanges, query.OrganizationID, rel.ApplicationID()); err != nil {
 		return nil, err
 	}
-	changes, err := a.next.ReleaseChanges(ctx, actor, organizationID, releaseID, targetID)
+	changes, err := a.next.ReleaseChanges(ctx, actor, query)
 	if err != nil {
 		return nil, err
 	}
-	if changes.Approval, err = a.approval(ctx, actor, organizationID, rel, targetID); err != nil {
+	if changes.Approval, err = a.approval(ctx, actor, query.OrganizationID, rel, query.TargetID, query.SecretsLatest); err != nil {
 		return nil, err
 	}
 	return changes, nil
@@ -190,11 +190,11 @@ func (a *authorized) ReleaseChanges(ctx context.Context, actor identity.Actor, o
 
 // approval asks the authorizer what a request to deploy rel to the Target
 // would be answered, which changes nothing: the same question
-// RequestDeployments asks, without acting on the decision, for a request
-// that keeps the secret versions a rollback replays. An allowed decision
-// naming a rule means a rule matched and exempted it.
-func (a *authorized) approval(ctx context.Context, actor identity.Actor, organizationID string, rel *delivery.Release, targetID string) (*delivery.DeploymentApproval, error) {
-	facts, err := a.facts.deploymentFactsFor(ctx, organizationID, rel, targetID, false)
+// RequestDeployments asks for a request with secretsLatest, without acting
+// on the decision. An allowed decision naming a rule means a rule matched
+// and exempted it.
+func (a *authorized) approval(ctx context.Context, actor identity.Actor, organizationID string, rel *delivery.Release, targetID string, secretsLatest bool) (*delivery.DeploymentApproval, error) {
+	facts, err := a.facts.deploymentFactsFor(ctx, organizationID, rel, targetID, secretsLatest)
 	if err != nil {
 		return nil, err
 	}

@@ -11021,6 +11021,8 @@ export interface operations {
       query: {
         /** @description The Target to compare against */
         target_id: string;
+        /** @description For a rollback: preview a request with these secrets, as in the request's secrets. A rule that exempts rollbacks exempts only pinned, the default */
+        secrets?: 'pinned' | 'latest';
       };
       header?: never;
       path: {

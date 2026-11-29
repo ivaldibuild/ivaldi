@@ -73,6 +73,17 @@ type RequestDeploymentsInput struct {
 	SecretsLatest bool
 }
 
+// ReleaseChangesQuery asks what a Deployment of a Release to a Target
+// requested now would change.
+type ReleaseChangesQuery struct {
+	OrganizationID string
+	ReleaseID      string
+	TargetID       string
+	// SecretsLatest previews a request with RequestDeploymentsInput's
+	// SecretsLatest, which a rule that exempts rollbacks does not exempt.
+	SecretsLatest bool
+}
+
 // DeploymentDetail is a Deployment with its append-only timeline.
 type DeploymentDetail struct {
 	Deployment DeploymentSnapshot        `json:"deployment"`
@@ -154,8 +165,7 @@ type ReleaseChanges struct {
 // requested: whether it would wait for approval, and if so the rule that
 // would make it wait and why. Exempt says a rule matched but lets it start
 // at once, since it rolls back to the previous Release; Rule then names
-// that rule. It is a preview, not a check, and assumes the request keeps
-// the secret versions a rollback replays.
+// that rule. It is a preview, not a check.
 type DeploymentApproval struct {
 	Required bool   `json:"required"`
 	Exempt   bool   `json:"exempt"`
@@ -229,5 +239,5 @@ type DeploymentService interface {
 	Observe(ctx context.Context, actor identity.Actor, in ObserveInput) (*DeploymentDetail, error)
 	// ReleaseChanges returns what the Release would change on the Target and
 	// its pre-flight checks.
-	ReleaseChanges(ctx context.Context, actor identity.Actor, organizationID, releaseID, targetID string) (*ReleaseChanges, error)
+	ReleaseChanges(ctx context.Context, actor identity.Actor, query ReleaseChangesQuery) (*ReleaseChanges, error)
 }

@@ -329,6 +329,50 @@ describe('deployments', () => {
       expect(el.textContent).not.toContain('It waits for a person’s approval');
     });
 
+    it('asks again about a rollback when it is to read the latest secrets', async () => {
+      const { fixture, el } = await renderDeploy();
+
+      await choose(fixture, el, 'prod-eu-1');
+      const answer = changes('tgt_prd');
+      const rollback = (approval: object) => ({
+        ...answer,
+        data: { ...answer.data, reason: 'rollback', restores_deployment_id: 'dep_0', approval },
+      });
+      http.expectOne(`${v1}/releases/rel_2/changes?target_id=tgt_prd`).flush(
+        rollback({
+          required: false,
+          exempt: true,
+          rule: 'arl_1',
+          reason: 'a rollback to the previous release is exempt from this approval rule',
+        }),
+      );
+      await settle(fixture);
+      const preview = () => el.querySelector('article[aria-label="prod-eu-1"]')!;
+      expect(preview().querySelector('[role="note"]')?.textContent).toContain(
+        'Starts without approval',
+      );
+
+      const latest = [...el.querySelectorAll('label')]
+        .find((l) => l.textContent?.includes('Roll back with the latest secrets'))!
+        .querySelector('input')!;
+      latest.click();
+      await settle(fixture);
+      expect(preview().textContent).toContain('Starts without approval');
+      http.expectOne(`${v1}/releases/rel_2/changes?target_id=tgt_prd&secrets=latest`).flush(
+        rollback({
+          required: true,
+          exempt: false,
+          rule: 'arl_1',
+          reason: 'Production changes need a second person',
+        }),
+      );
+      await settle(fixture);
+      expect(preview().querySelector('[role="note"]')?.textContent).toContain(
+        'Needs approval: Production changes need a second person',
+      );
+      expect(el.textContent).toContain('It waits for a person’s approval before it starts.');
+    });
+
     it('holds back while a chosen Target fails a check, and says why', async () => {
       const { fixture, el } = await renderDeploy();
 

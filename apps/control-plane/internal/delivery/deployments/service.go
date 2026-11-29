@@ -909,8 +909,9 @@ func requireRuntimeAgent(cluster *delivery.Cluster, principalID string) error {
 	return nil
 }
 
-func (s *service) ReleaseChanges(ctx context.Context, _ identity.Actor, organizationID, releaseID, targetID string) (*delivery.ReleaseChanges, error) {
-	rel, err := s.releases.GetRelease(ctx, organizationID, releaseID)
+func (s *service) ReleaseChanges(ctx context.Context, _ identity.Actor, query delivery.ReleaseChangesQuery) (*delivery.ReleaseChanges, error) {
+	organizationID, targetID := query.OrganizationID, query.TargetID
+	rel, err := s.releases.GetRelease(ctx, organizationID, query.ReleaseID)
 	if err != nil {
 		return nil, err
 	}

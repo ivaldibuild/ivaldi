@@ -65,7 +65,7 @@ From there, listing, approving, rejecting, cancelling, and notifying are unchang
 
 ### Seeing it before requesting
 
-The deploy sheet (`GET /v1/releases/{id}/changes?target_id=`) gains an `approval` field: whether a Deployment to that Target would wait, and if so the rule and reason. `exempt` says a rule matched but lets the Deployment start, since it rolls back to the previous Release. Its authorizing wrapper asks the authorizer the same question the request would, which has no side effect. This is not a check: a Deployment that would wait can still be requested. The web app shows it beside the button, as "Needs approval: Production changes need a second person".
+The deploy sheet (`GET /v1/releases/{id}/changes?target_id=`) gains an `approval` field: whether a Deployment to that Target would wait, and if so the rule and reason. `exempt` says a rule matched but lets the Deployment start, since it rolls back to the previous Release. `secrets=latest` previews a request with `secrets: latest`, which no rule exempts; the deploy page asks again with it when its "Roll back with the latest secrets" box is ticked. Its authorizing wrapper asks the authorizer the same question the request would, which has no side effect. This is not a check: a Deployment that would wait can still be requested. The web app shows it beside the button, as "Needs approval: Production changes need a second person".
 
 ### Observed Deployments
 

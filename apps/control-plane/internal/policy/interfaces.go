@@ -77,6 +77,16 @@ type ApprovalRuleRepository interface {
 	ListApprovalRules(ctx context.Context, q ListApprovalRulesQuery) (*pagination.Result[*ApprovalRule], error)
 }
 
+// ApprovalRules finds the approval rule a Deployment matches. The
+// authorizer asks it when a Deployment is requested, and delivery when it
+// records one it observed.
+type ApprovalRules interface {
+	// MatchDeploymentRule returns the first active deployment.create rule
+	// whose ApprovalRule.Matches accepts the facts, Organization rules
+	// before Workspace rules and older before newer, or nil when none does.
+	MatchDeploymentRule(ctx context.Context, organizationID string, facts DeploymentFacts) (*ApprovalRule, error)
+}
+
 // ListApprovalRulesQuery lists the rules in effect at a level: the
 // Organization's and, when WorkspaceID is set, that Workspace's.
 type ListApprovalRulesQuery struct {

@@ -112,3 +112,28 @@ func TestApprovalRuleChanges(t *testing.T) {
 	assert.Nil(t, r.Snapshot().ArchivedAt)
 	assert.Nil(t, r.Snapshot().ArchivedByPrincipalID)
 }
+
+func TestApprovalRuleMatches(t *testing.T) {
+	prod := DeploymentFacts{WorkspaceID: "wsp_a", EnvironmentID: "env_prod", EnvironmentTier: TierProduction}
+	staging := DeploymentFacts{WorkspaceID: "wsp_a", EnvironmentID: "env_staging", EnvironmentTier: TierStaging}
+	elsewhere := DeploymentFacts{WorkspaceID: "wsp_b", EnvironmentID: "env_other", EnvironmentTier: TierProduction}
+
+	byTier := newTestRule(t, NewApprovalRuleProps{EnvironmentTiers: []EnvironmentTier{TierProduction}})
+	assert.True(t, byTier.Matches(RuleActionDeploymentCreate, prod))
+	assert.True(t, byTier.Matches(RuleActionDeploymentCreate, elsewhere), "an Organization rule applies in every Workspace")
+	assert.False(t, byTier.Matches(RuleActionDeploymentCreate, staging))
+	assert.Equal(t, "deployments to production environments need approval", byTier.DecisionReason(prod))
+
+	byID := newTestRule(t, NewApprovalRuleProps{
+		Scope: WorkspaceRuleScope("org_a", "wsp_a"), EnvironmentIDs: []string{"env_staging"}, Reason: "Staging is shared",
+	})
+	assert.True(t, byID.Matches(RuleActionDeploymentCreate, staging))
+	assert.False(t, byID.Matches(RuleActionDeploymentCreate, prod))
+	assert.Equal(t, "Staging is shared", byID.DecisionReason(staging))
+
+	inWorkspace := newTestRule(t, NewApprovalRuleProps{Scope: WorkspaceRuleScope("org_a", "wsp_a"), EnvironmentTiers: []EnvironmentTier{TierProduction}})
+	assert.False(t, inWorkspace.Matches(RuleActionDeploymentCreate, elsewhere), "a Workspace rule applies only in its Workspace")
+
+	byTier.Archive("prn_ada")
+	assert.False(t, byTier.Matches(RuleActionDeploymentCreate, prod), "an archived rule matches nothing")
+}

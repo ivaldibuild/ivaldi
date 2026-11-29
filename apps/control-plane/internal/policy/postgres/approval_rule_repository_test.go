@@ -98,3 +98,42 @@ func TestApprovalRuleRepository(t *testing.T) {
 		assert.ErrorIs(t, translate(err), policy.ErrInvalid, "nothing to match")
 	})
 }
+
+func TestMatchDeploymentRule(t *testing.T) {
+	db := databasetest.New(t, migrations.FS)
+	clock.Fix(t, t0)
+	ctx := context.Background()
+	repo, rules := NewApprovalRuleRepository(db), NewApprovalRules(db)
+	production := []policy.EnvironmentTier{policy.TierProduction}
+
+	wsRule := newRule(t, policy.WorkspaceRuleScope(orgA, wsA), production)
+	clock.Fix(t, t0.Add(1))
+	orgRule := newRule(t, policy.OrganizationRuleScope(orgA), production)
+	byID := newRule(t, policy.WorkspaceRuleScope(orgA, wsA), nil, "env_staging")
+	archived := newRule(t, policy.OrganizationRuleScope(orgA), []policy.EnvironmentTier{policy.TierDevelopment})
+	archived.Archive("prn_ada")
+	for _, r := range []*policy.ApprovalRule{wsRule, orgRule, byID, archived} {
+		require.NoError(t, repo.CreateApprovalRule(ctx, r))
+	}
+	match := func(organizationID string, f policy.DeploymentFacts) string {
+		t.Helper()
+		r, err := rules.MatchDeploymentRule(ctx, organizationID, f)
+		require.NoError(t, err)
+		if r == nil {
+			return ""
+		}
+		return r.ID()
+	}
+
+	prodA := policy.DeploymentFacts{WorkspaceID: wsA, EnvironmentID: "env_prod", EnvironmentTier: policy.TierProduction}
+	assert.Equal(t, orgRule.ID(), match(orgA, prodA), "the organization's rule before the workspace's, though newer")
+	prodB := policy.DeploymentFacts{WorkspaceID: wsB, EnvironmentID: "env_prod_b", EnvironmentTier: policy.TierProduction}
+	assert.Equal(t, orgRule.ID(), match(orgA, prodB), "an organization rule applies in every workspace")
+	staging := policy.DeploymentFacts{WorkspaceID: wsA, EnvironmentID: "env_staging", EnvironmentTier: policy.TierStaging}
+	assert.Equal(t, byID.ID(), match(orgA, staging), "a rule matches an environment it names")
+	staging.WorkspaceID = wsB
+	assert.Empty(t, match(orgA, staging), "a workspace rule applies only in its workspace")
+	dev := policy.DeploymentFacts{WorkspaceID: wsA, EnvironmentID: "env_dev", EnvironmentTier: policy.TierDevelopment}
+	assert.Empty(t, match(orgA, dev), "an archived rule matches nothing")
+	assert.Empty(t, match(orgB, prodA), "another organization's rules never match")
+}

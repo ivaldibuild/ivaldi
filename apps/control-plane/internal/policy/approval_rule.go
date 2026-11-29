@@ -280,6 +280,30 @@ func (r *ApprovalRule) Restore() {
 	r.RecordEvent(ApprovalRuleRestored{r.Snapshot()})
 }
 
+// Matches says whether an active rule gates a Deployment with these facts:
+// it is the rule's action, the rule is the Organization's or the
+// Deployment's Workspace's, and the Environment's tier or ID is among the
+// rule's.
+func (r *ApprovalRule) Matches(action RuleAction, f DeploymentFacts) bool {
+	if r.Archived() || r.action != action || r.scope.WorkspaceID != "" && r.scope.WorkspaceID != f.WorkspaceID {
+		return false
+	}
+	return slices.Contains(r.environmentTiers, f.EnvironmentTier) || slices.Contains(r.environmentIDs, f.EnvironmentID)
+}
+
+// DecisionReason is what a decision this rule makes says: the rule's
+// reason, or else which tier or Environment it matched.
+func (r *ApprovalRule) DecisionReason(f DeploymentFacts) string {
+	switch {
+	case r.reason != "":
+		return r.reason
+	case slices.Contains(r.environmentTiers, f.EnvironmentTier):
+		return fmt.Sprintf("deployments to %s environments need approval", f.EnvironmentTier)
+	default:
+		return fmt.Sprintf("deployments to environment %s need approval", f.EnvironmentID)
+	}
+}
+
 // ruleMatch checks what a rule matches, and returns it sorted and without
 // duplicates.
 func ruleMatch(tiers []EnvironmentTier, ids []string) ([]EnvironmentTier, []string, error) {

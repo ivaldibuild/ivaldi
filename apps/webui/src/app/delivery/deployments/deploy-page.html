@@ -154,6 +154,22 @@
                           </span>
                         </span>
                       </p>
+                    } @else if (item.preview.changes.approval?.exempt) {
+                      <p
+                        class="border-border flex items-start gap-2 border px-3 py-2 text-sm"
+                        role="note"
+                      >
+                        <ng-icon
+                          name="lucideShieldCheck"
+                          class="mt-0.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          <span class="font-semibold">Starts without approval:</span>
+                          an approval rule covers this Target, but lets a rollback to the previous
+                          Release start at once.
+                        </span>
+                      </p>
                     }
                     @switch (item.preview.changes.reason) {
                       @case ('rollback') {

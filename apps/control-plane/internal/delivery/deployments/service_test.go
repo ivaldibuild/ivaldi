@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/audit"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/change"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/provenance"
@@ -403,6 +404,22 @@ func (f fakeDeployments) GetLastSucceededDeployment(_ context.Context, organizat
 	var last *delivery.Deployment
 	for _, d := range f.deployments {
 		if d.OrganizationID() != organizationID || d.ReleaseID() != releaseID || d.TargetID() != targetID || d.SucceededAt() == nil {
+			continue
+		}
+		if last == nil || d.SucceededAt().After(*last.SucceededAt()) {
+			last = d
+		}
+	}
+	if last == nil {
+		return nil, delivery.ErrNotFound
+	}
+	return last, nil
+}
+func (f fakeDeployments) GetPreviousSucceededDeployment(_ context.Context, organizationID, applicationID, targetID, currentReleaseID string) (*delivery.Deployment, error) {
+	var last *delivery.Deployment
+	for _, d := range f.deployments {
+		if d.OrganizationID() != organizationID || d.ApplicationID() != applicationID || d.TargetID() != targetID ||
+			d.ReleaseID() == currentReleaseID || d.SucceededAt() == nil {
 			continue
 		}
 		if last == nil || d.SucceededAt().After(*last.SucceededAt()) {
@@ -1940,4 +1957,114 @@ func TestRollbackReplaysTheDeploymentItRestores(t *testing.T) {
 	assert.Empty(t, apply.Secrets[0].Ref.Version)
 	assert.Empty(t, apply.Secrets[0].Fingerprint)
 	assert.Equal(t, "db/"+latest.ID(), apply.Secrets[0].Ref.Path, "the latest of everything, the path included")
+}
+
+// deployHealthy requests a Deployment of rel to the Target through svc and
+// has the runtime agent report it healthy, so it becomes the current one.
+func (w *world) deployHealthy(t *testing.T, rel *delivery.Release) *delivery.Deployment {
+	t.Helper()
+	out, err := w.svc.RequestDeployments(ctx, ada, delivery.RequestDeploymentsInput{
+		OrganizationID: org, ReleaseID: rel.ID(), TargetIDs: []string{targetID},
+	})
+	require.NoError(t, err)
+	for _, status := range []release.DeploymentStatus{release.DeploymentProgressing, release.DeploymentHealthy} {
+		_, err := w.svc.ReportDeployment(ctx, identity.Actor{PrincipalID: agentID}, delivery.ReportDeploymentInput{
+			OrganizationID: org, DeploymentID: out[0].ID(), Kind: delivery.DeploymentEventHealth,
+			Status: &status, ReportID: out[0].ID() + ":" + string(status),
+		})
+		require.NoError(t, err)
+	}
+	clock.Fix(t, clock.Now().Add(time.Second))
+	return w.deployments[out[0].ID()]
+}
+
+// newRelease publishes another Release of the world's Application with the
+// same Builds.
+func (w *world) newRelease(version string) *delivery.Release {
+	builds := make([]delivery.NewReleaseBuildProps, 0, len(w.rel.Builds()))
+	for _, b := range w.rel.Builds() {
+		builds = append(builds, delivery.NewReleaseBuildProps{ArtifactID: b.ArtifactID, BuildID: b.BuildID})
+	}
+	now := clock.Now()
+	rel := must(delivery.NewRelease(delivery.NewReleaseProps{
+		OrganizationID: org, ApplicationID: w.app.ID(), ChannelID: w.rel.ChannelID(), Version: version,
+		Status: release.StatusPublished, PublishedAt: &now, Builds: builds,
+	}, nil))
+	w.releases[rel.ID()] = rel
+	return rel
+}
+
+// A rule that exempts rollbacks lets a rollback to the Release that ran
+// just before the current one start at once, and only that.
+func TestRollbackToThePreviousReleaseSkipsAnExemptingRule(t *testing.T) {
+	w := newWorld(t)
+	first := w.rel
+	second, third := w.newRelease("2.0.0"), w.newRelease("3.0.0")
+	for _, rel := range []*delivery.Release{first, second, third} {
+		w.deployHealthy(t, rel)
+	}
+	rule, err := policy.NewApprovalRule(policy.NewApprovalRuleProps{
+		Scope: policy.OrganizationRuleScope(org), Action: policy.RuleActionDeploymentCreate,
+		EnvironmentTiers: []policy.EnvironmentTier{policy.TierProduction}, ExemptRollbacks: true,
+		CreatedByPrincipalID: ada.PrincipalID,
+	}, nil)
+	require.NoError(t, err)
+	w.rules.rule = rule
+	svc, err := NewService(append(w.opts, WithAuthorizer(policy.NewAuthorizer(w.authz, nil, w.rules)))...)
+	require.NoError(t, err)
+	request := func(actor identity.Actor, rel *delivery.Release, secretsLatest bool) *delivery.Deployment {
+		t.Helper()
+		out, err := svc.RequestDeployments(ctx, actor, delivery.RequestDeploymentsInput{
+			OrganizationID: org, ReleaseID: rel.ID(), TargetIDs: []string{targetID}, SecretsLatest: secretsLatest,
+		})
+		require.NoError(t, err)
+		delete(w.deployments, out[0].ID())
+		return out[0]
+	}
+
+	changes, err := svc.ReleaseChanges(ctx, ada, org, second.ID(), targetID)
+	require.NoError(t, err)
+	assert.Equal(t, &delivery.DeploymentApproval{
+		Exempt: true, Rule: rule.ID(), Reason: "a rollback to the previous release is exempt from this approval rule",
+	}, changes.Approval, "the deploy sheet says the rule lets it start")
+
+	d := request(ada, second, false)
+	assert.Equal(t, release.DeploymentApplying, d.Status(), "a rollback to the previous release")
+	assert.True(t, w.rules.asked[len(w.rules.asked)-1].Rollback)
+	assert.Empty(t, w.approvals.opened)
+
+	assert.Equal(t, release.DeploymentAwaitingApproval, request(ada, first, false).Status(), "an older release waits")
+	assert.Equal(t, release.DeploymentAwaitingApproval, request(ada, second, true).Status(),
+		"with the latest secrets it does not replay what ran there")
+	assert.Equal(t, release.DeploymentAwaitingApproval, request(ada, third, false).Status(), "a redeploy waits")
+	agent := identity.Actor{PrincipalID: "prn_01ARZ3NDEKTSV4RRFFQ69G5FAS", Kind: identity.ActorAgentSession, SessionID: "ses_1"}
+	waiting := request(agent, second, false)
+	assert.Equal(t, release.DeploymentAwaitingApproval, waiting.Status(), "an agent Session's rollback still waits for a person")
+	assert.Equal(t, policy.RuleAgentSessionDeployment, w.approvals.opened[len(w.approvals.opened)-1].Decision.Rule)
+}
+
+// A request acts on its decision only if the facts it was made on still
+// hold: a Deployment that finished on the Target meanwhile could make a
+// rollback the rule exempted into one it does not.
+func TestRequestDeploymentsRefusesFactsThatChanged(t *testing.T) {
+	w := newWorld(t)
+	s, err := newService(w.opts)
+	require.NoError(t, err)
+	in := delivery.RequestDeploymentsInput{OrganizationID: org, ReleaseID: w.rel.ID(), TargetIDs: []string{targetID}}
+	facts, err := s.deploymentFactsFor(ctx, org, w.rel, targetID, false)
+	require.NoError(t, err)
+	decided := authorization.WithDecision(ctx, targetID, authorization.Decision{ID: authorization.NewDecisionID(), Outcome: authorization.OutcomeAllow})
+
+	_, err = s.RequestDeployments(decided, ada, in)
+	require.ErrorIs(t, err, change.ErrUnauthorized, "a decision without its facts")
+
+	stale := facts
+	stale.Rollback = true
+	_, err = s.RequestDeployments(withAuthorizedFacts(decided, targetID, stale), ada, in)
+	require.ErrorIs(t, err, delivery.ErrConflict)
+	assert.Empty(t, w.deployments)
+
+	out, err := s.RequestDeployments(withAuthorizedFacts(decided, targetID, facts), ada, in)
+	require.NoError(t, err)
+	assert.Len(t, out, 1)
 }

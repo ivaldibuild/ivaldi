@@ -97,6 +97,12 @@ func TestApprovalRuleChanges(t *testing.T) {
 	assert.Equal(t, []string{"policy.v1.approval_rule.updated"}, eventNames(r))
 	assert.Equal(t, []string{"env_a"}, r.EnvironmentIDs())
 
+	require.NoError(t, r.Update(UpdateApprovalRuleProps{ExemptRollbacks: new(true)}))
+	assert.Equal(t, []string{"policy.v1.approval_rule.updated"}, eventNames(r))
+	assert.True(t, r.Snapshot().ExemptRollbacks)
+	require.NoError(t, r.Update(UpdateApprovalRuleProps{Reason: new("Second person")}))
+	assert.True(t, r.ExemptRollbacks(), "a field left out stays as it is")
+
 	err := r.Update(UpdateApprovalRuleProps{EnvironmentTiers: new([]EnvironmentTier{}), EnvironmentIDs: new([]string{})})
 	assert.ErrorIs(t, err, ErrInvalid, "a rule must still match something")
 	assert.Equal(t, []string{"env_a"}, r.EnvironmentIDs(), "and nothing changes")
@@ -136,4 +142,12 @@ func TestApprovalRuleMatches(t *testing.T) {
 
 	byTier.Archive("prn_ada")
 	assert.False(t, byTier.Matches(RuleActionDeploymentCreate, prod), "an archived rule matches nothing")
+
+	rollback := prod
+	rollback.Rollback = true
+	lenient := newTestRule(t, NewApprovalRuleProps{EnvironmentTiers: []EnvironmentTier{TierProduction}, ExemptRollbacks: true})
+	assert.True(t, lenient.Matches(RuleActionDeploymentCreate, rollback), "an exempting rule still matches")
+	assert.True(t, lenient.Exempts(rollback))
+	assert.False(t, lenient.Exempts(prod), "only a rollback to the previous release")
+	assert.False(t, inWorkspace.Exempts(rollback), "a rule exempts nothing unless it says so")
 }

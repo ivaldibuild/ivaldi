@@ -105,7 +105,7 @@ func TestSnapshotJSONKeys(t *testing.T) {
 		{ApprovalRequestRejected{}, []string{"approval_request"}},
 		{ApprovalRequestCancelled{}, []string{"approval_request"}},
 		{ApprovalRuleSnapshot{}, []string{
-			"id", "organization_id", "workspace_id", "level", "action", "environment_tiers", "environment_ids", "reason",
+			"id", "organization_id", "workspace_id", "level", "action", "environment_tiers", "environment_ids", "reason", "exempt_rollbacks",
 			"created_by_principal_id", "created_at", "updated_at", "archived_at", "archived_by_principal_id",
 		}},
 		{ApprovalRuleCreated{}, []string{"approval_rule"}},

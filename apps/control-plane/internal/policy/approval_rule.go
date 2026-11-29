@@ -10,6 +10,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
 	"github.com/ivaldibuild/ivaldi/pkg/aggregate"
 	"github.com/ivaldibuild/ivaldi/pkg/clock"
+	"github.com/ivaldibuild/ivaldi/pkg/optional"
 	"github.com/ivaldibuild/ivaldi/pkg/pointers"
 )
 
@@ -84,7 +85,8 @@ func (s RuleScope) Validate() error {
 // ApprovalRule makes an action on matching Environments wait for a person's
 // approval (ADR 0019). It matches an Environment whose tier is among its
 // tiers or whose ID is among its Environments. It never allows or denies
-// anything; IAM still decides who may act at all.
+// anything; IAM still decides who may act at all. A rule that exempts
+// rollbacks lets a rollback to the previous Release start at once.
 type ApprovalRule struct {
 	aggregate.Root
 	scope                 RuleScope
@@ -92,6 +94,7 @@ type ApprovalRule struct {
 	environmentTiers      []EnvironmentTier
 	environmentIDs        []string
 	reason                string
+	exemptRollbacks       bool
 	createdByPrincipalID  string
 	createdAt             time.Time
 	updatedAt             time.Time
@@ -112,7 +115,10 @@ type ApprovalRuleSnapshot struct {
 	EnvironmentTiers []EnvironmentTier `json:"environment_tiers" enum:"development,staging,production,other"`
 	EnvironmentIDs   []string          `json:"environment_ids"`
 	// Reason is what approvers and requesters are shown; it may be empty.
-	Reason                string     `json:"reason"`
+	Reason string `json:"reason"`
+	// ExemptRollbacks lets a rollback to the Release that ran on the Target
+	// just before the current one start without approval.
+	ExemptRollbacks       bool       `json:"exempt_rollbacks"`
 	CreatedByPrincipalID  string     `json:"created_by_principal_id"`
 	CreatedAt             time.Time  `json:"created_at"`
 	UpdatedAt             time.Time  `json:"updated_at"`
@@ -129,6 +135,7 @@ type NewApprovalRuleProps struct {
 	EnvironmentTiers      []EnvironmentTier
 	EnvironmentIDs        []string
 	Reason                string
+	ExemptRollbacks       bool
 	CreatedByPrincipalID  string
 	CreatedAt             *time.Time
 	UpdatedAt             *time.Time
@@ -136,12 +143,14 @@ type NewApprovalRuleProps struct {
 	ArchivedByPrincipalID *string
 }
 
-// UpdateApprovalRuleProps changes what a rule matches and its reason. A nil
-// field is left as it is. The action and level cannot change.
+// UpdateApprovalRuleProps changes what a rule matches, its reason, and
+// whether it exempts rollbacks. A nil field is left as it is. The action
+// and level cannot change.
 type UpdateApprovalRuleProps struct {
 	EnvironmentTiers *[]EnvironmentTier
 	EnvironmentIDs   *[]string
 	Reason           *string
+	ExemptRollbacks  *bool
 }
 
 // NewApprovalRule returns an ApprovalRule, with a new ID unless ruleID
@@ -184,6 +193,7 @@ func NewApprovalRule(p NewApprovalRuleProps, ruleID *string) (*ApprovalRule, err
 		environmentTiers:      tiers,
 		environmentIDs:        ids,
 		reason:                reason,
+		exemptRollbacks:       p.ExemptRollbacks,
 		createdByPrincipalID:  p.CreatedByPrincipalID,
 		createdAt:             timeOr(p.CreatedAt, now),
 		updatedAt:             timeOr(p.UpdatedAt, now),
@@ -204,6 +214,7 @@ func (r *ApprovalRule) WorkspaceID() string    { return r.scope.WorkspaceID }
 func (r *ApprovalRule) Scope() RuleScope       { return r.scope }
 func (r *ApprovalRule) Action() RuleAction     { return r.action }
 func (r *ApprovalRule) Reason() string         { return r.reason }
+func (r *ApprovalRule) ExemptRollbacks() bool  { return r.exemptRollbacks }
 func (r *ApprovalRule) Archived() bool         { return r.archivedAt != nil }
 
 func (r *ApprovalRule) EnvironmentTiers() []EnvironmentTier { return slices.Clone(r.environmentTiers) }
@@ -220,6 +231,7 @@ func (r *ApprovalRule) Snapshot() ApprovalRuleSnapshot {
 		EnvironmentTiers:      slices.Clone(r.environmentTiers),
 		EnvironmentIDs:        slices.Clone(r.environmentIDs),
 		Reason:                r.reason,
+		ExemptRollbacks:       r.exemptRollbacks,
 		CreatedByPrincipalID:  r.createdByPrincipalID,
 		CreatedAt:             r.createdAt,
 		UpdatedAt:             r.updatedAt,
@@ -228,8 +240,8 @@ func (r *ApprovalRule) Snapshot() ApprovalRuleSnapshot {
 	}
 }
 
-// Update changes an active rule's tiers, Environments, or reason. Nothing
-// changes if the result would be invalid.
+// Update changes an active rule's tiers, Environments, reason, or rollback
+// exemption. Nothing changes if the result would be invalid.
 func (r *ApprovalRule) Update(p UpdateApprovalRuleProps) error {
 	if r.Archived() {
 		return fmt.Errorf("%w: approval rule %s", ErrArchived, r.ID())
@@ -251,10 +263,12 @@ func (r *ApprovalRule) Update(p UpdateApprovalRuleProps) error {
 			return err
 		}
 	}
-	if slices.Equal(tiers, r.environmentTiers) && slices.Equal(ids, r.environmentIDs) && reason == r.reason {
+	exempt := optional.Or(p.ExemptRollbacks, r.exemptRollbacks)
+	if slices.Equal(tiers, r.environmentTiers) && slices.Equal(ids, r.environmentIDs) && reason == r.reason &&
+		exempt == r.exemptRollbacks {
 		return nil
 	}
-	r.environmentTiers, r.environmentIDs, r.reason = tiers, ids, reason
+	r.environmentTiers, r.environmentIDs, r.reason, r.exemptRollbacks = tiers, ids, reason, exempt
 	r.updatedAt = clock.Now()
 	r.RecordEvent(ApprovalRuleUpdated{r.Snapshot()})
 	return nil
@@ -289,6 +303,13 @@ func (r *ApprovalRule) Matches(action RuleAction, f DeploymentFacts) bool {
 		return false
 	}
 	return slices.Contains(r.environmentTiers, f.EnvironmentTier) || slices.Contains(r.environmentIDs, f.EnvironmentID)
+}
+
+// Exempts says whether the rule lets a Deployment it matches start without
+// approval: it exempts rollbacks, and the Deployment is a rollback to the
+// previous Release.
+func (r *ApprovalRule) Exempts(f DeploymentFacts) bool {
+	return r.exemptRollbacks && f.Rollback
 }
 
 // DecisionReason is what a decision this rule makes says: the rule's

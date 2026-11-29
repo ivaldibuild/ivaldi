@@ -13,7 +13,14 @@ Everything after the rule already exists. A Deployment the authorizer answers wi
 - **A rule only ever requires approval.** IAM decides whether someone may deploy to an Environment at all. A rule decides that, when they may, a second person must agree first. It never allows what IAM refused and never denies outright.
 - **A rule matches an action and Environments.** The only action so far is `deployment.create`. Environments are matched by `tier` (`development`, `staging`, `production`, or `other`), by ID, or both. A Deployment matches when its Environment's tier is among the rule's tiers or its ID is among the rule's Environments. Matching by tier covers Environments created later; matching by ID picks out one Environment of a tier.
 - **Rules belong to an Organization or a Workspace, and only add.** An Organization's rule applies to the Environments of every Workspace; a Workspace's rule applies only to its own. Managing a rule needs `policy.manage` at its level, as setting locks do, so a Workspace admin cannot change or archive an Organization's rule. Because rules only require approval, a Workspace rule can never weaken an Organization's.
-- **Every Deployment a rule matches waits, whoever requests it.** That includes users, service accounts, and agent Sessions, and rollouts, redeploys, and rollbacks alike. An Organization that wants a quicker path for an emergency rollback has none in this version. [ADR 0007](../adr/0007-teams-and-agent-identity.md)'s emergency rollback question stays open.
+- **Every Deployment a rule matches waits, whoever requests it.** That includes users, service accounts, and agent Sessions, and rollouts, redeploys, and rollbacks alike, with one exception a rule opts into.
+- **A rule can let a rollback to the previous Release start at once.** With `exempt_rollbacks`, a rollback starts without approval when all of these hold:
+  - it goes to the Release that ran on the Target just before the current one;
+  - that Release was healthy there;
+  - it replays the Deployment Ivaldi ran then, with its variables and secret versions, so it does not ask for the latest secrets.
+  
+  Nothing new ships that way: the Release, its configuration, and its secrets all ran on that Target before, and were approved then if a rule applied. A rollback to any older Release, a redeploy, and a rollout still wait. The decision is `allow`, but it names the exempting rule, so audit records show a rule applied. When several rules match, the Deployment waits if any of them does not exempt it.
+- **Agent Sessions' rollbacks still wait.** `builtin.agent_session_deployment` comes first, so a rule's exemption never reaches a Session's Deployment. This settles [ADR 0007](../adr/0007-teams-and-agent-identity.md)'s emergency rollback question: human approval stays absolute for agent Sessions, and a Session can prepare a rollback that a person approves.
 - **One approval, from a human user who is not the requester.** The approvals design already decides this: the approver must hold the access the Deployment needs (`deployment.create` on the Environment and `application.read` on the Project), must be a human user, and must be neither the requester nor the person the requesting Session acts for. Rules do not change it. Two approvers stay deferred ([approvals](approvals.md#deferred)).
 - **Rules do not name approvers.** The request goes to the Application's owning Team as it does today, and anyone who meets the requirements may decide it.
 - **The gated capability states the facts; policy owns their type.** Policy imports no capability that registers subjects ([approvals](approvals.md)), so it cannot read an Environment's tier from delivery. Instead, delivery passes `policy.DeploymentFacts` as the authorization request's proposal: the Workspace, Project, Application, Release, Target, Environment, and the Environment's tier. Policy matches rules on those facts alone. Delivery is the control plane's own trusted code, the facts are ones it already loaded to authorize the request, and an engine evaluated in the data plane later would need exactly this input ([ADR 0003](../adr/0003-identity-access-and-policy.md)).
@@ -37,6 +44,7 @@ Everything after the rule already exists. A Deployment the authorizer answers wi
   - `environment_tiers`: the tiers it matches, a `TEXT[]` of `development`, `staging`, `production`, and `other`.
   - `environment_ids`: the Environments it matches, a `TEXT[]`. A Workspace rule may name only its Workspace's Environments; an Organization rule may name any of its Organization's. At least one tier or Environment is required.
   - `reason`: what approvers and requesters are shown, such as "Production changes need a second person". At most 500 characters. When it is empty, the decision says which tier or Environment matched.
+  - `exempt_rollbacks`: whether a rollback to the previous Release starts without approval, as above. False unless set.
   - `created_by_principal_id`, `created_at`, `updated_at`, `archived_at`, and `archived_by_principal_id`.
 
 An archived Environment named by a rule needs no handling: nothing can be deployed to it. Its ID stays in the rule until someone edits it.
@@ -45,16 +53,17 @@ An archived Environment named by a rule needs no handling: nothing can be deploy
 
 ### Requesting a Deployment a rule matches
 
-1. Delivery's authorizing wrapper loads the Release, the Application, and each Target, as it does today. For each Target it also loads the Environment, and builds `policy.DeploymentFacts`.
+1. Delivery's authorizing wrapper loads the Release, the Application, and each Target, as it does today. For each Target it also loads the Environment and the placement, and builds `policy.DeploymentFacts`. The facts include `rollback`, true only for a rollback a rule may exempt, so delivery works out the Deployment's reason before authorizing, from the records the deploy plan reads.
 2. It asks the single authorizer about `deployment.create` on the Environment, with the facts as the proposal. IAM checks the grant as before.
 3. If IAM allows, policy applies its built-in rules, then its approval rules. It reads the active rules for the Organization's `deployment.create`, in the Organization or the Deployment's Workspace, whose tiers include the Environment's tier or whose Environments include its ID. That is one indexed query per Target.
-4. If a rule matches, the decision is `requires_approval`, naming the rule. Delivery then does what it does for an agent Session's Deployment: it creates the Deployment in `awaiting_approval` and opens an approval request in the same transaction. The request's rule and reason come from the decision, so the approval page and the notification say why the Deployment waits.
+4. If a rule matches, the decision is `requires_approval`, naming the rule. Delivery then does what it does for an agent Session's Deployment: it creates the Deployment in `awaiting_approval` and opens an approval request in the same transaction. The request's rule and reason come from the decision, so the approval page and the notification say why the Deployment waits. The lookup returns a rule that exempts the Deployment only when every matching rule does; the decision is then `allow`, naming that rule.
+5. Inside the transaction, the deploy plan states the facts again and refuses the request with a conflict (409) if they differ from the ones the decision was made on. Without this, a Deployment that finished on the Target between authorizing and planning could make a rollout pass as an exempt rollback.
 
 From there, listing, approving, rejecting, cancelling, and notifying are unchanged ([approvals](approvals.md)).
 
 ### Seeing it before requesting
 
-The deploy sheet (`GET /v1/releases/{id}/changes?target_id=`) gains an `approval` field: whether a Deployment to that Target would wait, and if so the rule and reason. Its authorizing wrapper asks the authorizer the same question the request would, which has no side effect. This is not a check: a Deployment that would wait can still be requested. The web app shows it beside the button, as "Needs approval: Production changes need a second person".
+The deploy sheet (`GET /v1/releases/{id}/changes?target_id=`) gains an `approval` field: whether a Deployment to that Target would wait, and if so the rule and reason. `exempt` says a rule matched but lets the Deployment start, since it rolls back to the previous Release. Its authorizing wrapper asks the authorizer the same question the request would, which has no side effect. This is not a check: a Deployment that would wait can still be requested. The web app shows it beside the button, as "Needs approval: Production changes need a second person".
 
 ### Observed Deployments
 
@@ -65,8 +74,8 @@ The deploy sheet (`GET /v1/releases/{id}/changes?target_id=`) gains an `approval
 The rules have their own API, under `policy.read` and `policy.manage` on the rule's level (the Organization, or the Workspace):
 
 - `GET /v1/approval-rules?workspace_id=`: a Workspace's rules and its Organization's. Without `workspace_id`, the Organization's.
-- `POST /v1/approval-rules`: creates a rule with `workspace_id` (omitted for an Organization rule), `action`, `environment_tiers`, `environment_ids`, and `reason`. Policy checks each Environment through `policy.Environments`, which delivery implements (`delivery.NewRuleEnvironments`): the Environment must exist, be active, and belong to the rule's Workspace or Organization. A change checks only the Environments it adds, so a rule whose Environment was archived since can still be changed.
-- `GET`, `PATCH /v1/approval-rules/{id}`: reads or changes a rule's tiers, Environments, and reason. The action and level cannot change.
+- `POST /v1/approval-rules`: creates a rule with `workspace_id` (omitted for an Organization rule), `action`, `environment_tiers`, `environment_ids`, `reason`, and `exempt_rollbacks`. Policy checks each Environment through `policy.Environments`, which delivery implements (`delivery.NewRuleEnvironments`): the Environment must exist, be active, and belong to the rule's Workspace or Organization. A change checks only the Environments it adds, so a rule whose Environment was archived since can still be changed.
+- `GET`, `PATCH /v1/approval-rules/{id}`: reads or changes a rule's tiers, Environments, reason, and `exempt_rollbacks`. The action and level cannot change.
 - `POST /v1/approval-rules/{id}/archive` and `/restore`.
 
 Each change records an audit record (`approval_rule.created`, `.updated`, `.archived`, `.restored`) and an event (`policy.v1.approval_rule.*`) with the rule's snapshot.
@@ -79,7 +88,7 @@ Each change records an audit record (`approval_rule.created`, `.updated`, `.arch
 
 ## Invariants
 
-- **No executed Deployment to an Environment that an active rule matched when it was requested is applied without a human user's approval.** The approval is recorded in its `policy_decision_id`, whose decision names the approver.
+- **No executed Deployment to an Environment that an active rule matched when it was requested is applied without a human user's approval**, unless every matching rule exempted it as a rollback to the previous Release. The approval is recorded in its `policy_decision_id`, whose decision names the approver, or the exempting rule.
 - **A requester never approves their own Deployment**, whether they asked directly or through a Session acting for them.
 - **A Workspace rule never weakens an Organization rule.** Rules only require approval, and a Workspace cannot manage its Organization's rules.
 - **No agent Session creates, changes, archives, or restores a rule.**
@@ -98,6 +107,7 @@ Each change records an audit record (`approval_rule.created`, `.updated`, `.arch
    - a Workspace admin cannot archive an Organization rule.
 3. **Preview and findings.** The deploy sheet's `approval` field, and `would_require_approval` on observed Deployments through `policy.ApprovalRules`.
 4. **The web app.** The rules page, the Environment page's rules and offer, and the deploy sheet's notice.
+5. **Rollback exemption.** `exempt_rollbacks` on rules, the `rollback` fact and the check that the facts still hold when the request commits, `exempt` on the deploy sheet, and the setting in the web app's rule form.
 
 ## Deferred
 
@@ -114,10 +124,10 @@ Each change records an audit record (`approval_rule.created`, `.updated`, `.arch
   - **What closes it:** delivery would ask the authorizer before changing a tier, and policy would refuse when an active rule above the caller's level matches the old tier and not the new one. That is one more fact type and one check, not a large change.
   - **What works without it:** an Organization rule that names its Environments by ID is unaffected.
   - **Recommendation:** leave it out of the first version, and say so in the self-hosting guide. Close it if Organizations rely on tier rules to constrain Workspace admins.
-- **Emergency rollback** ([ADR 0007](../adr/0007-teams-and-agent-identity.md)). Rollbacks wait like any other Deployment. A rule-level exemption for rolling back to a Release that was healthy on the Target would need the Deployment's reason before authorizing, which the deploy plan works out today after authorizing.
 
 ## Appendix: planned schema
 
 | Capability | Migration | Creates | Scope |
 |---|---|---|---|
 | policy | 000006 | `approval_rules`, with an index on `(organization_id, action)` where `archived_at IS NULL` for evaluation, and one on `(organization_id, workspace_id, created_at, id)` for listing | tenant |
+| policy | 000007 | `approval_rules.exempt_rollbacks`, false by default | tenant |

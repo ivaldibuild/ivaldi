@@ -57,7 +57,9 @@ func isDeploymentCreate(req authorization.Request) bool {
 
 // approvalRules makes a Deployment that IAM allowed wait for approval when
 // an active approval rule matches it. The decision names the first rule
-// that matches, and says why.
+// that matches, and says why. A rollback to the previous Release that only
+// rules exempting rollbacks match is allowed, naming the first of them, so
+// the decision still says a rule applied.
 func (a *authorizer) approvalRules(ctx context.Context, req authorization.Request, d authorization.Decision) (authorization.Decision, error) {
 	if a.rules == nil || d.Outcome != authorization.OutcomeAllow {
 		return d, nil
@@ -73,7 +75,11 @@ func (a *authorizer) approvalRules(ctx context.Context, req authorization.Reques
 	if err != nil {
 		return authorization.Decision{}, fmt.Errorf("authorize %s: match approval rules: %w", req.Action, err)
 	}
-	if rule != nil {
+	switch {
+	case rule == nil:
+	case rule.Exempts(facts):
+		d.Rule, d.Reason = rule.ID(), "a rollback to the previous release is exempt from this approval rule"
+	default:
 		d.Outcome, d.Rule, d.Reason = authorization.OutcomeRequiresApproval, rule.ID(), rule.DecisionReason(facts)
 	}
 	return d, nil

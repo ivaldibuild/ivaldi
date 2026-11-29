@@ -17,6 +17,7 @@ const rule = (changes: Partial<ApprovalRule>): ApprovalRule => ({
   environment_tiers: ['production'],
   environment_ids: [],
   reason: 'Production changes need a second person',
+  exempt_rollbacks: false,
   created_by_principal_id: 'prn_ada',
   created_at: '2026-11-29T10:00:00Z',
   updated_at: '2026-11-29T10:00:00Z',
@@ -45,7 +46,7 @@ describe('ApprovalRulesPage', () => {
           useValue: {
             list: () =>
               Promise.resolve([
-                rule({}),
+                rule({ exempt_rollbacks: true }),
                 rule({
                   id: 'arl_2',
                   level: 'workspace',
@@ -120,6 +121,8 @@ describe('ApprovalRulesPage', () => {
     expect(organization.textContent).toContain('Production changes need a second person');
     expect(workspace.textContent).toContain('Production EU');
     expect(workspace.textContent).toContain('approvers are told what matched');
+    expect(organization.textContent).toContain('Rollbacks skip approval');
+    expect(workspace.textContent).not.toContain('Rollbacks skip approval');
     expect(button(el, 'Add rule')).toBeUndefined();
     expect(el.querySelectorAll('button').length).toBe(0);
   });
@@ -152,6 +155,7 @@ describe('ApprovalRulesPage', () => {
           environment_tiers: ['production'],
           environment_ids: [],
           reason: 'Production changes need a second person',
+          exempt_rollbacks: false,
         },
       },
     ]);
@@ -179,7 +183,12 @@ describe('ApprovalRulesPage', () => {
     await settle(fixture);
     expect(created[1]).toEqual({
       workspaceId: null,
-      fields: { environment_tiers: [], environment_ids: [production], reason: '' },
+      fields: {
+        environment_tiers: [],
+        environment_ids: [production],
+        reason: '',
+        exempt_rollbacks: false,
+      },
     });
   });
 
@@ -193,12 +202,21 @@ describe('ApprovalRulesPage', () => {
       .find((l) => l.textContent?.trim() === 'Staging')!
       .querySelector('input')!
       .click();
+    [...form.querySelectorAll('label')]
+      .find((l) => l.textContent?.includes('Let rollbacks to the previous Release'))!
+      .querySelector('input')!
+      .click();
     form.dispatchEvent(new Event('submit'));
     await settle(fixture);
     expect(updated).toEqual([
       {
         id: 'arl_2',
-        fields: { environment_tiers: ['staging'], environment_ids: [production], reason: '' },
+        fields: {
+          environment_tiers: ['staging'],
+          environment_ids: [production],
+          reason: '',
+          exempt_rollbacks: true,
+        },
       },
     ]);
   });

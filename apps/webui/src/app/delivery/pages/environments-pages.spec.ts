@@ -62,6 +62,7 @@ const rule = (changes: Partial<ApprovalRule>): ApprovalRule => ({
   environment_tiers: ['production'],
   environment_ids: [],
   reason: '',
+  exempt_rollbacks: false,
   created_by_principal_id: 'prn_ada',
   created_at: '2026-11-29T10:00:00Z',
   updated_at: '2026-11-29T10:00:00Z',
@@ -268,7 +269,12 @@ describe('Environment pages', () => {
       expect(addedRules).toEqual([
         {
           workspaceId: 'wsp_1',
-          fields: { environment_tiers: [], environment_ids: ['env_stg'], reason: '' },
+          fields: {
+            environment_tiers: [],
+            environment_ids: ['env_stg'],
+            reason: '',
+            exempt_rollbacks: false,
+          },
         },
       ]);
       expect(button(el, 'Require approval for Deployments here')).toBeUndefined();

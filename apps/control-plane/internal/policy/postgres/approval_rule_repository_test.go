@@ -136,4 +136,20 @@ func TestMatchDeploymentRule(t *testing.T) {
 	dev := policy.DeploymentFacts{WorkspaceID: wsA, EnvironmentID: "env_dev", EnvironmentTier: policy.TierDevelopment}
 	assert.Empty(t, match(orgA, dev), "an archived rule matches nothing")
 	assert.Empty(t, match(orgB, prodA), "another organization's rules never match")
+
+	// Rules that exempt a rollback come after every rule that does not.
+	clock.Fix(t, t0.Add(2))
+	lenient := newRule(t, policy.OrganizationRuleScope(orgA), []policy.EnvironmentTier{policy.TierOther})
+	require.NoError(t, lenient.Update(policy.UpdateApprovalRuleProps{ExemptRollbacks: new(true)}))
+	clock.Fix(t, t0.Add(3))
+	strict := newRule(t, policy.WorkspaceRuleScope(orgA, wsA), nil, "env_other")
+	for _, r := range []*policy.ApprovalRule{lenient, strict} {
+		require.NoError(t, repo.CreateApprovalRule(ctx, r))
+	}
+	other := policy.DeploymentFacts{WorkspaceID: wsA, EnvironmentID: "env_other", EnvironmentTier: policy.TierOther}
+	assert.Equal(t, lenient.ID(), match(orgA, other), "a rollout: the organization's rule first")
+	other.Rollback = true
+	assert.Equal(t, strict.ID(), match(orgA, other), "a rollback: the rule that makes it wait first")
+	other.WorkspaceID, other.EnvironmentID = wsB, "env_other_b"
+	assert.Equal(t, lenient.ID(), match(orgA, other), "the exempting rule when no other matches")
 }

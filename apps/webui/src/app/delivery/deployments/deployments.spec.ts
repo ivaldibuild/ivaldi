@@ -289,6 +289,7 @@ describe('deployments', () => {
       const answer = changes('tgt_prd');
       const approval = {
         required: true,
+        exempt: false,
         rule: 'arl_1',
         reason: 'Production changes need a second person',
       };
@@ -303,6 +304,29 @@ describe('deployments', () => {
       );
       expect(el.textContent).toContain('It waits for a person’s approval before it starts.');
       expect(button(el, 'Deploy 1.5.0')?.disabled).toBe(false);
+    });
+
+    it('says when an approval rule lets a rollback start at once', async () => {
+      const { fixture, el } = await renderDeploy();
+
+      await choose(fixture, el, 'prod-eu-1');
+      const answer = changes('tgt_prd');
+      const approval = {
+        required: false,
+        exempt: true,
+        rule: 'arl_1',
+        reason: 'a rollback to the previous release is exempt from this approval rule',
+      };
+      http
+        .expectOne(`${v1}/releases/rel_2/changes?target_id=tgt_prd`)
+        .flush({ ...answer, data: { ...answer.data, approval } });
+      await settle(fixture);
+
+      const preview = el.querySelector('article[aria-label="prod-eu-1"]')!;
+      expect(preview.querySelector('[role="note"]')?.textContent).toContain(
+        'Starts without approval',
+      );
+      expect(el.textContent).not.toContain('It waits for a person’s approval');
     });
 
     it('holds back while a chosen Target fails a check, and says why', async () => {

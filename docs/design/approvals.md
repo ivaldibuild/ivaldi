@@ -225,7 +225,7 @@ The web app's "Needs attention" strip and the approval card on the Deployment pa
 
 ## Open questions
 
-- **Emergency rollback.** Whether rolling back to the previous healthy Release may skip approval when policy allows it explicitly is [ADR 0007](../adr/0007-teams-and-agent-identity.md)'s question to settle. Until it does, a rollback an agent Session asks for waits for approval like any other Deployment.
+- **Emergency rollback.** Settled in [approval rules](approval-rules.md): an approval rule can let a rollback to the previous Release start without approval, but a rollback an agent Session asks for always waits for a person.
 
 ## Appendix: planned schema
 

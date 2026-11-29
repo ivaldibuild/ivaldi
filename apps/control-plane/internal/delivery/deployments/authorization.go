@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/pagination"
@@ -13,15 +14,36 @@ import (
 // authorized asks the authorizer before each operation and passes its
 // decision to next in the context. A Deployment request asks per Target,
 // because each Target's Environment is its own resource, with the facts
-// approval rules match on as its proposal.
+// approval rules match on as its proposal; it passes those facts down too,
+// so the request can refuse to act on a decision made on facts that
+// changed.
 type authorized struct {
 	next         delivery.DeploymentService
+	facts        factStater
 	authz        authorization.Authorizer
 	releases     Releases
 	targets      Targets
-	environments Environments
 	applications Applications
 	deployments  delivery.DeploymentRepository
+}
+
+// factStater states the facts of a Deployment before it is authorized, from
+// the records the deploy plan reads. The service does.
+type factStater interface {
+	deploymentFactsFor(ctx context.Context, organizationID string, rel *delivery.Release, targetID string, secretsLatest bool) (policy.DeploymentFacts, error)
+}
+
+type authorizedFactsKey struct{ targetID string }
+
+// withAuthorizedFacts records the facts the decision for a Target was made on.
+func withAuthorizedFacts(ctx context.Context, targetID string, facts policy.DeploymentFacts) context.Context {
+	return context.WithValue(ctx, authorizedFactsKey{targetID}, facts)
+}
+
+// authorizedFacts returns the facts the decision for a Target was made on.
+func authorizedFacts(ctx context.Context, targetID string) (policy.DeploymentFacts, bool) {
+	facts, ok := ctx.Value(authorizedFactsKey{targetID}).(policy.DeploymentFacts)
+	return facts, ok
 }
 
 var _ delivery.DeploymentService = (*authorized)(nil)
@@ -61,19 +83,16 @@ func (a *authorized) RequestDeployments(ctx context.Context, actor identity.Acto
 		return nil, err
 	}
 	for _, targetID := range in.TargetIDs {
-		target, err := a.targets.GetTarget(ctx, in.OrganizationID, targetID)
+		facts, err := a.facts.deploymentFactsFor(ctx, in.OrganizationID, rel, targetID, in.SecretsLatest)
 		if err != nil {
 			return nil, err
 		}
-		env, err := a.environments.GetEnvironment(ctx, in.OrganizationID, target.EnvironmentID())
-		if err != nil {
-			return nil, err
-		}
-		d, err := a.decide(ctx, deploymentCreateRequest(actor, in.OrganizationID, deploymentFacts(rel, app, target, env)))
+		d, err := a.decide(ctx, deploymentCreateRequest(actor, in.OrganizationID, facts))
 		if err != nil {
 			return nil, err
 		}
 		ctx = authorization.WithDecision(ctx, targetID, d)
+		ctx = withAuthorizedFacts(ctx, targetID, facts)
 		if _, err := authorization.Require(ctx, a.authz, authorization.Request{
 			Actor: actor, Permission: delivery.PermissionApplicationRead, OrganizationID: in.OrganizationID,
 			ResourceID: app.ProjectID(), Action: delivery.ActionDeploymentCreate,
@@ -171,27 +190,21 @@ func (a *authorized) ReleaseChanges(ctx context.Context, actor identity.Actor, o
 
 // approval asks the authorizer what a request to deploy rel to the Target
 // would be answered, which changes nothing: the same question
-// RequestDeployments asks, without acting on the decision.
+// RequestDeployments asks, without acting on the decision, for a request
+// that keeps the secret versions a rollback replays. An allowed decision
+// naming a rule means a rule matched and exempted it.
 func (a *authorized) approval(ctx context.Context, actor identity.Actor, organizationID string, rel *delivery.Release, targetID string) (*delivery.DeploymentApproval, error) {
-	app, err := a.applications.GetApplication(ctx, organizationID, rel.ApplicationID())
+	facts, err := a.facts.deploymentFactsFor(ctx, organizationID, rel, targetID, false)
 	if err != nil {
 		return nil, err
 	}
-	target, err := a.targets.GetTarget(ctx, organizationID, targetID)
-	if err != nil {
-		return nil, err
-	}
-	env, err := a.environments.GetEnvironment(ctx, organizationID, target.EnvironmentID())
-	if err != nil {
-		return nil, err
-	}
-	d, err := a.authz.Authorize(ctx, deploymentCreateRequest(actor, organizationID, deploymentFacts(rel, app, target, env)))
+	d, err := a.authz.Authorize(ctx, deploymentCreateRequest(actor, organizationID, facts))
 	if err != nil {
 		return nil, fmt.Errorf("authorize %s: %w", delivery.ActionDeploymentCreate, err)
 	}
 	switch d.Outcome {
 	case authorization.OutcomeAllow:
-		return &delivery.DeploymentApproval{}, nil
+		return &delivery.DeploymentApproval{Exempt: d.Rule != "", Rule: d.Rule, Reason: d.Reason}, nil
 	case authorization.OutcomeRequiresApproval:
 		return &delivery.DeploymentApproval{Required: true, Rule: d.Rule, Reason: d.Reason}, nil
 	default:

@@ -13,8 +13,9 @@ import { ApprovalRulesApi } from './approval-rules-api';
 export const maxReasonLength = 500;
 
 /**
- * Adds an approval rule, or changes one's tiers, Environments, and reason. A rule's level is chosen
- * when it is added and never changes.
+ * Adds an approval rule, or changes one's tiers, Environments, reason, and whether it lets a
+ * rollback to the previous Release start at once. A rule's level is chosen when it is added and
+ * never changes.
  */
 @Component({
   selector: 'app-approval-rule-form',
@@ -43,6 +44,9 @@ export class ApprovalRuleForm {
   );
   protected readonly environmentIds = linkedSignal(() => this.existing()?.environment_ids ?? []);
   protected readonly reason = linkedSignal(() => this.existing()?.reason ?? '');
+  protected readonly exemptRollbacks = linkedSignal(
+    () => this.existing()?.exempt_rollbacks ?? false,
+  );
   protected readonly invalid = signal<string | null>(null);
   protected readonly status = new RequestStatus();
 
@@ -71,12 +75,17 @@ export class ApprovalRuleForm {
     this.reason.set((event.target as HTMLInputElement).value);
   }
 
+  protected setExemptRollbacks(event: Event): void {
+    this.exemptRollbacks.set((event.target as HTMLInputElement).checked);
+  }
+
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
     const fields = {
       environment_tiers: this.tiers(),
       environment_ids: this.environmentIds(),
       reason: this.reason().trim(),
+      exempt_rollbacks: this.exemptRollbacks(),
     };
     if (fields.environment_tiers.length === 0 && fields.environment_ids.length === 0) {
       this.invalid.set('Choose at least one tier or Environment.');

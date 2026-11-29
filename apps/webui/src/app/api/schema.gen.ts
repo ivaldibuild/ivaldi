@@ -2939,6 +2939,7 @@ export interface components {
       created_by_principal_id: string;
       environment_ids: string[];
       environment_tiers: ('development' | 'staging' | 'production' | 'other')[];
+      exempt_rollbacks: boolean;
       id: string;
       /** @enum {string} */
       level: 'organization' | 'workspace';
@@ -3309,6 +3310,8 @@ export interface components {
       environment_ids?: string[];
       /** @description The tiers of the Environments it matches */
       environment_tiers?: ('development' | 'staging' | 'production' | 'other')[];
+      /** @description Let a rollback to the Release that ran on the Target just before the current one start without approval, when it replays what that Release ran there. Agent Sessions' Deployments still wait. */
+      exempt_rollbacks?: boolean;
       /** @description What approvers and requesters are shown, such as why the Environment needs a second person */
       reason?: string;
       /** @description The Workspace the rule applies to; omit for a rule on every Workspace in the Organization */
@@ -3667,6 +3670,7 @@ export interface components {
       default_channel: components['schemas']['ChannelSnapshot'];
     };
     DeploymentApproval: {
+      exempt: boolean;
       reason: string;
       required: boolean;
       rule: string;
@@ -6404,6 +6408,8 @@ export interface components {
       environment_ids?: string[];
       /** @description The tiers it matches, replacing the list */
       environment_tiers?: ('development' | 'staging' | 'production' | 'other')[];
+      /** @description Whether a rollback to the previous Release starts without approval */
+      exempt_rollbacks?: boolean;
       /** @description New reason; empty clears it */
       reason?: string;
     };

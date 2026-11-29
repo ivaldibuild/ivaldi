@@ -84,6 +84,9 @@ type ApprovalRules interface {
 	// MatchDeploymentRule returns the first active deployment.create rule
 	// whose ApprovalRule.Matches accepts the facts, Organization rules
 	// before Workspace rules and older before newer, or nil when none does.
+	// A rule that exempts the Deployment (ApprovalRule.Exempts) comes after
+	// every rule that does not, so it is returned only when all that match
+	// exempt it.
 	MatchDeploymentRule(ctx context.Context, organizationID string, facts DeploymentFacts) (*ApprovalRule, error)
 }
 
@@ -146,6 +149,7 @@ type CreateApprovalRuleInput struct {
 	EnvironmentTiers []EnvironmentTier
 	EnvironmentIDs   []string
 	Reason           string
+	ExemptRollbacks  bool
 }
 
 // UpdateApprovalRuleInput changes a rule. A nil field is left as it is.

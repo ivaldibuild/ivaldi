@@ -92,8 +92,9 @@
       Let rollbacks to the previous Release start without approval
     </label>
     <p class="text-muted-foreground text-[13px]" [id]="idFor('rollbacks-hint')">
-      Only a rollback to the Release that ran just before the current one, with the variables and
-      secret versions it ran with. Rollbacks by agent Sessions still wait for a person.
+      Only a rollback to the Release the current one replaced, with the variables and secret
+      versions it ran with. Going forward again to a Release you backed out of still waits, and so
+      do rollbacks by agent Sessions.
     </p>
   </div>
 

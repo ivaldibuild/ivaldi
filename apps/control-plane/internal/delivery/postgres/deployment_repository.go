@@ -279,11 +279,13 @@ func (r *deploymentRepository) GetLastSucceededDeployment(ctx context.Context, o
 		Order("succeeded_at DESC, id DESC"))
 }
 
-func (r *deploymentRepository) GetPreviousSucceededDeployment(ctx context.Context, organizationID, applicationID, targetID, currentReleaseID string) (*delivery.Deployment, error) {
-	return r.get(r.conn(ctx).
-		Where("organization_id = ? AND application_id = ? AND target_id = ? AND release_id <> ? AND succeeded_at IS NOT NULL",
-			organizationID, applicationID, targetID, currentReleaseID).
-		Order("succeeded_at DESC, id DESC"))
+func (r *deploymentRepository) ListSucceededReleaseIDs(ctx context.Context, organizationID, applicationID, targetID string) ([]string, error) {
+	var ids []string
+	err := r.conn(ctx).Model(&deploymentEntity{}).
+		Where("organization_id = ? AND application_id = ? AND target_id = ? AND succeeded_at IS NOT NULL",
+			organizationID, applicationID, targetID).
+		Order("succeeded_at, id").Pluck("release_id", &ids).Error
+	return ids, translate(err)
 }
 
 func (r *deploymentRepository) AppendDeploymentEvent(ctx context.Context, event *delivery.DeploymentEvent) (bool, error) {

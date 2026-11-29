@@ -1889,7 +1889,7 @@
             "type": "array"
           },
           "exempt_rollbacks": {
-            "description": "Let a rollback to the Release that ran on the Target just before the current one start without approval, when it replays what that Release ran there. Agent Sessions' Deployments still wait.",
+            "description": "Let a rollback to the Release the Target's current one replaced when it was rolled out start without approval, when it replays what that Release ran there. Moving forward again to a Release the Target backed out of still waits. Agent Sessions' Deployments still wait.",
             "type": "boolean"
           },
           "reason": {

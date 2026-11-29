@@ -38,7 +38,7 @@ type CreateApprovalRuleRequest struct {
 		EnvironmentTiers []string `json:"environment_tiers,omitempty" required:"false" enum:"development,staging,production,other" doc:"The tiers of the Environments it matches"`
 		EnvironmentIDs   []string `json:"environment_ids,omitempty" required:"false" maxItems:"100" doc:"The Environments it matches, in its Workspace or Organization"`
 		Reason           string   `json:"reason,omitempty" required:"false" maxLength:"500" doc:"What approvers and requesters are shown, such as why the Environment needs a second person"`
-		ExemptRollbacks  bool     `json:"exempt_rollbacks,omitempty" required:"false" doc:"Let a rollback to the Release that ran on the Target just before the current one start without approval, when it replays what that Release ran there. Agent Sessions' Deployments still wait."`
+		ExemptRollbacks  bool     `json:"exempt_rollbacks,omitempty" required:"false" doc:"Let a rollback to the Release the Target's current one replaced when it was rolled out start without approval, when it replays what that Release ran there. Moving forward again to a Release the Target backed out of still waits. Agent Sessions' Deployments still wait."`
 	}
 }
 

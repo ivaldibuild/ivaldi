@@ -12,7 +12,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -584,22 +583,9 @@ func (s *service) RefreshReleaseVariables(ctx context.Context, actor identity.Ac
 		if preview || (current != nil && len(out.Changed) == 0) {
 			return nil
 		}
-		if len(out.Production) > 0 {
-			names := map[string]bool{}
-			for _, change := range out.Production {
-				for _, name := range change.Variables {
-					names[name] = true
-				}
-			}
-			targets := "1 production target"
-			if n := len(out.Production); n > 1 {
-				targets = fmt.Sprintf("%d production targets", n)
-			}
-			return fmt.Errorf("%w: %s on %s; until approvals exist, create a new release to change production",
-				delivery.ErrProductionChange, strings.Join(slices.Sorted(maps.Keys(names)), ", "), targets)
-		}
-		// What was checked against production is what is stored: reading
-		// the variables again could pick up an edit made since.
+		// What was reported, production's changes included, is what is
+		// stored: reading the variables again could pick up an edit made
+		// since.
 		revisions, err := s.snapshots.Store(ctx, rel, after, optional.Of(actor.PrincipalID))
 		if err != nil {
 			return err

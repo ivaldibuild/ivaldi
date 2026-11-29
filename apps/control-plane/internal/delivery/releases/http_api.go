@@ -210,7 +210,6 @@ func httpError(ctx context.Context, err error) error {
 	case errors.Is(err, delivery.ErrAlreadyExists),
 		errors.Is(err, delivery.ErrArchived),
 		errors.Is(err, delivery.ErrReleaseStatus),
-		errors.Is(err, delivery.ErrProductionChange),
 		errors.Is(err, delivery.ErrBuildConflict):
 		return huma.Error409Conflict(err.Error())
 	case errors.As(err, &approval):

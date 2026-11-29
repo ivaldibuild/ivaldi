@@ -492,19 +492,21 @@ func TestRefreshReleaseVariables(t *testing.T) {
 		assert.Equal(t, level("debug", "warn"), w.stored, "production's value was not checked as error")
 	})
 
-	t.Run("a change to what production gets is refused", func(t *testing.T) {
+	t.Run("a change to what production gets applies, and says where", func(t *testing.T) {
 		w, rel, prod := setup(t)
 		w.preview = level("info", "error")
+		changed := []delivery.ProductionChange{{TargetID: prod.ID(), EnvironmentID: production, Variables: []string{"Log.Level"}}}
 
 		preview, err := w.svc.RefreshReleaseVariables(ctx, ada, org, rel.ID(), true)
 		require.NoError(t, err)
-		assert.Equal(t, []delivery.ProductionChange{{TargetID: prod.ID(), EnvironmentID: production, Variables: []string{"Log.Level"}}}, preview.Production)
+		assert.Equal(t, changed, preview.Production)
 
-		_, err = w.svc.RefreshReleaseVariables(ctx, ada, org, rel.ID(), false)
-		require.ErrorIs(t, err, delivery.ErrProductionChange)
-		assert.Contains(t, err.Error(), "Log.Level")
-		assert.Equal(t, 1, w.current[rel.ID()].Revision())
-		assert.Empty(t, w.audit)
+		refreshed, err := w.svc.RefreshReleaseVariables(ctx, ada, org, rel.ID(), false)
+		require.NoError(t, err, "the Deployment that ships it is what waits for approval")
+		assert.True(t, refreshed.Applied)
+		assert.Equal(t, changed, refreshed.Production)
+		assert.Equal(t, 2, refreshed.Revision.Revision)
+		assert.Equal(t, []string{delivery.EventReleaseVariablesRefreshed}, w.auditTypes())
 	})
 
 	t.Run("nothing changed takes no revision", func(t *testing.T) {

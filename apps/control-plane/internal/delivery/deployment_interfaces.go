@@ -156,6 +156,9 @@ type ReleaseChanges struct {
 	Checks               []DeploymentCheck `json:"checks"`
 	Changes              []ReleaseChange   `json:"changes"`
 	RemovedChanges       []ReleaseChange   `json:"removed_changes"`
+	// VariableChanges is how the variables a Deployment requested now
+	// would get differ from what the Target runs.
+	VariableChanges VariableChanges `json:"variable_changes"`
 	// Approval says whether a Deployment the reader requested now would wait
 	// for approval. It is null when the reader could not deploy there.
 	Approval *DeploymentApproval `json:"approval"`

@@ -354,6 +354,10 @@ func (s *service) RequestDeployments(ctx context.Context, actor identity.Actor, 
 func (s *service) awaitApproval(ctx context.Context, actor identity.Actor, in delivery.RequestDeploymentsInput,
 	rel *delivery.Release, p *plan, d *delivery.Deployment, facts policy.DeploymentFacts, decision authorization.Decision) error {
 	projectID := p.application.ProjectID()
+	variables, err := s.variableChanges(ctx, rel, p)
+	if err != nil {
+		return err
+	}
 	r, err := s.approvals.Open(ctx, policy.OpenApprovalInput{
 		Subject:  deploymentSubject(d),
 		Title:    deploymentTitle(p.application, rel, p.environment, p.target),
@@ -369,6 +373,7 @@ func (s *service) awaitApproval(ctx context.Context, actor identity.Actor, in de
 			ApplicationID: d.ApplicationID(), ReleaseID: rel.ID(), ReleaseVersion: rel.Version(),
 			EnvironmentID: d.EnvironmentID(), EnvironmentTier: p.environment.Tier(), TargetID: d.TargetID(),
 			Reason: d.Reason(), RestoresDeploymentID: d.RestoresDeploymentID(), SecretsLatest: d.SecretsLatest(),
+			VariableChanges: variables,
 		},
 	})
 	if err != nil {
@@ -940,6 +945,9 @@ func (s *service) ReleaseChanges(ctx context.Context, _ identity.Actor, query de
 	if plan.restores != nil {
 		changes.RestoresDeploymentID = new(plan.restores.ID())
 	}
+	if changes.VariableChanges, err = s.variableChanges(ctx, rel, plan); err != nil {
+		return nil, err
+	}
 	if plan.placement != nil && plan.placement.CurrentReleaseID() != nil {
 		changes.CurrentReleaseID = plan.placement.CurrentReleaseID()
 		prevRelease, err := s.releases.GetRelease(ctx, organizationID, *plan.placement.CurrentReleaseID())
@@ -1382,6 +1390,46 @@ func (s *service) currentVariables(ctx context.Context, rel *delivery.Release) (
 		return nil, nil
 	}
 	return current, err
+}
+
+// variableChanges says how the variables a Deployment of rel planned as p
+// would get differ from what the Target's current Deployment got, resolved
+// for that Deployment's own Release and Channel.
+func (s *service) variableChanges(ctx context.Context, rel *delivery.Release, p *plan) (delivery.VariableChanges, error) {
+	out := delivery.VariableChanges{Against: delivery.VariableBaselineNothing}
+	after := s.resolve(p.variables, rel, p.target)
+	var currentID *string
+	if p.placement != nil {
+		currentID = p.placement.CurrentDeploymentID()
+	}
+	if currentID == nil {
+		out.Changes = delivery.DiffVariables(nil, after)
+		return out, nil
+	}
+	current, err := s.deployments.GetDeployment(ctx, rel.OrganizationID(), *currentID)
+	if err != nil {
+		return out, err
+	}
+	out.DeploymentID = currentID
+	if current.Source() != delivery.DeploymentExecuted {
+		out.Against, out.Changes = delivery.VariableBaselineUnknown, delivery.DiffVariables(nil, after)
+		return out, nil
+	}
+	out.Against = delivery.VariableBaselineDeployment
+	var before []delivery.ResolvedVariable
+	if snapshotID := current.VariableSnapshotID(); snapshotID != nil {
+		revision, err := s.variables.GetReleaseVariables(ctx, rel.OrganizationID(), *snapshotID)
+		if err != nil {
+			return out, err
+		}
+		running, err := s.releases.GetRelease(ctx, rel.OrganizationID(), current.ReleaseID())
+		if err != nil {
+			return out, err
+		}
+		before = s.resolve(revision, running, p.target)
+	}
+	out.Changes = delivery.DiffVariables(before, after)
+	return out, nil
 }
 
 // resolve picks the value of each variable in a revision for a Deployment

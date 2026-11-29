@@ -25,6 +25,9 @@ type DeploymentApprovalSummary struct {
 	// SecretsLatest says a rollback reads the latest secrets rather than
 	// the versions the Deployment it restores used.
 	SecretsLatest bool `json:"secrets_latest"`
+	// VariableChanges is how its variables differed from what the Target
+	// ran when it was requested.
+	VariableChanges VariableChanges `json:"variable_changes"`
 }
 
 // WaitingDeployments names the Deployments awaiting approval that something

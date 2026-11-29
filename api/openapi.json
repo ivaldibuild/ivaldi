@@ -2636,6 +2636,26 @@
         ],
         "type": "object"
       },
+      "DeploymentApproval": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "rule": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "required",
+          "rule",
+          "reason"
+        ],
+        "type": "object"
+      },
       "DeploymentApprovalSummary": {
         "additionalProperties": false,
         "properties": {
@@ -4982,6 +5002,9 @@
       "ReleaseChanges": {
         "additionalProperties": false,
         "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/DeploymentApproval"
+          },
           "artifacts": {
             "items": {
               "$ref": "#/components/schemas/ArtifactChange"
@@ -5038,7 +5061,8 @@
           "artifacts",
           "checks",
           "changes",
-          "removed_changes"
+          "removed_changes",
+          "approval"
         ],
         "type": "object"
       },

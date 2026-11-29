@@ -166,6 +166,7 @@ func (a *app) wireDelivery(runners config.Runners, logger logging.Logger) error 
 		deployments.WithCommitHistory(a.commitHistory),
 		deployments.WithChanges(a.changes),
 		deployments.WithApprovals(a.approvals),
+		deployments.WithApprovalRules(policypg.NewApprovalRules(a.db)),
 		deployments.WithDeploymentLocks(deliverypg.NewDeploymentLocks(a.db)),
 		deployments.WithAuthorizer(a.authz),
 		deployments.WithTransactor(a.tx),

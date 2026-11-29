@@ -140,6 +140,18 @@ type ReleaseChanges struct {
 	Checks               []DeploymentCheck `json:"checks"`
 	Changes              []ReleaseChange   `json:"changes"`
 	RemovedChanges       []ReleaseChange   `json:"removed_changes"`
+	// Approval says whether a Deployment the reader requested now would wait
+	// for approval. It is null when the reader could not deploy there.
+	Approval *DeploymentApproval `json:"approval"`
+}
+
+// DeploymentApproval is the authorizer's answer to a Deployment not yet
+// requested: whether it would wait for approval, and if so the rule that
+// would make it wait and why. It is a preview, not a check.
+type DeploymentApproval struct {
+	Required bool   `json:"required"`
+	Rule     string `json:"rule"`
+	Reason   string `json:"reason"`
 }
 
 // ReportDeploymentInput is one runtime agent report about a Deployment.

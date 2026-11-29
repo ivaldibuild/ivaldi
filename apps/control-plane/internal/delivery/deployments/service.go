@@ -51,6 +51,7 @@ type options struct {
 	history      vcs.History
 	changes      provenance.Lookup
 	approvals    policy.Approvals
+	rules        policy.ApprovalRules
 	locks        delivery.DeploymentLocks
 	authz        authorization.Authorizer
 	writer       change.Writer
@@ -118,6 +119,12 @@ func WithCommitHistory(h vcs.History) ServiceOption {
 // commits are still listed with no attribution.
 func WithChanges(l provenance.Lookup) ServiceOption {
 	return func(o *options) { o.changes = l }
+}
+
+// WithApprovalRules finds the approval rule an observed Deployment
+// bypassed, which it records as the finding would_require_approval.
+func WithApprovalRules(r policy.ApprovalRules) ServiceOption {
+	return func(o *options) { o.rules = r }
 }
 
 // WithApprovals opens and cancels the approval requests Deployments that
@@ -202,6 +209,7 @@ func newService(opts []ServiceOption) (*service, error) {
 		{"HeartbeatInterval", o.heartbeat > 0},
 		{"CommitHistory", o.history != nil},
 		{"Approvals", o.approvals != nil},
+		{"ApprovalRules", o.rules != nil},
 		{"DeploymentLocks", o.locks != nil},
 		{"Authorizer", o.authz != nil},
 	}
@@ -1336,8 +1344,7 @@ func (s *service) lifecyclePosition(ctx context.Context, rel *delivery.Release, 
 	return lifecycle{inLifecycle: true, open: open, reason: reason}, nil
 }
 
-// findings are the Lifecycle rules an observed Deployment broke. Policy's
-// findings wait until policy evaluates observed Deployments.
+// findings are the Lifecycle rules an observed Deployment broke.
 func (l lifecycle) findings() []delivery.Finding {
 	switch {
 	case !l.inLifecycle:
@@ -1839,13 +1846,23 @@ func (s *service) Observe(ctx context.Context, actor identity.Actor, in delivery
 		if err != nil {
 			return err
 		}
+		findings := position.findings()
+		// An observed Deployment has no requester, so it matches the rules
+		// on its Environment alone.
+		rule, err := s.rules.MatchDeploymentRule(ctx, in.OrganizationID, deploymentFacts(rel, app, target, env))
+		if err != nil {
+			return err
+		}
+		if rule != nil {
+			findings = append(findings, delivery.FindingWouldRequireApproval)
+		}
 
 		d, err := delivery.NewDeployment(delivery.NewDeploymentProps{
 			OrganizationID: in.OrganizationID, ApplicationID: app.ID(), ReleaseID: rel.ID(),
 			EnvironmentID: env.ID(), TargetID: target.ID(),
 			Source: delivery.DeploymentObserved, Reason: delivery.DeploymentRollout,
 			Status: release.DeploymentHealthy, PreviousDeploymentID: placement.CurrentDeploymentID(),
-			ExternalRef: in.ExternalRef, Findings: position.findings(),
+			ExternalRef: in.ExternalRef, Findings: findings,
 			RequestedAt: &observedAt, StartedAt: &observedAt, FinishedAt: &observedAt, SucceededAt: &observedAt,
 		}, nil)
 		if err != nil {

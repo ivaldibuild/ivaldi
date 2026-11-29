@@ -3666,6 +3666,11 @@ export interface components {
       application: components['schemas']['ApplicationSnapshot'];
       default_channel: components['schemas']['ChannelSnapshot'];
     };
+    DeploymentApproval: {
+      reason: string;
+      required: boolean;
+      rule: string;
+    };
     DeploymentApprovalSummary: {
       application_id: string;
       environment_id: string;
@@ -4427,6 +4432,7 @@ export interface components {
       work_item_id: string | null;
     };
     ReleaseChanges: {
+      approval: components['schemas']['DeploymentApproval'];
       artifacts: components['schemas']['ArtifactChange'][];
       changes: components['schemas']['ReleaseChange'][];
       checks: components['schemas']['DeploymentCheck'][];

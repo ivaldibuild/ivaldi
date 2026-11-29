@@ -123,6 +123,10 @@ describe('ApprovalPage', () => {
     const facts = el.querySelector('dl')!.textContent!;
     expect(facts).toContain('Production (production)');
     expect(facts).toContain('prod-eu-1');
+    expect(
+      el.querySelector('section[aria-labelledby="variables-heading"]'),
+      'a request opened before variable changes were recorded',
+    ).toBeNull();
     expect(el.querySelector('a[href="/deployments/dep_1"]')?.textContent).toContain(
       'View the Deployment',
     );
@@ -147,6 +151,47 @@ describe('ApprovalPage', () => {
     );
     expect(el.textContent).toContain('Approved by Zoe');
     expect(el.querySelector('textarea')).toBeNull();
+  });
+
+  it("shows how the Deployment changes its Target's variables", async () => {
+    const variable = (value: string, secret: boolean) => ({
+      name: 'Database.Url',
+      kind: secret ? 'secret' : 'text',
+      values_path: 'database.url',
+      deliver_as: null,
+      winner: {
+        value: secret ? '' : value,
+        secret: secret ? { store_id: 'sst_1', path: value, field: '', version: '7' } : null,
+        scope: { environment_ids: [], target_ids: [], channel_ids: [] },
+        source: 'application',
+      },
+      beaten: [],
+    });
+    const base = request();
+    const { el } = await render(
+      request({
+        summary: {
+          ...(base['summary'] as object),
+          reason: 'redeploy',
+          variable_changes: {
+            against: 'deployment',
+            deployment_id: 'dep_0',
+            changes: [
+              {
+                name: 'Database.Url',
+                before: variable('postgres://old', false),
+                after: variable('payments/db', true),
+              },
+            ],
+          },
+        },
+      }),
+    );
+
+    const section = el.querySelector('section[aria-labelledby="variables-heading"]')!;
+    expect(section.textContent).toContain('These variables change from what the Target runs with.');
+    const cells = [...section.querySelectorAll('tbody tr > *')].map((c) => c.textContent?.trim());
+    expect(cells).toEqual(['Database.Url', 'postgres://old', 'Secret at payments/db, version 7']);
   });
 
   it('asks why before rejecting', async () => {

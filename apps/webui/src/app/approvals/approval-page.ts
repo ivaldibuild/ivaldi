@@ -17,6 +17,7 @@ import {
 import { NotificationsApi } from '../api/notifications-api';
 import { DeliveryApi } from '../delivery/delivery-api';
 import { PageHeader } from '../delivery/page-header';
+import { VariableChangesList } from '../delivery/variables/variable-changes';
 import { formatDayAndTime } from '../shared/dates';
 import { RequestStatus } from '../shared/request-status';
 
@@ -60,6 +61,7 @@ interface Fact {
     FormField,
     RouterLink,
     PageHeader,
+    VariableChangesList,
     HlmAlertImports,
     HlmBadgeImports,
     HlmButtonImports,
@@ -100,6 +102,15 @@ export class ApprovalPage {
     this.details.hasValue() ? this.details.value() : undefined,
   );
   protected readonly request = computed(() => this.loaded()?.request ?? null);
+
+  /** How a waiting Deployment's variables differ from what its Target ran when it was asked. */
+  protected readonly variableChanges = computed(() => {
+    const request = this.request();
+    if (request?.subject_type !== 'delivery.deployment') {
+      return null;
+    }
+    return (request.summary as DeploymentApprovalSummary).variable_changes ?? null;
+  });
   protected readonly facts = computed(() => this.loaded()?.facts ?? []);
   protected readonly stateLabel = computed(() => {
     const r = this.request();

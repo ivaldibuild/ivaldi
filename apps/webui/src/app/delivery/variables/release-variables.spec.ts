@@ -170,7 +170,7 @@ describe('ReleaseVariables', () => {
     expect(asked.length, 'the snapshot is read again').toBe(2);
   });
 
-  it('does not offer an update that changes production', async () => {
+  it('offers an update that changes production, saying when production gets it', async () => {
     const el = await render({ revision, resolved: [] }, null, true);
     refresh = {
       revision,
@@ -182,7 +182,10 @@ describe('ReleaseVariables', () => {
     button(el, 'Update variables').click();
     await settle();
     expect(el.textContent).toContain('on 1 production Target');
-    expect([...el.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['Close']);
+    expect(el.textContent).toContain('only with its next Deployment of this Release');
+    button(el, 'Take new revision').click();
+    await settle();
+    expect(refreshed).toEqual([true, false]);
   });
 
   it('says when a Release has no snapshot', async () => {

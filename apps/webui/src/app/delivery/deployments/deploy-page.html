@@ -254,6 +254,7 @@
                     }
                     <div class="flex flex-col gap-2">
                       <h4 class="text-sm font-semibold">Variables</h4>
+                      <app-variable-changes [changes]="item.preview.changes.variable_changes" />
                       <!-- A rollback deploys the variables of the Deployment it restores. -->
                       <app-release-variables
                         [releaseId]="id()"

@@ -149,16 +149,34 @@ export class DeployPage {
     }
   }
 
-  private async preview(targetId: string): Promise<void> {
-    this.setPreview(targetId, { state: 'loading' });
+  /** The latest preview asked for each Target, so an earlier answer arriving late is dropped. */
+  private readonly asked = new Map<string, number>();
+  private asking = 0;
+
+  /**
+   * Loads what deploying to the Target would change. A refresh keeps the current preview on
+   * screen until the new one arrives.
+   */
+  private async preview(targetId: string, refresh = false): Promise<void> {
+    const ask = ++this.asking;
+    this.asked.set(targetId, ask);
+    if (!refresh) {
+      this.setPreview(targetId, { state: 'loading' });
+    }
     try {
-      const changes = await this.api.releaseChanges(this.id(), targetId);
+      const changes = await this.api.releaseChanges(this.id(), targetId, this.latestSecrets());
+      if (this.asked.get(targetId) !== ask) {
+        return;
+      }
       this.setPreview(targetId, {
         state: 'ready',
         changes,
         ready: changes.checks.every((c) => c.ok),
       });
     } catch (e) {
+      if (this.asked.get(targetId) !== ask) {
+        return;
+      }
       this.setPreview(targetId, {
         state: 'error',
         message: e instanceof ApiError ? e.message : 'Something went wrong.',
@@ -199,6 +217,19 @@ export class DeployPage {
   );
   /** For a rollback: read the current secrets instead of the versions the Release last ran with. */
   protected readonly latestSecrets = signal(false);
+
+  /**
+   * Switches the latest secrets on or off, and asks again about each rollback, since a rule that
+   * lets a rollback start at once does so only when it keeps the secret versions it ran with.
+   */
+  protected setLatestSecrets(event: Event): void {
+    this.latestSecrets.set((event.target as HTMLInputElement).checked);
+    for (const { target, preview } of this.chosen()) {
+      if (preview.state === 'ready' && preview.changes.reason === 'rollback') {
+        void this.preview(target.id, true);
+      }
+    }
+  }
 
   protected readonly checkLabel = checkLabel;
 

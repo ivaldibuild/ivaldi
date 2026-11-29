@@ -94,6 +94,7 @@ type DeploymentRequest struct {
 type ReleaseChangesRequest struct {
 	ReleaseID string `path:"release_id" doc:"The Release"`
 	TargetID  string `query:"target_id" required:"true" doc:"The Target to compare against"`
+	Secrets   string `query:"secrets" enum:"pinned,latest" doc:"For a rollback: preview a request with these secrets, as in the request's secrets. A rule that exempts rollbacks exempts only pinned, the default"`
 }
 
 type ReportDeploymentRequest struct {
@@ -188,7 +189,9 @@ func (c *Controller) ReleaseChanges(ctx context.Context, req *ReleaseChangesRequ
 	if err != nil {
 		return nil, err
 	}
-	changes, err := c.service.ReleaseChanges(ctx, who.Actor, who.OrganizationID, req.ReleaseID, req.TargetID)
+	changes, err := c.service.ReleaseChanges(ctx, who.Actor, delivery.ReleaseChangesQuery{
+		OrganizationID: who.OrganizationID, ReleaseID: req.ReleaseID, TargetID: req.TargetID, SecretsLatest: req.Secrets == "latest",
+	})
 	if err != nil {
 		return nil, translateToHttpError(ctx, err)
 	}

@@ -308,7 +308,7 @@
             type="checkbox"
             class="accent-primary mt-0.5 size-4"
             [checked]="latestSecrets()"
-            (change)="latestSecrets.set($any($event.target).checked)"
+            (change)="setLatestSecrets($event)"
           />
           <span>
             Roll back with the latest secrets

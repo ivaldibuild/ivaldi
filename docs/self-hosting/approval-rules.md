@@ -40,7 +40,7 @@ During an incident, waiting for a second person can cost more than the rollback 
 
 Everything else the rule matches still waits, including a rollback to an older Release. So does going forward again: after rolling back from 2.0 to 1.0, deploying 2.0 again waits, and so does rolling back further from 1.0, until a new Release has been rolled out. So does every rollback an agent Session asks for: an autonomous Agent can prepare a rollback, but a person approves it ([ADR 0007](../adr/0007-teams-and-agent-identity.md)). If several rules match, the Deployment waits unless every one of them exempts rollbacks.
 
-The deploy page says when a rollback will start without approval. Its decision names the rule that exempted it, so the audit trail shows the rule applied.
+The deploy page says when a rollback will start without approval, and says again when **Roll back with the latest secrets** is ticked (`?secrets=latest` on `GET /v1/releases/{id}/changes`). Its decision names the rule that exempted it, so the audit trail shows the rule applied.
 
 ## Deployments made outside Ivaldi
 

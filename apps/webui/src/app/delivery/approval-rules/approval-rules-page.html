@@ -1,0 +1,170 @@
+<div class="flex flex-col gap-8">
+  <app-page-header
+    heading="Approval rules"
+    [trail]="(context.current()?.display_name ?? 'Workspace') + ' / Delivery'"
+  >
+    @if (canAdd() && !adding()) {
+      <ng-container pageActions>
+        <button hlmBtn size="lg" type="button" (click)="startAdding()">
+          <ng-icon name="lucidePlus" aria-hidden="true" /> Add rule
+        </button>
+      </ng-container>
+    }
+  </app-page-header>
+  <p class="text-foreground max-w-205 text-base leading-relaxed">
+    A rule makes Deployments to the Environments it matches wait until someone who didn't ask for
+    them approves, whoever asks: people, service accounts, and agent Sessions, for rollouts and
+    rollbacks alike. Rules only ever add a wait; who may deploy at all is up to their access.
+  </p>
+
+  @if (failure(); as message) {
+    <div hlmAlert variant="destructive" role="alert">
+      <h2 hlmAlertTitle>Approval rules didn't load</h2>
+      <p hlmAlertDescription>{{ message }}</p>
+    </div>
+  } @else if (data.isLoading() && !data.hasValue()) {
+    <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">
+      <hlm-spinner aria-hidden="true" /> Loading approval rules…
+    </p>
+  } @else {
+    @if (adding()) {
+      <app-approval-rule-form
+        [workspaceId]="workspaceId()"
+        [environments]="environments()"
+        [canChooseOrganization]="canManageOrganization()"
+        (saved)="saved()"
+        (cancelled)="adding.set(false)"
+      />
+    }
+
+    @if (changeStatus.error(); as message) {
+      <div hlmAlert variant="destructive" role="alert">
+        <h2 hlmAlertTitle>The rule wasn't changed</h2>
+        <p hlmAlertDescription>{{ message }}</p>
+      </div>
+    }
+
+    <section aria-labelledby="organization-rules" class="flex flex-col gap-3">
+      <h2 id="organization-rules" class="text-heading text-lg font-semibold">Organisation rules</h2>
+      <p class="text-muted-foreground text-sm">
+        They apply in every Workspace, and only the Organisation's owners and admins change them.
+      </p>
+      <ng-container
+        *ngTemplateOutlet="ruleList; context: { $implicit: organizationRules(), empty: 'None.' }"
+      />
+    </section>
+
+    <section aria-labelledby="workspace-rules" class="flex flex-col gap-3">
+      <h2 id="workspace-rules" class="text-heading text-lg font-semibold">
+        {{ context.current()?.display_name ?? 'Workspace' }} rules
+      </h2>
+      <ng-container
+        *ngTemplateOutlet="
+          ruleList;
+          context: {
+            $implicit: workspaceRules(),
+            empty: 'None yet. Deployments here wait only if an Organisation rule says so.',
+          }
+        "
+      />
+    </section>
+  }
+</div>
+
+<ng-template #ruleList let-items let-empty="empty">
+  @if (items.length > 0) {
+    <ul class="flex flex-col gap-3">
+      @for (item of items; track item.rule.id) {
+        <li class="border-border flex flex-col gap-3 border p-5" [attr.aria-label]="item.matches">
+          <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div class="flex flex-col gap-1">
+              <h3 class="text-heading flex flex-wrap items-center gap-2 font-semibold">
+                {{ item.matches }}
+                @if (item.rule.archived_at) {
+                  <span hlmBadge variant="outline">Archived</span>
+                }
+              </h3>
+              <p class="text-sm">
+                {{ item.rule.reason || 'No reason given: approvers are told what matched.' }}
+              </p>
+            </div>
+            @if (item.canManage && confirming() !== item.rule.id && editing() !== item.rule.id) {
+              <div class="flex flex-wrap gap-2">
+                @if (item.rule.archived_at) {
+                  <button
+                    hlmBtn
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    [attr.aria-label]="'Restore the rule on ' + item.matches"
+                    [disabled]="changeStatus.saving()"
+                    (click)="restore(item.rule)"
+                  >
+                    Restore
+                  </button>
+                } @else {
+                  <button
+                    hlmBtn
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    [attr.aria-label]="'Change the rule on ' + item.matches"
+                    (click)="startEditing(item.rule.id)"
+                  >
+                    Change
+                  </button>
+                  <button
+                    hlmBtn
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    [attr.aria-label]="'Archive the rule on ' + item.matches"
+                    (click)="confirm(item.rule.id)"
+                  >
+                    Archive
+                  </button>
+                }
+              </div>
+            }
+          </div>
+          @if (editing() === item.rule.id) {
+            <app-approval-rule-form
+              [workspaceId]="workspaceId()"
+              [environments]="environments()"
+              [existing]="item.rule"
+              (saved)="saved()"
+              (cancelled)="editing.set(null)"
+            />
+          }
+          @if (confirming() === item.rule.id) {
+            <div
+              hlmAlert
+              role="alertdialog"
+              [attr.aria-label]="'Archive the rule on ' + item.matches"
+            >
+              <p hlmAlertDescription>
+                Deployments requested from now on stop waiting for this rule. Those already waiting
+                still wait until they're decided.
+              </p>
+              <div class="mt-3 flex flex-wrap gap-2">
+                <button
+                  hlmBtn
+                  type="button"
+                  [disabled]="changeStatus.saving()"
+                  (click)="archive(item.rule)"
+                >
+                  Archive rule
+                </button>
+                <button hlmBtn variant="outline" type="button" (click)="confirming.set(null)">
+                  Keep it
+                </button>
+              </div>
+            </div>
+          }
+        </li>
+      }
+    </ul>
+  } @else {
+    <p class="text-foreground text-sm">{{ empty }}</p>
+  }
+</ng-template>

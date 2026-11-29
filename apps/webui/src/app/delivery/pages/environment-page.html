@@ -110,6 +110,57 @@
       </section>
     }
 
+    <section aria-labelledby="approval-heading" class="flex flex-col gap-4">
+      <h2 id="approval-heading" class="text-heading text-lg font-semibold">Approval</h2>
+      @if (approval.error()) {
+        <p class="text-muted-foreground text-sm">The approval rules didn't load.</p>
+      } @else if (approval.isLoading() && !approval.hasValue()) {
+        <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">
+          <hlm-spinner aria-hidden="true" /> Loading approval rules…
+        </p>
+      } @else if (rules().length > 0) {
+        <p class="text-foreground max-w-205 text-sm leading-relaxed">
+          Deployments here wait until someone who didn't ask for them approves.
+        </p>
+        <ul class="flex flex-col gap-1.5 text-sm" aria-label="Approval rules that apply">
+          @for (item of rules(); track item.rule.id) {
+            <li>
+              <span class="font-semibold">{{ item.rule.reason || item.matches }}</span>
+              <span class="text-muted-foreground">
+                ·
+                {{ item.rule.level === 'organization' ? 'Organisation rule' : 'Workspace rule' }} on
+                {{ item.matches }}
+              </span>
+            </li>
+          }
+        </ul>
+        <a hlmBtn variant="outline" size="sm" class="self-start" routerLink="/approval-rules">
+          Approval rules
+        </a>
+      } @else {
+        <p class="text-foreground max-w-205 text-sm leading-relaxed">
+          No approval rule applies here, so Deployments start as soon as they're requested.
+        </p>
+        @if (ruleStatus.error(); as message) {
+          <div hlmAlert variant="destructive" role="alert">
+            <h3 hlmAlertTitle>No rule was added</h3>
+            <p hlmAlertDescription>{{ message }}</p>
+          </div>
+        }
+        @if (offerRule()) {
+          <button
+            hlmBtn
+            type="button"
+            class="self-start"
+            [disabled]="ruleStatus.saving()"
+            (click)="requireApproval()"
+          >
+            Require approval for Deployments here
+          </button>
+        }
+      }
+    </section>
+
     <section aria-labelledby="targets-heading" class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 id="targets-heading" class="text-heading text-lg font-semibold">Targets</h2>

@@ -53,6 +53,10 @@ export type ChannelRule = Schemas['ChannelRuleSnapshot'];
 export type Channel = Schemas['ChannelSnapshot'];
 export type Placement = Schemas['PlacementSnapshot'];
 
+/** A rule that makes Deployments to some Environments wait for a person's approval. */
+export type ApprovalRule = Schemas['ApprovalRuleSnapshot'];
+export type ApprovalRuleLevel = ApprovalRule['level'];
+
 /** A secret manager a runtime agent reads secret variables from; it holds no credential. */
 export type SecretStore = Schemas['SecretStoreSnapshot'];
 export type SecretStoreKind = SecretStore['kind'];
@@ -120,6 +124,8 @@ export type DeploymentEvent = Schemas['DeploymentEventSnapshot'];
 export type DeploymentDetail = Schemas['DeploymentDetail'];
 /** What a Release would change on a Target, and the checks before it can deploy there. */
 export type ReleaseChanges = Schemas['ReleaseChanges'];
+/** Whether a Deployment requested now would wait for approval, and why. */
+export type DeploymentApproval = Schemas['DeploymentApproval'];
 export type DeploymentCheck = Schemas['DeploymentCheck'];
 
 /** The caller's Organisation as `GET /v1/organization` returns it. */

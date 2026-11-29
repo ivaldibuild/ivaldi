@@ -11,6 +11,9 @@ import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { ApiError } from '../../api/api-client';
 import { CurrentUser } from '../../api/current-user';
+import { PermissionsApi } from '../../api/permissions-api';
+import { ApprovalRulesApi } from '../approval-rules/approval-rules-api';
+import { appliesTo, ruleMatches } from '../approval-rules/approval-rules';
 import { Cluster, Environment, Target, Tier } from '../../api/models';
 import { RequestStatus } from '../../shared/request-status';
 import { ClustersApi } from '../clusters-api';
@@ -55,6 +58,8 @@ export class EnvironmentPage {
   private readonly api = inject(DeliveryApi);
   private readonly clustersApi = inject(ClustersApi);
   private readonly user = inject(CurrentUser);
+  private readonly rulesApi = inject(ApprovalRulesApi);
+  private readonly permissions = inject(PermissionsApi);
 
   /** The `:id` route parameter. */
   readonly id = input.required<string>();
@@ -91,6 +96,61 @@ export class EnvironmentPage {
     const error = this.details.error();
     return error ? (error instanceof ApiError ? error.message : 'Something went wrong.') : null;
   });
+
+  // The approval rules that apply here, and the offer of one on production.
+
+  protected readonly approval = resource({
+    params: () => this.environment()?.workspace_id,
+    loader: async ({ params: workspaceId }) => {
+      const [rules, granted] = await Promise.all([
+        this.rulesApi.list(workspaceId),
+        this.permissions.granted(workspaceId, ['policy.manage']).catch(() => new Set<string>()),
+      ]);
+      return { rules, canManage: granted.has('policy.manage') };
+    },
+  });
+
+  /** The active rules that make Deployments here wait, in words. */
+  protected readonly rules = computed(() => {
+    const environment = this.environment();
+    const loaded = this.approval.hasValue() ? this.approval.value() : undefined;
+    if (!environment || !loaded) {
+      return [];
+    }
+    return loaded.rules
+      .filter((rule) => appliesTo(rule, environment))
+      .map((rule) => ({
+        rule,
+        matches: ruleMatches(rule, (id) => (id === environment.id ? environment.display_name : id)),
+      }));
+  });
+
+  /** Offered on a production Environment no rule covers, to people who can add one. */
+  protected readonly offerRule = computed(
+    () =>
+      this.environment()?.tier === 'production' &&
+      !this.archived() &&
+      this.approval.hasValue() &&
+      this.approval.value().canManage &&
+      this.rules().length === 0,
+  );
+  protected readonly ruleStatus = new RequestStatus();
+
+  protected async requireApproval(): Promise<void> {
+    const environment = this.environment();
+    if (
+      environment &&
+      (await this.ruleStatus.run(() =>
+        this.rulesApi.create(environment.workspace_id, {
+          environment_tiers: [],
+          environment_ids: [environment.id],
+          reason: '',
+        }),
+      ))
+    ) {
+      this.approval.reload();
+    }
+  }
 
   protected tierLabel(tier: Tier): string {
     return tierLabels[tier] ?? tier;

@@ -82,7 +82,7 @@ export class ReleaseVariables {
   protected readonly refreshing = signal(false);
   protected readonly refreshError = signal<string | null>(null);
 
-  /** How many production Targets the update would change, which stops it. */
+  /** How many production Targets the update would change. */
   protected readonly productionTargets = computed(() => this.preview()?.production.length ?? 0);
   protected readonly productionVariables = computed(() =>
     [...new Set((this.preview()?.production ?? []).flatMap((change) => change.variables))].join(

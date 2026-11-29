@@ -91,6 +91,22 @@ export type ResolvedVariable = Omit<Schemas['ResolvedVariable'], 'winner' | 'bea
   beaten: ResolvedValue[];
 };
 /**
+ * A variable a Deployment would get differently from what the Target runs with: `before` is what
+ * it runs with and `after` what it would get, null when there is none.
+ */
+export interface VariableChange {
+  name: string;
+  before: ResolvedVariable | null;
+  after: ResolvedVariable | null;
+}
+/**
+ * How a Deployment's variables differ from what the Target runs with. `against` says what they are
+ * compared with; when it is not a Deployment, every variable is listed as new.
+ */
+export type VariableChanges = Omit<Schemas['VariableChanges'], 'changes'> & {
+  changes: VariableChange[];
+};
+/**
  * A Release's current revision of variables, and what a Target would get of them. `revision` is
  * null for a Release created before variables were snapshotted.
  */
@@ -123,7 +139,9 @@ export type DeploymentEvent = Schemas['DeploymentEventSnapshot'];
 /** A Deployment with its timeline, from `GET /v1/deployments/{id}`. */
 export type DeploymentDetail = Schemas['DeploymentDetail'];
 /** What a Release would change on a Target, and the checks before it can deploy there. */
-export type ReleaseChanges = Schemas['ReleaseChanges'];
+export type ReleaseChanges = Omit<Schemas['ReleaseChanges'], 'variable_changes'> & {
+  variable_changes: VariableChanges;
+};
 /** Whether a Deployment requested now would wait for approval, and why. */
 export type DeploymentApproval = Schemas['DeploymentApproval'];
 export type DeploymentCheck = Schemas['DeploymentCheck'];
@@ -180,7 +198,16 @@ export type Notification = Schemas['NotificationSnapshot'];
 export type ApprovalRequest = Schemas['ApprovalRequestView'];
 export type ApprovalState = ApprovalRequest['state'];
 /** What a Deployment's approval request shows its approvers. */
-export type DeploymentApprovalSummary = Schemas['DeploymentApprovalSummary'];
+/**
+ * What an approval request for a Deployment shows. A request opened before variable changes were
+ * recorded has no `variable_changes`.
+ */
+export type DeploymentApprovalSummary = Omit<
+  Schemas['DeploymentApprovalSummary'],
+  'variable_changes'
+> & {
+  variable_changes?: VariableChanges;
+};
 
 /** Any of the Organisation's principals by name, from `GET /v1/principals`. */
 export type NamedPrincipal = Schemas['NamedPrincipal'];

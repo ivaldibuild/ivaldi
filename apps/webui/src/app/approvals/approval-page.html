@@ -60,6 +60,14 @@
       <p class="text-muted-foreground text-sm">Why it waits: {{ request()!.reason }}</p>
     </section>
 
+    @if (variableChanges(); as changes) {
+      <section aria-labelledby="variables-heading" class="flex flex-col gap-4">
+        <h2 id="variables-heading" class="text-heading text-lg font-semibold">Variables</h2>
+        <app-variable-changes [changes]="changes" />
+        <p class="text-muted-foreground text-sm">As they were when the Deployment was requested.</p>
+      </section>
+    }
+
     @if (canDecide()) {
       <section aria-labelledby="decide-heading" class="flex flex-col gap-4">
         <h2 id="decide-heading" class="text-heading text-lg font-semibold">Your decision</h2>

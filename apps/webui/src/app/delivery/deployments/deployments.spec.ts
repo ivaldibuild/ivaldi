@@ -200,6 +200,22 @@ describe('deployments', () => {
       };
     }
 
+    function level(value: string) {
+      return {
+        name: 'Log.Level',
+        kind: 'text',
+        values_path: 'log.level',
+        deliver_as: null,
+        winner: {
+          value,
+          secret: null,
+          scope: { environment_ids: [], target_ids: [], channel_ids: [] },
+          source: 'application',
+        },
+        beaten: [],
+      };
+    }
+
     function changes(
       targetId: string,
       failing?: { name: string; reason: string },
@@ -223,6 +239,17 @@ describe('deployments', () => {
         checks: checks(failing),
         changes: [commit('bbbbbbbb', 'Add checkout')],
         removed_changes: removed,
+        variable_changes: {
+          against: 'deployment',
+          deployment_id: 'dep_0',
+          changes: [
+            {
+              name: 'Log.Level',
+              before: level('info'),
+              after: level('debug'),
+            },
+          ],
+        },
       });
     }
 
@@ -249,11 +276,20 @@ describe('deployments', () => {
       await settle(fixture);
 
       const preview = el.querySelector('article[aria-label="staging-eu-1"]')!;
-      const cells = [...preview.querySelectorAll('tbody tr > *')].map((c) => c.textContent?.trim());
+      const cells = [...preview.querySelector('table')!.querySelectorAll('tbody tr > *')].map((c) =>
+        c.textContent?.trim(),
+      );
       expect(cells).toEqual(['api', '1.4.0', '1.5.0']);
       expect(preview.textContent).toContain('Add checkout');
       expect(preview.textContent).toContain('Work item wki_1');
       expect(preview.textContent).toContain('The Application is placed on the Target');
+      expect(preview.textContent).toContain(
+        'These variables change from what the Target runs with.',
+      );
+      const variables = preview.querySelector('app-variable-changes table')!;
+      expect(
+        [...variables.querySelectorAll('tbody tr > *')].map((c) => c.textContent?.trim()),
+      ).toEqual(['Log.Level', 'info', 'debug']);
       button(el, 'Deploy 1.5.0')!.click();
       await settle(fixture);
 

@@ -319,6 +319,76 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/approval-rules': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the approval rules in effect at an Organization or a Workspace */
+    get: operations['list-approval-rules'];
+    put?: never;
+    /** Create an approval rule */
+    post: operations['create-approval-rule'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/approval-rules/{approval_rule_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get an approval rule */
+    get: operations['get-approval-rule'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Change what an approval rule matches, or its reason */
+    patch: operations['update-approval-rule'];
+    trace?: never;
+  };
+  '/v1/approval-rules/{approval_rule_id}/archive': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Archive an approval rule, so it stops matching */
+    post: operations['archive-approval-rule'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/approval-rules/{approval_rule_id}/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Restore an archived approval rule */
+    post: operations['restore-approval-rule'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/approvals': {
     parameters: {
       query?: never;
@@ -2858,6 +2928,26 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
     };
+    ApprovalRuleSnapshot: {
+      /** @enum {string} */
+      action: 'deployment.create';
+      /** Format: date-time */
+      archived_at: string | null;
+      archived_by_principal_id: string | null;
+      /** Format: date-time */
+      created_at: string;
+      created_by_principal_id: string;
+      environment_ids: string[];
+      environment_tiers: ('development' | 'staging' | 'production' | 'other')[];
+      id: string;
+      /** @enum {string} */
+      level: 'organization' | 'workspace';
+      organization_id: string;
+      reason: string;
+      /** Format: date-time */
+      updated_at: string;
+      workspace_id: string;
+    };
     ApproveRequestBody: {
       /**
        * Format: uri
@@ -3202,6 +3292,27 @@ export interface components {
       workload_selector?: {
         [key: string]: string;
       };
+    };
+    CreateApprovalRuleRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/CreateApprovalRuleRequestBody.json
+       */
+      readonly $schema?: string;
+      /**
+       * @description What the rule makes wait for approval
+       * @enum {string}
+       */
+      action: 'deployment.create';
+      /** @description The Environments it matches, in its Workspace or Organization */
+      environment_ids?: string[];
+      /** @description The tiers of the Environments it matches */
+      environment_tiers?: ('development' | 'staging' | 'production' | 'other')[];
+      /** @description What approvers and requesters are shown, such as why the Environment needs a second person */
+      reason?: string;
+      /** @description The Workspace the rule applies to; omit for a rule on every Workspace in the Organization */
+      workspace_id?: string;
     };
     CreateArtifactRequestBody: {
       /**
@@ -4555,6 +4666,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseApprovalRuleSnapshot: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseApprovalRuleSnapshot.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['ApprovalRuleSnapshot'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseArtifactSnapshot: {
       /**
        * Format: uri
@@ -5241,6 +5366,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseResultApprovalRuleSnapshot: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseResultApprovalRuleSnapshot.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['ResultApprovalRuleSnapshot'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseResultChangeSnapshot: {
       /**
        * Format: uri
@@ -5641,6 +5780,15 @@ export interface components {
       has_next: boolean;
       has_previous: boolean;
       items: components['schemas']['ApprovalRequestView'][];
+      next_cursor: string | null;
+      previous_cursor: string | null;
+      /** Format: int64 */
+      total_count: number;
+    };
+    ResultApprovalRuleSnapshot: {
+      has_next: boolean;
+      has_previous: boolean;
+      items: components['schemas']['ApprovalRuleSnapshot'][];
       next_cursor: string | null;
       previous_cursor: string | null;
       /** Format: int64 */
@@ -6238,6 +6386,20 @@ export interface components {
       workload_selector?: {
         [key: string]: string;
       };
+    };
+    UpdateApprovalRuleRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/UpdateApprovalRuleRequestBody.json
+       */
+      readonly $schema?: string;
+      /** @description The Environments it matches, replacing the list */
+      environment_ids?: string[];
+      /** @description The tiers it matches, replacing the list */
+      environment_tiers?: ('development' | 'staging' | 'production' | 'other')[];
+      /** @description New reason; empty clears it */
+      reason?: string;
     };
     UpdateArtifactRequestBody: {
       /**
@@ -7510,6 +7672,213 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseVariableSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'list-approval-rules': {
+    parameters: {
+      query?: {
+        /** @description The Workspace whose rules to list, with its Organization's; omit for the Organization's alone */
+        workspace_id?: string;
+        /** @description Include archived rules */
+        include_archived?: boolean;
+        /** @description Most items to return */
+        limit?: number;
+        /** @description Sort direction by when the rule was created; oldest first by default */
+        sort_order?: 'asc' | 'desc';
+        /** @description Cursor from a previous page's next_cursor */
+        next_cursor?: string;
+        /** @description Cursor from a previous page's previous_cursor */
+        previous_cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseResultApprovalRuleSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'create-approval-rule': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateApprovalRuleRequestBody'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseApprovalRuleSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'get-approval-rule': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The approval rule */
+        approval_rule_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseApprovalRuleSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'update-approval-rule': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The approval rule */
+        approval_rule_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateApprovalRuleRequestBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseApprovalRuleSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'archive-approval-rule': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The approval rule */
+        approval_rule_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseApprovalRuleSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'restore-approval-rule': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The approval rule */
+        approval_rule_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseApprovalRuleSnapshot'];
         };
       };
       /** @description Error */

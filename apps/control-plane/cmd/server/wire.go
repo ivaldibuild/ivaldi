@@ -289,6 +289,9 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	if err := a.wireSettings(); err != nil {
 		return nil, nil, err
 	}
+	if err := a.wireApprovalRules(); err != nil {
+		return nil, nil, err
+	}
 	if err := a.wireTeams(); err != nil {
 		return nil, nil, err
 	}

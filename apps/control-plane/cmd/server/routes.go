@@ -30,6 +30,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/agents"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/approvalrules"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/approvals"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/locks"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/provenance"
@@ -66,6 +67,7 @@ type services struct {
 	teams           team.TeamService
 	agents          orchestration.AgentService
 	settingLocks    policy.SettingLockService
+	approvalRules   policy.ApprovalRuleService
 	approvals       policy.ApprovalService
 	notifications   notifications.InboxService
 	workspaces      workspace.WorkspaceService
@@ -101,6 +103,7 @@ func (s services) routes(describe bool) []api.Routes {
 		teams.NewTeamController(s.teams),
 		agents.NewController(s.agents),
 		locks.NewSettingLockController(s.settingLocks),
+		approvalrules.NewApprovalRuleController(s.approvalRules),
 		// Each capability whose subjects wait for approval lists its
 		// summary here, so the API's description names its fields.
 		approvals.NewController(s.approvals, delivery.DeploymentApprovalSummary{}),

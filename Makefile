@@ -183,7 +183,8 @@ local_stack: $(LOCAL_CONFIG) local_secrets
 
 # Secrets are generated once and kept, so tokens and the admin password
 # survive restarts.
-local_secrets: $(LOCAL_DIR)/signing.pem $(LOCAL_DIR)/admin-password $(LOCAL_DIR)/valkey-password \
+local_secrets: $(LOCAL_DIR)/signing.pem $(LOCAL_DIR)/federation.pem $(LOCAL_DIR)/kek \
+	$(LOCAL_DIR)/admin-password $(LOCAL_DIR)/valkey-password \
 	$(LOCAL_DIR)/gateway-key.pub $(LOCAL_DIR)/github-webhook-secret
 
 $(LOCAL_DIR):
@@ -192,6 +193,17 @@ $(LOCAL_DIR):
 $(LOCAL_DIR)/signing.pem: | $(LOCAL_DIR)
 	@openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out $@ 2>/dev/null && chmod 600 $@
 	@echo "Generated the token signing key in $@"
+
+# The Secret Store federation issuer's own key: the control plane refuses one
+# that also signs access tokens, so never copy signing.pem here.
+$(LOCAL_DIR)/federation.pem: | $(LOCAL_DIR)
+	@openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out $@ 2>/dev/null && chmod 600 $@
+	@echo "Generated the Secret Store federation signing key in $@"
+
+# The key-encryption key for brokered Secret Stores (encryption.local_key_file).
+$(LOCAL_DIR)/kek: | $(LOCAL_DIR)
+	@head -c 32 /dev/urandom | base64 > $@ && chmod 600 $@
+	@echo "Generated the key-encryption key in $@"
 
 $(LOCAL_DIR)/admin-password: | $(LOCAL_DIR)
 	@openssl rand -base64 18 > $@ && chmod 600 $@

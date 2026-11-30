@@ -1,0 +1,380 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ivaldi values",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "optionalName": {
+      "type": "string",
+      "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$",
+      "maxLength": 253
+    },
+    "secretKey": {
+      "type": "string",
+      "pattern": "^[-._a-zA-Z0-9]+$",
+      "maxLength": 253
+    },
+    "secretRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "secretName": {
+          "$ref": "#/definitions/optionalName"
+        },
+        "key": {
+          "$ref": "#/definitions/secretKey"
+        }
+      }
+    },
+    "requiredSecretRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "secretName",
+        "key"
+      ],
+      "properties": {
+        "secretName": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+          "maxLength": 253
+        },
+        "key": {
+          "$ref": "#/definitions/secretKey"
+        }
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tag": {
+          "type": "string"
+        },
+        "pullPolicy": {
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        }
+      }
+    },
+    "resources": {
+      "type": "object"
+    },
+    "env": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "ClusterIP",
+            "NodePort",
+            "LoadBalancer"
+          ]
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      }
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^/"
+    },
+    "autoscaling": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "minReplicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxReplicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "targetCPUUtilizationPercentage": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    }
+  },
+  "properties": {
+    "externalURL": {
+      "type": "string",
+      "pattern": "^(https?://[^\\s/]+/?)?$"
+    },
+    "config": {
+      "type": "object",
+      "description": "The control plane's configuration file, passed through. Secrets never go here: use secrets."
+    },
+    "secrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "databaseURL": {
+          "$ref": "#/definitions/secretRef"
+        },
+        "signingKeys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/requiredSecretRef"
+          }
+        },
+        "adminPassword": {
+          "$ref": "#/definitions/secretRef"
+        },
+        "redisPassword": {
+          "$ref": "#/definitions/secretRef"
+        },
+        "redisCA": {
+          "$ref": "#/definitions/secretRef"
+        },
+        "githubApp": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "privateKey": {
+              "$ref": "#/definitions/secretRef"
+            },
+            "clientSecret": {
+              "$ref": "#/definitions/secretRef"
+            }
+          }
+        },
+        "signIn": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "google": {
+              "$ref": "#/definitions/secretRef"
+            },
+            "github": {
+              "$ref": "#/definitions/secretRef"
+            },
+            "oidc": {
+              "$ref": "#/definitions/secretRef"
+            }
+          }
+        },
+        "federationSigningKeys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/requiredSecretRef"
+          }
+        },
+        "keyEncryptionKey": {
+          "$ref": "#/definitions/secretRef"
+        },
+        "smtpPassword": {
+          "$ref": "#/definitions/secretRef"
+        }
+      }
+    },
+    "image": {
+      "$ref": "#/definitions/image"
+    },
+    "imagePullSecrets": {
+      "type": "array"
+    },
+    "nameOverride": {
+      "type": "string"
+    },
+    "fullnameOverride": {
+      "type": "string"
+    },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "annotations": {
+          "type": "object"
+        },
+        "name": {
+          "$ref": "#/definitions/optionalName"
+        }
+      }
+    },
+    "controlPlane": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "replicaCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "autoscaling": {
+          "$ref": "#/definitions/autoscaling"
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        },
+        "extraEnv": {
+          "$ref": "#/definitions/env"
+        },
+        "service": {
+          "$ref": "#/definitions/service"
+        },
+        "podAnnotations": {
+          "type": "object"
+        },
+        "podLabels": {
+          "type": "object"
+        },
+        "nodeSelector": {
+          "type": "object"
+        },
+        "tolerations": {
+          "type": "array"
+        },
+        "affinity": {
+          "type": "object"
+        },
+        "topologySpreadConstraints": {
+          "type": "array"
+        }
+      }
+    },
+    "gateway": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "replicaCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "autoscaling": {
+          "$ref": "#/definitions/autoscaling"
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        },
+        "extraEnv": {
+          "$ref": "#/definitions/env"
+        },
+        "service": {
+          "$ref": "#/definitions/service"
+        },
+        "podAnnotations": {
+          "type": "object"
+        },
+        "podLabels": {
+          "type": "object"
+        },
+        "nodeSelector": {
+          "type": "object"
+        },
+        "tolerations": {
+          "type": "array"
+        },
+        "affinity": {
+          "type": "object"
+        },
+        "topologySpreadConstraints": {
+          "type": "array"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "key": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "secretName": {
+              "$ref": "#/definitions/optionalName"
+            },
+            "privateKey": {
+              "$ref": "#/definitions/secretKey"
+            },
+            "publicKey": {
+              "$ref": "#/definitions/secretKey"
+            }
+          }
+        },
+        "githubWebhookSecret": {
+          "$ref": "#/definitions/secretRef"
+        },
+        "ingressPath": {
+          "$ref": "#/definitions/path"
+        }
+      }
+    },
+    "migrations": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "activeDeadlineSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        }
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "className": {
+          "type": "string"
+        },
+        "annotations": {
+          "type": "object"
+        },
+        "tlsSecretName": {
+          "$ref": "#/definitions/optionalName"
+        }
+      }
+    },
+    "httpRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "annotations": {
+          "type": "object"
+        },
+        "parentRefs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -19,7 +19,7 @@ component=$1
 rev=${2:-HEAD}
 
 case "$component" in
-ivaldi) paths="apps/control-plane apps/webui pkg api/openapi.json" ;;
+ivaldi) paths="apps/control-plane apps/webui deploy/helm/ivaldi pkg api/openapi.json" ;;
 ivaldi-k8s-agent) paths="apps/k8s-agent deploy/helm/ivaldi-k8s-agent pkg" ;;
 ivaldictl) paths="apps/cli pkg api/openapi.json" ;;
 *) echo "$0: unknown component '$component'" >&2 && usage ;;

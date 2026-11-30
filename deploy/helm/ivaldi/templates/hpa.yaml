@@ -1,32 +1,29 @@
-{{- if .Values.autoscaling.enabled }}
+{{- range $component := list "control-plane" "gateway" }}
+{{- $values := ternary $.Values.controlPlane $.Values.gateway (eq $component "control-plane") }}
+{{- $enabled := ternary true $.Values.gateway.enabled (eq $component "control-plane") }}
+{{- if and $enabled $values.autoscaling.enabled }}
+---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: {{ include "ivaldi.fullname" . }}
+  name: {{ ternary (include "ivaldi.fullname" $) (include "ivaldi.gatewayFullname" $) (eq $component "control-plane") }}
+  namespace: {{ $.Release.Namespace }}
   labels:
-    {{- include "ivaldi.labels" . | nindent 4 }}
+    {{- include "ivaldi.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: {{ include "ivaldi.fullname" . }}
-  minReplicas: {{ .Values.autoscaling.minReplicas }}
-  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
+    name: {{ ternary (include "ivaldi.fullname" $) (include "ivaldi.gatewayFullname" $) (eq $component "control-plane") }}
+  minReplicas: {{ $values.autoscaling.minReplicas }}
+  maxReplicas: {{ $values.autoscaling.maxReplicas }}
   metrics:
-    {{- if .Values.autoscaling.targetCPUUtilizationPercentage }}
     - type: Resource
       resource:
         name: cpu
         target:
           type: Utilization
-          averageUtilization: {{ .Values.autoscaling.targetCPUUtilizationPercentage }}
-    {{- end }}
-    {{- if .Values.autoscaling.targetMemoryUtilizationPercentage }}
-    - type: Resource
-      resource:
-        name: memory
-        target:
-          type: Utilization
-          averageUtilization: {{ .Values.autoscaling.targetMemoryUtilizationPercentage }}
-    {{- end }}
+          averageUtilization: {{ $values.autoscaling.targetCPUUtilizationPercentage }}
+{{- end }}
 {{- end }}

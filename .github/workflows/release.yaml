@@ -233,7 +233,8 @@ jobs:
               --title "$COMPONENT $VERSION" --notes-file notes.md
           fi
 
-  # The control plane image carries the web app too, so this is the whole
+  # The control plane image carries the web app too, so it and the ivaldi
+  # chart, whose version and appVersion are the image's tag, are the whole
   # product for a self-hosted install.
   publish-ivaldi:
     name: Publish ivaldi
@@ -247,12 +248,21 @@ jobs:
     outputs:
       digest: ${{ steps.promote.outputs.digest }}
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.1
       - name: Log in to ghcr.io
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in to ghcr.io for charts
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
       # Copies the digest CI built and tested on main to the release's tags.
       # Nothing is rebuilt, so a release is the artifact that passed.
       - name: Promote the image
@@ -289,6 +299,21 @@ jobs:
           digest=$(docker buildx imagetools inspect "$target" | sed -n 's/^Digest: *//p' | head -1)
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "Published $target at $digest"
+      # Published only after its image, so the chart never names an image
+      # that does not exist.
+      - name: Package and push the chart
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -eu
+          repository="oci://ghcr.io/${{ github.repository_owner }}/charts"
+          # Chart versions are immutable: refuse to overwrite one.
+          if helm show chart "$repository/ivaldi" --version "$VERSION" >/dev/null 2>&1; then
+            echo "::error::ivaldi $VERSION is already published"
+            exit 1
+          fi
+          helm package deploy/helm/ivaldi --version "$VERSION" --app-version "$VERSION" --destination dist
+          helm push "dist/ivaldi-$VERSION.tgz" "$repository"
 
   # The agent ships as an image and a chart that must agree: the chart's
   # version and appVersion are the image's tag.
@@ -439,8 +464,8 @@ jobs:
             if [ -n "$image" ]; then
               echo "  \"image\": \"ghcr.io/$OWNER/$image@$IMAGE_DIGEST\","
             fi
-            if [ "$COMPONENT" = 'ivaldi-k8s-agent' ]; then
-              echo "  \"chart\": \"oci://ghcr.io/$OWNER/charts/ivaldi-k8s-agent:$VERSION\","
+            if [ "$COMPONENT" = 'ivaldi' ] || [ "$COMPONENT" = 'ivaldi-k8s-agent' ]; then
+              echo "  \"chart\": \"oci://ghcr.io/$OWNER/charts/$COMPONENT:$VERSION\","
             fi
             if [ "$COMPONENT" = 'ivaldictl' ]; then
               echo "  \"binaries\": \"ivaldictl_${VERSION}_{linux,darwin,windows}_{amd64,arm64}\","

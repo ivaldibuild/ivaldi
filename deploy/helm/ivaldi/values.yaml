@@ -1,161 +1,222 @@
-# Default values for ivaldi.
-# This is a YAML-formatted file.
-# Declare variables to be passed into your templates.
+# Ivaldi's control plane, which also serves the web app, and optionally the
+# integration gateway. See docs/self-hosting/kubernetes.md; values.schema.json
+# checks every value.
+#
+# Settings go in two places:
+#   config   the control plane's configuration file, with its own keys
+#            (config.local.example.yml and docs/self-hosting describe them).
+#   secrets  Secrets you create. The chart mounts each one as a file and sets
+#            the matching *_file key in config, so no secret is ever a value.
 
-# This will set the replicaset count more information can be found here: https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/
-replicaCount: 1
+# -- The address browsers, the CLI, and runtime agents use, such as
+# https://ivaldi.example.com, with no path. Required. It is the OAuth issuer
+# and the web app's origin, and the ingress host is taken from it.
+externalURL: ""
 
-# This sets the container image more information can be found here: https://kubernetes.io/docs/concepts/containers/images/
+# -- The control plane's configuration file, passed through as it is. The
+# chart sets external_url, host, port, the *_file keys of the secrets below,
+# auth.login_url and auth.web_client.redirect_uris (unless set here), the
+# gateway's section, and the gateway's entry in platform.workloads.
+config:
+  deployment_mode: self-hosted
+  logging:
+    level: info
+    format: json
+  # -- Required: the Redis or Valkey server, host:port.
+  redis:
+    address: ""
+  auth:
+    # -- Ivaldi's own username and password accounts, for an installation
+    # without an identity provider. The bootstrap administrator's password
+    # (secrets.adminPassword) needs them.
+    builtin_accounts: true
+  # -- The first Organization and its administrator, created when the
+  # database is empty. Leave it empty to skip.
+  bootstrap: {}
+  #   organization_name: Example
+  #   admin_email: admin@example.com
+
+# -- Secrets the chart mounts as files. Each names a Secret in the release
+# namespace and the key holding the value; an empty secretName leaves it out.
+secrets:
+  # -- Required: the PostgreSQL URL, such as
+  # postgres://ivaldi:<password>@postgres:5432/ivaldi?sslmode=require. Set as
+  # IVALDI_DATABASE_URL, because the configuration has no file for it.
+  databaseURL:
+    secretName: ""
+    key: url
+  # -- Required: PEM private keys that sign access tokens
+  # (auth.signing_key_files). The first signs and all are published, so a key
+  # is rotated by putting a new one first and removing the old one once its
+  # tokens have expired. For example:
+  #   - { secretName: ivaldi-signing-keys, key: signing.pem }
+  signingKeys: []
+  # -- The bootstrap administrator's password (bootstrap.admin_password_file).
+  adminPassword:
+    secretName: ""
+    key: password
+  # -- The Redis password (redis.password_file).
+  redisPassword:
+    secretName: ""
+    key: password
+  # -- The CA that verifies Redis (redis.ca_file); needs config.redis.tls.
+  redisCA:
+    secretName: ""
+    key: ca.crt
+  # -- The GitHub App that connects Sources
+  # (docs/self-hosting/version-control.md): its PEM private key and OAuth
+  # client secret. Its ID, slug, and client ID go in config.version_control.github.
+  githubApp:
+    privateKey:
+      secretName: ""
+      key: private-key.pem
+    clientSecret:
+      secretName: ""
+      key: client-secret
+  # -- Sign-in providers' client secrets (docs/self-hosting/sign-in.md). Their
+  # client IDs and restrictions go in config.auth.providers.
+  signIn:
+    google:
+      secretName: ""
+      key: client-secret
+    github:
+      secretName: ""
+      key: client-secret
+    oidc:
+      secretName: ""
+      key: client-secret
+  # -- PEM private keys that sign Secret Store federation JWTs
+  # (secret_stores.federation.signing_key_files). Never the signingKeys.
+  federationSigningKeys: []
+  # -- The 32-byte key-encryption key that lets Secret Stores be brokered
+  # (encryption.local_key_file).
+  keyEncryptionKey:
+    secretName: ""
+    key: kek
+  # -- The SMTP password for emailed notifications
+  # (notifications.email.password_file).
+  smtpPassword:
+    secretName: ""
+    key: password
+
 image:
-  repository: nginx
-  # This sets the pull policy for images.
-  pullPolicy: IfNotPresent
-  # Overrides the image tag whose default is the chart appVersion.
+  repository: ghcr.io/ivaldibuild/ivaldi
+  # -- Defaults to the chart's appVersion. Every component runs this image.
   tag: ""
+  pullPolicy: IfNotPresent
 
-# This is for the secrets for pulling an image from a private repository more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
 imagePullSecrets: []
-# This is to override the chart name.
+
 nameOverride: ""
 fullnameOverride: ""
 
-# This section builds out the service account more information can be found here: https://kubernetes.io/docs/concepts/security/service-accounts/
 serviceAccount:
-  # Specifies whether a service account should be created.
-  create: true
-  # Automatically mount a ServiceAccount's API credentials?
-  automount: true
-  # Annotations to add to the service account.
+  # -- Annotations, such as an IAM role for brokered AWS Secret Stores.
   annotations: {}
-  # The name of the service account to use.
-  # If not set and create is true, a name is generated using the fullname template.
+  # -- Use an existing ServiceAccount instead of creating one.
   name: ""
 
-# This is for setting Kubernetes Annotations to a Pod.
-# For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/
-podAnnotations: {}
-# This is for setting Kubernetes Labels to a Pod.
-# For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
-podLabels: {}
+# `ivaldi serve`: the API and the web app.
+controlPlane:
+  # -- Any number may run: bootstrap takes a lock, and each replica reads the
+  # event streams in a shared consumer group.
+  replicaCount: 1
+  # -- Replaces replicaCount with a HorizontalPodAutoscaler.
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 80
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  # -- Extra environment variables, such as an IVALDI_* override read from a
+  # Secret.
+  extraEnv: []
+  service:
+    type: ClusterIP
+    port: 8660
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
 
-podSecurityContext: {}
-  # fsGroup: 2000
+# `ivaldi gateway`: receives GitHub's webhooks and calls the control plane as
+# a platform workload (ADR 0015).
+gateway:
+  enabled: false
+  replicaCount: 1
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 4
+    targetCPUUtilizationPercentage: 80
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  extraEnv: []
+  service:
+    type: ClusterIP
+    port: 8663
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  # -- Its key pair: the gateway signs with the private key, and the chart
+  # lists the public key in the control plane's platform.workloads. Generate
+  # it with `openssl genpkey -algorithm ed25519`.
+  key:
+    secretName: ""
+    privateKey: private.pem
+    publicKey: public.pem
+  # -- The GitHub App's webhook secret, the same value as in the App.
+  githubWebhookSecret:
+    secretName: ""
+    key: secret
+  # -- The path the Ingress and HTTPRoute send to the gateway. GitHub's
+  # webhook URL is externalURL + config.gateway.webhooks.github.path, which
+  # is /webhooks/github unless set, so it must be under this path.
+  ingressPath: /webhooks
 
-securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
+# `ivaldi migrate up`, in a Job before every install and upgrade. It runs on
+# the control plane's nodes.
+migrations:
+  # -- Turn it off to run the migrations yourself before upgrading.
+  enabled: true
+  # -- How long the Job may run.
+  activeDeadlineSeconds: 600
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
 
-# This is for setting up a service more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/
-service:
-  # This sets the service type more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types
-  type: ClusterIP
-  # This sets the ports more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#field-spec-ports
-  port: 80
-
-# This block is for setting up the ingress for more information can be found here: https://kubernetes.io/docs/concepts/services-networking/ingress/
+# -- An Ingress for externalURL's host, sending everything to the control
+# plane, and the webhook path to the gateway when it is enabled.
 ingress:
   enabled: false
   className: ""
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  hosts:
-    - host: chart-example.local
-      paths:
-        - path: /
-          pathType: ImplementationSpecific
-  tls: []
-    # - secretName: chart-example-tls
-    #   hosts:
-    #     - chart-example.local
+  # -- A kubernetes.io/tls Secret for the host. Empty leaves TLS to the
+  # ingress controller or the load balancer in front of it.
+  tlsSecretName: ""
 
-# -- Expose the service via gateway-api HTTPRoute
-# Requires Gateway API resources and suitable controller installed within the cluster
-# (see: https://gateway-api.sigs.k8s.io/guides/)
+# -- A Gateway API HTTPRoute for externalURL's host, as the Ingress does.
 httpRoute:
-  # HTTPRoute enabled.
   enabled: false
-  # HTTPRoute annotations.
   annotations: {}
-  # Which Gateways this Route is attached to.
-  parentRefs:
-  - name: gateway
-    sectionName: http
-    # namespace: default
-  # Hostnames matching HTTP header.
-  hostnames:
-  - chart-example.local
-  # List of rules and filters applied.
-  rules:
-  - matches:
-    - path:
-        type: PathPrefix
-        value: /headers
-  #   filters:
-  #   - type: RequestHeaderModifier
-  #     requestHeaderModifier:
-  #       set:
-  #       - name: My-Overwrite-Header
-  #         value: this-is-the-only-value
-  #       remove:
-  #       - User-Agent
-  # - matches:
-  #   - path:
-  #       type: PathPrefix
-  #       value: /echo
-  #     headers:
-  #     - name: version
-  #       value: v2
-
-resources: {}
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-  # limits:
-  #   cpu: 100m
-  #   memory: 128Mi
-  # requests:
-  #   cpu: 100m
-  #   memory: 128Mi
-
-# This is to setup the liveness and readiness probes more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
-livenessProbe:
-  httpGet:
-    path: /
-    port: http
-readinessProbe:
-  httpGet:
-    path: /
-    port: http
-
-# This section is for setting up autoscaling more information can be found here: https://kubernetes.io/docs/concepts/workloads/autoscaling/
-autoscaling:
-  enabled: false
-  minReplicas: 1
-  maxReplicas: 100
-  targetCPUUtilizationPercentage: 80
-  # targetMemoryUtilizationPercentage: 80
-
-# Additional volumes on the output Deployment definition.
-volumes: []
-  # - name: foo
-  #   secret:
-  #     secretName: mysecret
-  #     optional: false
-
-# Additional volumeMounts on the output Deployment definition.
-volumeMounts: []
-  # - name: foo
-  #   mountPath: "/etc/foo"
-  #   readOnly: true
-
-nodeSelector: {}
-
-tolerations: []
-
-affinity: {}
+  parentRefs: []
+  #   - name: gateway
+  #     namespace: gateway-system
+  #     sectionName: https

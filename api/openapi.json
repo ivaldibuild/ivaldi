@@ -6509,6 +6509,38 @@
         ],
         "type": "object"
       },
+      "ResponseListRuntimeAgentSecrets": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseListRuntimeAgentSecrets.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "description": "Response payload, always present: an empty list is [], not omitted",
+            "items": {
+              "$ref": "#/components/schemas/RuntimeAgentSecrets"
+            },
+            "type": "array"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ResponseListSecretStoreSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -8903,6 +8935,61 @@
         "required": [
           "reason",
           "at"
+        ],
+        "type": "object"
+      },
+      "RuntimeAgentSecrets": {
+        "additionalProperties": false,
+        "properties": {
+          "cluster_id": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "environment_ids": {
+            "description": "The Workspace's Environments the Cluster has active Targets in",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "last_reported_at": {
+            "description": "When the runtime agent last reported; null until it has, and until then it opens no store",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "secret_store_credentials": {
+            "description": "The names of the credentials configured on the runtime agent",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "secret_store_kinds": {
+            "description": "The kinds of store the runtime agent can read",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "secret_store_modes": {
+            "description": "The access modes the runtime agent can open stores in; when empty, runtime_agent mode only",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "cluster_id",
+          "display_name",
+          "environment_ids",
+          "last_reported_at",
+          "secret_store_kinds",
+          "secret_store_modes",
+          "secret_store_credentials"
         ],
         "type": "object"
       },
@@ -22643,6 +22730,54 @@
           }
         ],
         "summary": "Create a Secret Store in a Workspace",
+        "tags": [
+          "secret-stores"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/secret-stores/runtime-agents": {
+      "get": {
+        "operationId": "list-secret-store-runtime-agents",
+        "parameters": [
+          {
+            "description": "The Workspace whose Environments the runtime agents serve",
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "description": "The Workspace whose Environments the runtime agents serve",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseListRuntimeAgentSecrets"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List what the runtime agents serving a Workspace's Environments can open Secret Stores with",
         "tags": [
           "secret-stores"
         ]

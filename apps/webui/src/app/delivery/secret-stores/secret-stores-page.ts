@@ -15,12 +15,14 @@ import { PageHeader } from '../page-header';
 import { WorkspaceContext } from '../workspace-context';
 import { SecretStoresApi } from './secret-stores-api';
 import {
+  agentWarnings,
   credentialFields,
   federationAudience,
   federationSubject,
   kinds,
   storeLocation,
   storeOpening,
+  warningText,
 } from './store-access';
 import { StoreCredential } from './store-credential';
 import { SecretStoreForm } from './store-form';
@@ -57,21 +59,31 @@ export class SecretStoresPage {
   protected readonly data = resource({
     params: () => this.context.current()?.id,
     loader: async ({ params: workspaceId }) => {
-      const [stores, environments, granted] = await Promise.all([
+      const [stores, environments, granted, agents] = await Promise.all([
         this.api.list(workspaceId),
         this.delivery.environments(workspaceId),
         this.permissions.granted(workspaceId, ['secret_store.manage']).catch(() => new Set()),
+        // Only warnings depend on it, so the stores still show without it.
+        this.api.runtimeAgents(workspaceId).catch(() => []),
       ]);
       const setters = await this.principals
         .principals(stores.flatMap((s) => (s.credential_set_by ? [s.credential_set_by] : [])))
         .catch(() => []);
-      return { stores, environments, setters, canManage: granted.has('secret_store.manage') };
+      return {
+        stores,
+        environments,
+        setters,
+        agents,
+        canManage: granted.has('secret_store.manage'),
+      };
     },
   });
 
   private readonly loaded = computed(() => (this.data.hasValue() ? this.data.value() : undefined));
   protected readonly environments = computed(() => this.loaded()?.environments ?? []);
   protected readonly canManage = computed(() => this.loaded()?.canManage ?? false);
+  /** What the runtime agents serving the Workspace can open stores with. */
+  protected readonly agents = computed(() => this.loaded()?.agents ?? []);
   /** Where the control plane's federation issuer is: it serves this web app (ADR 0016). */
   protected readonly issuer = computed(() => `${this.document.location.origin}/federation`);
 
@@ -85,6 +97,9 @@ export class SecretStoresPage {
         store.environment_ids.length === 0
           ? 'Every Environment'
           : store.environment_ids.map((id) => this.environmentName(id)).join(', '),
+      warnings: agentWarnings(store.kind, store.access, store.environment_ids, this.agents()).map(
+        (w) => warningText(w, (id) => this.environmentName(id)),
+      ),
       mints: store.access.mode === 'brokered' && credentialFields(store.kind).length > 0,
       federation:
         store.access.mode === 'federated'

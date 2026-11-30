@@ -13,6 +13,10 @@ type SecretStoreListResponse struct {
 	Body api.Response[[]credentials.SecretStoreSnapshot]
 }
 
+type RuntimeAgentListResponse struct {
+	Body api.Response[[]credentials.RuntimeAgentSecrets]
+}
+
 func storeResponse(s *credentials.SecretStore) *SecretStoreResponse {
 	return &SecretStoreResponse{Body: api.SuccessResponse(nil, s.Snapshot())}
 }

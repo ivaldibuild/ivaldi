@@ -7,6 +7,10 @@ type ListSecretStoresRequest struct {
 	IncludeArchived bool   `query:"include_archived" doc:"Include archived Secret Stores"`
 }
 
+type ListRuntimeAgentsRequest struct {
+	WorkspaceID string `path:"workspace_id" doc:"The Workspace whose Environments the runtime agents serve"`
+}
+
 type SecretStoreRequest struct {
 	SecretStoreID string `path:"secret_store_id" doc:"The Secret Store's ID"`
 }

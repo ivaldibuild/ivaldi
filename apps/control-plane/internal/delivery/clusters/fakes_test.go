@@ -246,3 +246,7 @@ func (w *world) eventTypes() []string {
 func (w *world) reset() {
 	w.audit, w.events, w.revoked, w.authz.asked = nil, nil, nil, nil
 }
+
+func (s *store) ListServingClusters(context.Context, string, string) ([]delivery.ServingCluster, error) {
+	return nil, nil
+}

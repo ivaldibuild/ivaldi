@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"maps"
+	"slices"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -79,6 +81,47 @@ func (r *clusterRepository) ListClusters(ctx context.Context, query delivery.Lis
 		return nil, err
 	}
 	return database.ToResult(p, r.mapper.ToDomain)
+}
+
+func (r *clusterRepository) ListServingClusters(ctx context.Context, organizationID, workspaceID string) ([]delivery.ServingCluster, error) {
+	var pairs []struct {
+		ClusterID     string
+		EnvironmentID string
+	}
+	err := r.conn(ctx).Table("delivery.targets AS t").
+		Select("DISTINCT t.cluster_id, t.environment_id").
+		Joins("JOIN delivery.environments AS e ON e.organization_id = t.organization_id AND e.id = t.environment_id").
+		Where("t.organization_id = ? AND e.workspace_id = ? AND t.deleted_at IS NULL AND e.deleted_at IS NULL AND t.cluster_id IS NOT NULL",
+			organizationID, workspaceID).
+		Order("t.cluster_id, t.environment_id").
+		Scan(&pairs).Error
+	if err != nil {
+		return nil, translate(err)
+	}
+	environments := map[string][]string{}
+	for _, p := range pairs {
+		environments[p.ClusterID] = append(environments[p.ClusterID], p.EnvironmentID)
+	}
+	out := []delivery.ServingCluster{}
+	if len(environments) == 0 {
+		return out, nil
+	}
+	var entities []clusterEntity
+	err = r.conn(ctx).
+		Where("organization_id = ? AND id IN ? AND deleted_at IS NULL", organizationID, slices.Collect(maps.Keys(environments))).
+		Order("display_name, id").
+		Find(&entities).Error
+	if err != nil {
+		return nil, translate(err)
+	}
+	for i := range entities {
+		c, err := r.mapper.ToDomain(&entities[i])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, delivery.ServingCluster{Cluster: c, EnvironmentIDs: environments[c.ID()]})
+	}
+	return out, nil
 }
 
 func (r *clusterRepository) UpdateCluster(ctx context.Context, c *delivery.Cluster) error {

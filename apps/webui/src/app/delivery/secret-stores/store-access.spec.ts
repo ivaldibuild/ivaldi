@@ -1,5 +1,7 @@
-import { SecretStore } from '../../api/models';
+import { RuntimeAgentSecrets, SecretStore } from '../../api/models';
 import {
+  agentRefusal,
+  agentWarnings,
   credentialDropped,
   emptyStore,
   fieldsOf,
@@ -169,5 +171,71 @@ describe('changing a store', () => {
         mode: 'runtime_agent',
       }),
     ).toBe(false);
+  });
+});
+
+describe('runtime agents', () => {
+  const agent = (change: Partial<RuntimeAgentSecrets>): RuntimeAgentSecrets => ({
+    cluster_id: 'cls_eu',
+    display_name: 'EU',
+    environment_ids: ['env_production'],
+    last_reported_at: '2026-11-30T09:00:00Z',
+    secret_store_kinds: ['kubernetes', 'doppler'],
+    secret_store_modes: ['runtime_agent', 'federated'],
+    secret_store_credentials: ['doppler-production'],
+    ...change,
+  });
+  const problem = (
+    kind: SecretStore['kind'],
+    access: SecretStore['access'],
+    a: RuntimeAgentSecrets,
+  ) => agentRefusal(kind, access, a)?.problem ?? null;
+
+  it('refuses a store as the deploy plan does', () => {
+    expect(problem('doppler', { mode: 'federated', identity_id: 'id' }, agent({}))).toBeNull();
+    expect(
+      problem('doppler', { mode: 'runtime_agent', credential: 'doppler-production' }, agent({})),
+    ).toBeNull();
+    expect(
+      problem('kubernetes', { mode: 'runtime_agent' }, agent({ last_reported_at: null })),
+    ).toBe("its runtime agent hasn't reported yet");
+    expect(problem('vault', { mode: 'runtime_agent', role: 'r' }, agent({}))).toBe(
+      "its runtime agent can't read HashiCorp Vault stores",
+    );
+    expect(problem('doppler', { mode: 'brokered' }, agent({}))).toBe(
+      "its runtime agent can't open stores in brokered mode",
+    );
+    expect(
+      problem('doppler', { mode: 'runtime_agent', credential: 'doppler-staging' }, agent({})),
+    ).toBe('its runtime agent has no credential named doppler-staging (it has doppler-production)');
+  });
+
+  it('takes a runtime agent that reports no modes to open runtime_agent mode only', () => {
+    const old = agent({ secret_store_modes: [] });
+    expect(problem('kubernetes', { mode: 'runtime_agent' }, old)).toBeNull();
+    expect(problem('doppler', { mode: 'federated', identity_id: 'id' }, old)).toBe(
+      "its runtime agent can't open stores in federated mode",
+    );
+  });
+
+  it("warns about the Clusters serving the store's Environments, or all of them", () => {
+    const agents = [
+      agent({ environment_ids: ['env_production', 'env_staging'], secret_store_modes: [] }),
+      agent({ cluster_id: 'cls_dev', display_name: 'Dev', environment_ids: ['env_dev'] }),
+    ];
+    const brokered: SecretStore['access'] = { mode: 'brokered' };
+    expect(agentWarnings('doppler', brokered, ['env_production'], agents)).toEqual([
+      {
+        cluster: 'EU',
+        environmentIds: ['env_production'],
+        problem: "its runtime agent can't open stores in brokered mode",
+        fix: 'Upgrade ivaldi-k8s-agent there.',
+      },
+    ]);
+    expect(agentWarnings('doppler', brokered, [], agents).map((w) => w.cluster)).toEqual([
+      'EU',
+      'Dev',
+    ]);
+    expect(agentWarnings('doppler', brokered, ['env_other'], agents)).toEqual([]);
   });
 });

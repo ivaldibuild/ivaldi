@@ -32,6 +32,7 @@ type world struct {
 	workspace    *workspace.Workspace
 	environments map[string]*delivery.Environment
 	inUse        map[string]int
+	serving      []delivery.ServingCluster
 	// lockedStores counts the locking reads, so a test can tell a change
 	// holds the store's row while it counts what uses it.
 	lockedStores int
@@ -104,6 +105,10 @@ func (w *world) CountActiveVariablesWithSecretStore(_ context.Context, _, id str
 	return w.inUse[id], nil
 }
 
+func (w *world) ListServingClusters(context.Context, string, string) ([]delivery.ServingCluster, error) {
+	return w.serving, nil
+}
+
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	ws, err := workspace.NewWorkspace(workspace.NewWorkspaceProps{OrganizationID: org, Slug: "platform", DisplayName: "Platform"}, nil)
@@ -119,7 +124,7 @@ func newWorld(t *testing.T) *world {
 	}
 	w.here, w.far = env(ws.ID(), "production"), env("wsp_01BX5ZZKBKACTAV9WEVGEMMVRZ", "far")
 	w.svc, err = NewSecretStoreService(
-		WithSecretStoreRepo(w), WithWorkspaces(w), WithEnvironmentLookup(w), WithVariableUsage(w),
+		WithSecretStoreRepo(w), WithWorkspaces(w), WithEnvironmentLookup(w), WithVariableUsage(w), WithClusterLookup(w),
 		WithAuthorizer(w), WithTransactor(w), WithOutboxRecorder(outboxLog{}), WithAuditRecorder(w),
 	)
 	require.NoError(t, err)
@@ -202,4 +207,42 @@ func TestArchiveSecretStore(t *testing.T) {
 	}
 	assert.Equal(t, credentials.EventSecretStoreArchived, w.audit[len(w.audit)-1].Type)
 	assert.Len(t, w.audit, 2, "archiving twice records once")
+}
+
+func TestListRuntimeAgents(t *testing.T) {
+	w := newWorld(t)
+	reported, err := delivery.NewCluster(delivery.NewClusterProps{
+		OrganizationID: org, Slug: "eu", DisplayName: "EU", Runtime: delivery.RuntimeKubernetes,
+	}, nil)
+	require.NoError(t, err)
+	require.NoError(t, reported.AssignRuntimeAgent("prn_agent"))
+	require.NoError(t, reported.RecordHeartbeat("prn_agent", map[string]any{
+		"secret_store_kinds":       []any{"kubernetes", "doppler"},
+		"secret_store_modes":       []any{"runtime_agent", "federated"},
+		"secret_store_credentials": []any{"doppler-production"},
+	}))
+	silent, err := delivery.NewCluster(delivery.NewClusterProps{
+		OrganizationID: org, Slug: "us", DisplayName: "US", Runtime: delivery.RuntimeKubernetes,
+	}, nil)
+	require.NoError(t, err)
+	w.serving = []delivery.ServingCluster{
+		{Cluster: reported, EnvironmentIDs: []string{w.here}},
+		{Cluster: silent, EnvironmentIDs: []string{w.here}},
+	}
+
+	got, err := w.svc.ListRuntimeAgents(ctx, ada, org, w.workspace.ID())
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, credentials.RuntimeAgentSecrets{
+		ClusterID: reported.ID(), DisplayName: "EU", EnvironmentIDs: []string{w.here},
+		LastReportedAt: reported.LastReportedAt(),
+		Kinds:          []string{"kubernetes", "doppler"}, Modes: []string{"runtime_agent", "federated"},
+		Credentials: []string{"doppler-production"},
+	}, got[0])
+	assert.Nil(t, got[1].LastReportedAt, "a runtime agent that never reported says so")
+	assert.Empty(t, got[1].Kinds)
+
+	require.Len(t, w.asked, 1)
+	assert.Equal(t, credentials.PermissionSecretStoreRead, w.asked[0].Permission)
+	assert.Equal(t, w.workspace.ID(), w.asked[0].ResourceID, "authorized on the Workspace")
 }

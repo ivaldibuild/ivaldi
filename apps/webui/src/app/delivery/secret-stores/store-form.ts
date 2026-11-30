@@ -5,11 +5,12 @@ import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
-import { Environment, SecretStore } from '../../api/models';
+import { Environment, RuntimeAgentSecrets, SecretStore } from '../../api/models';
 import { RequestStatus } from '../../shared/request-status';
 import { WorkspaceContext } from '../workspace-context';
 import { SecretStoresApi } from './secret-stores-api';
 import {
+  agentWarnings,
   credentialDropped,
   emptyStore,
   fieldsOf,
@@ -20,6 +21,7 @@ import {
   storeProblem,
   StoreFields,
   storeSettings,
+  warningText,
   withChange,
 } from './store-access';
 
@@ -45,6 +47,8 @@ export class SecretStoreForm {
   private readonly context = inject(WorkspaceContext);
 
   readonly environments = input.required<Environment[]>();
+  /** What the runtime agents serving the Workspace can open stores with, to warn before saving. */
+  readonly runtimeAgents = input<RuntimeAgentSecrets[]>([]);
   /** The store to change; a new one is added without it. */
   readonly existing = input<SecretStore | null>(null);
   readonly saved = output<SecretStore>();
@@ -73,6 +77,14 @@ export class SecretStoreForm {
   protected readonly dropsCredential = computed(() => {
     const store = this.existing();
     return store !== null && credentialDropped(store, this.fields());
+  });
+  /** The Clusters whose runtime agents couldn't open the store as it is filled in. */
+  protected readonly warnings = computed(() => {
+    const fields = this.fields();
+    return agentWarnings(fields.kind, storeAccess(fields), this.chosen(), this.runtimeAgents()).map(
+      (w) =>
+        warningText(w, (id) => this.environments().find((e) => e.id === id)?.display_name ?? id),
+    );
   });
   protected readonly status = new RequestStatus();
   protected readonly invalid = signal<string | null>(null);

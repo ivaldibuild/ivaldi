@@ -87,6 +87,18 @@ describe('SecretStoresPage', () => {
                   environment_ids: [production],
                 }),
               ]),
+            runtimeAgents: () =>
+              Promise.resolve([
+                {
+                  cluster_id: 'cls_eu',
+                  display_name: 'EU',
+                  environment_ids: [production],
+                  last_reported_at: '2026-11-30T09:00:00Z',
+                  secret_store_kinds: ['kubernetes', 'vault', 'doppler', 'aws_secrets_manager'],
+                  secret_store_modes: ['runtime_agent', 'brokered'],
+                  secret_store_credentials: ['doppler-production'],
+                },
+              ]),
             create: (_workspaceId: string, fields: SecretStoreFields) => {
               created.push(fields);
               return Promise.resolve(store({}));
@@ -164,6 +176,42 @@ describe('SecretStoresPage', () => {
     expect(items[4]).toContain('Federated: arn:aws:iam::1:role/ivaldi');
     expect(items[4]).toContain('ivaldi:sst_4');
     expect(items[4]).toContain(`org:org_1:store:sst_4:env:${production}`);
+  });
+
+  it("warns about the runtime agents that can't open a store", async () => {
+    const { el } = await render();
+    const notes = [...el.querySelectorAll('li [role="note"] li')].map((n) =>
+      n.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(notes).toEqual([
+      "EU: Deployments to Production that read it are refused, because its runtime agent can't " +
+        'open stores in federated mode. Upgrade ivaldi-k8s-agent there.',
+    ]);
+    expect(el.querySelectorAll('li')[4].querySelector('[role="note"]')).toBeTruthy();
+  });
+
+  it('warns in the form before a store is saved', async () => {
+    const { fixture, el } = await render();
+    button(el, 'Add secret store').click();
+    fixture.detectChanges();
+    choose(el, '#store-kind', 'doppler');
+    fixture.detectChanges();
+    type(el, '#store-credential', 'doppler-production');
+    fixture.detectChanges();
+    const form = el.querySelector('form')!;
+    expect(form.querySelector('[role="note"]')).toBeNull();
+
+    type(el, '#store-credential', 'doppler-staging');
+    fixture.detectChanges();
+    expect(form.querySelector('[role="note"]')?.textContent).toContain(
+      'its runtime agent has no credential named doppler-staging (it has doppler-production)',
+    );
+
+    el.querySelector<HTMLInputElement>('input[type="radio"][value="federated"]')!.click();
+    fixture.detectChanges();
+    expect(form.querySelector('[role="note"]')?.textContent).toContain(
+      "can't open stores in federated mode",
+    );
   });
 
   it("sets a brokered store's minting credential, and keeps nothing of it", async () => {

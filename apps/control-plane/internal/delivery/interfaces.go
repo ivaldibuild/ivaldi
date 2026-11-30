@@ -149,6 +149,10 @@ type ClusterRepository interface {
 	// the workload principal. A credential serves at most one Cluster.
 	GetClusterByRuntimeAgentPrincipalID(ctx context.Context, organizationID, principalID string) (*Cluster, error)
 	ListClusters(ctx context.Context, query ListClustersQuery) (*pagination.Result[*Cluster], error)
+	// ListServingClusters returns the active Clusters with active Targets
+	// in the Workspace's active Environments, by name, each with the IDs of
+	// those Environments.
+	ListServingClusters(ctx context.Context, organizationID, workspaceID string) ([]ServingCluster, error)
 	// UpdateCluster writes the cluster's state.
 	UpdateCluster(ctx context.Context, c *Cluster) error
 	// CountActiveTargets counts the Cluster's active Targets, which keep it

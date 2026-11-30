@@ -336,6 +336,18 @@
     }
   </fieldset>
 
+  @if (warnings().length > 0) {
+    <div hlmAlert role="note" class="md:col-span-2">
+      <h3 hlmAlertTitle>Some runtime agents couldn't open it</h3>
+      <ul hlmAlertDescription class="list-disc pl-5">
+        @for (warning of warnings(); track warning) {
+          <li>{{ warning }}</li>
+        }
+      </ul>
+      <p hlmAlertDescription>It can still be saved.</p>
+    </div>
+  }
+
   <div class="flex flex-wrap gap-2 md:col-span-2">
     <button hlmBtn type="submit" [disabled]="status.saving()">
       @if (status.saving()) {

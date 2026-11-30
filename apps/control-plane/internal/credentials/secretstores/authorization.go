@@ -70,6 +70,13 @@ func (a *authorized) ListSecretStores(ctx context.Context, actor identity.Actor,
 	return a.next.ListSecretStores(ctx, actor, organizationID, workspaceID, includeArchived)
 }
 
+func (a *authorized) ListRuntimeAgents(ctx context.Context, actor identity.Actor, organizationID, workspaceID string) ([]credentials.RuntimeAgentSecrets, error) {
+	if _, err := a.allow(ctx, actor, credentials.PermissionSecretStoreRead, organizationID, workspaceID, credentials.ActionSecretStoreListRuntimeAgents, nil); err != nil {
+		return nil, err
+	}
+	return a.next.ListRuntimeAgents(ctx, actor, organizationID, workspaceID)
+}
+
 func (a *authorized) UpdateSecretStore(ctx context.Context, actor identity.Actor, organizationID, storeID string, props credentials.UpdateSecretStoreProps) (*credentials.SecretStore, error) {
 	ctx, err := a.manageStore(ctx, actor, organizationID, storeID, credentials.ActionSecretStoreUpdate, props)
 	if err != nil {

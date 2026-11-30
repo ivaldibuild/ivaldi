@@ -34,13 +34,14 @@ const (
 
 // Actions name what an actor asks the authorizer to allow.
 const (
-	ActionSecretStoreArchive          = "secret_store.archive"
-	ActionSecretStoreCreate           = "secret_store.create"
-	ActionSecretStoreList             = "secret_store.list"
-	ActionSecretStoreRead             = "secret_store.read"
-	ActionSecretStoreUpdate           = "secret_store.update"
-	ActionSecretStoreSetCredential    = "secret_store.set_credential"
-	ActionSecretStoreRemoveCredential = "secret_store.remove_credential"
+	ActionSecretStoreArchive           = "secret_store.archive"
+	ActionSecretStoreCreate            = "secret_store.create"
+	ActionSecretStoreList              = "secret_store.list"
+	ActionSecretStoreListRuntimeAgents = "secret_store.list_runtime_agents"
+	ActionSecretStoreRead              = "secret_store.read"
+	ActionSecretStoreUpdate            = "secret_store.update"
+	ActionSecretStoreSetCredential     = "secret_store.set_credential"
+	ActionSecretStoreRemoveCredential  = "secret_store.remove_credential"
 )
 
 // Audit event types.

@@ -1,5 +1,6 @@
 import {
   MintingCredential,
+  RuntimeAgentSecrets,
   SecretStore,
   SecretStoreKind,
   SecretStoreMethod,
@@ -407,4 +408,88 @@ export function credentialDropped(store: SecretStore, f: StoreFields): boolean {
     (f.mode !== store.access.mode ||
       destination(storeSettings(f), store.kind) !== destination(store.settings, store.kind))
   );
+}
+
+/** Why a runtime agent can't open a store, and what fixes it. */
+export interface AgentRefusal {
+  problem: string;
+  fix: string;
+}
+
+/**
+ * Why a runtime agent can't open a store, or null: the rules of the deploy plan's
+ * secret_stores_allowed check (`delivery.CheckSecretStores`), which refuses a Deployment for it.
+ */
+export function agentRefusal(
+  kind: SecretStoreKind,
+  access: SecretStore['access'],
+  agent: RuntimeAgentSecrets,
+): AgentRefusal | null {
+  const upgrade = 'Upgrade ivaldi-k8s-agent there.';
+  if (agent.last_reported_at === null) {
+    return {
+      problem: "its runtime agent hasn't reported yet",
+      fix: 'Check that ivaldi-k8s-agent is installed and running there.',
+    };
+  }
+  if (!agent.secret_store_kinds.includes(kind)) {
+    const label = kinds.find((k) => k.value === kind)?.label ?? kind;
+    return { problem: `its runtime agent can't read ${label} stores`, fix: upgrade };
+  }
+  const mode = access.mode || 'runtime_agent';
+  const opens =
+    agent.secret_store_modes.length === 0
+      ? mode === 'runtime_agent'
+      : agent.secret_store_modes.includes(mode);
+  if (!opens) {
+    return { problem: `its runtime agent can't open stores in ${mode} mode`, fix: upgrade };
+  }
+  const credential = access.credential;
+  if (credential && !agent.secret_store_credentials.includes(credential)) {
+    const has = agent.secret_store_credentials;
+    return {
+      problem:
+        `its runtime agent has no credential named ${credential}` +
+        (has.length > 0 ? ` (it has ${has.join(', ')})` : ''),
+      fix: "Its operator maps the name to a Secret in the chart's secrets.credentials.",
+    };
+  }
+  return null;
+}
+
+/** A Cluster whose runtime agent can't open a store, where that refuses Deployments, and why. */
+export interface AgentWarning extends AgentRefusal {
+  cluster: string;
+  environmentIds: string[];
+}
+
+/**
+ * The Clusters whose runtime agents can't open a store, each with the Environments it serves that
+ * may read the store: Deployments there that read it are refused. A store with no Environments may
+ * be read from all of the Workspace's.
+ */
+export function agentWarnings(
+  kind: SecretStoreKind,
+  access: SecretStore['access'],
+  environmentIds: string[],
+  agents: RuntimeAgentSecrets[],
+): AgentWarning[] {
+  return agents.flatMap((agent) => {
+    const serves = agent.environment_ids.filter(
+      (id) => environmentIds.length === 0 || environmentIds.includes(id),
+    );
+    const refusal = serves.length > 0 ? agentRefusal(kind, access, agent) : null;
+    return refusal ? [{ cluster: agent.display_name, environmentIds: serves, ...refusal }] : [];
+  });
+}
+
+/** A warning in words, naming its Environments. */
+export function warningText(
+  warning: AgentWarning,
+  environmentName: (id: string) => string,
+): string {
+  const environments = new Intl.ListFormat('en', { type: 'conjunction' }).format(
+    warning.environmentIds.map(environmentName),
+  );
+  return `${warning.cluster}: Deployments to ${environments} that read it are refused, because ${warning.problem}. ${warning.fix}`;
 }

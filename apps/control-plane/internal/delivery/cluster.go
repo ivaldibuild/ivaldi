@@ -3,6 +3,7 @@ package delivery
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/ivaldibuild/ivaldi/pkg/aggregate"
@@ -229,6 +230,33 @@ func (c *Cluster) RuntimeAgentLastFailure() *RuntimeAgentFailure {
 }
 
 func (c *Cluster) Archived() bool { return c.deletedAt != nil }
+
+// SecretSupport returns what the Cluster's runtime agent last said it can
+// read secrets with: nothing until it has reported.
+func (c *Cluster) SecretSupport() AgentSecrets {
+	return AgentSecrets{
+		Kinds:       capabilityStrings(c.runtimeAgentCapabilities["secret_store_kinds"]),
+		Modes:       capabilityStrings(c.runtimeAgentCapabilities["secret_store_modes"]),
+		Credentials: capabilityStrings(c.runtimeAgentCapabilities["secret_store_credentials"]),
+	}
+}
+
+// capabilityStrings reads a list of strings from a runtime agent's
+// capabilities, which hold []any once read back from the database.
+func capabilityStrings(value any) []string {
+	var out []string
+	switch values := value.(type) {
+	case []string:
+		out = slices.Clone(values)
+	case []any:
+		for _, v := range values {
+			if s, ok := v.(string); ok {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
 
 func (c *Cluster) Snapshot() ClusterSnapshot {
 	return ClusterSnapshot{

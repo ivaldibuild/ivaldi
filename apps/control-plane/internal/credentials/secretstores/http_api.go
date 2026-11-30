@@ -29,6 +29,8 @@ var bearer = []map[string][]string{{api.BearerAuth: {}}}
 func (c *SecretStoreController) RegisterRoutes(h huma.API) {
 	register(h, "create-secret-store", http.MethodPost, "/workspaces/{workspace_id}/secret-stores", "Create a Secret Store in a Workspace", http.StatusCreated, c.CreateSecretStore)
 	register(h, "list-secret-stores", http.MethodGet, "/workspaces/{workspace_id}/secret-stores", "List a Workspace's Secret Stores", 0, c.ListSecretStores)
+	register(h, "list-secret-store-runtime-agents", http.MethodGet, "/workspaces/{workspace_id}/secret-stores/runtime-agents",
+		"List what the runtime agents serving a Workspace's Environments can open Secret Stores with", 0, c.ListRuntimeAgents)
 	register(h, "get-secret-store", http.MethodGet, "/secret-stores/{secret_store_id}", "Get a Secret Store", 0, c.GetSecretStore)
 	register(h, "update-secret-store", http.MethodPatch, "/secret-stores/{secret_store_id}", "Change a Secret Store", 0, c.UpdateSecretStore)
 	register(h, "archive-secret-store", http.MethodPost, "/secret-stores/{secret_store_id}/archive", "Archive a Secret Store no variable refers to", 0, c.ArchiveSecretStore)
@@ -94,6 +96,18 @@ func (c *SecretStoreController) ListSecretStores(ctx context.Context, req *ListS
 		items = append(items, s.Snapshot())
 	}
 	return &SecretStoreListResponse{Body: api.SuccessResponse(nil, items)}, nil
+}
+
+func (c *SecretStoreController) ListRuntimeAgents(ctx context.Context, req *ListRuntimeAgentsRequest) (*RuntimeAgentListResponse, error) {
+	who, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	agents, err := c.service.ListRuntimeAgents(ctx, who.Actor, who.OrganizationID, req.WorkspaceID)
+	if err != nil {
+		return nil, httpError(ctx, err)
+	}
+	return &RuntimeAgentListResponse{Body: api.SuccessResponse(nil, agents)}, nil
 }
 
 func (c *SecretStoreController) GetSecretStore(ctx context.Context, req *SecretStoreRequest) (*SecretStoreResponse, error) {

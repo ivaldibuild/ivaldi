@@ -1295,7 +1295,7 @@ func (s *service) checkVariables(ctx context.Context, p *plan, rel *delivery.Rel
 	if err != nil {
 		return fmt.Errorf("look up secret stores: %w", err)
 	}
-	allowed := delivery.CheckSecretStores(resolved, stores, p.target.EnvironmentID(), agentSecrets(p.cluster))
+	allowed := delivery.CheckSecretStores(resolved, stores, p.target.EnvironmentID(), p.cluster.SecretSupport())
 	return refusal(&p.checks, "secret_stores_allowed", allowed)
 }
 
@@ -1312,34 +1312,6 @@ func refusal(checks *[]delivery.DeploymentCheck, name string, err error) error {
 		return err
 	}
 	return nil
-}
-
-// agentSecrets returns what the Cluster's runtime agent last said it can read
-// secrets with.
-func agentSecrets(cluster *delivery.Cluster) delivery.AgentSecrets {
-	capabilities := cluster.RuntimeAgentCapabilities()
-	return delivery.AgentSecrets{
-		Kinds:       capabilityStrings(capabilities["secret_store_kinds"]),
-		Modes:       capabilityStrings(capabilities["secret_store_modes"]),
-		Credentials: capabilityStrings(capabilities["secret_store_credentials"]),
-	}
-}
-
-// capabilityStrings reads a list of strings from a runtime agent's capabilities,
-// which hold []any once read back from the database.
-func capabilityStrings(value any) []string {
-	var out []string
-	switch values := value.(type) {
-	case []string:
-		out = values
-	case []any:
-		for _, v := range values {
-			if s, ok := v.(string); ok {
-				out = append(out, s)
-			}
-		}
-	}
-	return out
 }
 
 // reasonFor says what a Deployment of the Release to the Target would be: a

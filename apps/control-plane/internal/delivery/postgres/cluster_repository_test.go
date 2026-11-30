@@ -215,3 +215,36 @@ func TestClusterList(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{second.ID(), first.ID()}, idsOf(page.Items))
 }
+
+func TestListServingClusters(t *testing.T) {
+	f := newFixture(t)
+	ctx := f.ctx
+
+	production := f.createEnv(t, orgA, wsA, "production")
+	staging := f.createEnv(t, orgA, wsA, "staging")
+	elsewhere := f.createEnv(t, orgA, wsB, "elsewhere")
+	eu := f.createCluster(t, orgA, "eu")
+	us := f.createCluster(t, orgA, "us")
+	idle := f.createCluster(t, orgA, "idle")
+	f.createTargetIn(t, orgA, production.ID(), eu, "payments")
+	f.createTargetIn(t, orgA, production.ID(), eu, "billing")
+	f.createTargetIn(t, orgA, staging.ID(), eu, "payments-staging")
+	f.createTargetIn(t, orgA, staging.ID(), us, "payments-us")
+	f.createTargetIn(t, orgA, elsewhere.ID(), us, "elsewhere")
+	gone := f.createTargetIn(t, orgA, production.ID(), us, "gone")
+	gone.Archive()
+	require.NoError(t, f.targets.UpdateTarget(ctx, gone))
+
+	got, err := f.clusters.ListServingClusters(ctx, orgA, wsA)
+	require.NoError(t, err)
+	require.Len(t, got, 2, "a Cluster with no active Target in the Workspace serves none of it: %v", idle.ID())
+	assert.Equal(t, eu.ID(), got[0].Cluster.ID(), "by name")
+	assert.ElementsMatch(t, []string{production.ID(), staging.ID()}, got[0].EnvironmentIDs, "each Environment once")
+	assert.Equal(t, us.ID(), got[1].Cluster.ID())
+	assert.Equal(t, []string{staging.ID()}, got[1].EnvironmentIDs,
+		"neither an archived Target nor another Workspace's Environment counts")
+
+	none, err := f.clusters.ListServingClusters(ctx, orgB, wsA)
+	require.NoError(t, err)
+	assert.Empty(t, none, "another Organization sees nothing")
+}

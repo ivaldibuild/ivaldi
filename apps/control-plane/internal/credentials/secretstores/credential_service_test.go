@@ -48,7 +48,7 @@ func TestBrokeredStoreCredential(t *testing.T) {
 
 	kept := fakeKeeper{}
 	w.svc, err = NewSecretStoreService(
-		WithSecretStoreRepo(w), WithWorkspaces(w), WithEnvironmentLookup(w), WithVariableUsage(w),
+		WithSecretStoreRepo(w), WithWorkspaces(w), WithEnvironmentLookup(w), WithVariableUsage(w), WithClusterLookup(w),
 		WithAuthorizer(w), WithTransactor(w), WithOutboxRecorder(outboxLog{}), WithAuditRecorder(w), WithCredentialKeeper(kept),
 	)
 	require.NoError(t, err)

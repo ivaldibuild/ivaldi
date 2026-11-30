@@ -105,6 +105,10 @@ type SecretStoreService interface {
 	CreateSecretStore(ctx context.Context, actor identity.Actor, in CreateSecretStoreInput) (*SecretStore, error)
 	GetSecretStore(ctx context.Context, actor identity.Actor, organizationID, storeID string) (*SecretStore, error)
 	ListSecretStores(ctx context.Context, actor identity.Actor, organizationID, workspaceID string, includeArchived bool) ([]*SecretStore, error)
+	// ListRuntimeAgents says what the runtime agents of the Clusters serving
+	// a Workspace's Environments can open stores with. It needs
+	// secret_store.read on the Workspace.
+	ListRuntimeAgents(ctx context.Context, actor identity.Actor, organizationID, workspaceID string) ([]RuntimeAgentSecrets, error)
 	UpdateSecretStore(ctx context.Context, actor identity.Actor, organizationID, storeID string, props UpdateSecretStoreProps) (*SecretStore, error)
 	// ArchiveSecretStore archives a store no active variable's value refers to.
 	ArchiveSecretStore(ctx context.Context, actor identity.Actor, organizationID, storeID string) (*SecretStore, error)

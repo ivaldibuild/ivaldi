@@ -2696,6 +2696,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/workspaces/{workspace_id}/secret-stores/runtime-agents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List what the runtime agents serving a Workspace's Environments can open Secret Stores with */
+    get: operations['list-secret-store-runtime-agents'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/workspaces/{workspace_id}/sources': {
     parameters: {
       query?: never;
@@ -5042,6 +5059,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseListRuntimeAgentSecrets: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseListRuntimeAgentSecrets.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['RuntimeAgentSecrets'][];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseListSecretStoreSnapshot: {
       /**
        * Format: uri
@@ -5994,6 +6025,23 @@ export interface components {
       /** Format: date-time */
       at: string;
       reason: string;
+    };
+    RuntimeAgentSecrets: {
+      cluster_id: string;
+      display_name: string;
+      /** @description The Workspace's Environments the Cluster has active Targets in */
+      environment_ids: string[];
+      /**
+       * Format: date-time
+       * @description When the runtime agent last reported; null until it has, and until then it opens no store
+       */
+      last_reported_at: string | null;
+      /** @description The names of the credentials configured on the runtime agent */
+      secret_store_credentials: string[];
+      /** @description The kinds of store the runtime agent can read */
+      secret_store_kinds: string[];
+      /** @description The access modes the runtime agent can open stores in; when empty, runtime_agent mode only */
+      secret_store_modes: string[];
     };
     RuntimeAgentStatus: {
       cluster_id: string;
@@ -13711,6 +13759,38 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseSecretStoreSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'list-secret-store-runtime-agents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Workspace whose Environments the runtime agents serve */
+        workspace_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseListRuntimeAgentSecrets'];
         };
       };
       /** @description Error */

@@ -122,6 +122,7 @@ func (a *app) wireDelivery(runners config.Runners, logger logging.Logger) error 
 		secretstores.WithWorkspaces(workspaces),
 		secretstores.WithEnvironmentLookup(envRepo),
 		secretstores.WithVariableUsage(variableRepo),
+		secretstores.WithClusterLookup(clusterRepo),
 		secretstores.WithFederation(a.federation != nil),
 		secretstores.WithCredentialKeeper(a.keeper),
 		secretstores.WithAuthorizer(a.authz),

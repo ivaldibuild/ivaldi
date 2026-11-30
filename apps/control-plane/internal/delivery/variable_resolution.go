@@ -252,6 +252,9 @@ func (a AgentSecrets) opens(mode StoreAccessMode) bool {
 // CheckSecretStores checks that the secrets a Deployment to an Environment
 // gets are in active stores that Environment may read, of kinds and modes
 // its Cluster's runtime agent can use, with the credentials they name.
+// The web app's agentRefusal (delivery/secret-stores/store-access.ts)
+// mirrors the runtime agent's half to warn before a Deployment is refused;
+// change both together.
 func CheckSecretStores(resolved []ResolvedVariable, stores map[string]SecretStoreRef, environmentID string, agent AgentSecrets) error {
 	for _, r := range resolved {
 		if r.Winner == nil || r.Winner.Secret == nil {

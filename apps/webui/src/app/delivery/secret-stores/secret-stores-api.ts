@@ -1,6 +1,11 @@
 import { inject, Service } from '@angular/core';
 import { ApiClient } from '../../api/api-client';
-import { MintingCredential, SecretStore, SecretStoreKind } from '../../api/models';
+import {
+  MintingCredential,
+  RuntimeAgentSecrets,
+  SecretStore,
+  SecretStoreKind,
+} from '../../api/models';
 
 /** What a Secret Store is made from: where it is, how it is opened, and who may read it. */
 export interface SecretStoreFields {
@@ -19,6 +24,11 @@ export class SecretStoresApi {
 
   list(workspaceId: string): Promise<SecretStore[]> {
     return this.api.get(`/workspaces/${workspaceId}/secret-stores`);
+  }
+
+  /** What the runtime agents of the Clusters serving the Workspace's Environments can open stores with. */
+  runtimeAgents(workspaceId: string): Promise<RuntimeAgentSecrets[]> {
+    return this.api.get(`/workspaces/${workspaceId}/secret-stores/runtime-agents`);
   }
 
   create(workspaceId: string, store: SecretStoreFields): Promise<SecretStore> {

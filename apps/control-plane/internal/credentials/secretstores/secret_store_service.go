@@ -43,6 +43,13 @@ type VariableUsage interface {
 	CountActiveVariablesWithSecretStore(ctx context.Context, organizationID, storeID string) (int, error)
 }
 
+// ClusterLookup reads the Clusters serving a Workspace's Environments, to
+// say what their runtime agents can open stores with.
+// delivery.ClusterRepository provides it.
+type ClusterLookup interface {
+	ListServingClusters(ctx context.Context, organizationID, workspaceID string) ([]delivery.ServingCluster, error)
+}
+
 type SecretStoreServiceOption func(*options)
 
 type options struct {
@@ -50,6 +57,7 @@ type options struct {
 	workspaces   Workspaces
 	environments EnvironmentLookup
 	variables    VariableUsage
+	clusters     ClusterLookup
 	authz        authorization.Authorizer
 	writer       change.Writer
 	federation   bool
@@ -70,6 +78,10 @@ func WithEnvironmentLookup(e EnvironmentLookup) SecretStoreServiceOption {
 
 func WithVariableUsage(v VariableUsage) SecretStoreServiceOption {
 	return func(o *options) { o.variables = v }
+}
+
+func WithClusterLookup(c ClusterLookup) SecretStoreServiceOption {
+	return func(o *options) { o.clusters = c }
 }
 
 // WithFederation says this installation has federation signing keys, so a
@@ -121,6 +133,7 @@ func NewSecretStoreService(opts ...SecretStoreServiceOption) (credentials.Secret
 		{"Workspaces", o.workspaces != nil},
 		{"EnvironmentLookup", o.environments != nil},
 		{"VariableUsage", o.variables != nil},
+		{"ClusterLookup", o.clusters != nil},
 		{"Authorizer", o.authz != nil},
 	}
 
@@ -134,7 +147,7 @@ func NewSecretStoreService(opts ...SecretStoreServiceOption) (credentials.Secret
 		return nil, fmt.Errorf("secret store service: %w", err)
 	}
 
-	s := &service{stores: o.stores, workspaces: o.workspaces, environments: o.environments, variables: o.variables, w: o.writer, federation: o.federation, keeper: o.keeper}
+	s := &service{stores: o.stores, workspaces: o.workspaces, environments: o.environments, variables: o.variables, clusters: o.clusters, w: o.writer, federation: o.federation, keeper: o.keeper}
 
 	return &authorized{next: s, authz: o.authz, stores: o.stores}, nil
 }
@@ -145,6 +158,7 @@ type service struct {
 	workspaces   Workspaces
 	environments EnvironmentLookup
 	variables    VariableUsage
+	clusters     ClusterLookup
 	w            change.Writer
 	federation   bool
 	keeper       credentials.CredentialKeeper
@@ -250,6 +264,23 @@ func (s *service) GetSecretStore(ctx context.Context, _ identity.Actor, organiza
 
 func (s *service) ListSecretStores(ctx context.Context, _ identity.Actor, organizationID, workspaceID string, includeArchived bool) ([]*credentials.SecretStore, error) {
 	return s.stores.ListSecretStores(ctx, organizationID, workspaceID, includeArchived)
+}
+
+func (s *service) ListRuntimeAgents(ctx context.Context, _ identity.Actor, organizationID, workspaceID string) ([]credentials.RuntimeAgentSecrets, error) {
+	serving, err := s.clusters.ListServingClusters(ctx, organizationID, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list the clusters serving the workspace: %w", err)
+	}
+	out := make([]credentials.RuntimeAgentSecrets, 0, len(serving))
+	for _, c := range serving {
+		support := c.Cluster.SecretSupport()
+		out = append(out, credentials.RuntimeAgentSecrets{
+			ClusterID: c.Cluster.ID(), DisplayName: c.Cluster.DisplayName(), EnvironmentIDs: c.EnvironmentIDs,
+			LastReportedAt: c.Cluster.LastReportedAt(),
+			Kinds:          support.Kinds, Modes: support.Modes, Credentials: support.Credentials,
+		})
+	}
+	return out, nil
 }
 
 func (s *service) changeStore(ctx context.Context, actor identity.Actor, organizationID, storeID, event string, apply func(context.Context, *credentials.SecretStore) error) (*credentials.SecretStore, error) {

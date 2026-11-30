@@ -10,6 +10,12 @@ A store has **settings**, which say where it is, and an **access**, which says h
 
 Add stores under **Secret Stores** in the web app, or with `POST /v1/workspaces/{workspace_id}/secret-stores`. A store belongs to a Workspace. Reading stores needs `secret_store.read` on the Workspace and changing them needs `secret_store.manage`.
 
+## Whether a Cluster's runtime agent can open a store
+
+Each runtime agent reports in its heartbeat which kinds of store it can read, which modes it can open them in, and the names of the credentials configured on it. A Deployment that reads a store its Cluster's runtime agent can't open is refused before it starts. A runtime agent that reports no modes opens stores in `runtime_agent` mode only.
+
+The **Secret Stores** page warns about a store when the runtime agent of a Cluster serving one of the store's Environments can't open it. The warning names the Cluster, the Environments, and the fix: upgrade `ivaldi-k8s-agent`, or add the credential to the chart's `secrets.credentials`. The store form warns in the same way before a store is saved. `GET /v1/workspaces/{workspace_id}/secret-stores/runtime-agents` returns what each runtime agent last reported, under `secret_store.read` on the Workspace.
+
 ## Which Environments may read a store
 
 A store lists the Environments whose Deployments may read it. A store that lists none serves every Environment in its Workspace.

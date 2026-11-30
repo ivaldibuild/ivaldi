@@ -4,11 +4,11 @@ Each component is released on its own schedule, from its own tag, by one workflo
 
 | Tag | Ships | Paths it covers |
 | --- | --- | --- |
-| `ivaldi/vX.Y.Z` | `ghcr.io/ivaldibuild/ivaldi:X.Y.Z` — the API **and** the web app, one image (`serve`, `gateway`, `worker`, `indexer`) | `apps/control-plane`, `apps/webui`, `pkg`, `api/openapi.json` |
+| `ivaldi/vX.Y.Z` | `ghcr.io/ivaldibuild/ivaldi:X.Y.Z` — the API **and** the web app, one image (`serve`, `gateway`, `worker`, `indexer`) — and `oci://ghcr.io/ivaldibuild/charts/ivaldi:X.Y.Z` | `apps/control-plane`, `apps/webui`, `deploy/helm/ivaldi`, `pkg`, `api/openapi.json` |
 | `ivaldi-k8s-agent/vX.Y.Z` | `ghcr.io/ivaldibuild/ivaldi-k8s-agent:X.Y.Z` and `oci://ghcr.io/ivaldibuild/charts/ivaldi-k8s-agent:X.Y.Z` | `apps/k8s-agent`, `deploy/helm/ivaldi-k8s-agent`, `pkg` |
 | `ivaldictl/vX.Y.Z` | `ivaldictl` archives for linux, darwin, and windows on amd64 and arm64, with `checksums.txt` | `apps/cli`, `pkg`, `api/openapi.json` |
 
-The web app has no tag of its own: it ships inside the control plane's image ([ADR 0016](../adr/0016-control-plane-serves-the-web-app.md)). The runtime agent chart has no tag of its own either: its version and `appVersion` are the runtime agent image's.
+The web app has no tag of its own: it ships inside the control plane's image ([ADR 0016](../adr/0016-control-plane-serves-the-web-app.md)). Neither chart has a tag of its own: each chart's version and `appVersion` are its image's, and it is published after the image.
 
 ## Versions
 
@@ -45,7 +45,7 @@ For the control plane, a rollback must also satisfy the database. Migrations fol
 
 ## Upgrading a deployment
 
-A new control plane does not migrate on start. Run the migrations the image carries, then start it:
+A new control plane does not migrate on start. The `ivaldi` Helm chart runs the migrations the image carries in a pre-upgrade Job ([Installing Ivaldi on Kubernetes](../self-hosting/kubernetes.md#upgrading)); anywhere else, run them, then start it:
 
 ```sh
 docker run --rm -e IVALDI_DATABASE_URL=… ghcr.io/ivaldibuild/ivaldi:1.4.0 migrate up
@@ -66,4 +66,4 @@ A release that changes `api/openapi.json` in a way clients must follow should sa
 
 ## For a fork
 
-The workflows publish to `ghcr.io/${{ github.repository_owner }}`, so a fork publishes to its own namespace. Two settings are manual, once, in the fork's package settings: make the images and the chart public, and link them to the repository. The runtime agent image links itself through its `org.opencontainers.image.source` label.
+The workflows publish to `ghcr.io/${{ github.repository_owner }}`, so a fork publishes to its own namespace. Two settings are manual, once, in the fork's package settings: make the images and the charts public, and link them to the repository. The runtime agent image links itself through its `org.opencontainers.image.source` label.

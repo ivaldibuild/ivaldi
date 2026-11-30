@@ -498,7 +498,10 @@ jobs:
           version: v4.3.1
       - name: Lint charts
         run: |
-          helm lint --strict deploy/helm/ivaldi
+          # The control plane chart requires its address and datastores: lint
+          # the smallest install, and one with every option.
+          helm lint --strict deploy/helm/ivaldi -f deploy/helm/ivaldi/ci/values.yaml
+          helm lint --strict deploy/helm/ivaldi -f deploy/helm/ivaldi/ci/full-values.yaml
           # The agent chart requires the control plane's URL.
           helm lint --strict deploy/helm/ivaldi-k8s-agent --set controlPlane.url=https://ivaldi.example.com
 

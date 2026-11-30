@@ -1,0 +1,12 @@
+# The configuration file every component reads. It holds no secrets: those are
+# files mounted from Secrets, which it names by path.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ivaldi.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ivaldi.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- include "ivaldi.config" . | nindent 4 }}

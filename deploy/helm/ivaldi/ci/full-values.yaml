@@ -1,0 +1,61 @@
+# Every secret, the gateway, and both ways in, so `helm lint` renders each
+# template and each branch of the configuration.
+externalURL: https://ivaldi.example.com
+config:
+  redis:
+    address: valkey:6379
+    tls: true
+  bootstrap:
+    organization_name: Example
+    admin_email: admin@example.com
+  auth:
+    providers:
+      github:
+        client_id: Iv1.example
+        allowed_organizations: [example]
+  version_control:
+    github:
+      app_id: 1
+      slug: ivaldi-example
+      client_id: Iv1.example
+  notifications:
+    email:
+      smtp_address: smtp.example.com:587
+      from: Ivaldi <ivaldi@example.com>
+      username: ivaldi
+secrets:
+  databaseURL:
+    secretName: ivaldi-database
+  signingKeys:
+    - { secretName: ivaldi-signing-keys, key: next.pem }
+    - { secretName: ivaldi-signing-keys, key: signing.pem }
+  adminPassword: { secretName: ivaldi-bootstrap }
+  redisPassword: { secretName: ivaldi-redis }
+  redisCA: { secretName: ivaldi-redis }
+  githubApp:
+    privateKey: { secretName: ivaldi-github-app }
+    clientSecret: { secretName: ivaldi-github-app }
+  signIn:
+    github: { secretName: ivaldi-github-sign-in }
+  federationSigningKeys:
+    - { secretName: ivaldi-federation, key: federation.pem }
+  keyEncryptionKey: { secretName: ivaldi-kek }
+  smtpPassword: { secretName: ivaldi-smtp }
+ingress:
+  enabled: true
+  className: nginx
+  tlsSecretName: ivaldi-tls
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: gateway
+      namespace: gateway-system
+controlPlane:
+  autoscaling:
+    enabled: true
+gateway:
+  enabled: true
+  autoscaling:
+    enabled: true
+  key: { secretName: ivaldi-gateway-key }
+  githubWebhookSecret: { secretName: ivaldi-github-app, key: webhook-secret }

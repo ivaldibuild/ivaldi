@@ -1,0 +1,56 @@
+{{- if .Values.migrations.enabled }}
+# Applies the migrations this image carries before the control plane rolls.
+# Migrations follow expand/contract, so the pods still running the previous
+# release keep working against the new schema (docs/releases/README.md).
+# It runs before the chart's other objects exist on a first install, so it
+# needs nothing but the database URL's Secret.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "ivaldi.fullname" . }}-migrate
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ivaldi.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    # A failed Job stays for its logs until the next attempt replaces it.
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "ivaldi.releaseLabels" . | nindent 8 }}
+        {{- include "ivaldi.selectorLabels" (dict "context" . "component" "migrate") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "ivaldi.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "ivaldi.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [migrate, up]
+          securityContext:
+            {{- include "ivaldi.securityContext" . | nindent 12 }}
+          env:
+            {{- include "ivaldi.databaseEnv" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migrations.resources | nindent 12 }}
+      {{- with .Values.controlPlane.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.controlPlane.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

@@ -1,0 +1,11 @@
+# The smallest install `helm lint` checks in CI: what the chart requires.
+externalURL: https://ivaldi.example.com
+config:
+  redis:
+    address: valkey:6379
+secrets:
+  databaseURL:
+    secretName: ivaldi-database
+  signingKeys:
+    - secretName: ivaldi-signing-keys
+      key: signing.pem

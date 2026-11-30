@@ -138,6 +138,8 @@ secret_stores:
 | Subject | `org:<Organization ID>:store:<store ID>:env:<Environment ID>` |
 | Other claims | `org`, `workspace`, `project`, `application`, `environment`, `environment_tier`, `target`, `cluster`, `deployment`, `release`: IDs, and the Environment's tier |
 
+The issuer is built from `external_url`, not from whatever address you reach the control plane at, so set `external_url` to the address your stores can reach. A federated store's set-up on the **Secret Stores** page shows the issuer the control plane signs with (`GET /v1/secret-stores/federation`), or says federation isn't configured when the control plane has no keys.
+
 The first key signs and every key is published. To rotate, put a new key first, and remove the old one five minutes after the control plane stops signing with it. A store that copied the keys rather than fetching them must be given the new key first.
 
 The web app shows each federated store's issuer, audience, and subjects under **Set-up for the store**. Every store must check the audience **and** the subject, or the Environment claims it binds. One issuer serves every Organization on Ivaldi's managed cloud. The audience already keeps one tenant's JWT out of another's store, and the subject keeps staging's Deployments out of production's secrets.

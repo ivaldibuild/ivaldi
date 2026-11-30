@@ -59,6 +59,8 @@ export type ApprovalRuleLevel = ApprovalRule['level'];
 
 /** A secret manager a runtime agent reads secret variables from; it holds no credential. */
 export type SecretStore = Schemas['SecretStoreSnapshot'];
+/** The issuer federated Secret Stores trust, or null when the installation has no federation keys. */
+export type Federation = Schemas['Federation'];
 export type SecretStoreKind = SecretStore['kind'];
 export type SecretStoreMode = SecretStore['access']['mode'];
 export type SecretStoreMethod = NonNullable<SecretStore['access']['method']>;

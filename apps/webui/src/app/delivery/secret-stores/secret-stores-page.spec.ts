@@ -33,6 +33,7 @@ describe('SecretStoresPage', () => {
   let credentials: { id: string; credential: MintingCredential }[];
   let updated: { id: string; changes: unknown }[];
   let archive: (id: string) => Promise<SecretStore>;
+  let issuer: string | null = 'https://ivaldi.example.com/federation';
 
   async function render(
     granted = ['secret_store.manage'],
@@ -87,6 +88,7 @@ describe('SecretStoresPage', () => {
                   environment_ids: [production],
                 }),
               ]),
+            federation: () => Promise.resolve({ issuer }),
             runtimeAgents: () =>
               Promise.resolve([
                 {
@@ -212,6 +214,33 @@ describe('SecretStoresPage', () => {
     expect(form.querySelector('[role="note"]')?.textContent).toContain(
       "can't open stores in federated mode",
     );
+  });
+
+  it("shows the issuer the control plane signs with, not the page's address", async () => {
+    const { el } = await render();
+    const aws = el.querySelectorAll('li')[4];
+    expect(aws.querySelector('details')?.textContent).toContain(
+      'https://ivaldi.example.com/federation',
+    );
+    expect(aws.textContent).not.toContain(location.origin);
+    expect(aws.textContent).not.toContain("Federation isn't configured");
+  });
+
+  it('says when the installation has no federation keys', async () => {
+    issuer = null;
+    try {
+      const { el } = await render();
+      const aws = el.querySelectorAll('li')[4];
+      expect([...aws.querySelectorAll('[role="note"]')].map((n) => n.textContent)).toContainEqual(
+        expect.stringContaining("Federation isn't configured"),
+      );
+      expect(aws.querySelector('details')?.textContent).toContain(
+        'None: this installation has no federation signing keys',
+      );
+      expect(el.querySelectorAll('li')[0].textContent).not.toContain('Federation');
+    } finally {
+      issuer = 'https://ivaldi.example.com/federation';
+    }
   });
 
   it("sets a brokered store's minting credential, and keeps nothing of it", async () => {

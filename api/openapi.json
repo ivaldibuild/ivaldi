@@ -3172,6 +3172,20 @@
         },
         "type": "object"
       },
+      "Federation": {
+        "additionalProperties": false,
+        "properties": {
+          "issuer": {
+            "description": "The issuer federated stores trust, from the control plane's external URL; null when the installation has no federation signing keys, and no store can be federated",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "issuer"
+        ],
+        "type": "object"
+      },
       "Grant": {
         "additionalProperties": false,
         "properties": {
@@ -6030,6 +6044,35 @@
           },
           "data": {
             "$ref": "#/components/schemas/EnvironmentSnapshot",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponseFederation": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseFederation.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Federation",
             "description": "Response payload, always present: an empty list is [], not omitted"
           },
           "message": {
@@ -18801,6 +18844,42 @@
         "summary": "List what the caller's Cluster's runtime agent watches",
         "tags": [
           "runtime-agent"
+        ]
+      }
+    },
+    "/v1/secret-stores/federation": {
+      "get": {
+        "operationId": "get-secret-store-federation",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseFederation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the issuer federated Secret Stores trust, if this installation has one",
+        "tags": [
+          "secret-stores"
         ]
       }
     },

@@ -771,6 +771,7 @@ func (a *app) wireFederation(cfg *config.Config) error {
 	if a.federation, err = federation.NewIssuer(keys, cfg.ExternalURL); err != nil {
 		return err
 	}
+	a.services.federationIssuer = a.federation.URL()
 	handlers, err := federation.NewHandlers(keys, cfg.ExternalURL)
 	if err != nil {
 		return err

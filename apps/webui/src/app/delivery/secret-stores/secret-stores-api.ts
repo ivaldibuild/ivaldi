@@ -1,6 +1,7 @@
 import { inject, Service } from '@angular/core';
 import { ApiClient } from '../../api/api-client';
 import {
+  Federation,
   MintingCredential,
   RuntimeAgentSecrets,
   SecretStore,
@@ -29,6 +30,11 @@ export class SecretStoresApi {
   /** What the runtime agents of the Clusters serving the Workspace's Environments can open stores with. */
   runtimeAgents(workspaceId: string): Promise<RuntimeAgentSecrets[]> {
     return this.api.get(`/workspaces/${workspaceId}/secret-stores/runtime-agents`);
+  }
+
+  /** The issuer federated stores trust, as the control plane signs with it. */
+  federation(): Promise<Federation> {
+    return this.api.get('/secret-stores/federation');
   }
 
   create(workspaceId: string, store: SecretStoreFields): Promise<SecretStore> {

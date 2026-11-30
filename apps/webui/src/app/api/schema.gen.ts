@@ -1928,6 +1928,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/secret-stores/federation': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get the issuer federated Secret Stores trust, if this installation has one */
+    get: operations['get-secret-store-federation'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/secret-stores/{secret_store_id}': {
     parameters: {
       query?: never;
@@ -3860,6 +3877,10 @@ export interface components {
        */
       type: string;
     };
+    Federation: {
+      /** @description The issuer federated stores trust, from the control plane's external URL; null when the installation has no federation signing keys, and no store can be federated */
+      issuer: string | null;
+    };
     Grant: {
       /** Format: date-time */
       created_at: string;
@@ -4844,6 +4865,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['EnvironmentSnapshot'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseFederation: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseFederation.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['Federation'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -11493,6 +11528,35 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseTargetsResponse'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'get-secret-store-federation': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseFederation'];
         };
       };
       /** @description Error */

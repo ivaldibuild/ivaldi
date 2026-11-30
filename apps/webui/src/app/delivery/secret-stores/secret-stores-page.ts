@@ -1,4 +1,4 @@
-import { Component, computed, DOCUMENT, inject, resource, signal } from '@angular/core';
+import { Component, computed, inject, resource, signal } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
@@ -53,18 +53,19 @@ export class SecretStoresPage {
   private readonly delivery = inject(DeliveryApi);
   private readonly permissions = inject(PermissionsApi);
   private readonly principals = inject(ApprovalsApi);
-  private readonly document = inject(DOCUMENT);
   protected readonly context = inject(WorkspaceContext);
 
   protected readonly data = resource({
     params: () => this.context.current()?.id,
     loader: async ({ params: workspaceId }) => {
-      const [stores, environments, granted, agents] = await Promise.all([
+      const [stores, environments, granted, agents, federation] = await Promise.all([
         this.api.list(workspaceId),
         this.delivery.environments(workspaceId),
         this.permissions.granted(workspaceId, ['secret_store.manage']).catch(() => new Set()),
         // Only warnings depend on it, so the stores still show without it.
         this.api.runtimeAgents(workspaceId).catch(() => []),
+        // Only federated stores' set-up needs it; undefined says it didn't load.
+        this.api.federation().catch(() => undefined),
       ]);
       const setters = await this.principals
         .principals(stores.flatMap((s) => (s.credential_set_by ? [s.credential_set_by] : [])))
@@ -74,6 +75,7 @@ export class SecretStoresPage {
         environments,
         setters,
         agents,
+        federation,
         canManage: granted.has('secret_store.manage'),
       };
     },
@@ -84,8 +86,12 @@ export class SecretStoresPage {
   protected readonly canManage = computed(() => this.loaded()?.canManage ?? false);
   /** What the runtime agents serving the Workspace can open stores with. */
   protected readonly agents = computed(() => this.loaded()?.agents ?? []);
-  /** Where the control plane's federation issuer is: it serves this web app (ADR 0016). */
-  protected readonly issuer = computed(() => `${this.document.location.origin}/federation`);
+  /**
+   * The issuer federated stores trust, from the control plane's external URL rather than this
+   * page's address, which differs behind a proxy or under `ng serve`. Null when the installation
+   * has no federation keys; undefined when it didn't load.
+   */
+  protected readonly issuer = computed(() => this.loaded()?.federation?.issuer);
 
   protected readonly stores = computed(() =>
     (this.loaded()?.stores ?? []).map((store) => ({

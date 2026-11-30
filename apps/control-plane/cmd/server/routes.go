@@ -3,6 +3,7 @@ package server
 import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/api"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials/federation"
 	storegrants "github.com/ivaldibuild/ivaldi-control-plane/internal/credentials/grants"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials/secretstores"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery"
@@ -88,6 +89,10 @@ type services struct {
 	connections     versioncontrol.ConnectionService
 	sources         versioncontrol.SourceService
 	changes         provenance.ChangeService
+
+	// federationIssuer is the issuer federated Secret Stores trust, empty
+	// when the installation has no federation keys.
+	federationIssuer string
 }
 
 // routes returns a controller for every /v1 operation. Onboarding is served
@@ -122,6 +127,7 @@ func (s services) routes(describe bool) []api.Routes {
 		variables.NewVariableController(s.variables),
 		secretstores.NewSecretStoreController(s.secretStores),
 		storegrants.NewController(s.secretGrants),
+		federation.NewController(s.federationIssuer),
 		enrollment.NewController(s.enrollment),
 		connections.NewController(s.connections),
 		sources.NewController(s.sources),

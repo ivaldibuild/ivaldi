@@ -224,6 +224,12 @@ export const routes: Routes = [
       { path: 'service-accounts', redirectTo: 'settings/service-accounts' },
       { path: 'service-accounts/:id', redirectTo: 'settings/service-accounts/:id' },
       {
+        path: 'registries',
+        title: 'Registries · Ivaldi',
+        loadComponent: () =>
+          import('./delivery/registries/registries-page').then((m) => m.RegistriesPage),
+      },
+      {
         path: 'secret-stores',
         title: 'Secret Stores · Ivaldi',
         loadComponent: () =>

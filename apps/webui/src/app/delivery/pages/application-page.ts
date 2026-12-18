@@ -10,13 +10,15 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { ApiError } from '../../api/api-client';
-import { ArtifactKind, Placement } from '../../api/models';
+import { Artifact, ArtifactKind, Placement } from '../../api/models';
 import { RequestStatus } from '../../shared/request-status';
 import { DeliveryApi } from '../delivery-api';
 import { PageHeader } from '../page-header';
 import { DeploymentList } from '../deployments/deployment-list';
 import { ReleaseList } from '../releases/release-list';
 import { VariableList } from '../variables/variable-list';
+import { RegistriesApi } from '../registries/registries-api';
+import { artifactRefusal, chartNamePrefix, registryKindLabel } from '../registries/registry-kinds';
 
 const kinds: { value: ArtifactKind; label: string }[] = [
   { value: 'container_image', label: 'Container image' },
@@ -50,6 +52,7 @@ const kinds: { value: ArtifactKind; label: string }[] = [
 })
 export class ApplicationPage {
   private readonly api = inject(DeliveryApi);
+  private readonly registriesApi = inject(RegistriesApi);
 
   /** The `:id` route parameter. */
   readonly id = input.required<string>();
@@ -61,16 +64,27 @@ export class ApplicationPage {
     loader: async ({ params: id }) => {
       const application = await this.api.application(id);
       const ws = application.workspace_id;
-      const [projects, teams, channels, artifacts, placements, lifecycles, environments] =
-        await Promise.all([
-          this.api.projects(ws),
-          this.api.teams(),
-          this.api.channels(id),
-          this.api.artifacts(id),
-          this.api.placements(id),
-          this.api.lifecycles(ws),
-          this.api.environments(ws),
-        ]);
+      const [
+        projects,
+        teams,
+        channels,
+        artifacts,
+        placements,
+        lifecycles,
+        environments,
+        registries,
+      ] = await Promise.all([
+        this.api.projects(ws),
+        this.api.teams(),
+        this.api.channels(id),
+        this.api.artifacts(id),
+        this.api.placements(id),
+        this.api.lifecycles(ws),
+        this.api.environments(ws),
+        // Archived ones too, so an artifact still names the Registry it is kept in. Only the
+        // Registry column and the form's choice depend on them.
+        this.registriesApi.list(ws, true).catch(() => []),
+      ]);
       const targets = await this.api.targetsOf(environments);
       return {
         application,
@@ -82,6 +96,7 @@ export class ApplicationPage {
         lifecycles,
         environments,
         targets,
+        registries,
       };
     },
   });
@@ -122,6 +137,19 @@ export class ApplicationPage {
   });
 
   protected readonly artifacts = computed(() => this.details.value()?.artifacts ?? []);
+
+  private readonly registries = computed(() => this.details.value()?.registries ?? []);
+  /** The Registries a new artifact can be kept in: the Workspace's active ones. */
+  protected readonly activeRegistries = computed(() =>
+    this.registries().filter((r) => r.deleted_at === null),
+  );
+  protected readonly registryKindLabel = registryKindLabel;
+
+  /** The name of the Registry an artifact is kept in, or null when it names none. */
+  protected registryOf(artifact: Artifact): string | null {
+    const id = artifact.registry_id;
+    return id ? (this.registries().find((r) => r.id === id)?.display_name ?? id) : null;
+  }
 
   protected readonly placements = computed(() => {
     const d = this.details.value();
@@ -184,30 +212,69 @@ export class ApplicationPage {
     artifact_kind: 'container_image' as ArtifactKind,
     artifact_name: '',
     required: true,
+    registry_id: '',
   });
   protected readonly artifactForm = form(this.artifactModel, (path) => {
     required(path.name, { message: 'Name the artifact, such as api or chart.' });
     required(path.artifact_name, { message: 'Give where its Builds are published.' });
   });
 
+  /** The Registry the new artifact is to be kept in, if one is chosen. */
+  private readonly chosenRegistry = computed(() =>
+    this.activeRegistries().find((r) => r.id === this.artifactModel().registry_id),
+  );
+  /** What the chosen Registry asks of the artifact, under the Registry field. */
+  protected readonly registryHint = computed(() => {
+    const registry = this.chosenRegistry();
+    if (!registry) {
+      return 'Without a Registry, a chart is pulled from the OCI registry it is published in.';
+    }
+    return registry.kind === 'helm_http'
+      ? `A Helm chart repository holds only Helm charts, published as ${chartNamePrefix(registry.url)}<chart>. Each Build is fetched by its version.`
+      : 'Builds are pulled from this OCI registry.';
+  });
+  protected readonly publishedPlaceholder = computed(() => {
+    const registry = this.chosenRegistry();
+    return registry?.kind === 'helm_http'
+      ? chartNamePrefix(registry.url) + 'api'
+      : 'ghcr.io/northwind/payments-api';
+  });
+  /** Why the chosen Registry can't keep the artifact as it is filled in, as the control plane would say. */
+  protected readonly registryRefusal = computed(() => {
+    const registry = this.chosenRegistry();
+    const artifact = this.artifactModel();
+    return registry
+      ? artifactRefusal(artifact.artifact_kind, artifact.artifact_name.trim(), registry)
+      : null;
+  });
+  /** Whether adding was tried, so the Registry's refusal shows before the field is touched. */
+  protected readonly triedArtifact = signal(false);
+
   protected async addArtifact(event: Event): Promise<void> {
     event.preventDefault();
+    this.triedArtifact.set(true);
     await submit(this.artifactForm, async () => {
-      const artifact = this.artifactModel();
+      if (this.registryRefusal()) {
+        return undefined;
+      }
+      const { registry_id, ...artifact } = this.artifactModel();
       const added = await this.artifactStatus.run(() =>
         this.api.createArtifact(this.id(), {
           ...artifact,
           name: artifact.name.trim(),
           artifact_name: artifact.artifact_name.trim(),
+          ...(registry_id ? { registry_id } : {}),
         }),
       );
       if (added) {
         this.addingArtifact.set(false);
+        this.triedArtifact.set(false);
         this.artifactForm().reset({
           name: '',
           artifact_kind: 'container_image',
           artifact_name: '',
           required: true,
+          registry_id: '',
         });
         this.details.reload();
       }

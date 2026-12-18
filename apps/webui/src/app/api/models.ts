@@ -53,6 +53,10 @@ export type ChannelRule = Schemas['ChannelRuleSnapshot'];
 export type Channel = Schemas['ChannelSnapshot'];
 export type Placement = Schemas['PlacementSnapshot'];
 
+/** Where a Workspace's artifacts are stored: an OCI registry or a classic Helm chart repository. */
+export type Registry = Schemas['RegistrySnapshot'];
+export type RegistryKind = Registry['kind'];
+
 /** A rule that makes Deployments to some Environments wait for a person's approval. */
 export type ApprovalRule = Schemas['ApprovalRuleSnapshot'];
 export type ApprovalRuleLevel = ApprovalRule['level'];

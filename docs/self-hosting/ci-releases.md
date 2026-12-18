@@ -44,7 +44,8 @@ ivaldictl release create --app <application ID or slug> --artifact api=sha256:<d
 ```
 
 - **The Application** is named by its ID or its slug. A slug is unique only within a Project, so if two Projects have an Application with the same slug, the command fails and you must give the ID.
-- **Builds** are named by digest: `--artifact <artifact name>=<digest>`, once per artifact. Tags cannot be resolved to digests yet.
+- **Builds** are named by digest: `--artifact <artifact name>=<digest>`, once per artifact. Tags cannot be resolved to digests yet. A chart packaged with `helm package` can be named by its path instead, as below.
+- **Build versions.** Each Build records a version: `--artifact-version <artifact name>=<version>` for that artifact, a packaged chart's own version, `--build-version` for all of them, or else the Release's version.
 - **What CI knows.** In GitHub Actions and GitLab CI, `ivaldictl` reads the commit, the full Git ref, and the CI run's URL from the environment:
 
   | Pipeline | Ref |
@@ -101,6 +102,23 @@ release:
 ```
 
 Set `IVALDI_API_TOKEN` as a masked CI/CD variable.
+
+## Charts in a Helm chart repository
+
+A chart kept in a classic Helm chart repository, such as ChartMuseum, rather than in an OCI registry, is fetched by its version and checked by the SHA-256 of its archive, so its Build needs both. Its artifact names a `helm_chart` Registry, and its published name is the repository's address without its scheme, then the chart's name, such as `charts.example.com/acme/api` ([design](../design/helm-http-repositories.md)).
+
+Give the packaged chart's path, and `ivaldictl` hashes the archive and reads the chart's version from its `Chart.yaml`:
+
+```sh
+helm package ./charts/api -d dist
+curl --fail --data-binary @dist/api-1.2.3.tgz -u "$CHARTMUSEUM_USER:$CHARTMUSEUM_PASSWORD" \
+  https://charts.example.com/api/acme/charts
+ivaldictl release create --app "$APP" --artifact chart=dist/api-1.2.3.tgz --artifact "api=$IMAGE_DIGEST" --publish
+```
+
+Push the chart before creating the Release: `ivaldictl` uploads nothing, and the runtime agent fetches the version from the repository when it deploys. If the chart is packaged in another job, give its digest and version instead: `--artifact chart=sha256:<digest> --artifact-version chart=1.2.3`, where the digest is `sha256sum` of the `.tgz`.
+
+Keep every version you may roll back to, and do not let the repository overwrite a version (`ALLOW_OVERWRITE` is off by default in ChartMuseum): a rollback to a version that is gone, or whose archive changed, fails before anything is applied.
 
 ## Recording which work produced a commit
 

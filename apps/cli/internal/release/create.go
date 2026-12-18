@@ -25,6 +25,7 @@ type createCmdFlags struct {
 	ciProvider       string
 	ciRun            string
 	artifacts        []string
+	artifactVersions []string
 	triggeredBy      string
 	triggeredByEmail string
 	publish          bool
@@ -36,7 +37,12 @@ func createCommand(a *app.App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create a Release from the Builds CI produced",
-		Long: `Creates a Release of an Application from its Builds, each named by digest.
+		Long: `Creates a Release of an Application from its Builds, each named by digest,
+or, for a chart packaged with helm package, by the path to its .tgz: ivaldictl
+hashes the archive and reads the chart's version from it, which is what a chart
+kept in a Helm chart repository such as ChartMuseum needs. Each Build records
+--artifact-version for its artifact, the packaged chart's version,
+--build-version, or the Release's version, in that order.
 
 In GitHub Actions and GitLab CI, the commit, the Git ref (a branch, a tag, or a
 pull or merge request), and the CI run are read from the environment; flags
@@ -48,7 +54,11 @@ With --publish it is published at once, as a tag pipeline would.`,
   ivaldictl release create --app app_01H... --artifact api=sha256:4f2a... --publish
 
   # From a pull request: a draft, with an explicit version
-  ivaldictl release create --app app_01H... --version 1.5.0-pr.42 --artifact api=sha256:9c1d...`,
+  ivaldictl release create --app app_01H... --version 1.5.0-pr.42 --artifact api=sha256:9c1d...
+
+  # A chart published to a Helm chart repository, with the image it runs
+  helm package ./charts/api -d dist
+  ivaldictl release create --app api --artifact chart=dist/api-1.2.3.tgz --artifact api=sha256:4f2a...`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			body, err := flags.body(ciinfo.Detect(a.Getenv))
@@ -73,7 +83,8 @@ With --publish it is published at once, as a tag pipeline would.`,
 	fl := cmd.Flags()
 	fl.StringVar(&flags.app, "app", "", "The Application's ID or slug (required)")
 	fl.StringVar(&flags.version, "version", "", "The Release's version; defaults to the version a v-prefixed tag names")
-	fl.StringArrayVar(&flags.artifacts, "artifact", nil, "An artifact's Build as name=digest, such as api=sha256:4f2a...; repeat for each artifact")
+	fl.StringArrayVar(&flags.artifacts, "artifact", nil, "An artifact's Build as name=digest, such as api=sha256:4f2a..., or name=path to a packaged chart, such as chart=dist/api-1.2.3.tgz; repeat for each artifact")
+	fl.StringArrayVar(&flags.artifactVersions, "artifact-version", nil, "The version to record on one artifact's Build, as name=version, such as chart=1.2.3; repeat for each artifact. A chart in a Helm chart repository is fetched by this version")
 	fl.StringVar(&flags.channel, "channel", "", "The Channel's ID; by default the one whose rules the Release meets")
 	fl.BoolVar(&flags.publish, "publish", false, "Publish the Release as soon as it is created")
 	fl.StringVar(&flags.buildVersion, "build-version", "", "The version to record on each Build; defaults to the Release's version")
@@ -120,28 +131,44 @@ func (flags createCmdFlags) body(ci ciinfo.Info) (apiclient.CreateReleaseJSONReq
 	body.TriggeredBy = optional.Of(triggeredBy)
 	body.TriggeredByEmail = optional.Of(triggeredByEmail)
 
+	versions, err := flags.versionsByArtifact()
+	if err != nil {
+		return body, err
+	}
+
 	builds := []apiclient.BuildBody{}
 	seen := map[string]bool{}
 
 	for _, spec := range flags.artifacts {
-		name, digest, ok := strings.Cut(spec, "=")
-		if !ok || name == "" || digest == "" {
-			return body, fmt.Errorf("--artifact %q must be name=digest, such as api=sha256:4f2a...", spec)
-		}
-
-		if !strings.Contains(digest, ":") {
-			return body, fmt.Errorf("--artifact %s: %q is not a digest; tags cannot be resolved yet, so give the digest, such as sha256:4f2a...", name, digest)
+		name, value, ok := strings.Cut(spec, "=")
+		if !ok || name == "" || value == "" {
+			return body, fmt.Errorf("--artifact %q must be name=digest, such as api=sha256:4f2a..., or name=path to a packaged chart", spec)
 		}
 
 		if seen[name] {
 			return body, fmt.Errorf("--artifact %s is given twice", name)
 		}
-
 		seen[name] = true
+
+		digest, buildVersion := value, versions[name]
+		switch {
+		case isPackagedChart(value):
+			chart, err := readPackagedChart(value)
+			if err != nil {
+				return body, fmt.Errorf("--artifact %s: %w", name, err)
+			}
+			if buildVersion != "" && buildVersion != chart.version {
+				return body, fmt.Errorf("--artifact-version %s=%s, but %s is chart %s version %s", name, buildVersion, value, chart.name, chart.version)
+			}
+			digest, buildVersion = chart.digest, chart.version
+		case !strings.Contains(value, ":"):
+			return body, fmt.Errorf("--artifact %s: %q is not a digest; tags cannot be resolved yet, so give the digest, such as sha256:4f2a..., or the path to a packaged chart (.tgz)", name, value)
+		}
+
 		builds = append(builds, apiclient.BuildBody{
 			Artifact:   name,
 			Digest:     optional.Of(digest),
-			Version:    optional.Of(or(flags.buildVersion, version)),
+			Version:    optional.Of(or(buildVersion, or(flags.buildVersion, version))),
 			CommitSha:  optional.Of(or(flags.commit, ci.CommitSHA)),
 			SourceRef:  optional.Of(ref),
 			CiProvider: optional.Of(or(flags.ciProvider, ci.Provider)),
@@ -149,7 +176,29 @@ func (flags createCmdFlags) body(ci ciinfo.Info) (apiclient.CreateReleaseJSONReq
 		})
 	}
 
+	for name := range versions {
+		if !seen[name] {
+			return body, fmt.Errorf("--artifact-version %s names no --artifact", name)
+		}
+	}
+
 	body.Builds = builds
 
 	return body, nil
+}
+
+// versionsByArtifact reads --artifact-version.
+func (flags createCmdFlags) versionsByArtifact() (map[string]string, error) {
+	versions := map[string]string{}
+	for _, spec := range flags.artifactVersions {
+		name, version, ok := strings.Cut(spec, "=")
+		if !ok || name == "" || version == "" {
+			return nil, fmt.Errorf("--artifact-version %q must be name=version, such as chart=1.2.3", spec)
+		}
+		if _, given := versions[name]; given {
+			return nil, fmt.Errorf("--artifact-version %s is given twice", name)
+		}
+		versions[name] = version
+	}
+	return versions, nil
 }

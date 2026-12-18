@@ -93,7 +93,7 @@ A phase is **open** for a Release when every earlier phase that is not optional 
 
 ### Where artifacts are stored: Registries
 
-- **registries** — a place artifacts are stored, owned by a Workspace. `kind` names the protocol (`oci` first, which covers container images and OCI-hosted Helm charts). `url` is its address, and `slug` is unique within the Workspace. `credential_ref` points to the credentials capability when the Registry needs authentication ([ADR 0004](../adr/0004-credentials-and-keys.md)). `lookup_from` is `control_plane` or `data_plane`. When it is `data_plane`, lookups run through a data-plane workload in `lookup_pool`, so neither the credential nor the request leaves the customer's environment.
+- **registries** — a place artifacts are stored, owned by a Workspace. `kind` names the protocol: `oci`, which covers container images and OCI-hosted Helm charts, or `helm_http`, a classic Helm chart repository that serves an `index.yaml`, which holds only Helm charts ([Helm HTTP chart repositories](helm-http-repositories.md)). `url` is its address, and `slug` is unique within the Workspace. `credential_ref` points to the credentials capability when the Registry needs authentication ([ADR 0004](../adr/0004-credentials-and-keys.md)). `lookup_from` is `control_plane` or `data_plane`. When it is `data_plane`, lookups run through a data-plane workload in `lookup_pool`, so neither the credential nor the request leaves the customer's environment.
 
 Ivaldi uses a Registry only for lookups: resolving a tag to a digest when a Release is created, listing versions for automatic Release creation, and fetching a chart when the runtime agent executes a Deployment. Tracking does not need one. Clusters pull images with their own pull credentials, as they do today.
 
@@ -213,7 +213,7 @@ Ivaldi uses a Registry only for lookups: resolving a tag to a digest when a Rele
 - **Overriding Channel rules.** Octopus lets a project ignore its channel rules. Should Ivaldi allow an override at all, and if so, should it be a policy decision that needs approval rather than a setting?
 - **Channel-specific apply settings.** An early-access Channel may need different Helm values from mainline. Should `apply_config` be overridable per Channel, not only per Target?
 - **Registry scope.** Registries belong to a Workspace here, like Environments. Organizations with one registry for everything would add it to each Workspace. Should Registries be shareable at Organization level instead?
-- **Other registry kinds.** OCI covers container images and modern Helm charts. Are classic Helm HTTP repositories, npm, Maven, or object storage needed, and are their version schemes (such as Maven versions) needed in Channel rules?
+- **Other registry kinds.** OCI covers container images and modern Helm charts. Classic Helm HTTP repositories are covered by `helm_http` ([Helm HTTP chart repositories](helm-http-repositories.md)). Are npm, Maven, or object storage needed, and are their version schemes (such as Maven versions) needed in Channel rules?
 - **Ephemeral Environments.** Octopus has channels that create an environment on first deploy. Preview environments per Change or Session fit Ivaldi's craft workflow, but they do not fit Workspace-owned Environments yet.
 - **Release fields.** Should a Channel be able to require values when a Release is created, such as a change ticket, like Octopus custom fields?
 - **Per-Target selectors.** Is one `workload_selector` per Application enough, or do some Targets need an override?

@@ -165,9 +165,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The agent chart pin is checked against the agent's tags.
-          fetch-depth: 0
       - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
         with:
           cache: true
@@ -190,19 +187,6 @@ jobs:
           fi
       - name: Vet
         run: go vet ./pkg/... ./apps/cli/... ./apps/control-plane/... ./apps/k8s-agent/...
-      # The control plane's onboarding guide offers this chart version, so it
-      # must be one that was published. "0.0.0" means no agent release yet.
-      - name: Check the agent chart pin names a published release
-        run: |
-          pin=$(tr -d '[:space:]' < deploy/helm/ivaldi-k8s-agent/version.txt)
-          if [ "$pin" = '0.0.0' ]; then
-            echo "No agent release is pinned yet."
-            exit 0
-          fi
-          if ! git rev-parse -q --verify "refs/tags/ivaldi-k8s-agent/v$pin" >/dev/null; then
-            echo "::error::deploy/helm/ivaldi-k8s-agent/version.txt says $pin, but no ivaldi-k8s-agent/v$pin tag exists"
-            exit 1
-          fi
 
   build:
     name: Build binaries
@@ -508,6 +492,21 @@ jobs:
           helm lint --strict deploy/helm/ivaldi -f deploy/helm/ivaldi/ci/full-values.yaml
           # The agent chart requires the control plane's URL.
           helm lint --strict deploy/helm/ivaldi-k8s-agent --set controlPlane.url=https://ivaldi.example.com
+      # The control plane's onboarding guide offers this chart version, so it
+      # must be one that was published. "0.0.0" means no agent release yet.
+      # It lives here because the pin is under deploy/helm, so every change to
+      # it runs this job. ls-remote reads the tag without the history.
+      - name: Check the agent chart pin names a published release
+        run: |
+          pin=$(tr -d '[:space:]' < deploy/helm/ivaldi-k8s-agent/version.txt)
+          if [ "$pin" = '0.0.0' ]; then
+            echo "No agent release is pinned yet."
+            exit 0
+          fi
+          if [ -z "$(git ls-remote --tags origin "refs/tags/ivaldi-k8s-agent/v$pin")" ]; then
+            echo "::error::deploy/helm/ivaldi-k8s-agent/version.txt says $pin, but no ivaldi-k8s-agent/v$pin tag exists"
+            exit 1
+          fi
 
   # The agent against a kind cluster and a real control plane: connect the
   # cluster with the agent chart, deploy a Release, a second, and the first

@@ -23,11 +23,14 @@ Components are released with [SemVer](https://semver.org/). Before 1.0, a minor 
 Run **Release** from `main` with the component, `tag-and-publish`, and either an explicit version (`1.4.0`, `1.4.0-rc.1`) or nothing, which takes the next patch after the component's last tag.
 
 1. **Prepare** refuses a release that is not what it claims: the tag must not exist, the commit must be on `main`, and the `CI` check on exactly that commit must have passed. A release is never built from an untested commit.
-2. **Tag and draft** creates the tag, pushes it, and opens a **draft** GitHub Release with notes generated from the conventional commits that touched the component's paths since its previous tag. Read and edit them before the release is published; nothing is announced yet.
+2. **Tag and draft** creates the tag, pushes it, and opens a **draft** GitHub Release with notes generated from the conventional commits that touched the component's paths since its previous tag. A version with a pre-release part (`1.4.0-rc.1`) is marked as a pre-release, so it never becomes the repository's latest release.
 3. **Publish** promotes rather than rebuilds. Images are copied from `:sha-<full>`, the digest CI built and tested on `main`, to the release's tags, so the release is the artifact that passed, not a second build of the same commit. The chart is packaged with the release's version and pushed. The CLI is cross-compiled at the tagged commit and its archives are attached to the Release.
-4. **Finish** attaches `release.json` — the version, the tag, the commit, the CI run, the image digest, and the chart reference — and publishes the draft.
+4. **Finish** attaches `release.json` — the version, the tag, the commit, the CI run that passed on it, this Release run, the image digest, and the chart reference — to the draft.
+5. **Approve and publish** waits for a reviewer of the `release` environment. Read the draft on GitHub, with its notes, artifacts, and `release.json`, and edit the notes there; then approve the job, which publishes the draft. Nothing is announced before this, though the images, chart, and archives from step 3 are already in the registry under the release's version.
 
-`publish-existing-tag` repeats steps 2 to 4 for a tag that exists, which is how a release whose publishing step failed is completed without moving the tag.
+The pause is the `release` environment's **Required reviewers** rule (repository settings → Environments). Without it, the job runs at once and the draft is published unread. Rejecting the job leaves the draft unpublished; its artifacts are already in the registry, so finish it by publishing the draft by hand on GitHub rather than by running the workflow again, which refuses a version it has already pushed.
+
+`publish-existing-tag` repeats steps 2 to 5 for a tag that exists, which is how a release whose publishing step failed is completed without moving the tag.
 
 ### What a release tag promises
 

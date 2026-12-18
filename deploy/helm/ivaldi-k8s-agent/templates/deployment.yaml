@@ -76,6 +76,10 @@ spec:
             - name: IVALDI_PLAIN_HTTP_REGISTRIES
               value: {{ join "," . | quote }}
             {{- end }}
+            {{- if .Values.registry.caBundle.configMap }}
+            - name: IVALDI_REGISTRY_CA_FILE
+              value: /etc/ivaldi/registry-ca/ca.crt
+            {{- end }}
             {{- with .Values.secrets.credentials }}
             {{- $credentials := list }}
             {{- range $name, $credential := . }}
@@ -151,6 +155,11 @@ spec:
               mountPath: /etc/ivaldi/ca
               readOnly: true
             {{- end }}
+            {{- if .Values.registry.caBundle.configMap }}
+            - name: registry-ca
+              mountPath: /etc/ivaldi/registry-ca
+              readOnly: true
+            {{- end }}
             - name: tmp
               mountPath: /tmp
       volumes:
@@ -214,6 +223,18 @@ spec:
         - name: ca
           configMap:
             name: {{ . }}
+        {{- end }}
+        {{- with .Values.registry.caBundle }}
+        {{- if .configMap }}
+        # The CAs registries and chart repositories are verified with, as
+        # well as the system's.
+        - name: registry-ca
+          configMap:
+            name: {{ .configMap }}
+            items:
+              - key: {{ .key | default "ca.crt" | quote }}
+                path: ca.crt
+        {{- end }}
         {{- end }}
         - name: tmp
           emptyDir:

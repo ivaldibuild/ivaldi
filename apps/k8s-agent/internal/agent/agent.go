@@ -98,6 +98,7 @@ func start(ctx context.Context, cfg Config, version string) error {
 		AgentNamespace:      cfg.Namespace,
 		PullSecret:          cfg.RegistryPullSecret,
 		PlainHTTPRegistries: cfg.PlainHTTPRegistries,
+		CAFile:              cfg.RegistryCAFile,
 		Timeout:             applyTimeout,
 		Logger:              log,
 	})

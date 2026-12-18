@@ -4,6 +4,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -11,7 +12,42 @@ import (
 	"time"
 
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
+	"github.com/ivaldibuild/ivaldi/pkg/redisconn"
 )
+
+// Secret is a configuration value that must not be printed. Formatting or
+// marshaling it gives "[redacted]"; Reveal returns the value where it is used.
+type Secret string
+
+// Reveal returns the secret's value.
+func (s Secret) Reveal() string { return string(s) }
+
+func (s Secret) String() string {
+	if s == "" {
+		return ""
+	}
+	return "[redacted]"
+}
+
+func (s Secret) GoString() string { return s.String() }
+
+// MarshalText keeps the value out of JSON, YAML, and other encodings.
+func (s Secret) MarshalText() ([]byte, error) { return []byte(s.String()), nil }
+
+func resolveSecret(name string, value Secret, file string) (Secret, error) {
+	switch {
+	case value != "" && file != "":
+		return "", fmt.Errorf("%s: set the value or the file, not both", name)
+	case file != "":
+		b, err := os.ReadFile(file)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", name, err)
+		}
+		return Secret(strings.TrimRight(string(b), "\r\n")), nil
+	default:
+		return value, nil
+	}
+}
 
 // Config is the gateway's configuration. It reads the same file as the
 // control plane: logging, redis, events.stream, and
@@ -39,28 +75,79 @@ type Logging struct {
 }
 
 // Redis is the gateway's Redis connection. It mirrors the control plane's
-// settings but may use its own ACL user and password file.
+// settings but may use its own ACL user and password.
 type Redis struct {
-	Address      string        `yaml:"address" env:"IVALDI_REDIS_ADDRESS" envDefault:"localhost:6379"`
-	Username     string        `yaml:"username" env:"IVALDI_REDIS_USERNAME"`
-	PasswordFile string        `yaml:"password_file" env:"IVALDI_REDIS_PASSWORD_FILE"`
-	Database     int           `yaml:"database" env:"IVALDI_REDIS_DATABASE" envDefault:"0"`
-	TLS          bool          `yaml:"tls" env:"IVALDI_REDIS_TLS" envDefault:"false"`
-	CAFile       string        `yaml:"ca_file" env:"IVALDI_REDIS_CA_FILE"`
-	DialTimeout  time.Duration `yaml:"dial_timeout" env:"IVALDI_REDIS_DIAL_TIMEOUT" envDefault:"5s"`
+	// URL carries the password, so it is read only from the environment.
+	URL           Secret        `yaml:"-" env:"IVALDI_REDIS_URL"`
+	Address       string        `yaml:"address" env:"IVALDI_REDIS_ADDRESS" envDefault:"localhost:6379"`
+	Username      string        `yaml:"username" env:"IVALDI_REDIS_USERNAME"`
+	PasswordFile  string        `yaml:"password_file" env:"IVALDI_REDIS_PASSWORD_FILE"`
+	PasswordValue Secret        `yaml:"-" env:"IVALDI_REDIS_PASSWORD"`
+	Database      int           `yaml:"database" env:"IVALDI_REDIS_DATABASE" envDefault:"0"`
+	TLS           bool          `yaml:"tls" env:"IVALDI_REDIS_TLS" envDefault:"false"`
+	CAFile        string        `yaml:"ca_file" env:"IVALDI_REDIS_CA_FILE"`
+	CACertificate Secret        `yaml:"-" env:"IVALDI_REDIS_CA"`
+	DialTimeout   time.Duration `yaml:"dial_timeout" env:"IVALDI_REDIS_DIAL_TIMEOUT" envDefault:"5s"`
 }
 
-// Password reads the Redis password from its file, or returns "" when none is
-// configured.
-func (r Redis) Password() (string, error) {
-	if r.PasswordFile == "" {
-		return "", nil
+// Password reads the Redis password from its value or file, or returns ""
+// when none is configured.
+func (r Redis) Password() (Secret, error) {
+	return resolveSecret("redis.password", r.PasswordValue, r.PasswordFile)
+}
+
+// CA reads the Redis CA from its value or file.
+func (r Redis) CA() (Secret, error) {
+	return resolveSecret("redis.ca", r.CACertificate, r.CAFile)
+}
+
+// ClientConfig builds the connection settings, resolving a connection URL or
+// the individual fields, but never both.
+func (r Redis) ClientConfig() (redisconn.Config, error) {
+	if r.URL != "" {
+		if r.Address != "" && r.Address != "localhost:6379" {
+			return redisconn.Config{}, errors.New("redis: set either url or address, not both")
+		}
+		if r.Username != "" || r.PasswordValue != "" || r.PasswordFile != "" || r.Database != 0 || r.TLS {
+			return redisconn.Config{}, errors.New("redis: set either url or address, username, password, database, and tls, not both")
+		}
+		parsed, err := redisconn.ParseURL(r.URL.Reveal())
+		if err != nil {
+			return redisconn.Config{}, err
+		}
+		ca, err := r.CA()
+		if err != nil {
+			return redisconn.Config{}, err
+		}
+		return redisconn.Config{
+			Address:     parsed.Address,
+			Username:    parsed.Username,
+			Password:    parsed.Password,
+			Database:    parsed.Database,
+			TLS:         parsed.TLS,
+			CAFile:      r.CAFile,
+			CAPEM:       []byte(ca.Reveal()),
+			DialTimeout: r.DialTimeout,
+		}, nil
 	}
-	b, err := os.ReadFile(r.PasswordFile)
+	password, err := r.Password()
 	if err != nil {
-		return "", fmt.Errorf("redis.password_file: %w", err)
+		return redisconn.Config{}, err
 	}
-	return strings.TrimRight(string(b), "\r\n"), nil
+	ca, err := r.CA()
+	if err != nil {
+		return redisconn.Config{}, err
+	}
+	return redisconn.Config{
+		Address:     r.Address,
+		Username:    r.Username,
+		Password:    password.Reveal(),
+		Database:    r.Database,
+		TLS:         r.TLS,
+		CAFile:      r.CAFile,
+		CAPEM:       []byte(ca.Reveal()),
+		DialTimeout: r.DialTimeout,
+	}, nil
 }
 
 // Events is the stream the gateway publishes to.
@@ -105,8 +192,10 @@ type Gateway struct {
 // lists. Every module that calls the control plane uses it.
 type Identity struct {
 	// PrivateKeyFile holds the gateway's PEM Ed25519 or ECDSA P-256 private
-	// key, which never leaves the gateway.
-	PrivateKeyFile string `yaml:"private_key_file" env:"IVALDI_GATEWAY_IDENTITY_PRIVATE_KEY_FILE"`
+	// key, which never leaves the gateway. PrivateKeyValue holds it directly,
+	// for deployments without mounted files.
+	PrivateKeyFile  string `yaml:"private_key_file" env:"IVALDI_GATEWAY_IDENTITY_PRIVATE_KEY_FILE"`
+	PrivateKeyValue Secret `yaml:"-" env:"IVALDI_GATEWAY_IDENTITY_PRIVATE_KEY"`
 }
 
 // Webhooks configures the provider webhook module.
@@ -125,9 +214,11 @@ type Webhooks struct {
 
 // WebhooksGitHub configures GitHub's webhooks.
 type WebhooksGitHub struct {
-	// SecretFile holds the GitHub App's webhook secret.
-	SecretFile string `yaml:"secret_file" env:"IVALDI_GATEWAY_WEBHOOKS_GITHUB_SECRET_FILE"`
-	Path       string `yaml:"path" env:"IVALDI_GATEWAY_WEBHOOKS_GITHUB_PATH" envDefault:"/webhooks/github"`
+	// SecretFile holds the GitHub App's webhook secret, and SecretValue holds
+	// it directly for deployments without mounted files.
+	SecretFile  string `yaml:"secret_file" env:"IVALDI_GATEWAY_WEBHOOKS_GITHUB_SECRET_FILE"`
+	SecretValue Secret `yaml:"-" env:"IVALDI_GATEWAY_WEBHOOKS_GITHUB_SECRET"`
+	Path        string `yaml:"path" env:"IVALDI_GATEWAY_WEBHOOKS_GITHUB_PATH" envDefault:"/webhooks/github"`
 }
 
 // ControlPlaneBaseURL returns the control plane's API base, without a
@@ -144,24 +235,30 @@ func (g Gateway) ControlPlaneBaseURL() (string, error) {
 // Signer reads the gateway's private key and returns what signs its calls to
 // the control plane.
 func (c *Config) Signer() (identity.WorkloadKeySigner, error) {
-	path := c.Gateway.Identity.PrivateKeyFile
-	if path == "" {
-		return nil, fmt.Errorf("gateway.identity.private_key_file is required")
-	}
-	b, err := os.ReadFile(path)
+	key, err := resolveSecret("gateway.identity.private_key", c.Gateway.Identity.PrivateKeyValue, c.Gateway.Identity.PrivateKeyFile)
 	if err != nil {
-		return nil, fmt.Errorf("gateway.identity.private_key_file: %w", err)
+		return nil, err
 	}
-	signer, err := identity.NewWorkloadKeySigner(b)
+	if key == "" {
+		return nil, fmt.Errorf("gateway.identity.private_key_file is required unless gateway.identity.private_key is set")
+	}
+	signer, err := identity.NewWorkloadKeySigner([]byte(key.Reveal()))
 	if err != nil {
-		return nil, fmt.Errorf("gateway.identity.private_key_file: %w", err)
+		return nil, fmt.Errorf("gateway.identity.private_key: %w", err)
 	}
 	return signer, nil
 }
 
 // WebhookSecret reads the GitHub App's webhook signing secret.
 func (c *Config) WebhookSecret() (string, error) {
-	return readSecret("gateway.webhooks.github.secret_file", c.Gateway.Webhooks.GitHub.SecretFile)
+	secret, err := resolveSecret("gateway.webhooks.github.secret", c.Gateway.Webhooks.GitHub.SecretValue, c.Gateway.Webhooks.GitHub.SecretFile)
+	if err != nil {
+		return "", err
+	}
+	if secret == "" {
+		return "", fmt.Errorf("gateway.webhooks.github.secret_file is required unless gateway.webhooks.github.secret is set")
+	}
+	return secret.Reveal(), nil
 }
 
 // ValidationError lists every problem with a configuration.
@@ -220,18 +317,27 @@ func (c *Config) validateWebhooks(v *validator) {
 	if _, err := c.Signer(); err != nil {
 		v.addf("%v", err)
 	}
-	v.secretFile("gateway.webhooks.github.secret_file", g.Webhooks.GitHub.SecretFile)
+	if _, err := c.WebhookSecret(); err != nil {
+		v.addf("%v", err)
+	}
 	if c.Events.Stream == "" {
 		v.addf("events.stream is required")
 	}
-	if c.Redis.Address == "" {
+	if c.Redis.URL == "" && c.Redis.Address == "" {
 		v.addf("redis.address is required")
 	}
 	if c.Redis.DialTimeout <= 0 {
 		v.addf("redis.dial_timeout must be positive")
 	}
-	if c.Redis.CAFile != "" && !c.Redis.TLS {
-		v.addf("redis.ca_file needs redis.tls")
+	connection, err := c.Redis.ClientConfig()
+	if err != nil {
+		v.addf("%v", err)
+	} else if (c.Redis.CAFile != "" || c.Redis.CACertificate != "") && !connection.TLS {
+		if c.Redis.CAFile != "" {
+			v.addf("redis.ca_file needs redis.tls")
+		} else {
+			v.addf("redis.ca needs redis.tls")
+		}
 	}
 }
 
@@ -255,29 +361,4 @@ func (v *validator) httpsURL(name, raw string) {
 	if err != nil || u.Host == "" || u.Scheme != "https" {
 		v.addf("%s %q must be an absolute https URL", name, raw)
 	}
-}
-
-func (v *validator) secretFile(name, path string) {
-	if path == "" {
-		v.addf("%s is required", name)
-		return
-	}
-	if _, err := readSecret(name, path); err != nil {
-		v.addf("%v", err)
-	}
-}
-
-func readSecret(name, path string) (string, error) {
-	if path == "" {
-		return "", fmt.Errorf("%s is required", name)
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", name, err)
-	}
-	secret := strings.TrimRight(string(b), "\r\n")
-	if secret == "" {
-		return "", fmt.Errorf("%s is empty", name)
-	}
-	return secret, nil
 }

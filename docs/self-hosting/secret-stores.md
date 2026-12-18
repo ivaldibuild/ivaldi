@@ -127,7 +127,7 @@ secret_stores:
     signing_key_files: [/etc/ivaldi/federation/current.pem]
 ```
 
-`IVALDI_SECRET_STORES_FEDERATION_SIGNING_KEY_FILES` sets the same list. Without keys, no store can be set to `federated`, and a Deployment that reads one is refused before it starts.
+`IVALDI_SECRET_STORES_FEDERATION_SIGNING_KEY_FILES` sets the same list; on a PaaS without mounted files, `IVALDI_SECRET_STORES_FEDERATION_SIGNING_KEYS` holds the keys as one PEM bundle. Without keys, no store can be set to `federated`, and a Deployment that reads one is refused before it starts.
 
 | | |
 |---|---|
@@ -213,7 +213,7 @@ encryption:
   local_key_file: /etc/ivaldi/kek
 ```
 
-`IVALDI_ENCRYPTION_LOCAL_KEY_FILE` sets the same file. Without it, no store can be set to `brokered`, and a Deployment that reads one is refused before it starts. Back the key up: without it, the stored credentials cannot be opened, and each brokered store's credential must be set again. `aws-kms` and `vault-transit` are not supported yet, and the control plane refuses to start with them.
+`IVALDI_ENCRYPTION_LOCAL_KEY_FILE` sets the same file; on a PaaS, `IVALDI_ENCRYPTION_LOCAL_KEY` holds the key directly. Without it, no store can be set to `brokered`, and a Deployment that reads one is refused before it starts. Back the key up: without it, the stored credentials cannot be opened, and each brokered store's credential must be set again. `aws-kms` and `vault-transit` are not supported yet, and the control plane refuses to start with them.
 
 ### The minting credential
 

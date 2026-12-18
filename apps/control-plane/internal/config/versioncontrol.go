@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"net/url"
-	"os"
 )
 
 // gitHubInstallCallbackPath is the web app's page that finishes a GitHub
@@ -30,9 +29,10 @@ type GitHubApp struct {
 	AppID int64 `yaml:"app_id" env:"IVALDI_VERSION_CONTROL_GITHUB_APP_ID"`
 	// Slug is the App's name in its URL, as in https://github.com/apps/<slug>.
 	Slug string `yaml:"slug" env:"IVALDI_VERSION_CONTROL_GITHUB_SLUG"`
-	// PrivateKeyFile holds the App's PEM private key. The secret stays in a
-	// mounted file, never in YAML or the environment.
-	PrivateKeyFile string `yaml:"private_key_file" env:"IVALDI_VERSION_CONTROL_GITHUB_PRIVATE_KEY_FILE"`
+	// PrivateKeyFile holds the App's PEM private key in a mounted file, and
+	// PrivateKeyValue holds it directly. The secret is never in YAML.
+	PrivateKeyFile  string `yaml:"private_key_file" env:"IVALDI_VERSION_CONTROL_GITHUB_PRIVATE_KEY_FILE"`
+	PrivateKeyValue Secret `yaml:"-" env:"IVALDI_VERSION_CONTROL_GITHUB_PRIVATE_KEY"`
 	// ClientID is the App's OAuth client ID.
 	ClientID string `yaml:"client_id" env:"IVALDI_VERSION_CONTROL_GITHUB_CLIENT_ID"`
 	// ClientSecret, or the file holding it, is the App's OAuth client secret.
@@ -68,21 +68,21 @@ func (c *Config) GitHubInstallCallbackURL() string {
 
 // Configured reports whether any GitHub App setting is present.
 func (g GitHubApp) Configured() bool {
-	return g.AppID != 0 || g.Slug != "" || g.PrivateKeyFile != "" || g.ClientID != "" ||
-		g.ClientSecret != "" || g.ClientSecretFile != "" || g.WebURL != "" || g.APIURL != "" ||
-		g.InstallCallbackURL != ""
+	return g.AppID != 0 || g.Slug != "" || g.PrivateKeyFile != "" || g.PrivateKeyValue != "" ||
+		g.ClientID != "" || g.ClientSecret != "" || g.ClientSecretFile != "" || g.WebURL != "" ||
+		g.APIURL != "" || g.InstallCallbackURL != ""
 }
 
 // PrivateKey reads the App's PEM private key.
 func (g GitHubApp) PrivateKey() ([]byte, error) {
-	if g.PrivateKeyFile == "" {
-		return nil, fmt.Errorf("version_control.github.private_key_file is required")
-	}
-	key, err := os.ReadFile(g.PrivateKeyFile)
+	key, err := resolveSecret("version_control.github private key", g.PrivateKeyValue, g.PrivateKeyFile)
 	if err != nil {
-		return nil, fmt.Errorf("version_control.github: read the private key: %w", err)
+		return nil, err
 	}
-	return key, nil
+	if key == "" {
+		return nil, fmt.Errorf("version_control.github.private_key_file is required unless version_control.github.private_key is set")
+	}
+	return []byte(key), nil
 }
 
 // Secret returns the App's OAuth client secret.

@@ -155,3 +155,115 @@ events:
 	assert.Equal(t, 32, c.Events.Concurrency)
 	assert.Equal(t, "control-plane", c.Events.ConsumerGroup, "unset keys keep their defaults")
 }
+
+func TestSecretValuesFromEnvironment(t *testing.T) {
+	var c Config
+	require.NoError(t, env.Parse(&c, env.Options{Source: lookup(map[string]string{
+		"IVALDI_DATABASE_URL":                          "postgres://user:pass@db/ivaldi",
+		"IVALDI_REDIS_PASSWORD":                        "redis-pass",
+		"IVALDI_REDIS_CA":                              "ca-pem",
+		"IVALDI_BOOTSTRAP_ADMIN_PASSWORD":              "bootstrap-pass",
+		"IVALDI_ENCRYPTION_LOCAL_KEY":                  "kek-value",
+		"IVALDI_ENCRYPTION_VAULT_TOKEN":                "vault-token",
+		"IVALDI_VERSION_CONTROL_GITHUB_PRIVATE_KEY":    "github-pem",
+		"IVALDI_NOTIFICATIONS_EMAIL_PASSWORD":          "smtp-pass",
+		"IVALDI_AUTH_SIGNING_KEYS":                     "signing-pem",
+		"IVALDI_SECRET_STORES_FEDERATION_SIGNING_KEYS": "federation-pem",
+		"IVALDI_PLATFORM_GATEWAY_PUBLIC_KEYS":          "public-pem",
+	})}))
+
+	pw, err := c.Redis.Password()
+	require.NoError(t, err)
+	assert.Equal(t, "redis-pass", pw.Reveal())
+	ca, err := c.Redis.CA()
+	require.NoError(t, err)
+	assert.Equal(t, "ca-pem", ca.Reveal())
+	admin, err := c.Bootstrap.AdminPasswordSecret()
+	require.NoError(t, err)
+	assert.Equal(t, "bootstrap-pass", admin.Reveal())
+	kek, err := c.Encryption.LocalKeySecret()
+	require.NoError(t, err)
+	assert.Equal(t, "kek-value", kek.Reveal())
+	vault, err := c.Encryption.VaultToken()
+	require.NoError(t, err)
+	assert.Equal(t, "vault-token", vault.Reveal())
+	ghKey, err := c.VersionControl.GitHub.PrivateKey()
+	require.NoError(t, err)
+	assert.Equal(t, "github-pem", string(ghKey))
+	smtp, err := c.Notifications.Email.Password()
+	require.NoError(t, err)
+	assert.Equal(t, "smtp-pass", smtp.Reveal())
+
+	files, pem, err := c.Auth.SigningKeySource()
+	require.NoError(t, err)
+	assert.Empty(t, files)
+	assert.Equal(t, "signing-pem", pem.Reveal())
+	files, pem, err = c.SecretStores.Federation.SigningKeySource()
+	require.NoError(t, err)
+	assert.Empty(t, files)
+	assert.Equal(t, "federation-pem", pem.Reveal())
+	assert.Equal(t, "public-pem", c.Platform.GatewayPublicKeys)
+}
+
+func TestSecretValueAndFileCannotBothBeSet(t *testing.T) {
+	path := writeFile(t, "from-file\n")
+
+	assert.ErrorContains(t, func() error {
+		_, err := (Redis{PasswordValue: "x", PasswordFile: path}).Password()
+		return err
+	}(), "not both")
+	assert.ErrorContains(t, func() error {
+		_, err := (NotificationEmail{PasswordValue: "x", PasswordFile: path}).Password()
+		return err
+	}(), "not both")
+	assert.ErrorContains(t, func() error {
+		_, err := (Bootstrap{AdminPassword: "x", AdminPasswordFile: path}).AdminPasswordSecret()
+		return err
+	}(), "not both")
+	assert.ErrorContains(t, func() error {
+		_, err := (Encryption{LocalKeyValue: "x", LocalKeyFile: path}).LocalKeySecret()
+		return err
+	}(), "not both")
+	assert.ErrorContains(t, func() error {
+		_, err := (GitHubApp{PrivateKeyValue: "x", PrivateKeyFile: path}).PrivateKey()
+		return err
+	}(), "not both")
+	assert.ErrorContains(t, func() error {
+		_, _, err := (Auth{SigningKeys: "x", SigningKeyFiles: []string{path}}).SigningKeySource()
+		return err
+	}(), "not both")
+}
+
+func TestLocalKeyFileIsReadUntrimmed(t *testing.T) {
+	// A raw 32-byte key whose last byte is a newline must keep it.
+	key := []byte("0123456789abcdef0123456789abcde\n")
+	require.Len(t, key, 32)
+	path := writeFile(t, string(key))
+
+	got, err := (Encryption{LocalKeyFile: path}).LocalKeySecret()
+	require.NoError(t, err)
+	assert.Equal(t, string(key), got.Reveal())
+}
+
+func TestRedisURL(t *testing.T) {
+	var c Config
+	require.NoError(t, env.Parse(&c, env.Options{Source: lookup(map[string]string{
+		"IVALDI_REDIS_URL":          "rediss://default:secret@redis.example.com:6380/2",
+		"IVALDI_REDIS_CA":           "ca-pem",
+		"IVALDI_REDIS_DIAL_TIMEOUT": "7s",
+	})}))
+
+	connection, err := c.Redis.ClientConfig()
+	require.NoError(t, err)
+	assert.Equal(t, "redis.example.com:6380", connection.Address)
+	assert.Equal(t, "default", connection.Username)
+	assert.Equal(t, "secret", connection.Password)
+	assert.Equal(t, 2, connection.Database)
+	assert.True(t, connection.TLS)
+	assert.Equal(t, []byte("ca-pem"), connection.CAPEM)
+	assert.Equal(t, 7*time.Second, connection.DialTimeout)
+
+	c.Redis.Address = "other:6379"
+	_, err = c.Redis.ClientConfig()
+	assert.ErrorContains(t, err, "not both")
+}

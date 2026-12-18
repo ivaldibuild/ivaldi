@@ -33,6 +33,16 @@ func mask(s Secret) string {
 // newline. Setting both is an error, so it is always clear which one is used.
 // Setting neither returns "".
 func resolveSecret(name string, value Secret, file string) (Secret, error) {
+	s, err := resolveRawSecret(name, value, file)
+	if err != nil || file == "" {
+		return s, err
+	}
+	return Secret(strings.TrimRight(string(s), "\r\n")), nil
+}
+
+// resolveRawSecret is resolveSecret for binary values, such as a raw key,
+// whose last byte may look like a newline: it reads a file as it is.
+func resolveRawSecret(name string, value Secret, file string) (Secret, error) {
 	switch {
 	case value != "" && file != "":
 		return "", fmt.Errorf("%s: set the value or the file, not both", name)
@@ -41,8 +51,17 @@ func resolveSecret(name string, value Secret, file string) (Secret, error) {
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", name, err)
 		}
-		return Secret(strings.TrimRight(string(b), "\r\n")), nil
+		return Secret(b), nil
 	default:
 		return value, nil
 	}
+}
+
+// resolvePEMKeys resolves a PEM bundle variable or a list of key files,
+// never both. An inline bundle holds one key per PEM block.
+func resolvePEMKeys(name string, value Secret, files []string) (Secret, []string, error) {
+	if value != "" && len(files) > 0 {
+		return "", nil, fmt.Errorf("%s: set the PEM variable or the files, not both", name)
+	}
+	return value, files, nil
 }

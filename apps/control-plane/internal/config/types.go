@@ -4,9 +4,9 @@ import "time"
 
 // Config represents the configuration for the control plane server.
 //
-// Secrets are never configured as values: fields that need one take the path
-// of a file holding it (a mounted Kubernetes secret, for example), so secrets
-// stay out of YAML files, the process environment, and logs.
+// Secrets are never configured in YAML: fields that need one take the value
+// from an environment variable or the path of a file holding it (a mounted
+// Kubernetes secret, for example), so secrets stay out of YAML files and logs.
 type Config struct {
 	DeploymentMode string       `yaml:"deployment_mode" env:"IVALDI_DEPLOYMENT_MODE" envDefault:"self-hosted"`
 	Port           *int         `yaml:"port" env:"IVALDI_PORT" envDefault:"8660"`
@@ -82,6 +82,16 @@ type Federation struct {
 	// is rotated by putting a new one first and removing the old one once
 	// the JWTs it signed, which last five minutes, have expired.
 	SigningKeyFiles []string `yaml:"signing_key_files" env:"IVALDI_SECRET_STORES_FEDERATION_SIGNING_KEY_FILES"`
+	// SigningKeys is a PEM bundle holding the same keys, for deployments
+	// without mounted files. Setting it and SigningKeyFiles is an error.
+	SigningKeys Secret `yaml:"-" env:"IVALDI_SECRET_STORES_FEDERATION_SIGNING_KEYS"`
+}
+
+// SigningKeySource returns the federation signing keys from their PEM bundle
+// or files.
+func (f Federation) SigningKeySource() ([]string, Secret, error) {
+	pem, files, err := resolvePEMKeys("secret_stores.federation.signing_keys", f.SigningKeys, f.SigningKeyFiles)
+	return files, pem, err
 }
 
 // DeploymentMode is who operates the control plane (ADR 0001). A managed
@@ -182,8 +192,11 @@ type Auth struct {
 	// moving a new one to the front and dropping the old one once the
 	// tokens it signed have expired.
 	SigningKeyFiles []string `yaml:"signing_key_files" env:"IVALDI_AUTH_SIGNING_KEY_FILES"`
+	// SigningKeys is a PEM bundle holding the same keys, for deployments
+	// without mounted files. Setting it and SigningKeyFiles is an error.
+	SigningKeys Secret `yaml:"-" env:"IVALDI_AUTH_SIGNING_KEYS"`
 	// EphemeralSigningKey signs tokens with a key generated at start, when no
-	// SigningKeyFiles are set. Its tokens stop working when the process
+	// signing keys are set. Its tokens stop working when the process
 	// restarts, and other replicas cannot verify them, so it is only for
 	// local development.
 	EphemeralSigningKey bool `yaml:"ephemeral_signing_key" env:"IVALDI_AUTH_EPHEMERAL_SIGNING_KEY" envDefault:"false"`
@@ -218,6 +231,13 @@ type Auth struct {
 	Platform PlatformProviders `yaml:"platform"`
 }
 
+// SigningKeySource returns the API signing keys from their PEM bundle or
+// files.
+func (a Auth) SigningKeySource() ([]string, Secret, error) {
+	pem, files, err := resolvePEMKeys("auth.signing_keys", a.SigningKeys, a.SigningKeyFiles)
+	return files, pem, err
+}
+
 // WebClient configures the web app as a first-party OAuth client. Leaving
 // RedirectURIs empty leaves the web app unregistered.
 type WebClient struct {
@@ -240,6 +260,15 @@ type Bootstrap struct {
 	// can sign in with a built-in account before any provider is set up. It
 	// needs BuiltinAccounts, and is used once: it never replaces a password.
 	AdminPasswordFile string `yaml:"admin_password_file" env:"IVALDI_BOOTSTRAP_ADMIN_PASSWORD_FILE"`
+	// AdminPassword holds the same password directly, for deployments
+	// without mounted files. Setting it and AdminPasswordFile is an error.
+	AdminPassword Secret `yaml:"-" env:"IVALDI_BOOTSTRAP_ADMIN_PASSWORD"`
+}
+
+// AdminPasswordSecret returns the bootstrap administrator's password from
+// its value or file.
+func (b Bootstrap) AdminPasswordSecret() (Secret, error) {
+	return resolveSecret("bootstrap.admin_password", b.AdminPassword, b.AdminPasswordFile)
 }
 
 // IdentityProviderKind is how people sign in to an Organization.
@@ -416,6 +445,9 @@ type Encryption struct {
 	// raw or as base64 or hex. Without it, nothing is encrypted with
 	// envelope encryption, and no Secret Store can be in brokered mode.
 	LocalKeyFile string `yaml:"local_key_file" env:"IVALDI_ENCRYPTION_LOCAL_KEY_FILE"`
+	// LocalKeyValue holds the same key directly, for deployments without
+	// mounted files. Setting it and LocalKeyFile is an error.
+	LocalKeyValue Secret `yaml:"-" env:"IVALDI_ENCRYPTION_LOCAL_KEY"`
 	// AWSKMSKeyID is the key ID or ARN for EncryptionAWSKMS. Credentials come
 	// from the AWS default chain, such as the pod's IAM role.
 	AWSKMSKeyID string `yaml:"aws_kms_key_id" env:"IVALDI_ENCRYPTION_AWS_KMS_KEY_ID"`
@@ -425,23 +457,45 @@ type Encryption struct {
 	VaultAddress   string `yaml:"vault_address" env:"IVALDI_ENCRYPTION_VAULT_ADDRESS"`
 	VaultKeyName   string `yaml:"vault_key_name" env:"IVALDI_ENCRYPTION_VAULT_KEY_NAME"`
 	VaultTokenFile string `yaml:"vault_token_file" env:"IVALDI_ENCRYPTION_VAULT_TOKEN_FILE"`
+	// VaultTokenValue holds the Vault token directly, for deployments
+	// without mounted files. Setting it and VaultTokenFile is an error.
+	VaultTokenValue Secret `yaml:"-" env:"IVALDI_ENCRYPTION_VAULT_TOKEN"`
+}
+
+// LocalKeySecret returns the local key-encryption key from its value or file.
+// The file is read untrimmed, since a raw 32-byte key may end in a byte that
+// looks like a newline; kms.ParseLocal trims an encoded key itself.
+func (e Encryption) LocalKeySecret() (Secret, error) {
+	return resolveRawSecret("encryption.local_key", e.LocalKeyValue, e.LocalKeyFile)
+}
+
+// VaultToken returns the Vault token from its value or file.
+func (e Encryption) VaultToken() (Secret, error) {
+	return resolveSecret("encryption.vault_token", e.VaultTokenValue, e.VaultTokenFile)
 }
 
 // Redis is the server gateway events travel through (ADR 0009).
 type Redis struct {
+	// URL is a redis:// or rediss:// connection URL, such as a managed Redis
+	// service provides. Setting it and the individual connection fields is an
+	// error; CA and dial timeout still apply. It carries the password, so it
+	// is read only from the environment.
+	URL Secret `yaml:"-" env:"IVALDI_REDIS_URL"`
 	// Address is host:port.
 	Address string `yaml:"address" env:"IVALDI_REDIS_ADDRESS" envDefault:"localhost:6379"`
 	// Username is the control plane's Redis ACL user, which may read and
 	// acknowledge the events stream and write the dead-letter stream. The
 	// gateway has its own user, which may only add to the events stream.
-	Username     string `yaml:"username" env:"IVALDI_REDIS_USERNAME"`
-	PasswordFile string `yaml:"password_file" env:"IVALDI_REDIS_PASSWORD_FILE"`
-	Database     int    `yaml:"database" env:"IVALDI_REDIS_DATABASE" envDefault:"0"`
-	// TLS turns on TLS, verified against CAFile, or the system roots when
-	// CAFile is empty.
-	TLS         bool          `yaml:"tls" env:"IVALDI_REDIS_TLS" envDefault:"false"`
-	CAFile      string        `yaml:"ca_file" env:"IVALDI_REDIS_CA_FILE"`
-	DialTimeout time.Duration `yaml:"dial_timeout" env:"IVALDI_REDIS_DIAL_TIMEOUT" envDefault:"5s"`
+	Username      string `yaml:"username" env:"IVALDI_REDIS_USERNAME"`
+	PasswordFile  string `yaml:"password_file" env:"IVALDI_REDIS_PASSWORD_FILE"`
+	PasswordValue Secret `yaml:"-" env:"IVALDI_REDIS_PASSWORD"`
+	Database      int    `yaml:"database" env:"IVALDI_REDIS_DATABASE" envDefault:"0"`
+	// TLS turns on TLS, verified against CAFile or CACertificate, or the
+	// system roots when both are empty. A rediss:// URL turns it on too.
+	TLS           bool          `yaml:"tls" env:"IVALDI_REDIS_TLS" envDefault:"false"`
+	CAFile        string        `yaml:"ca_file" env:"IVALDI_REDIS_CA_FILE"`
+	CACertificate Secret        `yaml:"-" env:"IVALDI_REDIS_CA"`
+	DialTimeout   time.Duration `yaml:"dial_timeout" env:"IVALDI_REDIS_DIAL_TIMEOUT" envDefault:"5s"`
 }
 
 // Events configures how the control plane consumes the gateway's events
@@ -502,8 +556,9 @@ type NotificationEmail struct {
 	// SMTPAddress is the server's host:port, such as smtp.example.com:587.
 	SMTPAddress string `yaml:"smtp_address" env:"IVALDI_NOTIFICATIONS_EMAIL_SMTP_ADDRESS"`
 	// Username and PasswordFile authenticate with the server, when it needs it.
-	Username     string `yaml:"username" env:"IVALDI_NOTIFICATIONS_EMAIL_USERNAME"`
-	PasswordFile string `yaml:"password_file" env:"IVALDI_NOTIFICATIONS_EMAIL_PASSWORD_FILE"`
+	Username      string `yaml:"username" env:"IVALDI_NOTIFICATIONS_EMAIL_USERNAME"`
+	PasswordFile  string `yaml:"password_file" env:"IVALDI_NOTIFICATIONS_EMAIL_PASSWORD_FILE"`
+	PasswordValue Secret `yaml:"-" env:"IVALDI_NOTIFICATIONS_EMAIL_PASSWORD"`
 	// From is the sender, such as "Ivaldi <ivaldi@example.com>".
 	From string `yaml:"from" env:"IVALDI_NOTIFICATIONS_EMAIL_FROM"`
 	// TLS is starttls (the default), tls, or none, which sends in plain
@@ -514,10 +569,10 @@ type NotificationEmail struct {
 // Enabled reports whether notifications are emailed.
 func (e NotificationEmail) Enabled() bool { return e.SMTPAddress != "" }
 
-// Password returns the SMTP password from its file, or "" when none is
-// configured.
+// Password returns the SMTP password from its value or file, or "" when none
+// is configured.
 func (e NotificationEmail) Password() (Secret, error) {
-	return resolveSecret("notifications.email.password", "", e.PasswordFile)
+	return resolveSecret("notifications.email.password", e.PasswordValue, e.PasswordFile)
 }
 
 // Telemetry configures the control plane's own health, metrics, and traces.

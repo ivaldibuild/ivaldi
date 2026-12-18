@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/go-jose/go-jose/v4"
 
@@ -74,6 +75,35 @@ func LoadKeyRing(files []string) (KeyRing, error) {
 			return nil, err
 		}
 		signers = append(signers, s)
+	}
+	return NewKeyRing(signers...)
+}
+
+// LoadKeyRingPEM reads one or more PEM private keys from a bundle, in the
+// formats LoadKeyRing accepts. The first key signs.
+func LoadKeyRingPEM(bundle []byte) (KeyRing, error) {
+	if len(strings.TrimSpace(string(bundle))) == 0 {
+		return nil, errors.New("token: the PEM bundle holds no signing key")
+	}
+	var signers []crypto.Signer
+	rest := bundle
+	for {
+		block, remaining := pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		rest = remaining
+		s, err := parsePrivateKeyBlock("PEM bundle", block)
+		if err != nil {
+			return nil, err
+		}
+		signers = append(signers, s)
+	}
+	if len(signers) == 0 {
+		return nil, errors.New("token: the PEM bundle holds no signing key")
+	}
+	if strings.TrimSpace(string(rest)) != "" {
+		return nil, errors.New("token: the PEM bundle has trailing data that is not PEM")
 	}
 	return NewKeyRing(signers...)
 }
@@ -200,7 +230,12 @@ func readPrivateKey(file string) (crypto.Signer, error) {
 	if block == nil {
 		return nil, fmt.Errorf("token: %s holds no PEM block", file)
 	}
+	return parsePrivateKeyBlock(file, block)
+}
+
+func parsePrivateKeyBlock(label string, block *pem.Block) (crypto.Signer, error) {
 	var key any
+	var err error
 	switch block.Type {
 	case "PRIVATE KEY":
 		key, err = x509.ParsePKCS8PrivateKey(block.Bytes)
@@ -209,14 +244,14 @@ func readPrivateKey(file string) (crypto.Signer, error) {
 	case "RSA PRIVATE KEY":
 		key, err = x509.ParsePKCS1PrivateKey(block.Bytes)
 	default:
-		return nil, fmt.Errorf("token: %s holds a %q, not a private key", file, block.Type)
+		return nil, fmt.Errorf("token: %s holds a %q, not a private key", label, block.Type)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("token: parse %s: %w", file, err)
+		return nil, fmt.Errorf("token: parse %s: %w", label, err)
 	}
 	signer, ok := key.(crypto.Signer)
 	if !ok {
-		return nil, fmt.Errorf("token: %s holds a key that cannot sign", file)
+		return nil, fmt.Errorf("token: %s holds a key that cannot sign", label)
 	}
 	return signer, nil
 }

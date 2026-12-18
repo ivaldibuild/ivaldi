@@ -67,15 +67,25 @@ func (c *Config) validateAuth(v *validator) {
 	}
 
 	a := c.Auth
-	if len(a.SigningKeyFiles) == 0 && !a.EphemeralSigningKey {
-		v.addf("auth.signing_key_files needs at least one PEM private key, or set auth.ephemeral_signing_key for local development")
+	apiFiles, apiPEM, err := a.SigningKeySource()
+	if err != nil {
+		v.addf("%v", err)
+	} else if len(apiFiles) == 0 && apiPEM == "" && !a.EphemeralSigningKey {
+		v.addf("auth.signing_key_files or auth.signing_keys needs at least one PEM private key, or set auth.ephemeral_signing_key for local development")
+	}
+	fedFiles, fedPEM, err := c.SecretStores.Federation.SigningKeySource()
+	if err != nil {
+		v.addf("%v", err)
 	}
 	// A store that trusts the federation issuer must never accept an API
 	// access token, so the two never share a key.
-	for _, f := range c.SecretStores.Federation.SigningKeyFiles {
-		if slices.Contains(a.SigningKeyFiles, f) {
+	for _, f := range fedFiles {
+		if slices.Contains(apiFiles, f) {
 			v.addf("secret_stores.federation.signing_key_files must not share a key with auth.signing_key_files: %s is in both", f)
 		}
+	}
+	if fedPEM != "" && apiPEM != "" && fedPEM == apiPEM {
+		v.addf("secret_stores.federation.signing_keys must not share a key with auth.signing_keys")
 	}
 	for name, d := range map[string]int64{
 		"auth.access_token_ttl":       int64(a.AccessTokenTTL),
@@ -137,7 +147,8 @@ func (c *Config) validateAuth(v *validator) {
 
 func (c *Config) validateBootstrap(v *validator) {
 	b := c.Bootstrap
-	set := b.OrganizationSlug != "" || b.OrganizationName != "" || b.AdminEmail != "" || b.AdminPasswordFile != ""
+	set := b.OrganizationSlug != "" || b.OrganizationName != "" || b.AdminEmail != "" ||
+		b.AdminPasswordFile != "" || b.AdminPassword != ""
 	if !set {
 		return
 	}
@@ -153,12 +164,23 @@ func (c *Config) validateBootstrap(v *validator) {
 	} else if addr, err := mail.ParseAddress(b.AdminEmail); err != nil || addr.Address != b.AdminEmail {
 		v.addf("bootstrap.admin_email %q is not an email address", b.AdminEmail)
 	}
-	if b.AdminPasswordFile != "" {
-		if !c.Auth.BuiltinAccounts {
-			v.addf("bootstrap.admin_password_file needs auth.builtin_accounts")
+	passwordSet := b.AdminPasswordFile != "" || b.AdminPassword != ""
+	if passwordSet {
+		_, err := b.AdminPasswordSecret()
+		if err != nil {
+			v.addf("%v", err)
 		}
-		if _, err := os.Stat(b.AdminPasswordFile); err != nil {
-			v.addf("bootstrap.admin_password_file: %v", err)
+		if !c.Auth.BuiltinAccounts {
+			if b.AdminPasswordFile != "" {
+				v.addf("bootstrap.admin_password_file needs auth.builtin_accounts")
+			} else {
+				v.addf("bootstrap.admin_password needs auth.builtin_accounts")
+			}
+		}
+		if b.AdminPasswordFile != "" {
+			if _, statErr := os.Stat(b.AdminPasswordFile); statErr != nil {
+				v.addf("bootstrap.admin_password_file: %v", statErr)
+			}
 		}
 	}
 }
@@ -166,8 +188,16 @@ func (c *Config) validateBootstrap(v *validator) {
 // validateRedis checks the files the Redis connection reads at startup, so a
 // missing one is found then rather than when the relay first publishes.
 func (c *Config) validateRedis(v *validator) {
-	if c.Redis.CAFile != "" && !c.Redis.TLS {
-		v.addf("redis.ca_file needs redis.tls")
+	if err := c.Redis.ValidateClient(); err != nil {
+		v.addf("%v", err)
+	}
+	connection, err := c.Redis.ClientConfig()
+	if err == nil && (c.Redis.CAFile != "" || c.Redis.CACertificate != "") && !connection.TLS {
+		if c.Redis.CAFile != "" {
+			v.addf("redis.ca_file needs redis.tls")
+		} else {
+			v.addf("redis.ca needs redis.tls")
+		}
 	}
 	for _, f := range []struct{ name, path string }{
 		{"redis.password_file", c.Redis.PasswordFile},
@@ -205,8 +235,12 @@ func (c *Config) validateNotificationEmail(v *validator) {
 	default:
 		v.addf("notifications.email.tls %q must be starttls, tls, or none", e.TLS)
 	}
-	if e.PasswordFile != "" && e.Username == "" {
-		v.addf("notifications.email.password_file needs notifications.email.username")
+	if (e.PasswordFile != "" || e.PasswordValue != "") && e.Username == "" {
+		if e.PasswordFile != "" {
+			v.addf("notifications.email.password_file needs notifications.email.username")
+		} else {
+			v.addf("notifications.email.password needs notifications.email.username")
+		}
 	}
 	if _, err := e.Password(); err != nil {
 		v.addf("%v", err)
@@ -217,8 +251,13 @@ func (c *Config) validateNotificationEmail(v *validator) {
 // keys. Which components may be platform workloads is IAM's rule, checked
 // when bootstrap applies them.
 func (c *Config) validatePlatform(v *validator) {
+	workloads, err := c.Platform.ResolveWorkloads()
+	if err != nil {
+		v.addf("%v", err)
+		return
+	}
 	names := map[string]bool{}
-	for i, w := range c.Platform.Workloads {
+	for i, w := range workloads {
 		switch {
 		case w.Name == "":
 			v.addf("platform.workloads[%d].name is required", i)
@@ -229,7 +268,7 @@ func (c *Config) validatePlatform(v *validator) {
 		if w.Component == "" {
 			v.addf("platform.workloads[%d].component is required", i)
 		}
-		if len(w.PublicKeyFiles) == 0 {
+		if len(w.PublicKeyFiles) == 0 && w.PublicKeyPEM == "" {
 			v.addf("platform.workloads[%d].public_key_files needs at least one key", i)
 		}
 		if _, err := w.PublicKeys(); err != nil {

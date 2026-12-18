@@ -1,8 +1,6 @@
 package server
 
 import (
-	"fmt"
-	"os"
 	"strings"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/config"
@@ -35,7 +33,11 @@ func bootstrapSettings(cfg *config.Config) (bootstrap.Settings, error) {
 	if uris := cfg.Auth.WebClient.RedirectURIs; len(uris) > 0 {
 		s.Clients = append(s.Clients, bootstrap.ClientSettings{ClientID: webClientID, Name: "Ivaldi", RedirectURIs: uris})
 	}
-	for _, w := range cfg.Platform.Workloads {
+	workloads, err := cfg.Platform.ResolveWorkloads()
+	if err != nil {
+		return bootstrap.Settings{}, err
+	}
+	for _, w := range workloads {
 		keys, err := w.PublicKeys()
 		if err != nil {
 			return bootstrap.Settings{}, err
@@ -51,13 +53,11 @@ func bootstrapSettings(cfg *config.Config) (bootstrap.Settings, error) {
 	b := cfg.Bootstrap
 	s.Organization = bootstrap.OrganizationSettings{Slug: b.OrganizationSlug, Name: b.OrganizationName}
 	s.AdminEmail = b.AdminEmail
-	if b.AdminPasswordFile != "" {
-		pw, err := os.ReadFile(b.AdminPasswordFile)
-		if err != nil {
-			return bootstrap.Settings{}, fmt.Errorf("bootstrap.admin_password_file: %w", err)
-		}
-		s.AdminPassword = strings.TrimRight(string(pw), "\r\n")
+	pw, err := b.AdminPasswordSecret()
+	if err != nil {
+		return bootstrap.Settings{}, err
 	}
+	s.AdminPassword = string(pw.Reveal())
 
 	p := cfg.Auth.Providers
 	if p.Google.Enabled() {

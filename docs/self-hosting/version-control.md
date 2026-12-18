@@ -23,7 +23,7 @@ Generate a private key and a client secret for the App, and note its App ID, cli
 | `version_control.github.slug` | `IVALDI_VERSION_CONTROL_GITHUB_SLUG` | The App's slug. |
 | `version_control.github.client_id` | `IVALDI_VERSION_CONTROL_GITHUB_CLIENT_ID` | The App's client ID. |
 | `version_control.github.client_secret_file` | `IVALDI_VERSION_CONTROL_GITHUB_CLIENT_SECRET_FILE` | A file holding the client secret. `IVALDI_VERSION_CONTROL_GITHUB_CLIENT_SECRET` sets it directly; setting both is an error. |
-| `version_control.github.private_key_file` | `IVALDI_VERSION_CONTROL_GITHUB_PRIVATE_KEY_FILE` | A file holding the App's PEM private key. |
+| `version_control.github.private_key_file` | `IVALDI_VERSION_CONTROL_GITHUB_PRIVATE_KEY_FILE` | A file holding the App's PEM private key. `IVALDI_VERSION_CONTROL_GITHUB_PRIVATE_KEY` sets it directly; setting both is an error. |
 | `version_control.github.web_url` | `IVALDI_VERSION_CONTROL_GITHUB_WEB_URL` | GitHub Enterprise Server only, such as `https://ghe.example.com`. Leave it empty for github.com. |
 | `version_control.github.install_callback_url` | `IVALDI_VERSION_CONTROL_GITHUB_INSTALL_CALLBACK_URL` | The web app's page that finishes an install. Leave it empty to use `/settings/connections/github/callback` on `auth.login_url`'s host. |
 | `version_control.github.api_url` | `IVALDI_VERSION_CONTROL_GITHUB_API_URL` | Overrides the API address, which is otherwise `https://api.github.com`, or `<web_url>/api/v3`. |
@@ -56,7 +56,7 @@ Then give the gateway its identity and the control plane its public key:
          public_key_files: [/etc/ivaldi/gateway-key.pub]
    ```
 
-3. On the gateway, set `gateway.identity.private_key_file` to the private key, `gateway.control_plane_url` to an address where it reaches the control plane, and `gateway.webhooks.github.secret_file` to the webhook secret. Both read the same `redis` and `events.stream` settings.
+3. On the gateway, set `gateway.identity.private_key_file` to the private key (or `IVALDI_GATEWAY_IDENTITY_PRIVATE_KEY` to its contents), `gateway.control_plane_url` to an address where it reaches the control plane, and `gateway.webhooks.github.secret_file` to the webhook secret (or `IVALDI_GATEWAY_WEBHOOKS_GITHUB_SECRET` to its value). Both read the same `redis` and `events.stream` settings. On a PaaS, put the control plane's gateway public key in `IVALDI_PLATFORM_GATEWAY_PUBLIC_KEYS` instead of the YAML workload entry.
 
 To rotate the key, list the new public key beside the old one, restart the control plane, switch the gateway to the new private key, then remove the old public key.
 

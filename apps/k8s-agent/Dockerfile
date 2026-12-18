@@ -4,7 +4,9 @@
 #
 #   docker build -f apps/k8s-agent/Dockerfile --build-arg VERSION=$(scripts/version.sh ivaldi-k8s-agent) -t ivaldi-k8s-agent .
 
-FROM golang:1.27.1-alpine AS build
+# The build stage runs on the builder's own platform and cross-compiles for the
+# target one, so a multi-platform build needs no emulation.
+FROM --platform=$BUILDPLATFORM golang:1.27.1-alpine AS build
 
 WORKDIR /src
 
@@ -22,9 +24,11 @@ COPY pkg pkg
 COPY apps/k8s-agent apps/k8s-agent
 
 ARG VERSION=dev
+ARG TARGETOS
+ARG TARGETARCH
 
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.VERSION=${VERSION}" -o /out/ivaldi-k8s-agent ./apps/k8s-agent/cmd
+	CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags "-s -w -X main.VERSION=${VERSION}" -o /out/ivaldi-k8s-agent ./apps/k8s-agent/cmd
 
 # nonroot is UID 65532, which the chart's securityContext runs as.
 FROM gcr.io/distroless/static-debian12:nonroot AS release

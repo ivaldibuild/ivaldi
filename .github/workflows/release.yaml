@@ -282,6 +282,15 @@ jobs:
             echo "::error::$source does not exist: CI did not build this commit, or the package is not public"
             exit 1
           fi
+          # A version is never overwritten, so one missing a platform could
+          # never be fixed; refuse it before it is published.
+          platforms=$(docker buildx imagetools inspect "$source" --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{end}}')
+          for platform in linux/amd64 linux/arm64; do
+            case " $platforms " in
+            *" $platform "*) ;;
+            *) echo "::error::$source has no $platform image (it has: $platforms)"; exit 1 ;;
+            esac
+          done
           if docker buildx imagetools inspect "$target" >/dev/null 2>&1; then
             echo "::error::$target is already published; versions are never overwritten"
             exit 1
@@ -356,6 +365,15 @@ jobs:
             echo "::error::$source does not exist: CI did not build this commit, or the package is not public"
             exit 1
           fi
+          # A version is never overwritten, so one missing a platform could
+          # never be fixed; refuse it before it is published.
+          platforms=$(docker buildx imagetools inspect "$source" --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{end}}')
+          for platform in linux/amd64 linux/arm64; do
+            case " $platforms " in
+            *" $platform "*) ;;
+            *) echo "::error::$source has no $platform image (it has: $platforms)"; exit 1 ;;
+            esac
+          done
           if docker buildx imagetools inspect "$target" >/dev/null 2>&1; then
             echo "::error::$target is already published; versions are never overwritten"
             exit 1

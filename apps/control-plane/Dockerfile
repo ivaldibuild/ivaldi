@@ -7,8 +7,9 @@
 #   docker build -f apps/control-plane/Dockerfile --build-arg VERSION=$(scripts/version.sh ivaldi) -t ivaldi .
 #   docker run ivaldi serve
 
-# The web app, built first because the Go build embeds its output.
-FROM node:24-alpine AS web
+# The web app, built first because the Go build embeds its output. Its output is
+# the same on every platform, so it is built once, on the builder's own.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 
 WORKDIR /src/apps/webui
 
@@ -22,7 +23,9 @@ RUN mkdir -p .claude/skills && pnpm install --frozen-lockfile
 COPY apps/webui .
 RUN pnpm build
 
-FROM golang:1.27.1-alpine AS build
+# The build stage runs on the builder's own platform and cross-compiles for the
+# target one, so a multi-platform build needs no emulation.
+FROM --platform=$BUILDPLATFORM golang:1.27.1-alpine AS build
 
 WORKDIR /src
 
@@ -49,9 +52,11 @@ ARG COMMIT=unknown
 ARG BUILDTIME=unknown
 # The released agent chart this build's onboarding guide offers.
 ARG AGENT_CHART_VERSION=0.0.0
+ARG TARGETOS
+ARG TARGETARCH
 
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-	CGO_ENABLED=0 go build -trimpath -tags webui \
+	CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -tags webui \
 	-ldflags "-s -w -X main.VERSION=${VERSION} -X main.COMMIT=${COMMIT} -X main.BUILDTIME=${BUILDTIME} \
 	-X github.com/ivaldibuild/ivaldi-control-plane/cmd/server.AGENT_CHART_VERSION=${AGENT_CHART_VERSION}" \
 	-o /out/ivaldi ./apps/control-plane/cmd

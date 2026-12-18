@@ -4,6 +4,8 @@
 # It starts, on the kind Docker network:
 #   - a kind cluster,
 #   - a plain-HTTP OCI registry holding the demo chart and two demo images,
+#   - a ChartMuseum, a Helm chart repository served over HTTPS with a CA made
+#     for the run and basic auth, which the test publishes the demo chart to,
 #   - PostgreSQL, Valkey, and the control plane, migrated and bootstrapped,
 # loads the agent's image into the cluster, and runs the e2e Go test, which
 # drives everything else through the control plane's API.
@@ -29,10 +31,12 @@ network=kind
 registry="$name-registry"
 postgres="$name-postgres"
 valkey="$name-valkey"
+chartmuseum="$name-chartmuseum"
 ivaldi="$name-ivaldi"
 # config.yml names this port in external_url.
 api_port=18660
 registry_port=${IVALDI_E2E_REGISTRY_PORT:-15000}
+chartmuseum_port=${IVALDI_E2E_CHARTMUSEUM_PORT:-15080}
 
 work=$(mktemp -d)
 export KUBECONFIG="$work/kubeconfig"
@@ -58,7 +62,7 @@ cleanup() {
 
 teardown() {
 	kind delete cluster --name "$name" >/dev/null 2>&1 || true
-	docker rm -f "$registry" "$postgres" "$valkey" "$ivaldi" >/dev/null 2>&1 || true
+	docker rm -f "$registry" "$chartmuseum" "$postgres" "$valkey" "$ivaldi" >/dev/null 2>&1 || true
 }
 
 # kubectl from the kind node, so the host needs none.
@@ -89,8 +93,34 @@ trap cleanup EXIT
 log "Creating the kind cluster"
 kind create cluster --name "$name" --config "$here/kind.yaml" --kubeconfig "$KUBECONFIG" --wait 120s
 
-log "Starting the registry, PostgreSQL, and Valkey"
+log "Starting the registry, ChartMuseum, PostgreSQL, and Valkey"
 docker run -d --name "$registry" --network "$network" -p "127.0.0.1:$registry_port:5000" registry:3 >/dev/null
+# ChartMuseum's certificate comes from a CA only this run trusts, as a
+# self-hosted chart repository's often does, so the runtime agent fetches
+# from it only with registry.caBundle. It names the container, which the
+# runtime agent uses, and 127.0.0.1, which the test publishes through.
+museum="$work/chartmuseum"
+mkdir -p "$museum"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj "/CN=Ivaldi e2e chart repository CA" \
+	-addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" \
+	-keyout "$work/chartmuseum-ca.key" -out "$museum/ca.crt" 2>/dev/null
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$chartmuseum" \
+	-keyout "$museum/tls.key" -out "$work/chartmuseum.csr" 2>/dev/null
+printf 'subjectAltName=DNS:%s,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' "$chartmuseum" >"$work/chartmuseum.ext"
+openssl x509 -req -in "$work/chartmuseum.csr" -CA "$museum/ca.crt" -CAkey "$work/chartmuseum-ca.key" -CAcreateserial \
+	-days 1 -extfile "$work/chartmuseum.ext" -out "$museum/tls.crt" 2>/dev/null
+openssl rand -hex 16 >"$work/chartmuseum-password"
+# ChartMuseum runs as 1000; these are throwaway.
+chmod 755 "$museum" && chmod 644 "$museum"/*
+# Basic auth guards reads too, so the runtime agent needs the pull Secret's
+# credentials; overwriting lets the test republish a version with other bytes.
+docker run -d --name "$chartmuseum" --network "$network" -p "127.0.0.1:$chartmuseum_port:8080" \
+	-v "$museum:/tls:ro" \
+	-e STORAGE=local -e STORAGE_LOCAL_ROOTDIR=/tmp/charts \
+	-e TLS_CERT=/tls/tls.crt -e TLS_KEY=/tls/tls.key \
+	-e BASIC_AUTH_USER=ivaldi -e BASIC_AUTH_PASS="$(cat "$work/chartmuseum-password")" \
+	-e ALLOW_OVERWRITE=true \
+	ghcr.io/helm/chartmuseum:v0.16.6 >/dev/null
 docker run -d --name "$postgres" --network "$network" \
 	-e POSTGRES_USER=ivaldi -e POSTGRES_PASSWORD=ivaldi -e POSTGRES_DB=ivaldi postgres:17.5-alpine3.22 >/dev/null
 docker run -d --name "$valkey" --network "$network" valkey/valkey:8.1-alpine3.22 >/dev/null
@@ -128,12 +158,21 @@ for build in 1 2; do
 	docker push -q "127.0.0.1:$registry_port/demo:$build" >/dev/null
 done
 helm package "$here/testdata/demo" --destination "$work" >/dev/null
+# The same chart and version with other bytes, which the test republishes to
+# ChartMuseum after a Release pinned the first.
+cp -R "$here/testdata/demo" "$work/demo-republished"
+sed -i.bak 's/^description: .*/description: The demo chart, republished with other bytes./' "$work/demo-republished/Chart.yaml"
+rm "$work/demo-republished/Chart.yaml.bak"
+mkdir -p "$work/republished"
+helm package "$work/demo-republished" --destination "$work/republished" >/dev/null
 helm push "$work/demo-0.1.0.tgz" "oci://127.0.0.1:$registry_port/charts" --plain-http >/dev/null 2>&1
 
 image1=$(digest demo 1)
 image2=$(digest demo 2)
 chart=$(digest charts/demo 0.1.0)
 [ -n "$image1" ] && [ -n "$image2" ] && [ -n "$chart" ] || { echo "could not read the pushed digests" >&2; exit 1; }
+wait_for "ChartMuseum" curl -fs --cacert "$museum/ca.crt" -u "ivaldi:$(cat "$work/chartmuseum-password")" \
+	"https://127.0.0.1:$chartmuseum_port/index.yaml"
 
 log "Migrating the database"
 wait_for "PostgreSQL" docker exec "$postgres" pg_isready -U ivaldi -d ivaldi
@@ -178,4 +217,11 @@ IVALDI_E2E_API_URL="http://127.0.0.1:$api_port" \
 	IVALDI_E2E_IMAGE_DIGESTS="$image1,$image2" \
 	IVALDI_E2E_AGENT_IMAGE=ivaldi-k8s-agent:e2e \
 	IVALDI_E2E_AGENT_CHART="$root/deploy/helm/ivaldi-k8s-agent" \
+	IVALDI_E2E_CHARTMUSEUM_URL="https://127.0.0.1:$chartmuseum_port" \
+	IVALDI_E2E_CHARTMUSEUM_CLUSTER_URL="https://$chartmuseum:8080" \
+	IVALDI_E2E_CHARTMUSEUM_USERNAME=ivaldi \
+	IVALDI_E2E_CHARTMUSEUM_PASSWORD="$(cat "$work/chartmuseum-password")" \
+	IVALDI_E2E_CHARTMUSEUM_CA_FILE="$museum/ca.crt" \
+	IVALDI_E2E_CHART_ARCHIVE="$work/demo-0.1.0.tgz" \
+	IVALDI_E2E_REPUBLISHED_CHART_ARCHIVE="$work/republished/demo-0.1.0.tgz" \
 	go test -tags e2e -count=1 -v -timeout 15m ./apps/k8s-agent/e2e/

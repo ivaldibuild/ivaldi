@@ -1,7 +1,9 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: demo
+  # Named for the Helm release, so two Applications can deploy it to one
+  # namespace.
+  name: {{ .Release.Name }}
   annotations:
     e2e.ivaldi.build/environment: {{ .Values.environment | quote }}
     e2e.ivaldi.build/greeting: {{ .Values.greeting | quote }}
@@ -10,10 +12,12 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: demo
+      app.kubernetes.io/instance: {{ .Release.Name }}
   template:
     metadata:
       labels:
         app.kubernetes.io/name: demo
+        app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
       containers:
         - name: app

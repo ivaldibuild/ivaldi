@@ -57,6 +57,9 @@ type settings struct {
 	agentImage, agentChartPath string
 	// doppler is set when the test also reads a brokered Doppler store.
 	doppler *doppler
+	// chartMuseum is set when the test also deploys a chart from a Helm
+	// chart repository.
+	chartMuseum *chartMuseum
 }
 
 func load(t *testing.T) settings {
@@ -73,6 +76,7 @@ func load(t *testing.T) settings {
 	}
 	require.Len(t, s.imageDigests, 2, "IVALDI_E2E_IMAGE_DIGESTS names two image digests")
 	s.doppler = loadDoppler(t)
+	s.chartMuseum = loadChartMuseum(t)
 	return s
 }
 
@@ -84,6 +88,8 @@ func load(t *testing.T) settings {
 // With IVALDI_E2E_DOPPLER_* set, each Deployment also reads a secret from a
 // brokered Doppler store, with a token minted for it and revoked after, and,
 // with an identity, from a federated one, with a JWT the control plane signs.
+// With IVALDI_E2E_CHARTMUSEUM_* set, as run.sh sets them, it then deploys a
+// second Application whose chart is in ChartMuseum (deployFromChartRepository).
 //
 // The first Release is deployed again as a rollout: the control plane does
 // not request rollbacks until Variables and Secret Stores land, and without
@@ -120,17 +126,21 @@ func TestDeployAndRollBack(t *testing.T) {
 	}, metav1.CreateOptions{})
 	require.NoError(t, err)
 	repository, tag, _ := strings.Cut(s.agentImage, ":")
-	helm(t, "install", "ivaldi-k8s-agent", s.agentChartPath, "--namespace", agentNamespace,
-		"--set", "controlPlane.url="+s.clusterAPIURL,
+	install := []string{"install", "ivaldi-k8s-agent", s.agentChartPath, "--namespace", agentNamespace,
+		"--set", "controlPlane.url=" + s.clusterAPIURL,
 		"--set", "controlPlane.allowInsecureHTTP=true",
 		"--set", "agent.authentication=bearer",
-		"--set", "execute.namespaces={"+appNamespace+"}",
-		"--set", "secrets.kubernetesNamespaces={"+appNamespace+"}",
-		"--set", "registry.plainHTTPHosts={"+s.registry+"}",
-		"--set", "image.repository="+repository,
-		"--set", "image.tag="+tag,
+		"--set", "execute.namespaces={" + appNamespace + "}",
+		"--set", "secrets.kubernetesNamespaces={" + appNamespace + "}",
+		"--set", "registry.plainHTTPHosts={" + s.registry + "}",
+		"--set", "image.repository=" + repository,
+		"--set", "image.tag=" + tag,
 		"--set", "image.pullPolicy=Never",
-	)
+	}
+	if m := s.chartMuseum; m != nil {
+		install = append(install, m.agentValues(t, ctx, kube)...)
+	}
+	helm(t, install...)
 
 	// A Target in the cluster, which the agent reports it can deploy to.
 	target := cp.call(http.MethodPost, "/v1/environments/"+id(environment)+"/targets", obj{
@@ -311,6 +321,10 @@ func TestDeployAndRollBack(t *testing.T) {
 	// 1.0.0 was healthy here before, so this is a rollback: it replays the
 	// Deployment that last ran it, with the variables that one used.
 	deploy(v1, first, "hello from "+slug, "rollback")
+
+	if s.chartMuseum != nil {
+		deployFromChartRepository(t, cp, kube, s, id(workspace), id(project), id(lifecycle), id(target))
+	}
 }
 
 type running struct{ image, annotation, greeting, secretName string }

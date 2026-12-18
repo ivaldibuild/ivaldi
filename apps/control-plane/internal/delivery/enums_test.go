@@ -35,6 +35,7 @@ func TestSnapshotEnumTagsMatchTheDomain(t *testing.T) {
 	assert.ElementsMatch(t, []Tier{TierDevelopment, TierStaging, TierProduction, TierOther}, toTier(policyTiers))
 	assert.ElementsMatch(t, []string{string(DeploymentRollout), string(DeploymentRedeploy), string(DeploymentRollback)},
 		enumTag(t, DeploymentApprovalSummary{}, "Reason"))
+	assert.ElementsMatch(t, []string{string(RegistryOCI), string(RegistryHelmHTTP)}, enumTag(t, RegistrySnapshot{}, "Kind"))
 	kinds := []string{string(ArtifactContainerImage), string(ArtifactHelmChart), string(ArtifactArchive)}
 	assert.ElementsMatch(t, kinds, enumTag(t, ArtifactSnapshot{}, "ArtifactKind"))
 	assert.ElementsMatch(t, kinds, enumTag(t, BuildSnapshot{}, "ArtifactKind"))
@@ -58,6 +59,7 @@ func TestSnapshotEnumTagsMatchTheDomain(t *testing.T) {
 // refuses a real assignment.
 func TestAssignmentEnumTagsMatchTheDomain(t *testing.T) {
 	assert.ElementsMatch(t, []string{string(DeployerHelm)}, enumTag(t, ApplyAssignment{}, "Deployer"))
+	assert.ElementsMatch(t, []string{string(RegistryHelmHTTP)}, enumTag(t, AssignmentChartRepository{}, "Kind"))
 	assert.ElementsMatch(t, []string{string(DeploymentRollout), string(DeploymentRedeploy), string(DeploymentRollback)},
 		enumTag(t, ApplyAssignment{}, "Reason"))
 	sources := []string{string(VariableSourceProject), string(VariableSourceApplication)}

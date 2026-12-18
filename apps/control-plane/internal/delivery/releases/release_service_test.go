@@ -31,6 +31,69 @@ func report(w *world, b delivery.BuildInput) (*delivery.Build, error) {
 	return w.svc.ReportBuild(ctx, ada, delivery.ReportBuildInput{OrganizationID: org, ApplicationID: w.app.ID(), Build: b})
 }
 
+// chartInRepository moves the world's chart artifact into a Helm chart
+// repository, as charts.example.com/acme/api.
+func (w *world) chartInRepository(t *testing.T) {
+	t.Helper()
+	registry := must(delivery.NewRegistry(delivery.NewRegistryProps{
+		OrganizationID: org, WorkspaceID: ws, DisplayName: "Charts", Kind: delivery.RegistryHelmHTTP, URL: "https://charts.example.com/acme",
+	}, nil))
+	w.registries = map[string]*delivery.Registry{registry.ID(): registry}
+	chart := must(delivery.NewArtifact(delivery.NewArtifactProps{
+		OrganizationID: org, ApplicationID: w.app.ID(), Name: "chart", ArtifactKind: delivery.ArtifactHelmChart,
+		ArtifactName: "charts.example.com/acme/api", RegistryID: new(registry.ID()),
+	}, nil))
+	for i, a := range w.artifacts {
+		if a.Name() == "chart" {
+			w.artifacts[i] = chart
+		}
+	}
+}
+
+// A chart in a Helm chart repository is fetched by version and checked by
+// the SHA-256 of its archive, so its Build must have both, from this report
+// or an earlier one.
+func TestReportBuildOfAChartInAChartRepository(t *testing.T) {
+	chartBuild := func(digest string, version *string) delivery.BuildInput {
+		return delivery.BuildInput{Artifact: "chart", Digest: digest, Details: delivery.BuildDetails{Version: version}}
+	}
+	t.Run("with a version and a sha256 digest", func(t *testing.T) {
+		w := newWorld(t)
+		w.chartInRepository(t)
+		b, err := report(w, chartBuild(digest("a"), new("1.2.3")))
+		require.NoError(t, err)
+		assert.Equal(t, "charts.example.com/acme/api", b.ArtifactName())
+	})
+	t.Run("a version reported earlier is enough", func(t *testing.T) {
+		w := newWorld(t)
+		w.chartInRepository(t)
+		_, err := report(w, chartBuild(digest("a"), new("1.2.3")))
+		require.NoError(t, err)
+		_, err = report(w, chartBuild(digest("a"), nil))
+		require.NoError(t, err)
+	})
+	t.Run("without a version", func(t *testing.T) {
+		w := newWorld(t)
+		w.chartInRepository(t)
+		_, err := report(w, chartBuild(digest("a"), nil))
+		require.ErrorIs(t, err, delivery.ErrInvalid)
+		assert.Contains(t, err.Error(), "has no version")
+		assert.Empty(t, w.builds, "nothing is recorded")
+	})
+	t.Run("with a sha512 digest", func(t *testing.T) {
+		w := newWorld(t)
+		w.chartInRepository(t)
+		_, err := report(w, chartBuild("sha512:"+strings.Repeat("a", 128), new("1.2.3")))
+		require.ErrorIs(t, err, delivery.ErrInvalid)
+		assert.Contains(t, err.Error(), "sha256")
+	})
+	t.Run("a chart in an OCI registry needs no version", func(t *testing.T) {
+		w := newWorld(t)
+		_, err := report(w, chartBuild(digest("a"), nil))
+		require.NoError(t, err)
+	})
+}
+
 func TestReportBuild(t *testing.T) {
 	w := newWorld(t)
 

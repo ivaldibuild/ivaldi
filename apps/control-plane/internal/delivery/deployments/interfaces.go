@@ -25,6 +25,13 @@ type Applications interface {
 	CreatePlacementIfAbsent(ctx context.Context, p *delivery.Placement) (bool, error)
 }
 
+// Registries reads the Registry an artifact is looked up in, which says
+// where the runtime agent fetches its chart. delivery.RegistryRepository
+// provides it.
+type Registries interface {
+	GetRegistry(ctx context.Context, organizationID, registryID string) (*delivery.Registry, error)
+}
+
 type Environments interface {
 	GetEnvironment(ctx context.Context, organizationID, environmentID string) (*delivery.Environment, error)
 }

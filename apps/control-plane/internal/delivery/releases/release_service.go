@@ -37,6 +37,12 @@ type Applications interface {
 	ListPlacements(ctx context.Context, organizationID, applicationID string) ([]*delivery.Placement, error)
 }
 
+// Registries reads the Registry an artifact is looked up in, which says how
+// its Builds are fetched. delivery.RegistryRepository provides it.
+type Registries interface {
+	GetRegistry(ctx context.Context, organizationID, registryID string) (*delivery.Registry, error)
+}
+
 // VariableSnapshots takes the revisions of a Release's variables and reads
 // the current one. delivery.ReleaseVariablesTaker and
 // delivery.ReleaseVariablesRepository provide it.
@@ -90,6 +96,7 @@ type options struct {
 	builds       delivery.BuildRepository
 	releases     delivery.ReleaseRepository
 	applications Applications
+	registries   Registries
 	tags         delivery.TagResolver
 	snapshots    VariableSnapshots
 	variables    CurrentVariables
@@ -110,6 +117,12 @@ func WithReleaseRepo(r delivery.ReleaseRepository) ReleaseServiceOption {
 }
 func WithApplications(a Applications) ReleaseServiceOption {
 	return func(o *options) { o.applications = a }
+}
+
+// WithRegistries reads artifacts' Registries, to check Builds of charts kept
+// in Helm chart repositories.
+func WithRegistries(r Registries) ReleaseServiceOption {
+	return func(o *options) { o.registries = r }
 }
 
 // WithVariableSnapshots snapshots a new Release's variables.
@@ -175,6 +188,7 @@ func NewReleaseService(opts ...ReleaseServiceOption) (delivery.ReleaseService, e
 		{"BuildRepo", o.builds != nil},
 		{"ReleaseRepo", o.releases != nil},
 		{"Applications", o.applications != nil},
+		{"Registries", o.registries != nil},
 		{"TagResolver", o.tags != nil},
 		{"VariableSnapshots", o.snapshots != nil},
 		{"CurrentVariables", o.variables != nil},
@@ -243,12 +257,46 @@ func (s *service) activeArtifacts(ctx context.Context, organizationID, applicati
 
 // recordBuild finds or records the Build an input names, applying its CI
 // details, in the caller's transaction. A report naming another commit for
-// a recorded digest is returned as a conflict too, so it can be audited.
+// a recorded digest is returned as a conflict too, so it can be audited. A
+// chart kept in a Helm chart repository must end up with a version and a
+// sha256 digest, whether this report or an earlier one gave them; otherwise
+// the caller's transaction rolls back what was recorded.
 func (s *service) recordBuild(ctx context.Context, actor identity.Actor, organizationID string, artifacts []*delivery.Artifact, in delivery.BuildInput) (*delivery.Build, *conflict, error) {
 	artifact := findArtifact(artifacts, in.Artifact)
 	if artifact == nil {
 		return nil, nil, delivery.NewErrInvalidInput(fmt.Sprintf("the application has no active artifact named %q", in.Artifact))
 	}
+	b, refused, err := s.recordOrReport(ctx, actor, organizationID, artifact, in)
+	if err != nil {
+		return b, refused, err
+	}
+	if inRepository, err := s.inChartRepository(ctx, artifact); err != nil {
+		return nil, nil, err
+	} else if inRepository {
+		if err := delivery.CheckChartBuild(b); err != nil {
+			return nil, nil, err
+		}
+	}
+	return b, nil, nil
+}
+
+// inChartRepository reports whether the artifact's Builds are kept in a
+// Helm chart repository.
+func (s *service) inChartRepository(ctx context.Context, artifact *delivery.Artifact) (bool, error) {
+	registryID := artifact.RegistryID()
+	if registryID == nil || artifact.ArtifactKind() != delivery.ArtifactHelmChart {
+		return false, nil
+	}
+	registry, err := s.registries.GetRegistry(ctx, artifact.OrganizationID(), *registryID)
+	if err != nil {
+		return false, fmt.Errorf("read registry of artifact %s: %w", artifact.Name(), err)
+	}
+	return registry.Kind() == delivery.RegistryHelmHTTP, nil
+}
+
+// recordOrReport records the Build an input names, or applies the report to
+// the one recorded.
+func (s *service) recordOrReport(ctx context.Context, actor identity.Actor, organizationID string, artifact *delivery.Artifact, in delivery.BuildInput) (*delivery.Build, *conflict, error) {
 	digest, err := s.digestOf(ctx, organizationID, artifact, in)
 	if err != nil {
 		return nil, nil, err

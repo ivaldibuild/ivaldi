@@ -31,7 +31,11 @@ func (s *service) CreateArtifact(ctx context.Context, actor identity.Actor, in d
 			return err
 		}
 		if r := a.RegistryID(); r != nil {
-			if _, err := s.registryFor(ctx, in.OrganizationID, app.WorkspaceID(), *r); err != nil {
+			registry, err := s.registryFor(ctx, in.OrganizationID, app.WorkspaceID(), *r)
+			if err != nil {
+				return err
+			}
+			if err := delivery.CheckArtifactRegistry(a, registry); err != nil {
 				return err
 			}
 		}
@@ -77,6 +81,7 @@ func (s *service) changeArtifact(ctx context.Context, actor identity.Actor, orga
 
 // UpdateArtifact changes an active artifact. Renaming one that a placement
 // applies Releases from is refused, because the placement refers to it by name.
+// A new published name must still suit the artifact's Registry.
 func (s *service) UpdateArtifact(ctx context.Context, actor identity.Actor, organizationID, artifactID string, props delivery.UpdateArtifactProps) (*delivery.Artifact, error) {
 	return s.changeArtifact(ctx, actor, organizationID, artifactID, delivery.EventArtifactUpdated,
 		func(ctx context.Context, a *delivery.Artifact) error {
@@ -85,7 +90,18 @@ func (s *service) UpdateArtifact(ctx context.Context, actor identity.Actor, orga
 					return err
 				}
 			}
-			return a.Update(props)
+			if err := a.Update(props); err != nil {
+				return err
+			}
+			registryID := a.RegistryID()
+			if props.ArtifactName == nil || registryID == nil {
+				return nil
+			}
+			registry, err := s.registries.GetRegistry(ctx, organizationID, *registryID)
+			if err != nil {
+				return err
+			}
+			return delivery.CheckArtifactRegistry(a, registry)
 		})
 }
 
@@ -101,7 +117,11 @@ func (s *service) SetArtifactRegistry(ctx context.Context, actor identity.Actor,
 			if err != nil {
 				return err
 			}
-			if _, err := s.registryFor(ctx, organizationID, app.WorkspaceID(), registryID); err != nil {
+			registry, err := s.registryFor(ctx, organizationID, app.WorkspaceID(), registryID)
+			if err != nil {
+				return err
+			}
+			if err := delivery.CheckArtifactRegistry(a, registry); err != nil {
 				return err
 			}
 			return a.UseRegistry(registryID)

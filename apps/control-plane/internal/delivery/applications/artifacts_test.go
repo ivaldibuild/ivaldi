@@ -218,3 +218,46 @@ func TestArchivedApplicationIsReadOnly(t *testing.T) {
 	assert.ErrorIs(t, err, delivery.ErrArchived)
 	assert.Equal(t, before, w.state)
 }
+
+// A Helm chart repository holds only charts, named for the repository, and
+// the service checks it however an artifact comes to use one.
+func TestArtifactsInAChartRepository(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	l := w.lifecycle(t, wsActive, "l", false)
+	app, _ := w.app(t, prjActive, "api", l)
+	charts := must(delivery.NewRegistry(delivery.NewRegistryProps{
+		OrganizationID: org, WorkspaceID: wsActive, DisplayName: "Charts", Kind: delivery.RegistryHelmHTTP, URL: "https://charts.example.com/acme",
+	}, nil))
+	charts.PullEvents()
+	w.registries[charts.ID()] = charts.Snapshot()
+	create := func(name string, kind delivery.ArtifactKind, published, registryID string) (*delivery.Artifact, error) {
+		return w.svc.CreateArtifact(ctx, ada, delivery.CreateArtifactInput{
+			OrganizationID: org, ApplicationID: app.ID(), Name: name, ArtifactKind: kind, ArtifactName: published, RegistryID: registryID,
+		})
+	}
+
+	chart, err := create("chart", delivery.ArtifactHelmChart, "charts.example.com/acme/api", charts.ID())
+	require.NoError(t, err)
+
+	t.Run("a chart named for another place is refused", func(t *testing.T) {
+		_, err := create("other", delivery.ArtifactHelmChart, "ghcr.io/acme/api", charts.ID())
+		require.ErrorIs(t, err, delivery.ErrInvalid)
+	})
+	t.Run("an image is refused", func(t *testing.T) {
+		_, err := create("image", delivery.ArtifactContainerImage, "charts.example.com/acme/api", charts.ID())
+		require.ErrorIs(t, err, delivery.ErrInvalid)
+	})
+	t.Run("an image cannot be moved into one", func(t *testing.T) {
+		image, err := create("api", delivery.ArtifactContainerImage, "ghcr.io/acme/api", "")
+		require.NoError(t, err)
+		_, err = w.svc.SetArtifactRegistry(ctx, ada, org, image.ID(), charts.ID())
+		require.ErrorIs(t, err, delivery.ErrInvalid)
+		assert.Nil(t, w.artifacts[image.ID()].RegistryID)
+	})
+	t.Run("a chart in one cannot be renamed away from it", func(t *testing.T) {
+		_, err := w.svc.UpdateArtifact(ctx, ada, org, chart.ID(), delivery.UpdateArtifactProps{ArtifactName: new("ghcr.io/acme/api")})
+		require.ErrorIs(t, err, delivery.ErrInvalid)
+		assert.Equal(t, "charts.example.com/acme/api", w.artifacts[chart.ID()].ArtifactName)
+	})
+}

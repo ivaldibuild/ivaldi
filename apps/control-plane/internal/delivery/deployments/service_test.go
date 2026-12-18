@@ -68,6 +68,8 @@ type store struct {
 	snapshotted []string
 	// stores are the Secret Stores, by ID.
 	stores map[string]delivery.SecretStoreRef
+	// registries are the Registries, by ID.
+	registries map[string]*delivery.Registry
 }
 
 func newStore() *store {
@@ -78,6 +80,7 @@ func newStore() *store {
 		builds: map[string]*delivery.Build{}, artifacts: map[string]*delivery.Artifact{},
 		releases:    map[string]*delivery.Release{},
 		deployments: map[string]*delivery.Deployment{},
+		registries:  map[string]*delivery.Registry{},
 	}
 }
 
@@ -93,6 +96,16 @@ func (s *store) WithinTx(ctx context.Context, fn func(context.Context) error) er
 }
 
 type fakeApplications struct{ *store }
+
+type fakeRegistries struct{ *store }
+
+func (f fakeRegistries) GetRegistry(_ context.Context, organizationID, registryID string) (*delivery.Registry, error) {
+	r, ok := f.registries[registryID]
+	if !ok || r.OrganizationID() != organizationID {
+		return nil, delivery.ErrNotFound
+	}
+	return r, nil
+}
 
 func (f fakeApplications) GetApplication(_ context.Context, organizationID, applicationID string) (*delivery.Application, error) {
 	a, ok := f.apps[applicationID]
@@ -597,7 +610,7 @@ func newWorld(t *testing.T) *world {
 	rules := &matchingRule{}
 	opts := []ServiceOption{
 		WithDeploymentRepo(fakeDeployments{s}), WithReleaseRepo(fakeReleases{s}), WithBuildRepo(fakeBuilds{s}),
-		WithApplications(fakeApplications{s}), WithEnvironments(fakeEnvironments{s}), WithTargets(fakeTargets{s}), WithClusters(fakeClusters{s}),
+		WithApplications(fakeApplications{s}), WithRegistries(fakeRegistries{s}), WithEnvironments(fakeEnvironments{s}), WithTargets(fakeTargets{s}), WithClusters(fakeClusters{s}),
 		WithLifecycles(fakeLifecycles{s}), WithVariables(s), WithVariableSnapshots(s), WithSecretStores(s), WithHeartbeatInterval(30 * time.Second), WithCommitHistory(history), WithChanges(recorded), WithApprovals(approvals), WithApprovalRules(rules), WithDeploymentLocks(s), WithAuthorizer(authz), WithTransactor(s),
 		WithOutboxRecorder(outboxLog{s}), WithAuditRecorder(auditLog{s}),
 	}
@@ -846,6 +859,97 @@ func TestRequestDeploymentsChecks(t *testing.T) {
 		})
 		assert.ErrorIs(t, err, delivery.ErrDeploymentInFlight)
 	})
+}
+
+// inChartRepository replaces the world's Release with one whose chart, api,
+// is kept in a Helm chart repository, built at version (none when nil), and
+// has the Cluster's runtime agent report the given chart sources.
+func (w *world) inChartRepository(t *testing.T, version *string, chartSources ...string) *delivery.Release {
+	t.Helper()
+	registry := must(delivery.NewRegistry(delivery.NewRegistryProps{
+		OrganizationID: org, WorkspaceID: w.app.WorkspaceID(), DisplayName: "Charts",
+		Kind: delivery.RegistryHelmHTTP, URL: "https://charts.example.com/acme/",
+	}, nil))
+	w.registries[registry.ID()] = registry
+	chart := must(delivery.NewArtifact(delivery.NewArtifactProps{
+		OrganizationID: org, ApplicationID: appID, Name: "chart", ArtifactKind: delivery.ArtifactHelmChart,
+		ArtifactName: "charts.example.com/acme/api", RegistryID: new(registry.ID()),
+	}, nil))
+	build := must(delivery.NewBuild(delivery.NewBuildProps{
+		OrganizationID: org, ArtifactKind: delivery.ArtifactHelmChart, ArtifactName: chart.ArtifactName(),
+		Digest: "sha256:" + strings.Repeat("b", 64), Provenance: delivery.BuildCIReported,
+		Details: delivery.BuildDetails{Version: version},
+	}, nil))
+	rel := must(delivery.NewRelease(delivery.NewReleaseProps{
+		OrganizationID: org, ApplicationID: appID, ChannelID: w.rel.ChannelID(), Version: "2.0.0",
+		Status: release.StatusPublished,
+		Builds: []delivery.NewReleaseBuildProps{{ArtifactID: chart.ID(), BuildID: build.ID()}},
+	}, nil))
+	w.artifacts = map[string]*delivery.Artifact{chart.ID(): chart}
+	w.builds[build.ID()] = build
+	w.releases[rel.ID()] = rel
+	capabilities := map[string]any{"agent_version": "1.5.0"}
+	if len(chartSources) > 0 {
+		capabilities["chart_sources"] = chartSources
+	}
+	require.NoError(t, w.clusters[clusterID].RecordHeartbeat(agentID, capabilities))
+	return rel
+}
+
+// A chart kept in a Helm chart repository reaches the runtime agent with the
+// repository's address, from its Registry, and the chart and version to find
+// in its index.
+func TestAssignmentFetchesAChartFromAChartRepository(t *testing.T) {
+	w := newWorld(t)
+	rel := w.inChartRepository(t, new("1.2.3"), "oci", "helm_http")
+	_, err := w.svc.RequestDeployments(ctx, ada, delivery.RequestDeploymentsInput{
+		OrganizationID: org, ReleaseID: rel.ID(), TargetIDs: []string{targetID},
+	})
+	require.NoError(t, err)
+
+	items, err := w.svc.ListClusterAssignments(ctx, identity.Actor{PrincipalID: agentID}, org, clusterID)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	definition := items[0].Apply.Definition
+	assert.Equal(t, "charts.example.com/acme/api", definition.PublishedAs)
+	assert.Equal(t, "sha256:"+strings.Repeat("b", 64), definition.Digest)
+	assert.Equal(t, &delivery.AssignmentChartRepository{
+		Kind: delivery.RegistryHelmHTTP, URL: "https://charts.example.com/acme", Chart: "api", Version: "1.2.3",
+	}, definition.ChartRepository)
+}
+
+func TestAssignmentOfAnOCIChartNamesNoRepository(t *testing.T) {
+	w := newWorld(t)
+	d := mustDeployment(org, w.rel.ID(), w.app.ID(), envID, targetID, release.DeploymentApplying)
+	w.deployments[d.ID()] = d
+	items, err := w.svc.ListClusterAssignments(ctx, identity.Actor{PrincipalID: agentID}, org, clusterID)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Nil(t, items[0].Apply.Definition.ChartRepository)
+}
+
+func TestRequestDeploymentsChecksTheChartSource(t *testing.T) {
+	tests := []struct {
+		name         string
+		version      *string
+		chartSources []string
+		wantReason   string
+	}{
+		{"the runtime agent reports no chart sources", new("1.2.3"), nil, "cannot fetch charts from Helm chart repositories"},
+		{"the runtime agent fetches from OCI only", new("1.2.3"), []string{"oci"}, "cannot fetch charts from Helm chart repositories"},
+		{"the chart's Build has no version", nil, []string{"oci", "helm_http"}, "has no version"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newWorld(t)
+			rel := w.inChartRepository(t, tt.version, tt.chartSources...)
+			_, err := w.svc.RequestDeployments(ctx, ada, delivery.RequestDeploymentsInput{
+				OrganizationID: org, ReleaseID: rel.ID(), TargetIDs: []string{targetID},
+			})
+			require.ErrorIs(t, err, delivery.ErrInvalid)
+			assert.Contains(t, err.Error(), tt.wantReason)
+		})
+	}
 }
 
 func TestReportDeployment(t *testing.T) {

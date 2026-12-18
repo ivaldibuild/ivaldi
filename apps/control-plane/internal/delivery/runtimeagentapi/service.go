@@ -273,6 +273,8 @@ type HeartbeatInput struct {
 	SecretStoreKinds  []string
 	// SecretStoreModes are the access modes the runtime agent can open stores in.
 	SecretStoreModes []string
+	// ChartSources are the Registry kinds the runtime agent fetches charts from.
+	ChartSources []string
 	// SecretCredentials name the credentials the runtime agent's operator
 	// configured for secret stores.
 	SecretCredentials []string
@@ -354,6 +356,7 @@ func (s *service) Heartbeat(ctx context.Context, caller identity.Caller, in Hear
 			"deployers":                strings0(in.Deployers),
 			"secret_store_kinds":       strings0(in.SecretStoreKinds),
 			"secret_store_modes":       strings0(in.SecretStoreModes),
+			"chart_sources":            strings0(in.ChartSources),
 			"secret_store_credentials": strings0(in.SecretCredentials),
 		}
 		if err := locked.RecordHeartbeat(caller.Actor.PrincipalID, capabilities); err != nil {

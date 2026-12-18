@@ -116,6 +116,21 @@ func (e AssignmentArtifactKind) Valid() bool {
 	}
 }
 
+// Defines values for AssignmentChartRepositoryKind.
+const (
+	AssignmentChartRepositoryKindHelmHttp AssignmentChartRepositoryKind = "helm_http"
+)
+
+// Valid indicates whether the value is a known member of the AssignmentChartRepositoryKind enum.
+func (e AssignmentChartRepositoryKind) Valid() bool {
+	switch e {
+	case AssignmentChartRepositoryKindHelmHttp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AssignmentSecretDeliverAs.
 const (
 	AssignmentSecretDeliverAsSecret AssignmentSecretDeliverAs = "secret"
@@ -633,16 +648,35 @@ type ArtifactView struct {
 
 // AssignmentArtifact defines model for AssignmentArtifact.
 type AssignmentArtifact struct {
-	ArtifactId   string                 `json:"artifact_id"`
-	ArtifactName string                 `json:"artifact_name"`
-	BuildId      string                 `json:"build_id"`
-	Digest       string                 `json:"digest"`
-	Kind         AssignmentArtifactKind `json:"kind"`
-	PublishedAs  string                 `json:"published_as"`
+	ArtifactId      string                     `json:"artifact_id"`
+	ArtifactName    string                     `json:"artifact_name"`
+	BuildId         string                     `json:"build_id"`
+	ChartRepository *AssignmentChartRepository `json:"chart_repository,omitempty"`
+	Digest          string                     `json:"digest"`
+	Kind            AssignmentArtifactKind     `json:"kind"`
+	PublishedAs     string                     `json:"published_as"`
 }
 
 // AssignmentArtifactKind defines model for AssignmentArtifact.Kind.
 type AssignmentArtifactKind string
+
+// AssignmentChartRepository defines model for AssignmentChartRepository.
+type AssignmentChartRepository struct {
+	// Chart The chart's name in the repository's index
+	Chart string `json:"chart"`
+
+	// Kind The repository's protocol
+	Kind AssignmentChartRepositoryKind `json:"kind"`
+
+	// Url The repository's base address; its index is at <url>/index.yaml
+	Url string `json:"url"`
+
+	// Version The chart version to fetch
+	Version string `json:"version"`
+}
+
+// AssignmentChartRepositoryKind The repository's protocol
+type AssignmentChartRepositoryKind string
 
 // AssignmentImage defines model for AssignmentImage.
 type AssignmentImage struct {
@@ -883,6 +917,9 @@ type HeartbeatRequestBody struct {
 
 	// AgentVersion The runtime agent's version
 	AgentVersion string `json:"agent_version"`
+
+	// ChartSources Where the runtime agent can fetch charts from, as Registry kinds: oci, helm_http. A runtime agent that reports none fetches from OCI registries only
+	ChartSources *[]string `json:"chart_sources,omitempty"`
 
 	// Deployers The deployers the runtime agent has, such as helm
 	Deployers *[]string `json:"deployers,omitempty"`

@@ -15,6 +15,7 @@ type HeartbeatRequest struct {
 		Deployers         []string                 `json:"deployers,omitempty" required:"false" doc:"The deployers the runtime agent has, such as helm"`
 		SecretStoreKinds  []string                 `json:"secret_store_kinds,omitempty" required:"false" doc:"The secret-store kinds the runtime agent can read"`
 		SecretStoreModes  []string                 `json:"secret_store_modes,omitempty" required:"false" maxItems:"10" doc:"The access modes the runtime agent can open secret stores in: runtime_agent, federated, brokered. A runtime agent that reports none opens stores in runtime_agent mode only"`
+		ChartSources      []string                 `json:"chart_sources,omitempty" required:"false" maxItems:"10" doc:"Where the runtime agent can fetch charts from, as Registry kinds: oci, helm_http. A runtime agent that reports none fetches from OCI registries only"`
 		SecretCredentials []string                 `json:"secret_store_credentials,omitempty" required:"false" doc:"The names of the credentials the runtime agent's operator configured for secret stores, never their values"`
 		Targets           []TargetHeartbeatRequest `json:"targets,omitempty" required:"false" doc:"What the runtime agent can do in each Target's namespace"`
 	}
@@ -35,6 +36,7 @@ func (r *HeartbeatRequest) input() HeartbeatInput {
 		Deployers:         r.Body.Deployers,
 		SecretStoreKinds:  r.Body.SecretStoreKinds,
 		SecretStoreModes:  r.Body.SecretStoreModes,
+		ChartSources:      r.Body.ChartSources,
 		SecretCredentials: r.Body.SecretCredentials,
 	}
 	for _, target := range r.Body.Targets {

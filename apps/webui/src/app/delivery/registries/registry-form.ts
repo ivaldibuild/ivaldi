@@ -5,11 +5,16 @@ import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
-import { Registry, RegistryKind } from '../../api/models';
+import { Environment, Registry, RegistryKind, RuntimeAgentChartSources } from '../../api/models';
 import { RequestStatus } from '../../shared/request-status';
 import { WorkspaceContext } from '../workspace-context';
 import { RegistriesApi } from './registries-api';
-import { registryKindLabel, registryKinds } from './registry-kinds';
+import {
+  chartSourceWarnings,
+  chartSourceWarningText,
+  registryKindLabel,
+  registryKinds,
+} from './registry-kinds';
 
 /**
  * Adds a Registry, or renames one or moves it to a new address. A Registry's kind never changes:
@@ -88,6 +93,17 @@ import { registryKindLabel, registryKinds } from './registry-kinds';
           <hlm-field-error forceShow>{{ registry.url().errors()[0].message }}</hlm-field-error>
         }
       </div>
+      @if (warnings().length > 0) {
+        <div hlmAlert role="note" class="md:col-span-2">
+          <h3 hlmAlertTitle>Some runtime agents couldn't fetch from it</h3>
+          <ul hlmAlertDescription class="list-disc pl-5">
+            @for (warning of warnings(); track warning) {
+              <li>{{ warning }}</li>
+            }
+          </ul>
+          <p hlmAlertDescription>It can still be added.</p>
+        </div>
+      }
       @if (existing()?.kind === 'helm_http') {
         <p class="text-sm md:col-span-2" role="note">
           Moving a chart repository changes where every Release's chart is fetched from, the older
@@ -114,6 +130,9 @@ export class RegistryForm {
 
   /** The Registry to change; a new one is added without it. */
   readonly existing = input<Registry | null>(null);
+  /** Where the runtime agents serving the Workspace fetch charts from, to warn about a new kind. */
+  readonly runtimeAgents = input<RuntimeAgentChartSources[]>([]);
+  readonly environments = input<Environment[]>([]);
   readonly saved = output<Registry>();
   readonly cancelled = output<void>();
 
@@ -139,6 +158,20 @@ export class RegistryForm {
   });
   protected readonly kind = computed(
     () => registryKinds.find((k) => k.value === this.model().kind) ?? registryKinds[0],
+  );
+  /**
+   * The Clusters whose runtime agents couldn't fetch from the Registry being added. A Registry
+   * being changed keeps its kind, and the page already warns about it.
+   */
+  protected readonly warnings = computed(() =>
+    this.existing()
+      ? []
+      : chartSourceWarnings(this.model().kind, this.runtimeAgents()).map((w) =>
+          chartSourceWarningText(
+            w,
+            (id) => this.environments().find((e) => e.id === id)?.display_name ?? id,
+          ),
+        ),
   );
   /** Ids are per form, since one Registry's form can be open beside the add form. */
   protected readonly ids = computed(() => {

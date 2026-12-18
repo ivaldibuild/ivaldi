@@ -1,6 +1,6 @@
 import { inject, Service } from '@angular/core';
 import { ApiClient } from '../../api/api-client';
-import { Registry, RegistryKind } from '../../api/models';
+import { Registry, RegistryKind, RuntimeAgentChartSources } from '../../api/models';
 
 /** The Workspace's Registries: where its artifacts' Builds are published. */
 @Service()
@@ -10,6 +10,11 @@ export class RegistriesApi {
   list(workspaceId: string, includeArchived = false): Promise<Registry[]> {
     const query = includeArchived ? '?include_archived=true' : '';
     return this.api.list(`/workspaces/${workspaceId}/registries${query}`);
+  }
+
+  /** Where the runtime agents of the Clusters serving the Workspace's Environments fetch charts from. */
+  runtimeAgents(workspaceId: string): Promise<RuntimeAgentChartSources[]> {
+    return this.api.get(`/workspaces/${workspaceId}/registries/runtime-agents`);
   }
 
   create(

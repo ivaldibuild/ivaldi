@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Registry, RegistryKind } from '../../api/models';
+import { Registry, RegistryKind, RuntimeAgentChartSources } from '../../api/models';
 import { PermissionsApi } from '../../api/permissions-api';
+import { DeliveryApi } from '../delivery-api';
 import { WorkspaceContext } from '../workspace-context';
 import { RegistriesApi } from './registries-api';
 import { RegistriesPage } from './registries-page';
@@ -23,6 +24,15 @@ const registry = (changes: Partial<Registry>): Registry => ({
   ...changes,
 });
 
+const agent = (changes: Partial<RuntimeAgentChartSources>): RuntimeAgentChartSources => ({
+  cluster_id: 'cls_prod',
+  display_name: 'prod-eu',
+  environment_ids: ['env_prod'],
+  last_reported_at: '2026-12-18T10:00:00Z',
+  chart_sources: ['oci', 'helm_http'],
+  ...changes,
+});
+
 describe('RegistriesPage', () => {
   let created: {
     workspaceId: string;
@@ -34,6 +44,7 @@ describe('RegistriesPage', () => {
 
   async function render(
     granted = ['registry.manage'],
+    agents: RuntimeAgentChartSources[] = [],
   ): Promise<{ fixture: ComponentFixture<RegistriesPage>; el: HTMLElement }> {
     created = [];
     updated = [];
@@ -64,6 +75,7 @@ describe('RegistriesPage', () => {
                   deleted_at: '2026-12-10T10:00:00Z',
                 }),
               ]),
+            runtimeAgents: () => Promise.resolve(agents),
             create: (workspaceId: string, fields: never) => {
               created.push({ workspaceId, fields });
               return Promise.resolve(registry({}));
@@ -83,6 +95,16 @@ describe('RegistriesPage', () => {
           },
         },
         { provide: PermissionsApi, useValue: { granted: () => Promise.resolve(new Set(granted)) } },
+        {
+          provide: DeliveryApi,
+          useValue: {
+            environments: () =>
+              Promise.resolve([
+                { id: 'env_prod', display_name: 'Production' },
+                { id: 'env_dev', display_name: 'Development' },
+              ]),
+          },
+        },
         {
           provide: WorkspaceContext,
           useValue: { current: signal({ id: 'wsp_1', display_name: 'Platform' }) },
@@ -117,8 +139,11 @@ describe('RegistriesPage', () => {
     field.dispatchEvent(new Event('change'));
   }
 
+  // The Registries, not the warnings listed inside them.
   const items = (el: HTMLElement) =>
-    [...el.querySelectorAll('li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
+    [...el.querySelectorAll('li')]
+      .filter((li) => !li.parentElement?.closest('li'))
+      .map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
 
   it('says what each Registry is, and how charts in a chart repository are named', async () => {
     const { el } = await render();
@@ -210,6 +235,57 @@ describe('RegistriesPage', () => {
     button(el, 'Restore Old museum').click();
     await settle(fixture);
     expect(restored).toEqual(['reg_old']);
+  });
+
+  it("warns about chart repositories the serving Clusters' runtime agents can't fetch from", async () => {
+    const { el } = await render(
+      ['registry.manage'],
+      [
+        agent({}),
+        agent({
+          cluster_id: 'cls_old',
+          display_name: 'old-cluster',
+          environment_ids: ['env_dev', 'env_prod'],
+          chart_sources: ['oci'],
+        }),
+        agent({
+          cluster_id: 'cls_new',
+          display_name: 'new-cluster',
+          environment_ids: ['env_dev'],
+          last_reported_at: null,
+          chart_sources: ['oci'],
+        }),
+      ],
+    );
+    const [ghcr, charts, old] = items(el);
+    expect(ghcr).not.toContain('runtime agents');
+    expect(charts).toContain("Some runtime agents can't fetch from it");
+    expect(charts).toContain(
+      "old-cluster: Deployments to Development and Production of a chart kept here are refused, because its runtime agent can't fetch charts from Helm chart repositories. Upgrade ivaldi-k8s-agent there.",
+    );
+    expect(charts).toContain(
+      "new-cluster: Deployments to Development of a chart kept here are refused, because its runtime agent hasn't reported yet.",
+    );
+    expect(charts).not.toContain('prod-eu');
+    // An archived Registry still serves the artifacts in it.
+    expect(old).toContain('old-cluster');
+  });
+
+  it('warns before adding a chart repository a runtime agent cannot fetch from', async () => {
+    const { fixture, el } = await render(
+      ['registry.manage'],
+      [agent({ display_name: 'old-cluster', chart_sources: ['oci'] })],
+    );
+    button(el, 'Add registry').click();
+    fixture.detectChanges();
+    const form = () => el.querySelector('#registry-new-name')!.closest('form')!;
+    expect(form().textContent).not.toContain('old-cluster');
+    set(el, '#registry-new-kind', 'helm_http');
+    fixture.detectChanges();
+    expect(form().querySelector('[role="note"]')?.textContent).toContain(
+      'old-cluster: Deployments to Production of a chart kept here are refused',
+    );
+    expect(form().textContent).toContain('It can still be added.');
   });
 
   it('offers no changes to someone who cannot manage Registries', async () => {

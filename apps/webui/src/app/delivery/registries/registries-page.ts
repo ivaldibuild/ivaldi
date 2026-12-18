@@ -6,14 +6,20 @@ import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { ApiError } from '../../api/api-client';
-import { Registry } from '../../api/models';
+import { Environment, Registry, RuntimeAgentChartSources } from '../../api/models';
 import { PermissionsApi } from '../../api/permissions-api';
 import { RequestStatus } from '../../shared/request-status';
+import { DeliveryApi } from '../delivery-api';
 import { PageHeader } from '../page-header';
 import { WorkspaceContext } from '../workspace-context';
 import { RegistriesApi } from './registries-api';
 import { RegistryForm } from './registry-form';
-import { chartNamePrefix, registryKindLabel } from './registry-kinds';
+import {
+  chartNamePrefix,
+  chartSourceWarnings,
+  chartSourceWarningText,
+  registryKindLabel,
+} from './registry-kinds';
 
 /**
  * The Workspace's Registries: where its artifacts' Builds are published, an OCI registry or a
@@ -36,30 +42,45 @@ import { chartNamePrefix, registryKindLabel } from './registry-kinds';
 })
 export class RegistriesPage {
   private readonly api = inject(RegistriesApi);
+  private readonly delivery = inject(DeliveryApi);
   private readonly permissions = inject(PermissionsApi);
   protected readonly context = inject(WorkspaceContext);
 
   protected readonly data = resource({
     params: () => this.context.current()?.id,
     loader: async ({ params: workspaceId }) => {
-      const [registries, granted] = await Promise.all([
+      const [registries, granted, agents, environments] = await Promise.all([
         this.api.list(workspaceId, true),
         this.permissions.granted(workspaceId, ['registry.manage']).catch(() => new Set()),
+        // Only warnings depend on these, so the Registries still show without them.
+        this.api.runtimeAgents(workspaceId).catch((): RuntimeAgentChartSources[] => []),
+        this.delivery.environments(workspaceId).catch((): Environment[] => []),
       ]);
-      return { registries, canManage: granted.has('registry.manage') };
+      return { registries, agents, environments, canManage: granted.has('registry.manage') };
     },
   });
 
   private readonly loaded = computed(() => (this.data.hasValue() ? this.data.value() : undefined));
   protected readonly canManage = computed(() => this.loaded()?.canManage ?? false);
+  /** Where the runtime agents serving the Workspace fetch charts from. */
+  protected readonly agents = computed(() => this.loaded()?.agents ?? []);
+  protected readonly environments = computed(() => this.loaded()?.environments ?? []);
   protected readonly registries = computed(() =>
     (this.loaded()?.registries ?? []).map((registry) => ({
       registry,
       kind: registryKindLabel(registry.kind),
       archived: registry.deleted_at !== null,
       chartNames: registry.kind === 'helm_http' ? chartNamePrefix(registry.url) + '<chart>' : null,
+      // An archived Registry still serves the artifacts that use it, so it keeps its warnings.
+      warnings: chartSourceWarnings(registry.kind, this.agents()).map((w) =>
+        chartSourceWarningText(w, (id) => this.environmentName(id)),
+      ),
     })),
   );
+
+  private environmentName(id: string): string {
+    return this.environments().find((e) => e.id === id)?.display_name ?? id;
+  }
 
   protected readonly failure = computed(() => {
     const error = this.data.error();

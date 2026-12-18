@@ -231,6 +231,7 @@ func (a *app) wireDelivery(runners config.Runners, logger logging.Logger) error 
 	regs, err := registries.NewRegistryService(
 		registries.WithRegistryRepo(registryRepo),
 		registries.WithWorkspaces(workspaces),
+		registries.WithServingClusters(clusterRepo),
 		registries.WithAuthorizer(a.authz),
 		registries.WithTransactor(a.tx),
 		registries.WithOutboxRecorder(a.outbox),

@@ -28,7 +28,12 @@
     </p>
   } @else {
     @if (adding()) {
-      <app-registry-form (saved)="saved()" (cancelled)="adding.set(false)" />
+      <app-registry-form
+        [runtimeAgents]="agents()"
+        [environments]="environments()"
+        (saved)="saved()"
+        (cancelled)="adding.set(false)"
+      />
     }
     @if (archiveStatus.error(); as message) {
       @if (confirming() === null) {
@@ -101,6 +106,16 @@
                 </div>
               }
             </div>
+            @if (item.warnings.length > 0) {
+              <div hlmAlert role="note">
+                <h3 hlmAlertTitle>Some runtime agents can't fetch from it</h3>
+                <ul hlmAlertDescription class="list-disc pl-5">
+                  @for (warning of item.warnings; track warning) {
+                    <li>{{ warning }}</li>
+                  }
+                </ul>
+              </div>
+            }
             @if (editing() === item.registry.id) {
               <app-registry-form
                 [existing]="item.registry"

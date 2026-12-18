@@ -128,3 +128,10 @@ func (a *authorized) RestoreRegistry(ctx context.Context, actor identity.Actor, 
 	}
 	return a.next.RestoreRegistry(ctx, actor, organizationID, registryID)
 }
+
+func (a *authorized) ListRuntimeAgents(ctx context.Context, actor identity.Actor, organizationID, workspaceID string) ([]delivery.RuntimeAgentChartSources, error) {
+	if err := a.read(ctx, actor, organizationID, workspaceID, delivery.ActionRegistryListRuntimeAgents); err != nil {
+		return nil, err
+	}
+	return a.next.ListRuntimeAgents(ctx, actor, organizationID, workspaceID)
+}

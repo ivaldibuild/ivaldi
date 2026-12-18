@@ -147,6 +147,10 @@ func TestOperationsAreAuthorizedOnTheWorkspace(t *testing.T) {
 			_, err := w.svc.RestoreRegistry(ctx, ada, org, r.ID())
 			return err
 		}, delivery.PermissionRegistryManage, delivery.ActionRegistryRestore, nil},
+		{"list runtime agents", func() error {
+			_, err := w.svc.ListRuntimeAgents(ctx, ada, org, wsActive)
+			return err
+		}, delivery.PermissionRegistryRead, delivery.ActionRegistryListRuntimeAgents, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -402,4 +406,43 @@ func TestRegistryEventsGoToTheOutbox(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{delivery.EventRegistryCreated, delivery.EventRegistryArchived, delivery.EventRegistryRestored}, w.auditTypes())
 	})
+}
+
+// The runtime agents serving a Workspace say where they fetch charts from,
+// as the deploy plan's chart_source_supported check reads it.
+func TestListRuntimeAgents(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	cluster := func(slug, agent string, capabilities map[string]any) *delivery.Cluster {
+		c := must(delivery.NewCluster(delivery.NewClusterProps{
+			OrganizationID: org, Slug: slug, DisplayName: slug, Runtime: delivery.RuntimeKubernetes, RuntimeAgentPrincipalID: &agent,
+		}, nil))
+		if capabilities != nil {
+			require.NoError(t, c.RecordHeartbeat(agent, capabilities))
+		}
+		return c
+	}
+	current := cluster("current", "prn_current", map[string]any{"chart_sources": []any{"oci", "helm_http"}})
+	older := cluster("older", "prn_older", map[string]any{"agent_version": "0.9.0"})
+	waiting := cluster("waiting", "prn_waiting", nil)
+	w.serving[wsActive] = []delivery.ServingCluster{
+		{Cluster: current, EnvironmentIDs: []string{"env_prod"}},
+		{Cluster: older, EnvironmentIDs: []string{"env_dev", "env_prod"}},
+		{Cluster: waiting, EnvironmentIDs: []string{"env_dev"}},
+	}
+
+	got, err := w.svc.ListRuntimeAgents(ctx, ada, org, wsActive)
+
+	require.NoError(t, err)
+	assert.Equal(t, []delivery.RuntimeAgentChartSources{
+		{ClusterID: current.ID(), DisplayName: "current", EnvironmentIDs: []string{"env_prod"}, LastReportedAt: current.LastReportedAt(), ChartSources: []string{"oci", "helm_http"}},
+		{ClusterID: older.ID(), DisplayName: "older", EnvironmentIDs: []string{"env_dev", "env_prod"}, LastReportedAt: older.LastReportedAt(), ChartSources: []string{"oci"}},
+		{ClusterID: waiting.ID(), DisplayName: "waiting", EnvironmentIDs: []string{"env_dev"}, ChartSources: []string{"oci"}},
+	}, got)
+	assert.NotNil(t, got[1].LastReportedAt, "an older runtime agent has reported, but named no chart sources")
+
+	none, err := w.svc.ListRuntimeAgents(ctx, ada, org, wsOther)
+	require.NoError(t, err)
+	assert.Empty(t, none, "a Workspace no Cluster serves")
+	assert.NotNil(t, none, "an empty list, never null")
 }

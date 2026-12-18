@@ -70,6 +70,7 @@ export type SecretStoreMode = SecretStore['access']['mode'];
 export type SecretStoreMethod = NonNullable<SecretStore['access']['method']>;
 /** What a runtime agent serving a Workspace's Environments last reported it can open Secret Stores with. */
 export type RuntimeAgentSecrets = Schemas['RuntimeAgentSecrets'];
+export type RuntimeAgentChartSources = Schemas['RuntimeAgentChartSources'];
 export type MintingCredential = Schemas['MintingCredentialBody'];
 /** Where a secret variable's value is kept: never the secret itself. */
 export type SecretReference = Schemas['SecretReference'];

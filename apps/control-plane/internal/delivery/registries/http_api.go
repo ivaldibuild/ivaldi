@@ -28,6 +28,8 @@ var bearer = []map[string][]string{{api.BearerAuth: {}}}
 func (c *RegistryController) RegisterRoutes(h huma.API) {
 	register(h, "create-registry", http.MethodPost, "/workspaces/{workspace_id}/registries", "Create a Registry in a Workspace", http.StatusCreated, c.CreateRegistry)
 	register(h, "list-registries", http.MethodGet, "/workspaces/{workspace_id}/registries", "List a Workspace's Registries", 0, c.ListRegistries)
+	register(h, "list-registry-runtime-agents", http.MethodGet, "/workspaces/{workspace_id}/registries/runtime-agents",
+		"List where the runtime agents serving a Workspace's Environments can fetch charts from", 0, c.ListRuntimeAgents)
 	register(h, "get-registry", http.MethodGet, "/registries/{registry_id}", "Get a Registry", 0, c.GetRegistry)
 	register(h, "update-registry", http.MethodPatch, "/registries/{registry_id}", "Change a Registry", 0, c.UpdateRegistry)
 	register(h, "set-registry-credential", http.MethodPut, "/registries/{registry_id}/credential", "Set or clear the credential a Registry's lookups use", 0, c.SetRegistryCredential)
@@ -87,6 +89,18 @@ func (c *RegistryController) ListRegistries(ctx context.Context, req *ListRegist
 	out := &RegistryListResponse{}
 	out.Body = api.SuccessResponse(nil, snapshots(page, (*delivery.Registry).Snapshot))
 	return out, nil
+}
+
+func (c *RegistryController) ListRuntimeAgents(ctx context.Context, req *ListRuntimeAgentsRequest) (*RuntimeAgentListResponse, error) {
+	who, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	agents, err := c.service.ListRuntimeAgents(ctx, who.Actor, who.OrganizationID, req.WorkspaceID)
+	if err != nil {
+		return nil, httpError(ctx, err)
+	}
+	return &RuntimeAgentListResponse{Body: api.SuccessResponse(nil, agents)}, nil
 }
 
 func (c *RegistryController) GetRegistry(ctx context.Context, req *RegistryRequest) (*RegistryResponse, error) {

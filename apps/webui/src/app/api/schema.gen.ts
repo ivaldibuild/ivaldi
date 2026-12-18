@@ -2661,6 +2661,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/workspaces/{workspace_id}/registries/runtime-agents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List where the runtime agents serving a Workspace's Environments can fetch charts from */
+    get: operations['list-registry-runtime-agents'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/workspaces/{workspace_id}/restore': {
     parameters: {
       query?: never;
@@ -5112,6 +5129,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseListRuntimeAgentChartSources: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseListRuntimeAgentChartSources.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['RuntimeAgentChartSources'][];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseListRuntimeAgentSecrets: {
       /**
        * Format: uri
@@ -6073,6 +6104,19 @@ export interface components {
     RunsOnTeam: {
       display_name: string;
       id: string;
+    };
+    RuntimeAgentChartSources: {
+      /** @description Where the runtime agent can fetch charts from: oci for OCI registries, helm_http for Helm chart repositories; oci alone when it reported none */
+      chart_sources: string[];
+      cluster_id: string;
+      display_name: string;
+      /** @description The Workspace's Environments the Cluster has active Targets in */
+      environment_ids: string[];
+      /**
+       * Format: date-time
+       * @description When the runtime agent last reported; null until it has
+       */
+      last_reported_at: string | null;
     };
     RuntimeAgentFailure: {
       /** Format: date-time */
@@ -13689,6 +13733,38 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseRegistrySnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'list-registry-runtime-agents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Workspace whose Environments the runtime agents serve */
+        workspace_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseListRuntimeAgentChartSources'];
         };
       };
       /** @description Error */

@@ -48,7 +48,7 @@ func (d *deployer) fetchOCI(ctx context.Context, artifact deploy.Artifact) (*cha
 		registry.ClientOptCredentialsFile(filepath.Join(os.TempDir(), "ivaldi-helm-registry.json")),
 		// Helm pulls with context.Background; the bound transport makes a
 		// stalled registry give up when the apply does.
-		registry.ClientOptHTTPClient(&http.Client{Transport: bind(ctx, registry.NewTransport(false))}),
+		registry.ClientOptHTTPClient(&http.Client{Transport: bind(ctx, d.registryTransport())}),
 	}
 	host := registryHost(artifact.Repository)
 	if slices.Contains(d.cfg.PlainHTTPRegistries, host) {
@@ -74,6 +74,17 @@ func (d *deployer) fetchOCI(ctx context.Context, artifact deploy.Artifact) (*cha
 		return nil, &deploy.Failure{Reason: fmt.Sprintf("chart %s is not a valid chart", artifact.Ref()), Err: err}
 	}
 	return loaded, nil
+}
+
+// registryTransport is Helm's retrying registry transport over the
+// deployer's chart transport, so a registry is verified with the same CAs as
+// a chart repository.
+func (d *deployer) registryTransport() http.RoundTripper {
+	transport := registry.NewTransport(false)
+	if d.chartTransport != nil {
+		transport.Base = d.chartTransport
+	}
+	return transport
 }
 
 // registryCredentials reads the docker-config pull Secret in the agent's

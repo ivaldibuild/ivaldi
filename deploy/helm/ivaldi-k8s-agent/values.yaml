@@ -93,6 +93,15 @@ registry:
   # -- Registry hosts, such as registry:5000, to pull charts from over
   # plain HTTP. For local development only.
   plainHTTPHosts: []
+  caBundle:
+    # -- A ConfigMap in the release namespace holding the PEM CA bundle
+    # that verifies registries and chart repositories with a private CA,
+    # such as a self-hosted ChartMuseum. The agent trusts it as well as the
+    # system's CAs, and reads it at start, so restart the agent after
+    # changing it.
+    configMap: ""
+    # -- The ConfigMap's key that holds the bundle.
+    key: ca.crt
 
 # -- How many Deployments the agent applies at once.
 maxConcurrentApplies: 4

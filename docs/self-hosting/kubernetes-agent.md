@@ -36,6 +36,15 @@ and install with `--set image.repository=registry.example.com/ivaldi-k8s-agent`.
 
 The runtime agent pulls charts over HTTPS. For local development against a registry without TLS, such as `registry:2` beside a kind cluster, name its host in `registry.plainHTTPHosts` (for example `--set 'registry.plainHTTPHosts={registry:5000}'`). Nothing else uses plain HTTP, and the nodes pull images through their own container runtime's registry configuration.
 
+A registry or Helm chart repository with a private CA, such as a self-hosted ChartMuseum, needs that CA. Put the PEM bundle in a ConfigMap in the runtime agent's namespace and name it in `registry.caBundle`:
+
+```sh
+kubectl -n ivaldi-system create configmap chart-repository-ca --from-file=ca.crt=./ca.pem
+helm upgrade ivaldi-k8s-agent … --set registry.caBundle.configMap=chart-repository-ca
+```
+
+`registry.caBundle.key` names another key when the bundle is not under `ca.crt`. The runtime agent trusts these CAs as well as the system's, for OCI registries and chart repositories alike, and reads them when it starts, so restart it (`kubectl -n ivaldi-system rollout restart deployment/ivaldi-k8s-agent`) after changing the ConfigMap. Credentials for a chart repository go in the pull Secret (`registry.pullSecret`) under its host, as for an OCI registry: `kubectl create secret docker-registry … --docker-server=charts.example.com --docker-username=… --docker-password=…`.
+
 ## For a fork: package settings
 
 A new ghcr.io package is private and unlinked. After the first publish, once, by hand, in the organization's package settings:

@@ -223,6 +223,7 @@ Flags, with environment variables of the same name prefixed `IVALDI_`, and chart
 | `--vault-token-file` | `/var/run/secrets/ivaldi-vault/token` | The token projected for Vault's audience, for a `vault` store in `runtime_agent` mode |
 | `--infisical-token-file` | `/var/run/secrets/ivaldi-infisical/token` | The token projected for Infisical's audience, for an `infisical` store with `kubernetes` auth; mounted by the chart's `secrets.infisical.kubernetesAuth` |
 | `--plain-http-registries` | none | Registry and chart repository hosts, such as `registry:5000`, to fetch charts from over plain HTTP; for local development (`registry.plainHTTPHosts`) |
+| `--registry-ca-file` | none | A PEM CA bundle that registries and chart repositories are verified with, as well as the system's CAs; read at start (`registry.caBundle`) |
 | `--max-concurrent-applies` | `4` | |
 | `--health-address` | `:8080` | Liveness and readiness |
 | `--lease-name` | `ivaldi-k8s-agent` | The Lease in the runtime agent's namespace |

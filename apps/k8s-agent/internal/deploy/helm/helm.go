@@ -67,6 +67,10 @@ type Config struct {
 	// PlainHTTPRegistries are registry hosts charts are pulled from over
 	// plain HTTP rather than HTTPS.
 	PlainHTTPRegistries []string
+	// CAFile is a PEM bundle of CAs that registries and chart repositories
+	// may be verified with, besides the system's; empty means the system's
+	// alone.
+	CAFile string
 	// Timeout bounds one apply, and is how old a pending revision left by
 	// someone else must be before it is treated as abandoned.
 	Timeout time.Duration
@@ -88,7 +92,11 @@ func New(cfg Config) (deploy.Deployer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("kubernetes discovery: %w", err)
 	}
-	d := &deployer{cfg: cfg, mapper: mapper, now: time.Now}
+	transport, err := newChartTransport(cfg.CAFile)
+	if err != nil {
+		return nil, err
+	}
+	d := &deployer{cfg: cfg, mapper: mapper, now: time.Now, chartTransport: transport}
 	d.configure = func(namespace string, restConfig *rest.Config) (*action.Configuration, error) {
 		c := action.NewConfiguration(action.ConfigurationSetLogger(cfg.Logger.Handler()))
 		if err := c.Init(newRESTGetter(restConfig, disc, mapper, namespace), namespace, "secret"); err != nil {
@@ -108,8 +116,8 @@ type deployer struct {
 	// Kubernetes requests go through restConfig.
 	configure func(namespace string, restConfig *rest.Config) (*action.Configuration, error)
 	load      func(ctx context.Context, artifact deploy.Artifact) (*chart.Chart, error)
-	// chartTransport fetches from chart repositories; nil means
-	// http.DefaultTransport.
+	// chartTransport fetches charts from registries and chart
+	// repositories; nil means http.DefaultTransport.
 	chartTransport http.RoundTripper
 	// maxChartDownload bounds each file fetched from a chart repository;
 	// zero means defaultMaxChartDownload.

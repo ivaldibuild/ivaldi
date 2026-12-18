@@ -58,7 +58,10 @@ type Config struct {
 	RegistryPullSecret string
 	// PlainHTTPRegistries are registry hosts, such as registry:5000, that
 	// charts are pulled from over plain HTTP; for local development only.
-	PlainHTTPRegistries  []string
+	PlainHTTPRegistries []string
+	// RegistryCAFile is a PEM bundle of CAs, besides the system's, that
+	// registries and chart repositories are verified with.
+	RegistryCAFile       string
 	MaxConcurrentApplies int
 	// FingerprintSecret holds the key secret fingerprints are made with.
 	FingerprintSecret string
@@ -104,6 +107,8 @@ func (c *Config) bind(flags *pflag.FlagSet) {
 		"Docker-config Secret in the agent's namespace with credentials for pulling charts")
 	flags.StringSliceVar(&c.PlainHTTPRegistries, "plain-http-registries", nil,
 		"Registry hosts, such as registry:5000, to pull charts from over plain HTTP; for local development only")
+	flags.StringVar(&c.RegistryCAFile, "registry-ca-file", "",
+		"CA bundle, besides the system's, that verifies registries and chart repositories charts are fetched from, when they use a private CA")
 	flags.StringVar(&c.FingerprintSecret, "fingerprint-secret", "ivaldi-fingerprint-key",
 		"Secret in the agent's namespace holding the key secret fingerprints are made with")
 	flags.StringSliceVar(&c.SecretAddresses, "secret-addresses", nil,

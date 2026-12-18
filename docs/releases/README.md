@@ -8,7 +8,7 @@ Each component is released on its own schedule, from its own tag, by one workflo
 | `ivaldi-k8s-agent/vX.Y.Z` | `ghcr.io/ivaldibuild/ivaldi-k8s-agent:X.Y.Z` and `oci://ghcr.io/ivaldibuild/charts/ivaldi-k8s-agent:X.Y.Z` | `apps/k8s-agent`, `deploy/helm/ivaldi-k8s-agent`, `pkg` |
 | `ivaldictl/vX.Y.Z` | `ivaldictl` archives for linux, darwin, and windows on amd64 and arm64, with `checksums.txt` | `apps/cli`, `pkg`, `api/openapi.json` |
 
-The web app has no tag of its own: it ships inside the control plane's image ([ADR 0016](../adr/0016-control-plane-serves-the-web-app.md)). Neither chart has a tag of its own: each chart's version and `appVersion` are its image's, and it is published after the image.
+Both images are built for `linux/amd64` and `linux/arm64`, and **Release** refuses to promote one that lacks either. The web app has no tag of its own: it ships inside the control plane's image ([ADR 0016](../adr/0016-control-plane-serves-the-web-app.md)). Neither chart has a tag of its own: each chart's version and `appVersion` are its image's, and it is published after the image.
 
 ## Versions
 

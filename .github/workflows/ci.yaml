@@ -475,6 +475,10 @@ jobs:
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
+          # Clusters and hosts run on either architecture, and a release
+          # promotes this index as it is, so both are built for every commit.
+          # The Dockerfiles cross-compile, so arm64 needs no emulation.
+          platforms: linux/amd64,linux/arm64
           push: ${{ env.PUSH == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

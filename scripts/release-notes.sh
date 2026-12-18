@@ -4,8 +4,9 @@
 #
 #   scripts/release-notes.sh ivaldi [commit]
 #
-# A tag is written last, once a human has read the draft the release workflow
-# opens from this output.
+# The release workflow runs it after tagging the commit, so the previous tag is
+# looked for from the commit's parent: from the commit itself it would find the
+# new tag and list nothing.
 set -eu
 
 usage() {
@@ -19,7 +20,8 @@ component=$1
 rev=${2:-HEAD}
 
 case "$component" in
-ivaldi) paths="apps/control-plane apps/webui deploy/helm/ivaldi pkg api/openapi.json" ;;
+# The control plane is built with the runtime agent chart version it offers.
+ivaldi) paths="apps/control-plane apps/webui deploy/helm/ivaldi deploy/helm/ivaldi-k8s-agent/version.txt pkg api/openapi.json" ;;
 ivaldi-k8s-agent) paths="apps/k8s-agent deploy/helm/ivaldi-k8s-agent pkg" ;;
 ivaldictl) paths="apps/cli pkg api/openapi.json" ;;
 *) echo "$0: unknown component '$component'" >&2 && usage ;;
@@ -27,7 +29,7 @@ esac
 
 sha=$(git rev-parse --short "$rev")
 
-if previous=$(git describe --tags --abbrev=0 --match "$component/v[0-9]*" "$rev" 2>/dev/null); then
+if previous=$(git describe --tags --abbrev=0 --match "$component/v[0-9]*" "$rev^" 2>/dev/null); then
 	echo "Changes since $previous:"
 	range="$previous..$rev"
 else

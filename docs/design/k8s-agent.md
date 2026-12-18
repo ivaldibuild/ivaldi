@@ -128,7 +128,7 @@ While it applies a Deployment, changes it sees for that Application on that Targ
 
 ### Applying with Helm
 
-1. **Fetch the chart.** `apply.definition` must be a `helm_chart`. The runtime agent pulls `oci://<published_as>@<digest>` and checks the digest. Registry credentials come from a docker-config Secret named in the chart's values (`registry.pullSecret`).
+1. **Fetch the chart.** `apply.definition` must be a `helm_chart`. The runtime agent pulls `oci://<published_as>@<digest>` and checks the digest. When the definition has a `chart_repository`, the chart is in a classic Helm chart repository instead: the runtime agent finds the exact version in its `index.yaml`, downloads the archive, and refuses it unless its SHA-256 is the digest ([Helm HTTP chart repositories](helm-http-repositories.md#the-runtime-agent)). Registry credentials come from a docker-config Secret named in the chart's values (`registry.pullSecret`), by host, and go only to the repository's own host. The heartbeat's `chart_sources` says which kinds the runtime agent fetches from.
 2. **Resolve variables**, as described in [Variables and secrets](#variables-and-secrets). A secret that cannot be fetched, an undefined binding, or a cycle fails the Deployment before anything is applied, naming the variable but not any value.
 3. **Build the values.** In order, later wins:
    1. the chart's defaults;
@@ -222,7 +222,7 @@ Flags, with environment variables of the same name prefixed `IVALDI_`, and chart
 | `--secret-addresses` | none | Servers, such as a Vault or a self-hosted Infisical, the runtime agent may send a token or federated JWT to, from the chart's `secrets.addresses`; Doppler's API, Infisical Cloud, and AWS STS are always allowed |
 | `--vault-token-file` | `/var/run/secrets/ivaldi-vault/token` | The token projected for Vault's audience, for a `vault` store in `runtime_agent` mode |
 | `--infisical-token-file` | `/var/run/secrets/ivaldi-infisical/token` | The token projected for Infisical's audience, for an `infisical` store with `kubernetes` auth; mounted by the chart's `secrets.infisical.kubernetesAuth` |
-| `--plain-http-registries` | none | Registry hosts, such as `registry:5000`, to fetch charts from over plain HTTP; for local development (`registry.plainHTTPHosts`) |
+| `--plain-http-registries` | none | Registry and chart repository hosts, such as `registry:5000`, to fetch charts from over plain HTTP; for local development (`registry.plainHTTPHosts`) |
 | `--max-concurrent-applies` | `4` | |
 | `--health-address` | `:8080` | Liveness and readiness |
 | `--lease-name` | `ivaldi-k8s-agent` | The Lease in the runtime agent's namespace |

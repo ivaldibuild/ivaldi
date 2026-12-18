@@ -22,10 +22,35 @@ const (
 	AnnotationRelease    = "ivaldi.build/release"
 )
 
-// Artifact is an OCI artifact pinned by digest.
+// Artifact is an artifact pinned by digest: in an OCI registry, or, when
+// HTTP is set, a chart in a classic Helm chart repository.
 type Artifact struct {
 	Repository string
 	Digest     string
+	// HTTP locates a chart in a classic Helm chart repository; nil means
+	// the artifact is in an OCI registry.
+	HTTP *HTTPChart
+}
+
+// Chart sources are where a deployer fetches charts from, named as the
+// control plane names Registry kinds.
+const (
+	ChartSourceOCI      = "oci"
+	ChartSourceHelmHTTP = "helm_http"
+)
+
+// HTTPChart locates a chart in a classic Helm chart repository, one that
+// serves an index.yaml, such as ChartMuseum. The chart is found through the
+// index by name and version, and its archive must still match the
+// Artifact's digest, the SHA-256 of the .tgz.
+type HTTPChart struct {
+	// Kind is the repository's protocol, ChartSourceHelmHTTP; a deployer
+	// refuses one it does not know rather than guess.
+	Kind string
+	// URL is the repository's base address; the index is <URL>/index.yaml.
+	URL     string
+	Chart   string
+	Version string
 }
 
 // Ref is the artifact's reference by digest.
@@ -127,6 +152,13 @@ type Applied struct {
 }
 
 // Deployer applies assignments.
+// ChartFetcher is a Deployer that fetches charts. ChartSources says from
+// where, for the heartbeat: the control plane refuses a Deployment whose
+// chart no runtime agent deployer can fetch.
+type ChartFetcher interface {
+	ChartSources() []string
+}
+
 type Deployer interface {
 	// Name is the deployer's name in assignments and heartbeats.
 	Name() string
@@ -203,7 +235,7 @@ func FromAPI(a apiclient.DeploymentAssignment, clusterSlug string) Assignment {
 		Deployer:      string(a.Apply.Deployer),
 		// The chart is pulled from where it is published; ArtifactName is
 		// the Application's name for it, such as "chart".
-		Definition: Artifact{Repository: a.Apply.Definition.PublishedAs, Digest: a.Apply.Definition.Digest},
+		Definition: definition(a.Apply.Definition),
 		Overlays:   a.Apply.Overlays,
 		Images:     images,
 		Variables:  variables,
@@ -247,4 +279,14 @@ func (a Assignment) Values(ctx context.Context, overlays []values.Document) (val
 			Artifacts:   a.Images,
 		},
 	})
+}
+
+// definition is where the chart an assignment applies is fetched from: its
+// OCI repository, or the Helm chart repository the control plane names.
+func definition(a apiclient.AssignmentArtifact) Artifact {
+	out := Artifact{Repository: a.PublishedAs, Digest: a.Digest}
+	if r := a.ChartRepository; r != nil {
+		out.HTTP = &HTTPChart{Kind: string(r.Kind), URL: r.Url, Chart: r.Chart, Version: r.Version}
+	}
+	return out
 }

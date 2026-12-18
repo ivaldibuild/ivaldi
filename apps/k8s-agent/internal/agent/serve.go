@@ -80,7 +80,7 @@ func (a *agent) heartbeatLoop(ctx context.Context, tracker targets.Tracker, refr
 		if verr != nil {
 			err = verr
 		} else {
-			err = a.cp.Heartbeat(ctx, set.HeartbeatBody(a.version, deployerNames(a.deployers), a.secretsReport()))
+			err = a.cp.Heartbeat(ctx, set.HeartbeatBody(a.version, deployerNames(a.deployers), chartSources(a.deployers), a.secretsReport()))
 		}
 		switch {
 		case ctx.Err() != nil:

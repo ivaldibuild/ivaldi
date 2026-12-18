@@ -132,11 +132,12 @@ func TestTracker_RefreshChecksAccessAndWatchesTheNamespacesItCanRead(t *testing.
 	assert.False(t, set.Targets[2].Capabilities.Observe)
 	assert.Equal(t, []string{"payments", "reporting"}, tr.(*tracker).informers.Watched())
 
-	body := set.HeartbeatBody("1.0.0", []string{"helm"}, SecretCapabilities{
+	body := set.HeartbeatBody("1.0.0", []string{"helm"}, []string{"helm_http", "oci"}, SecretCapabilities{
 		StoreKinds: []string{"kubernetes"}, StoreModes: []string{"runtime_agent", "federated"}, Credentials: []string{"doppler-production"},
 	})
 	assert.Equal(t, "v1.31.4", body.KubernetesVersion)
 	assert.Equal(t, []string{"helm"}, *body.Deployers)
+	assert.Equal(t, []string{"helm_http", "oci"}, *body.ChartSources)
 	assert.Equal(t, []string{"doppler-production"}, *body.SecretStoreCredentials)
 	assert.Equal(t, []string{"runtime_agent", "federated"}, *body.SecretStoreModes)
 	require.Len(t, *body.Targets, 3)

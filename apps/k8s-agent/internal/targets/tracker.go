@@ -68,8 +68,9 @@ type SecretCapabilities struct {
 	Credentials []string
 }
 
-// HeartbeatBody is the heartbeat that reports s.
-func (s Set) HeartbeatBody(agentVersion string, deployers []string, secrets SecretCapabilities) apiclient.HeartbeatRequestBody {
+// HeartbeatBody is the heartbeat that reports s, with the deployers and
+// where they fetch charts from.
+func (s Set) HeartbeatBody(agentVersion string, deployers, chartSources []string, secrets SecretCapabilities) apiclient.HeartbeatRequestBody {
 	list := func(values []string) *[]string {
 		if values == nil {
 			values = []string{}
@@ -96,6 +97,7 @@ func (s Set) HeartbeatBody(agentVersion string, deployers []string, secrets Secr
 		KubernetesVersion:      s.KubernetesVersion,
 		WatchMode:              apiclient.HeartbeatRequestBodyWatchMode(watchMode),
 		Deployers:              &deployers,
+		ChartSources:           list(chartSources),
 		SecretStoreKinds:       list(secrets.StoreKinds),
 		SecretStoreModes:       list(secrets.StoreModes),
 		SecretStoreCredentials: list(secrets.Credentials),

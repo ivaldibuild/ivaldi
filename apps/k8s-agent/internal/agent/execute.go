@@ -60,6 +60,18 @@ func deployerNames(deployers map[string]deploy.Deployer) []string {
 	return slices.Sorted(maps.Keys(deployers))
 }
 
+// chartSources lists where the deployers fetch charts from, for the heartbeat.
+func chartSources(deployers map[string]deploy.Deployer) []string {
+	var out []string
+	for _, d := range deployers {
+		if f, ok := d.(deploy.ChartFetcher); ok {
+			out = append(out, f.ChartSources()...)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // poll fetches the assignments and starts an apply for each Deployment in
 // applying that is not already running, while slots are free. The rest are
 // picked up by a later poll. It returns the assignments.

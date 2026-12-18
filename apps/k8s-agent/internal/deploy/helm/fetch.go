@@ -22,9 +22,26 @@ import (
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/values"
 )
 
-// fetch pulls the chart by digest, with the pull Secret's credentials for
-// its registry when there are any.
+// fetch gets the chart from where it is published, and refuses it unless
+// it matches the artifact's digest.
 func (d *deployer) fetch(ctx context.Context, artifact deploy.Artifact) (*chart.Chart, error) {
+	switch {
+	case artifact.HTTP == nil:
+		return d.fetchOCI(ctx, artifact)
+	case artifact.HTTP.Kind == deploy.ChartSourceHelmHTTP:
+		return d.fetchHTTP(ctx, artifact)
+	}
+	return nil, deploy.Failf("this runtime agent cannot fetch charts from a %q repository; upgrade it", artifact.HTTP.Kind)
+}
+
+// ChartSources says where the deployer fetches charts from.
+func (d *deployer) ChartSources() []string {
+	return []string{deploy.ChartSourceOCI, deploy.ChartSourceHelmHTTP}
+}
+
+// fetchOCI pulls the chart by digest, with the pull Secret's credentials for
+// its registry when there are any.
+func (d *deployer) fetchOCI(ctx context.Context, artifact deploy.Artifact) (*chart.Chart, error) {
 	options := []registry.ClientOption{
 		// Never read or write credentials on disk: the root filesystem is
 		// read-only, and credentials come from the pull Secret.

@@ -108,6 +108,12 @@ type deployer struct {
 	// Kubernetes requests go through restConfig.
 	configure func(namespace string, restConfig *rest.Config) (*action.Configuration, error)
 	load      func(ctx context.Context, artifact deploy.Artifact) (*chart.Chart, error)
+	// chartTransport fetches from chart repositories; nil means
+	// http.DefaultTransport.
+	chartTransport http.RoundTripper
+	// maxChartDownload bounds each file fetched from a chart repository;
+	// zero means defaultMaxChartDownload.
+	maxChartDownload int64
 }
 
 func (d *deployer) Name() string { return Name }

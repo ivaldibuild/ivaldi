@@ -123,6 +123,8 @@ export class DeliveryApi {
       artifact_kind: ArtifactKind;
       artifact_name: string;
       required: boolean;
+      /** The Registry it is kept in; a chart repository holds only charts named for it. */
+      registry_id?: string;
     },
   ): Promise<Artifact> {
     return this.api.send('POST', `/applications/${applicationId}/artifacts`, artifact);

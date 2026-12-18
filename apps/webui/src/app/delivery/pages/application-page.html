@@ -139,6 +139,9 @@
                   </td>
                   <td class="border-border border-b px-4 py-3">
                     <code>{{ artifact.artifact_name }}</code>
+                    @if (registryOf(artifact); as registry) {
+                      <span class="text-muted-foreground block">in {{ registry }}</span>
+                    }
                   </td>
                   <td class="border-border border-b px-4 py-3">
                     {{ artifact.required ? 'Required' : 'Optional' }}
@@ -184,18 +187,42 @@
               }
             </select>
           </div>
+          @if (activeRegistries().length > 0) {
+            <div hlmField class="md:col-span-2">
+              <label hlmFieldLabel for="artifact-registry">Registry</label>
+              <select
+                id="artifact-registry"
+                class="border-input bg-background text-foreground h-9 border px-2"
+                aria-describedby="artifact-registry-hint"
+                [formField]="artifactForm.registry_id"
+              >
+                <option value="">None</option>
+                @for (registry of activeRegistries(); track registry.id) {
+                  <option [value]="registry.id">
+                    {{ registry.display_name }} ({{ registryKindLabel(registry.kind) }})
+                  </option>
+                }
+              </select>
+              <p id="artifact-registry-hint" class="text-muted-foreground text-sm">
+                {{ registryHint() }}
+              </p>
+            </div>
+          }
           <div hlmField class="md:col-span-2">
             <label hlmFieldLabel for="artifact-published">Published as</label>
             <input
               hlmInput
               id="artifact-published"
-              placeholder="ghcr.io/northwind/payments-api"
+              [placeholder]="publishedPlaceholder()"
+              [attr.aria-invalid]="registryRefusal() && triedArtifact() ? 'true' : null"
               [formField]="artifactForm.artifact_name"
             />
             @if (artifactForm.artifact_name().touched() && artifactForm.artifact_name().invalid()) {
               <hlm-field-error forceShow>{{
                 artifactForm.artifact_name().errors()[0].message
               }}</hlm-field-error>
+            } @else if (triedArtifact() && registryRefusal(); as refusal) {
+              <hlm-field-error forceShow>{{ refusal }}</hlm-field-error>
             }
           </div>
           <label class="flex items-center gap-2 text-sm md:col-span-2">

@@ -51,6 +51,8 @@ const checkLabels: Record<string, string> = {
   variables_defined: 'Every variable a value binds has a value here',
   secret_stores_allowed:
     'Its secrets are in stores this Environment and its runtime agent can read',
+  chart_source_supported:
+    'The Cluster’s runtime agent can fetch the chart from its Helm chart repository',
 };
 
 /** A check's name in words, or its machine name for one the web app doesn't know yet. */

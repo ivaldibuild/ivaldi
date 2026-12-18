@@ -65,6 +65,7 @@ jobs:
       sha: ${{ steps.release.outputs.sha }}
       short: ${{ steps.release.outputs.short }}
       stable: ${{ steps.release.outputs.stable }}
+      ci_run: ${{ steps.release.outputs.ci_run }}
       move_minor: ${{ steps.release.outputs.move_minor }}
       move_latest: ${{ steps.release.outputs.move_latest }}
     steps:
@@ -147,12 +148,15 @@ jobs:
 
           # Deterministic evidence: the CI check for exactly this commit. A
           # release of a commit whose tests failed is not a release.
-          conclusion=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" \
-            --jq '[.check_runs[] | select(.name == "CI")] | sort_by(.started_at) | last | .conclusion')
+          check=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.name == "CI")] | sort_by(.started_at) | last | "\(.conclusion) \(.details_url)"')
+          conclusion=${check%% *}
           if [ "$conclusion" != 'success' ]; then
             echo "::error::CI on $(echo "$sha" | cut -c1-7) is '${conclusion:-missing}'; only a passing commit can be released"
             exit 1
           fi
+          # The check is one job of the CI run; release.json names the run.
+          ci_run=$(echo "${check#* }" | sed 's|/job/[0-9]*$||')
 
           stable=true
           case "$version" in *-*) stable=false ;; esac
@@ -179,12 +183,13 @@ jobs:
             echo "sha=$sha"
             echo "short=$(echo "$sha" | cut -c1-7)"
             echo "stable=$stable"
+            echo "ci_run=$ci_run"
           } >> "$GITHUB_OUTPUT"
 
           echo "Releasing $tag from $(echo "$sha" | cut -c1-7) ($conclusion CI)"
 
-  # Tags the commit and opens a draft Release whose notes a human reads before
-  # anything is announced.
+  # Tags the commit and opens a draft Release whose notes a human reads, in
+  # Approve and publish, before anything is announced.
   tag:
     name: Tag and draft
     needs: prepare
@@ -194,9 +199,6 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-    # Uncomment to gate every release on a reviewer: add required reviewers to
-    # this environment in the repository settings.
-    # environment: release
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -218,6 +220,7 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           SHA: ${{ needs.prepare.outputs.sha }}
           MODE: ${{ inputs.mode }}
+          STABLE: ${{ needs.prepare.outputs.stable }}
         run: |
           set -eu
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -225,13 +228,15 @@ jobs:
             exit 0
           fi
           scripts/release-notes.sh "$COMPONENT" "$SHA" > notes.md
+          args=(--draft --title "$COMPONENT $VERSION" --notes-file notes.md)
           if [ "$MODE" = 'tag-and-publish' ]; then
-            gh release create "$TAG" --draft --target "$SHA" \
-              --title "$COMPONENT $VERSION" --notes-file notes.md
-          else
-            gh release create "$TAG" --draft \
-              --title "$COMPONENT $VERSION" --notes-file notes.md
+            args+=(--target "$SHA")
           fi
+          # A pre-release (1.4.0-rc.1) is never the repository's latest release.
+          if [ "$STABLE" != 'true' ]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$TAG" "${args[@]}"
 
   # The control plane image carries the web app too, so it and the ivaldi
   # chart, whose version and appVersion are the image's tag, are the whole
@@ -430,8 +435,8 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
         run: gh release upload "$TAG" dist/*.tar.gz dist/*.zip dist/checksums.txt --clobber
 
-  # Writes the manifest that names every artifact of the release, then makes
-  # the draft public. The manifest is what a later Ivaldi Release record reads.
+  # Writes the manifest that names every artifact of the release and attaches
+  # it to the draft. The manifest is what a later Ivaldi Release record reads.
   finish:
     name: Finish
     needs: [prepare, tag, publish-ivaldi, publish-agent, publish-cli]
@@ -458,7 +463,9 @@ jobs:
           SHA: ${{ needs.prepare.outputs.sha }}
           SHORT: ${{ needs.prepare.outputs.short }}
           OWNER: ${{ github.repository_owner }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # The CI run whose passing check Prepare required, and this run.
+          CI_RUN: ${{ needs.prepare.outputs.ci_run }}
+          RELEASE_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           IMAGE_DIGEST: ${{ needs.publish-ivaldi.outputs.digest || needs.publish-agent.outputs.digest }}
         run: |
           set -eu
@@ -478,7 +485,8 @@ jobs:
             echo "  \"version\": \"$VERSION\","
             echo "  \"tag\": \"$TAG\","
             echo "  \"commit\": \"$SHA\","
-            echo "  \"ci_run\": \"$RUN_URL\","
+            echo "  \"ci_run\": \"$CI_RUN\","
+            echo "  \"release_run\": \"$RELEASE_RUN\","
             if [ -n "$image" ]; then
               echo "  \"image\": \"ghcr.io/$OWNER/$image@$IMAGE_DIGEST\","
             fi
@@ -495,7 +503,35 @@ jobs:
           echo "Attaching release.json:"
           cat release.json
           gh release upload "$TAG" release.json --clobber
+
+  # The draft is complete here: its notes, its artifacts, and release.json. A
+  # reviewer of the release environment reads it, edits the notes on GitHub,
+  # then approves this job, which makes it public. Rejecting it leaves the
+  # draft unpublished; its artifacts are already in the registry, so it is
+  # finished by publishing the draft by hand (publish-existing-tag would refuse
+  # the versions it already pushed).
+  publish:
+    name: Approve and publish
+    needs: [prepare, finish]
+    if: >-
+      !cancelled()
+      && needs.finish.result == 'success'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    # The pause: this environment's required reviewers approve every release.
+    environment: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
       - name: Publish the release
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
-        run: gh release edit "$TAG" --draft=false
+          STABLE: ${{ needs.prepare.outputs.stable }}
+        run: |
+          set -eu
+          # Set again in case the draft predates this workflow or was edited.
+          prerelease=true
+          [ "$STABLE" = 'true' ] && prerelease=false
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease="$prerelease"

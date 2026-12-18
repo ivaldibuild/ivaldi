@@ -27,6 +27,7 @@ type RegistryServiceOption func(*options)
 type options struct {
 	registries delivery.RegistryRepository
 	workspaces delivery.Workspaces
+	clusters   ServingClusters
 	authz      authorization.Authorizer
 	writer     change.Writer
 }
@@ -36,6 +37,12 @@ func WithRegistryRepo(r delivery.RegistryRepository) RegistryServiceOption {
 }
 func WithWorkspaces(w delivery.Workspaces) RegistryServiceOption {
 	return func(o *options) { o.workspaces = w }
+}
+
+// WithServingClusters lists the Clusters whose runtime agents fetch the
+// Workspace's charts.
+func WithServingClusters(c ServingClusters) RegistryServiceOption {
+	return func(o *options) { o.clusters = c }
 }
 func WithAuthorizer(a authorization.Authorizer) RegistryServiceOption {
 	return func(o *options) { o.authz = a }
@@ -67,6 +74,7 @@ func NewRegistryService(opts ...RegistryServiceOption) (delivery.RegistryService
 	}{
 		{"RegistryRepo", o.registries != nil},
 		{"Workspaces", o.workspaces != nil},
+		{"ServingClusters", o.clusters != nil},
 		{"Authorizer", o.authz != nil},
 	}
 	for _, r := range required {
@@ -77,7 +85,7 @@ func NewRegistryService(opts ...RegistryServiceOption) (delivery.RegistryService
 	if err := o.writer.Check(); err != nil {
 		return nil, fmt.Errorf("registry service: %w", err)
 	}
-	s := &service{registries: o.registries, workspaces: o.workspaces, w: o.writer}
+	s := &service{registries: o.registries, workspaces: o.workspaces, clusters: o.clusters, w: o.writer}
 	return &authorized{next: s, authz: o.authz, registries: o.registries}, nil
 }
 
@@ -87,6 +95,7 @@ func NewRegistryService(opts ...RegistryServiceOption) (delivery.RegistryService
 type service struct {
 	registries delivery.RegistryRepository
 	workspaces delivery.Workspaces
+	clusters   ServingClusters
 	w          change.Writer
 }
 
@@ -201,4 +210,22 @@ func (s *service) RestoreRegistry(ctx context.Context, actor identity.Actor, org
 			r.Restore()
 			return nil
 		})
+}
+
+// ListRuntimeAgents reports, for each Cluster serving the Workspace, where
+// its runtime agent can fetch charts from, as the deploy plan's
+// chart_source_supported check reads it.
+func (s *service) ListRuntimeAgents(ctx context.Context, _ identity.Actor, organizationID, workspaceID string) ([]delivery.RuntimeAgentChartSources, error) {
+	serving, err := s.clusters.ListServingClusters(ctx, organizationID, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list the clusters serving the workspace: %w", err)
+	}
+	out := make([]delivery.RuntimeAgentChartSources, 0, len(serving))
+	for _, c := range serving {
+		out = append(out, delivery.RuntimeAgentChartSources{
+			ClusterID: c.Cluster.ID(), DisplayName: c.Cluster.DisplayName(), EnvironmentIDs: c.EnvironmentIDs,
+			LastReportedAt: c.Cluster.LastReportedAt(), ChartSources: c.Cluster.ChartSources(),
+		})
+	}
+	return out, nil
 }

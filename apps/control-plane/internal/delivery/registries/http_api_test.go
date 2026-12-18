@@ -65,6 +65,7 @@ func TestEveryOperationNeedsAToken(t *testing.T) {
 	for _, op := range []struct{ method, path string }{
 		{http.MethodPost, "/workspaces/" + wsActive + "/registries"},
 		{http.MethodGet, "/workspaces/" + wsActive + "/registries"},
+		{http.MethodGet, "/workspaces/" + wsActive + "/registries/runtime-agents"},
 		{http.MethodGet, "/registries/reg_x"},
 		{http.MethodPatch, "/registries/reg_x"},
 		{http.MethodPut, "/registries/reg_x/credential"},
@@ -123,6 +124,17 @@ func TestRegistriesOverHTTP(t *testing.T) {
 
 	rec, _ = h.call(t, http.MethodGet, "/registries/"+id, "ada", "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	// A Cluster serves the Workspace; its runtime agent has not reported.
+	cluster, err := delivery.NewCluster(delivery.NewClusterProps{OrganizationID: org, Slug: "kind", DisplayName: "kind", Runtime: delivery.RuntimeKubernetes}, nil)
+	require.NoError(t, err)
+	h.serving[wsActive] = []delivery.ServingCluster{{Cluster: cluster, EnvironmentIDs: []string{"env_dev"}}}
+	rec, out = h.call(t, http.MethodGet, "/workspaces/"+wsActive+"/registries/runtime-agents", "ada", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, []any{map[string]any{
+		"cluster_id": cluster.ID(), "display_name": "kind", "environment_ids": []any{"env_dev"},
+		"last_reported_at": nil, "chart_sources": []any{"oci"},
+	}}, out["data"])
 
 	assert.Equal(t, []string{
 		delivery.EventRegistryCreated, delivery.EventRegistryUpdated, delivery.EventRegistryUpdated, delivery.EventRegistryUpdated,

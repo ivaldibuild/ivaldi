@@ -14,6 +14,10 @@ type RegistryListResponse struct {
 	Body api.Response[pagination.Result[delivery.RegistrySnapshot]]
 }
 
+type RuntimeAgentListResponse struct {
+	Body api.Response[[]delivery.RuntimeAgentChartSources]
+}
+
 func registryResponse(r *delivery.Registry) *RegistryResponse {
 	return &RegistryResponse{Body: api.SuccessResponse(nil, r.Snapshot())}
 }

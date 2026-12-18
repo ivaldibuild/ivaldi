@@ -39,6 +39,8 @@ func (s state) clone() state {
 type store struct {
 	state
 	workspaces map[string]*workspace.Workspace
+	// serving are the Clusters serving each Workspace.
+	serving map[string][]delivery.ServingCluster
 	// auditErr makes every audit record fail.
 	auditErr error
 }
@@ -47,7 +49,15 @@ func newStore() *store {
 	return &store{
 		state:      state{registries: map[string]delivery.RegistrySnapshot{}},
 		workspaces: map[string]*workspace.Workspace{},
+		serving:    map[string][]delivery.ServingCluster{},
 	}
+}
+
+func (s *store) ListServingClusters(_ context.Context, organizationID, workspaceID string) ([]delivery.ServingCluster, error) {
+	if organizationID != org {
+		return nil, nil
+	}
+	return s.serving[workspaceID], nil
 }
 
 func must[T any](v T, err error) T {
@@ -249,7 +259,7 @@ func newWorld(t *testing.T) *world {
 
 func (s *store) options(authz authorization.Authorizer) []RegistryServiceOption {
 	return []RegistryServiceOption{
-		WithRegistryRepo(s), WithWorkspaces(s), WithAuthorizer(authz), WithTransactor(s),
+		WithRegistryRepo(s), WithWorkspaces(s), WithServingClusters(s), WithAuthorizer(authz), WithTransactor(s),
 		WithOutboxRecorder(outboxLog{s}), WithAuditRecorder(auditLog{s}),
 	}
 }

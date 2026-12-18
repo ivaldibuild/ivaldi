@@ -6600,6 +6600,38 @@
         ],
         "type": "object"
       },
+      "ResponseListRuntimeAgentChartSources": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseListRuntimeAgentChartSources.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "description": "Response payload, always present: an empty list is [], not omitted",
+            "items": {
+              "$ref": "#/components/schemas/RuntimeAgentChartSources"
+            },
+            "type": "array"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ResponseListRuntimeAgentSecrets": {
         "additionalProperties": false,
         "properties": {
@@ -9009,6 +9041,45 @@
         "required": [
           "id",
           "display_name"
+        ],
+        "type": "object"
+      },
+      "RuntimeAgentChartSources": {
+        "additionalProperties": false,
+        "properties": {
+          "chart_sources": {
+            "description": "Where the runtime agent can fetch charts from: oci for OCI registries, helm_http for Helm chart repositories; oci alone when it reported none",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "environment_ids": {
+            "description": "The Workspace's Environments the Cluster has active Targets in",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "last_reported_at": {
+            "description": "When the runtime agent last reported; null until it has",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "cluster_id",
+          "display_name",
+          "environment_ids",
+          "last_reported_at",
+          "chart_sources"
         ],
         "type": "object"
       },
@@ -22560,6 +22631,54 @@
           }
         ],
         "summary": "Create a Registry in a Workspace",
+        "tags": [
+          "registries"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/registries/runtime-agents": {
+      "get": {
+        "operationId": "list-registry-runtime-agents",
+        "parameters": [
+          {
+            "description": "The Workspace whose Environments the runtime agents serve",
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "description": "The Workspace whose Environments the runtime agents serve",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseListRuntimeAgentChartSources"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List where the runtime agents serving a Workspace's Environments can fetch charts from",
         "tags": [
           "registries"
         ]

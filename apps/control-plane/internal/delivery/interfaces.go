@@ -382,6 +382,9 @@ type RegistryService interface {
 	SetRegistryLookup(ctx context.Context, actor identity.Actor, organizationID, registryID string, from LookupFrom, pool string) (*Registry, error)
 	ArchiveRegistry(ctx context.Context, actor identity.Actor, organizationID, registryID string) (*Registry, error)
 	RestoreRegistry(ctx context.Context, actor identity.Actor, organizationID, registryID string) (*Registry, error)
+	// ListRuntimeAgents says where the runtime agents of the Clusters
+	// serving the Workspace's Environments can fetch charts from.
+	ListRuntimeAgents(ctx context.Context, actor identity.Actor, organizationID, workspaceID string) ([]RuntimeAgentChartSources, error)
 }
 
 // CreateRegistryInput describes a new Registry.

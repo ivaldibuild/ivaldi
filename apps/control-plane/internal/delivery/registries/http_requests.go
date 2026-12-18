@@ -67,6 +67,10 @@ type ListRegistriesRequest struct {
 	PageParams
 }
 
+type ListRuntimeAgentsRequest struct {
+	WorkspaceID string `path:"workspace_id" doc:"The Workspace whose Environments the runtime agents serve"`
+}
+
 type RegistryRequest struct {
 	RegistryID string `path:"registry_id" doc:"The Registry's ID"`
 }

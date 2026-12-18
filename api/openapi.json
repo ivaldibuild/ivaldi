@@ -966,6 +966,10 @@
           "build_id": {
             "type": "string"
           },
+          "chart_repository": {
+            "$ref": "#/components/schemas/AssignmentChartRepository",
+            "description": "Where to fetch the chart when it is in a Helm chart repository; absent for an OCI registry"
+          },
           "digest": {
             "type": "string"
           },
@@ -988,6 +992,37 @@
           "build_id",
           "published_as",
           "digest"
+        ],
+        "type": "object"
+      },
+      "AssignmentChartRepository": {
+        "additionalProperties": false,
+        "properties": {
+          "chart": {
+            "description": "The chart's name in the repository's index",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The repository's protocol",
+            "enum": [
+              "helm_http"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "The repository's base address; its index is at \u003curl\u003e/index.yaml",
+            "type": "string"
+          },
+          "version": {
+            "description": "The chart version to fetch",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "url",
+          "chart",
+          "version"
         ],
         "type": "object"
       },
@@ -2289,9 +2324,10 @@
             "type": "string"
           },
           "kind": {
-            "description": "The kind of registry",
+            "description": "The protocol the registry speaks: oci for OCI registries, helm_http for classic Helm chart repositories that serve an index.yaml, such as ChartMuseum",
             "enum": [
-              "oci"
+              "oci",
+              "helm_http"
             ],
             "type": "string"
           },
@@ -3319,6 +3355,14 @@
             "maxLength": 255,
             "minLength": 1,
             "type": "string"
+          },
+          "chart_sources": {
+            "description": "Where the runtime agent can fetch charts from, as Registry kinds: oci, helm_http. A runtime agent that reports none fetches from OCI registries only",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
           },
           "deployers": {
             "description": "The deployers the runtime agent has, such as helm",
@@ -4776,6 +4820,10 @@
             "type": "string"
           },
           "kind": {
+            "enum": [
+              "oci",
+              "helm_http"
+            ],
             "type": "string"
           },
           "lookup_from": {

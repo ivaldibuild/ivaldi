@@ -241,6 +241,16 @@ func (c *Cluster) SecretSupport() AgentSecrets {
 	}
 }
 
+// ChartSources returns where the Cluster's runtime agent last said it can
+// fetch charts from, as Registry kinds. A runtime agent that reports none
+// fetches from OCI registries only.
+func (c *Cluster) ChartSources() []string {
+	if sources := capabilityStrings(c.runtimeAgentCapabilities["chart_sources"]); len(sources) > 0 {
+		return sources
+	}
+	return []string{string(RegistryOCI)}
+}
+
 // capabilityStrings reads a list of strings from a runtime agent's
 // capabilities, which hold []any once read back from the database.
 func capabilityStrings(value any) []string {

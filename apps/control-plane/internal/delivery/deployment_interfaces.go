@@ -98,6 +98,9 @@ type AssignmentArtifact struct {
 	BuildID      string       `json:"build_id"`
 	PublishedAs  string       `json:"published_as"`
 	Digest       string       `json:"digest"`
+	// ChartRepository is set when the chart is in a classic Helm chart
+	// repository; without it, the artifact is in an OCI registry.
+	ChartRepository *AssignmentChartRepository `json:"chart_repository,omitempty" required:"false" doc:"Where to fetch the chart when it is in a Helm chart repository; absent for an OCI registry"`
 }
 
 // DeploymentAssignment is everything a Target's runtime agent needs to execute a

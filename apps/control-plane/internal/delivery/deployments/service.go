@@ -41,6 +41,7 @@ type options struct {
 	releases     Releases
 	builds       Builds
 	applications Applications
+	registries   Registries
 	environments Environments
 	targets      Targets
 	clusters     Clusters
@@ -99,6 +100,12 @@ func WithVariableSnapshots(v VariableSnapshots) ServiceOption {
 }
 func WithClusters(r Clusters) ServiceOption {
 	return func(o *options) { o.clusters = r }
+}
+
+// WithRegistries reads the definition artifact's Registry, which says where
+// the runtime agent fetches the chart.
+func WithRegistries(r Registries) ServiceOption {
+	return func(o *options) { o.registries = r }
 }
 
 // WithHeartbeatInterval sets how long a Cluster's reported capabilities stay
@@ -199,6 +206,7 @@ func newService(opts []ServiceOption) (*service, error) {
 		{"ReleaseRepo", o.releases != nil},
 		{"BuildRepo", o.builds != nil},
 		{"Applications", o.applications != nil},
+		{"Registries", o.registries != nil},
 		{"Environments", o.environments != nil},
 		{"Targets", o.targets != nil},
 		{"Clusters", o.clusters != nil},
@@ -1264,6 +1272,9 @@ func (s *service) preflight(ctx context.Context, organizationID string, rel *del
 		}
 		p.checks = append(p.checks, check("runtime_agent_capable", capable, capableReason))
 	}
+	if err := s.checkChartSource(ctx, p, rel); err != nil {
+		return nil, err
+	}
 	inFlight, err := s.deployments.GetInFlightDeployment(ctx, organizationID, rel.ApplicationID(), targetID)
 	switch {
 	case errors.Is(err, delivery.ErrNotFound), err == nil && waiting != nil && inFlight.ID() == waiting.ID():
@@ -1297,6 +1308,61 @@ func (s *service) checkVariables(ctx context.Context, p *plan, rel *delivery.Rel
 	}
 	allowed := delivery.CheckSecretStores(resolved, stores, p.target.EnvironmentID(), p.cluster.SecretSupport())
 	return refusal(&p.checks, "secret_stores_allowed", allowed)
+}
+
+// checkChartSource checks, for a chart kept in a Helm chart repository, that
+// its Build can be fetched there and that the Target's runtime agent can
+// fetch from one: a runtime agent that does not report it would pull the
+// chart as OCI and fail with a reason nobody could act on. A chart in an OCI
+// registry adds no check, and a Release without the placement's definition
+// artifact is left to the assignment, which says so.
+func (s *service) checkChartSource(ctx context.Context, p *plan, rel *delivery.Release) error {
+	if p.placement == nil || p.placement.ApplyConfig() == nil {
+		return nil
+	}
+	artifacts, err := s.applications.ListArtifacts(ctx, rel.OrganizationID(), rel.ApplicationID(), true)
+	if err != nil {
+		return err
+	}
+	builds, err := s.buildsOf(ctx, rel)
+	if err != nil {
+		return err
+	}
+	definition := p.placement.ApplyConfig().DefinitionArtifact
+	for _, a := range artifacts {
+		b := builds[a.ID()]
+		if a.Name() != definition || a.ArtifactKind() != delivery.ArtifactHelmChart || b == nil {
+			continue
+		}
+		repository, err := s.chartRepositoryOf(ctx, a, b)
+		var invalid *delivery.ErrInvalidInput
+		switch {
+		case errors.As(err, &invalid):
+			p.checks = append(p.checks, check("chart_source_supported", false, invalid.Message))
+		case err != nil:
+			return err
+		case repository != nil:
+			supported := slices.Contains(p.cluster.ChartSources(), string(repository.Kind))
+			p.checks = append(p.checks, check("chart_source_supported", supported,
+				"the cluster's runtime agent cannot fetch charts from Helm chart repositories; upgrade it"))
+		}
+		return nil
+	}
+	return nil
+}
+
+// chartRepositoryOf says where the runtime agent fetches a chart Build: nil
+// when its artifact is in an OCI registry.
+func (s *service) chartRepositoryOf(ctx context.Context, a *delivery.Artifact, b *delivery.Build) (*delivery.AssignmentChartRepository, error) {
+	registryID := a.RegistryID()
+	if registryID == nil {
+		return nil, nil
+	}
+	registry, err := s.registries.GetRegistry(ctx, a.OrganizationID(), *registryID)
+	if err != nil {
+		return nil, fmt.Errorf("read registry of artifact %s: %w", a.Name(), err)
+	}
+	return delivery.ChartRepositoryFor(a, registry, b)
 }
 
 // refusal adds a check that passes unless err says the input is invalid,
@@ -1643,9 +1709,14 @@ func (s *service) assignment(ctx context.Context, d *delivery.Deployment) (*deli
 		switch a.ArtifactKind() {
 		case delivery.ArtifactHelmChart:
 			if a.Name() == config.DefinitionArtifact {
+				repository, err := s.chartRepositoryOf(ctx, a, b)
+				if err != nil {
+					return nil, err
+				}
 				apply.Definition = delivery.AssignmentArtifact{
 					ArtifactID: a.ID(), ArtifactName: a.Name(), Kind: a.ArtifactKind(),
 					BuildID: b.ID(), PublishedAs: b.ArtifactName(), Digest: b.Digest(),
+					ChartRepository: repository,
 				}
 				found = true
 			}

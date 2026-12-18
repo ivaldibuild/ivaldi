@@ -3029,10 +3029,25 @@ export interface components {
       artifact_id: string;
       artifact_name: string;
       build_id: string;
+      /** @description Where to fetch the chart when it is in a Helm chart repository; absent for an OCI registry */
+      chart_repository?: components['schemas']['AssignmentChartRepository'];
       digest: string;
       /** @enum {string} */
       kind: 'container_image' | 'helm_chart' | 'archive';
       published_as: string;
+    };
+    AssignmentChartRepository: {
+      /** @description The chart's name in the repository's index */
+      chart: string;
+      /**
+       * @description The repository's protocol
+       * @enum {string}
+       */
+      kind: 'helm_http';
+      /** @description The repository's base address; its index is at <url>/index.yaml */
+      url: string;
+      /** @description The chart version to fetch */
+      version: string;
     };
     AssignmentImage: {
       artifact_id: string;
@@ -3539,10 +3554,10 @@ export interface components {
       /** @description The display name for the registry */
       display_name: string;
       /**
-       * @description The kind of registry
+       * @description The protocol the registry speaks: oci for OCI registries, helm_http for classic Helm chart repositories that serve an index.yaml, such as ChartMuseum
        * @enum {string}
        */
-      kind: 'oci';
+      kind: 'oci' | 'helm_http';
       /**
        * @description Where lookups run; control_plane when omitted
        * @enum {string}
@@ -3921,6 +3936,8 @@ export interface components {
       readonly $schema?: string;
       /** @description The runtime agent's version */
       agent_version: string;
+      /** @description Where the runtime agent can fetch charts from, as Registry kinds: oci, helm_http. A runtime agent that reports none fetches from OCI registries only */
+      chart_sources?: string[];
       /** @description The deployers the runtime agent has, such as helm */
       deployers?: string[];
       /** @description The Kubernetes version the runtime agent runs on */
@@ -4406,7 +4423,8 @@ export interface components {
       deleted_at: string | null;
       display_name: string;
       id: string;
-      kind: string;
+      /** @enum {string} */
+      kind: 'oci' | 'helm_http';
       lookup_from: string;
       lookup_pool: string | null;
       organization_id: string;

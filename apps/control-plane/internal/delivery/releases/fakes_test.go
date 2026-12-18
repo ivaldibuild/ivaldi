@@ -69,8 +69,10 @@ type store struct {
 	state
 	app       *delivery.Application
 	artifacts []*delivery.Artifact
-	channels  []*delivery.Channel
-	tags      map[string]string
+	// registries are the Registries artifacts are looked up in, by ID.
+	registries map[string]*delivery.Registry
+	channels   []*delivery.Channel
+	tags       map[string]string
 	// snapshotted lists the Releases whose variables were snapshotted, as
 	// "release ID by principal ID in project ID".
 	snapshotted []string
@@ -132,6 +134,14 @@ func loadRelease(snap delivery.ReleaseSnapshot) *delivery.Release {
 }
 
 // Builds.
+
+func (s *store) GetRegistry(_ context.Context, organizationID, registryID string) (*delivery.Registry, error) {
+	r, ok := s.registries[registryID]
+	if !ok || r.OrganizationID() != organizationID {
+		return nil, delivery.ErrNotFound
+	}
+	return r, nil
+}
 
 func (s *store) CreateBuild(_ context.Context, b *delivery.Build) (bool, error) {
 	n := b.Snapshot()
@@ -391,7 +401,7 @@ func newWorld(t *testing.T) *world {
 
 func (s *store) options(authz authorization.Authorizer) []ReleaseServiceOption {
 	return []ReleaseServiceOption{
-		WithBuildRepo(s), WithReleaseRepo(s), WithApplications(s), WithTagResolver(tagResolver{s}),
+		WithBuildRepo(s), WithReleaseRepo(s), WithApplications(s), WithRegistries(s), WithTagResolver(tagResolver{s}),
 		WithVariableSnapshots(s), WithCurrentVariables(s), WithTargetLookup(s), WithDeploymentLookup(s), WithLifecycles(s), WithEnvironments(s),
 		WithWaitingDeployments(s), WithAuthorizer(authz), WithTransactor(s), WithOutboxRecorder(outboxLog{s}), WithAuditRecorder(auditLog{s}),
 	}

@@ -13,10 +13,14 @@ import (
 )
 
 // RegistryKind names the protocol a Registry speaks. OCI covers container
-// images and OCI-hosted Helm charts.
+// images and OCI-hosted Helm charts; helm_http is a classic Helm chart
+// repository, one that serves an index.yaml, such as ChartMuseum.
 type RegistryKind string
 
-const RegistryOCI RegistryKind = "oci"
+const (
+	RegistryOCI      RegistryKind = "oci"
+	RegistryHelmHTTP RegistryKind = "helm_http"
+)
 
 // LookupFrom says where lookups against a Registry run: in the control
 // plane, or through a data-plane workload when only the customer's
@@ -55,7 +59,7 @@ type RegistrySnapshot struct {
 	WorkspaceID    string       `json:"workspace_id"`
 	Slug           string       `json:"slug"`
 	DisplayName    string       `json:"display_name"`
-	Kind           RegistryKind `json:"kind"`
+	Kind           RegistryKind `json:"kind" enum:"oci,helm_http"`
 	URL            string       `json:"url"`
 	CredentialRef  *string      `json:"credential_ref"`
 	LookupFrom     LookupFrom   `json:"lookup_from"`
@@ -114,9 +118,10 @@ func NewRegistry(props NewRegistryProps, registryID *string) (*Registry, error) 
 	if err != nil {
 		return nil, err
 	}
-	if props.Kind != RegistryOCI {
-		return nil, NewErrInvalidInput(fmt.Sprintf("registry kind %q is not supported; use oci", props.Kind))
+	if props.Kind != RegistryOCI && props.Kind != RegistryHelmHTTP {
+		return nil, NewErrInvalidInput(fmt.Sprintf("registry kind %q must be oci or helm_http", props.Kind))
 	}
+	props.URL = registryURL(props.Kind, props.URL)
 	if err := validateRegistryURL(props.URL); err != nil {
 		return nil, err
 	}
@@ -148,6 +153,15 @@ func NewRegistry(props NewRegistryProps, registryID *string) (*Registry, error) 
 		r.RecordEvent(RegistryCreated{r.Snapshot()})
 	}
 	return r, nil
+}
+
+// registryURL drops a chart repository's trailing slash, so the URL joins
+// with index.yaml and prefixes its artifacts' names one way only.
+func registryURL(kind RegistryKind, raw string) string {
+	if kind == RegistryHelmHTTP {
+		return strings.TrimRight(raw, "/")
+	}
+	return raw
 }
 
 // validateRegistryURL accepts an absolute https or http URL with a host. It
@@ -240,6 +254,8 @@ func (r *Registry) Update(props UpdateRegistryProps) error {
 		}
 	}
 	if props.URL != nil {
+		trimmed := registryURL(r.kind, *props.URL)
+		props.URL = &trimmed
 		if err := validateRegistryURL(*props.URL); err != nil {
 			return err
 		}

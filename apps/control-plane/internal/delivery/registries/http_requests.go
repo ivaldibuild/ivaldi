@@ -30,7 +30,7 @@ type CreateRegistryRequest struct {
 	Body        struct {
 		DisplayName   string  `json:"display_name" required:"true" minLength:"3" doc:"The display name for the registry"`
 		Slug          *string `json:"slug,omitempty" required:"false" doc:"Url slug for the registry; derived from the display name when omitted"`
-		Kind          string  `json:"kind" required:"true" enum:"oci" doc:"The kind of registry"`
+		Kind          string  `json:"kind" required:"true" enum:"oci,helm_http" doc:"The protocol the registry speaks: oci for OCI registries, helm_http for classic Helm chart repositories that serve an index.yaml, such as ChartMuseum"`
 		URL           string  `json:"url" required:"true" doc:"The registry's https or http address, without credentials"`
 		CredentialRef *string `json:"credential_ref,omitempty" required:"false" doc:"The credential lookups use; anonymous when omitted"`
 		LookupFrom    *string `json:"lookup_from,omitempty" required:"false" enum:"control_plane,data_plane" doc:"Where lookups run; control_plane when omitted"`

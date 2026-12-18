@@ -510,7 +510,7 @@ jobs:
 
   # The agent against a kind cluster and a real control plane: connect the
   # cluster with the agent chart, deploy a Release, a second, and the first
-  # again (apps/k8s-agent/e2e).
+  # again, then a chart from a ChartMuseum (apps/k8s-agent/e2e).
   k8s-agent-e2e:
     name: Kubernetes agent e2e
     needs: changes

@@ -2,6 +2,8 @@
 
 The `ivaldi` Helm chart installs the control plane, which serves the API and the web app on one origin ([ADR 0016](../adr/0016-control-plane-serves-the-web-app.md)), and optionally the integration gateway, which receives GitHub's webhooks. Clusters Ivaldi deploys *to* run the runtime agent, which has its own chart ([The Kubernetes runtime agent](kubernetes-agent.md)).
 
+For a PaaS such as Railway, where configuration and secrets come from environment variables instead of mounted files, see [Deploying Ivaldi on a PaaS](paas.md).
+
 | What | Where |
 | --- | --- |
 | Chart | `oci://ghcr.io/ivaldibuild/charts/ivaldi --version X.Y.Z` |

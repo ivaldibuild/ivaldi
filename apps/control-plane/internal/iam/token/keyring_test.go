@@ -188,3 +188,37 @@ func TestNewIssuerNeedsItsConfig(t *testing.T) {
 	_, err = NewIssuer(kr, testIssuer, 0)
 	assert.Error(t, err)
 }
+
+func TestLoadKeyRingPEMReadsABundle(t *testing.T) {
+	first := ecKey(t, elliptic.P256())
+	_, second, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	firstDER, err := x509.MarshalPKCS8PrivateKey(first)
+	require.NoError(t, err)
+	secondDER, err := x509.MarshalPKCS8PrivateKey(second)
+	require.NoError(t, err)
+	bundle := append(
+		pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: firstDER}),
+		pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: secondDER})...,
+	)
+
+	kr, err := LoadKeyRingPEM(bundle)
+	require.NoError(t, err)
+	keys := kr.PublicKeys()
+	require.Len(t, keys, 2)
+	assert.Equal(t, identity.AlgorithmES256, keys[0].Algorithm)
+	assert.Equal(t, identity.AlgorithmEdDSA, keys[1].Algorithm)
+}
+
+func TestLoadKeyRingPEMRefusesEmptyOrInvalidBundles(t *testing.T) {
+	for name, bundle := range map[string][]byte{
+		"empty":         nil,
+		"not PEM":       []byte("hello"),
+		"trailing text": append(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte{1}}), []byte("trailing")...),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := LoadKeyRingPEM(bundle)
+			assert.Error(t, err)
+		})
+	}
+}

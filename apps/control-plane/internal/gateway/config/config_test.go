@@ -137,3 +137,57 @@ func privateKeyFile(t *testing.T) string {
 	require.NoError(t, err)
 	return writeFile(t, string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})))
 }
+
+func TestEnvOnlyConfiguration(t *testing.T) {
+	key, err := os.ReadFile(privateKeyFile(t))
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "config.yml")
+	require.NoError(t, os.WriteFile(path, []byte(`
+gateway:
+  control_plane_url: http://ivaldi.railway.internal:8660
+`), 0o600))
+	var cfg Config
+	require.NoError(t, env.Load(&cfg, env.Options{YAMLPath: path, Source: func(name string) (string, bool) {
+		vars := map[string]string{
+			"IVALDI_GATEWAY_IDENTITY_PRIVATE_KEY":   string(key),
+			"IVALDI_GATEWAY_WEBHOOKS_GITHUB_SECRET": "webhook-secret",
+			"IVALDI_REDIS_URL":                      "rediss://default:secret@redis.example.com:6380/2",
+		}
+		v, ok := vars[name]
+		return v, ok
+	}}))
+	require.NoError(t, cfg.Validate())
+
+	signer, err := cfg.Signer()
+	require.NoError(t, err)
+	assert.NotEmpty(t, signer.KeyID())
+	secret, err := cfg.WebhookSecret()
+	require.NoError(t, err)
+	assert.Equal(t, "webhook-secret", secret)
+	connection, err := cfg.Redis.ClientConfig()
+	require.NoError(t, err)
+	assert.Equal(t, "redis.example.com:6380", connection.Address)
+	assert.True(t, connection.TLS)
+	assert.Equal(t, "secret", connection.Password)
+}
+
+func TestSecretValueAndFileCannotBothBeSet(t *testing.T) {
+	path := writeFile(t, "file")
+	key, err := os.ReadFile(privateKeyFile(t))
+	require.NoError(t, err)
+	cfg := Config{
+		Events: Events{Stream: "events"},
+		Redis:  Redis{Address: "redis:6379", PasswordValue: "x", PasswordFile: path},
+		Gateway: Gateway{
+			Port: 8663, ShutdownTimeout: 1, ControlPlaneURL: "http://localhost:8660",
+			Identity: Identity{PrivateKeyValue: Secret(key), PrivateKeyFile: writeFile(t, string(key))},
+			Webhooks: Webhooks{
+				Enabled: true, RouteCacheTTL: 1, MaxBodyBytes: 1, RequestTimeout: 1,
+				GitHub: WebhooksGitHub{Path: "/webhooks/github", SecretValue: "x", SecretFile: path},
+			},
+		},
+	}
+	err = cfg.Validate()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not both")
+}

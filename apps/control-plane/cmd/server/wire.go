@@ -741,30 +741,45 @@ func (a *app) wireSignIn(cfg *config.Config, logger logging.Logger, passwords ha
 // loadKeys reads the signing keys, or generates one when the configuration
 // asks for an ephemeral key.
 func loadKeys(cfg *config.Config, logger logging.Logger) (token.KeyRing, error) {
-	if len(cfg.Auth.SigningKeyFiles) > 0 {
-		return token.LoadKeyRing(cfg.Auth.SigningKeyFiles)
+	files, pem, err := cfg.Auth.SigningKeySource()
+	if err != nil {
+		return nil, err
 	}
-	logger.Warn("signing tokens with an ephemeral key: they stop working on restart and other replicas cannot verify them; set auth.signing_key_files outside local development")
+	if len(files) > 0 {
+		return token.LoadKeyRing(files)
+	}
+	if pem != "" {
+		return token.LoadKeyRingPEM([]byte(pem.Reveal()))
+	}
+	logger.Warn("signing tokens with an ephemeral key: they stop working on restart and other replicas cannot verify them; set auth.signing_key_files or auth.signing_keys outside local development")
 	return token.NewEphemeralKeyRing()
 }
 
 // wireFederation loads the federation issuer's keys, when the installation
 // has any, and serves its discovery document and key set.
 func (a *app) wireFederation(cfg *config.Config) error {
-	files := cfg.SecretStores.Federation.SigningKeyFiles
-	if len(files) == 0 {
+	files, pem, err := cfg.SecretStores.Federation.SigningKeySource()
+	if err != nil {
+		return err
+	}
+	if len(files) == 0 && pem == "" {
 		return nil
 	}
-	keys, err := token.LoadKeyRing(files)
-	if err != nil {
-		return fmt.Errorf("secret_stores.federation.signing_key_files: %w", err)
+	var keys token.KeyRing
+	if len(files) > 0 {
+		keys, err = token.LoadKeyRing(files)
+	} else {
+		keys, err = token.LoadKeyRingPEM([]byte(pem.Reveal()))
 	}
-	// The same key in another file would let a store that trusts the
-	// issuer accept an access token.
+	if err != nil {
+		return fmt.Errorf("secret_stores.federation.signing_keys: %w", err)
+	}
+	// The same key in another file or bundle would let a store that trusts
+	// the issuer accept an access token.
 	for _, k := range keys.PublicKeys() {
 		for _, api := range a.keys.PublicKeys() {
 			if k.KeyID == api.KeyID {
-				return fmt.Errorf("secret_stores.federation.signing_key_files: key %s also signs access tokens; give the issuer its own keys", k.KeyID)
+				return fmt.Errorf("secret_stores.federation.signing_keys: key %s also signs access tokens; give the issuer its own keys", k.KeyID)
 			}
 		}
 	}

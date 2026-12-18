@@ -35,7 +35,7 @@ notifications:
 |---|---|---|
 | `smtp_address` | `IVALDI_NOTIFICATIONS_EMAIL_SMTP_ADDRESS` | `host:port` of the SMTP server. Email is off while it is empty. |
 | `username` | `IVALDI_NOTIFICATIONS_EMAIL_USERNAME` | Account to authenticate as, if the server needs one. |
-| `password_file` | `IVALDI_NOTIFICATIONS_EMAIL_PASSWORD_FILE` | File holding the account's password. Mount it from a Kubernetes Secret. |
+| `password_file` | `IVALDI_NOTIFICATIONS_EMAIL_PASSWORD_FILE` | File holding the account's password. Mount it from a Kubernetes Secret. `IVALDI_NOTIFICATIONS_EMAIL_PASSWORD` sets it directly instead. |
 | `from` | `IVALDI_NOTIFICATIONS_EMAIL_FROM` | The sender, such as `Ivaldi <ivaldi@example.com>`. Your server must be allowed to send as it. |
 | `tls` | `IVALDI_NOTIFICATIONS_EMAIL_TLS` | `starttls` (the default, usually port 587), `tls` (implicit TLS, usually port 465), or `none`. |
 

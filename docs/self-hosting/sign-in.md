@@ -23,7 +23,9 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out signing.pem
 IVALDI_AUTH_SIGNING_KEY_FILES=/run/secrets/signing.pem
 ```
 
-Ed25519 and RSA keys of at least 2048 bits work too. The first file signs and every file verifies, so to rotate a key, list the new one first, restart, and remove the old one once its tokens have expired (`IVALDI_AUTH_ACCESS_TOKEN_TTL`, 15 minutes by default). Every replica must have the same files. For local development only, `IVALDI_AUTH_EPHEMERAL_SIGNING_KEY=true` generates a key at start instead; its tokens stop working when the process restarts. See [ADR 0012](../adr/0012-token-issuer-and-signing-keys.md).
+On a PaaS without mounted files, put the PEM contents (one or more `PRIVATE KEY` blocks) in `IVALDI_AUTH_SIGNING_KEYS` instead.
+
+Ed25519 and RSA keys of at least 2048 bits work too. The first key signs and every key verifies, so to rotate a key, put the new one first, restart, and remove the old one once its tokens have expired (`IVALDI_AUTH_ACCESS_TOKEN_TTL`, 15 minutes by default). Every replica must have the same keys. For local development only, `IVALDI_AUTH_EPHEMERAL_SIGNING_KEY=true` generates a key at start instead; its tokens stop working when the process restarts. See [ADR 0012](../adr/0012-token-issuer-and-signing-keys.md).
 
 Client secrets are never read from the YAML file. Set them in an environment variable, or point the `_FILE` variable at a file that holds the secret, such as a mounted Kubernetes secret. Setting both is an error.
 
@@ -102,7 +104,9 @@ With built-in accounts on, you can instead create the administrator's account wh
 IVALDI_BOOTSTRAP_ADMIN_PASSWORD_FILE=/run/secrets/admin-password
 ```
 
-The file is used once. Ivaldi never replaces a password with it: it does nothing once the admin's account exists or the Organization has an owner, so you can remove it after the first start.
+On a PaaS, set `IVALDI_BOOTSTRAP_ADMIN_PASSWORD` directly instead.
+
+The password is used once. Ivaldi never replaces a password with it: it does nothing once the admin's account exists or the Organization has an owner, so you can remove it after the first start.
 
 ## The sign-in page
 

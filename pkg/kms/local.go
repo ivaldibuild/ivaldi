@@ -31,6 +31,16 @@ func LoadLocal(path string) (KeyEncryptor, error) {
 	if err != nil {
 		return nil, fmt.Errorf("kms: read the key-encryption key: %w", err)
 	}
+	kek, err := ParseLocal(raw)
+	if err != nil {
+		return nil, fmt.Errorf("kms: %s does not hold a %d-byte key, raw or as base64 or hex", path, keySize)
+	}
+	return kek, nil
+}
+
+// ParseLocal reads a local key-encryption key from raw bytes: 32 bytes, or
+// their base64 or hex encoding.
+func ParseLocal(raw []byte) (KeyEncryptor, error) {
 	if len(raw) == keySize {
 		return NewLocal(raw)
 	}
@@ -41,7 +51,7 @@ func LoadLocal(path string) (KeyEncryptor, error) {
 	if key, err := base64.StdEncoding.DecodeString(text); err == nil && len(key) == keySize {
 		return NewLocal(key)
 	}
-	return nil, fmt.Errorf("kms: %s does not hold a %d-byte key, raw or as base64 or hex", path, keySize)
+	return nil, fmt.Errorf("kms: a local key-encryption key must be %d bytes, raw or as base64 or hex", keySize)
 }
 
 type local struct {

@@ -70,6 +70,25 @@ func TestValidateAcceptsAValidConfig(t *testing.T) {
 
 		assert.NoError(t, c.Validate())
 	})
+	t.Run("signing keys from one environment PEM bundle", func(t *testing.T) {
+		c := validConfig(t)
+		c.Auth.SigningKeyFiles = nil
+		c.Auth.SigningKeys = "PEM bundle"
+
+		assert.NoError(t, c.Validate())
+	})
+	t.Run("gateway public keys from the environment", func(t *testing.T) {
+		c := validConfig(t)
+		c.Platform.GatewayPublicKeys = readFile(t, publicKeyFile(t)) + readFile(t, publicKeyFile(t))
+
+		assert.NoError(t, c.Validate())
+	})
+	t.Run("Redis connection URL", func(t *testing.T) {
+		c := validConfig(t)
+		c.Redis.URL = "rediss://default:secret@redis.example.com:6380/2"
+
+		assert.NoError(t, c.Validate())
+	})
 }
 
 func TestValidateRefuses(t *testing.T) {
@@ -167,6 +186,21 @@ func TestValidateRefuses(t *testing.T) {
 		{"platform workload key that is not a key", func(t *testing.T, c *Config) {
 			c.Platform.Workloads = []PlatformWorkload{{Name: "gateway", Component: "gateway", PublicKeyFiles: []string{writeFile(t, "nope")}}}
 		}, "expected a PEM"},
+		{"gateway public keys and a gateway workload", func(t *testing.T, c *Config) {
+			c.Platform.Workloads = []PlatformWorkload{{Name: "gateway", Component: "gateway", PublicKeyFiles: []string{publicKeyFile(t)}}}
+			c.Platform.GatewayPublicKeys = readFile(t, publicKeyFile(t))
+		}, "cannot be set with a gateway entry"},
+		{"gateway public keys that are not a key", func(_ *testing.T, c *Config) {
+			c.Platform.GatewayPublicKeys = "nope"
+		}, "expected a PEM"},
+		{"Redis URL and address", func(_ *testing.T, c *Config) {
+			c.Redis.URL = "redis://redis.example.com:6379"
+			c.Redis.Address = "other:6379"
+		}, "either url or address"},
+		{"Redis URL with a CA but no TLS", func(_ *testing.T, c *Config) {
+			c.Redis.URL = "redis://redis.example.com:6379"
+			c.Redis.CACertificate = "ca"
+		}, "redis.ca needs redis.tls"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -240,4 +274,11 @@ func publicKeyFile(t *testing.T) string {
 	der, err := x509.MarshalPKIXPublicKey(public)
 	require.NoError(t, err)
 	return writeFile(t, string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})))
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return string(b)
 }

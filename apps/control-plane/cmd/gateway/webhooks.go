@@ -31,19 +31,11 @@ func mountWebhooks(cfg *gatewayconfig.Config, logger logging.Logger, mux *http.S
 		return nil, err
 	}
 
-	password, err := cfg.Redis.Password()
+	redisConfig, err := cfg.Redis.ClientConfig()
 	if err != nil {
 		return nil, err
 	}
-	redisClient, err := redisconn.New(redisconn.Config{
-		Address:     cfg.Redis.Address,
-		Username:    cfg.Redis.Username,
-		Password:    password,
-		Database:    cfg.Redis.Database,
-		TLS:         cfg.Redis.TLS,
-		CAFile:      cfg.Redis.CAFile,
-		DialTimeout: cfg.Redis.DialTimeout,
-	})
+	redisClient, err := redisconn.New(redisConfig)
 	if err != nil {
 		return nil, fmt.Errorf("redis: %w", err)
 	}

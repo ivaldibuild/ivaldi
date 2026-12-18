@@ -19,19 +19,11 @@ func openRedis(cfg config.Redis) (*redis.Client, error) {
 }
 
 // redisOptions builds the client settings from the configuration, reading the
-// password file and the CA that TLS verifies the server against.
+// password and the CA that TLS verifies the server against.
 func redisOptions(cfg config.Redis) (*redis.Options, error) {
-	password, err := cfg.Password()
+	connection, err := cfg.ClientConfig()
 	if err != nil {
 		return nil, err
 	}
-	return redisconn.Options(redisconn.Config{
-		Address:     cfg.Address,
-		Username:    cfg.Username,
-		Password:    password.Reveal(),
-		Database:    cfg.Database,
-		TLS:         cfg.TLS,
-		CAFile:      cfg.CAFile,
-		DialTimeout: cfg.DialTimeout,
-	})
+	return redisconn.Options(connection)
 }

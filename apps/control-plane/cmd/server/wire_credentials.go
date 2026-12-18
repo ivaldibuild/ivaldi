@@ -21,13 +21,18 @@ func (a *app) wireBrokering(cfg *config.Config) error {
 	enc := cfg.Encryption
 	switch {
 	case enc.Provider != config.EncryptionLocal:
-		return fmt.Errorf("encryption.provider %s is not supported yet; use local with encryption.local_key_file", enc.Provider)
-	case enc.LocalKeyFile == "":
+		return fmt.Errorf("encryption.provider %s is not supported yet; use local with encryption.local_key_file or encryption.local_key", enc.Provider)
+	}
+	localKey, err := enc.LocalKeySecret()
+	if err != nil {
+		return err
+	}
+	if localKey == "" {
 		return nil
 	}
-	kek, err := kms.LoadLocal(enc.LocalKeyFile)
+	kek, err := kms.ParseLocal([]byte(localKey.Reveal()))
 	if err != nil {
-		return fmt.Errorf("encryption.local_key_file: %w", err)
+		return fmt.Errorf("encryption.local_key: %w", err)
 	}
 	repo := credentialspg.NewSecretStoreCredentialRepository(a.db)
 	if a.keeper, err = credentials.NewCredentialKeeper(kek, repo, repo); err != nil {

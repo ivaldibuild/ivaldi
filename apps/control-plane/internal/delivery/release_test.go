@@ -133,7 +133,7 @@ func TestBuildReport(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, changed)
 		s := b.Snapshot()
-		assert.Equal(t, []string{"latest", "main", "sha-0123456", "v1.4.0"}, s.ReportedTags)
+		assert.Equal(t, []string{"latest", "v1.4.0", "main", "sha-0123456"}, s.ReportedTags, "in the order they arrived")
 		assert.Equal(t, new("1.4.0"), s.Version, "the rest of the Build does not change")
 		assert.Equal(t, domT1, s.UpdatedAt)
 		assert.Equal(t, []aggregate.Event{BuildTagsAdded{s}}, b.PullEvents())
@@ -157,7 +157,7 @@ func TestBuildReport(t *testing.T) {
 		assert.Equal(t, []string{"latest", "v1.4.0"}, b.Snapshot().ReportedTags)
 	})
 
-	t.Run("tags past the limit are dropped, not refused", func(t *testing.T) {
+	t.Run("past the limit the oldest tags make room", func(t *testing.T) {
 		props := domBuildProps()
 		props.Details.ReportedTags = nil
 		for i := range maxReportedTags - 1 {
@@ -170,8 +170,8 @@ func TestBuildReport(t *testing.T) {
 		assert.True(t, changed)
 		tags := b.Snapshot().ReportedTags
 		assert.Len(t, tags, maxReportedTags)
-		assert.Contains(t, tags, "main", "the first new tag fits")
-		assert.NotContains(t, tags, "pr-42")
+		assert.Equal(t, []string{"main", "pr-42"}, tags[len(tags)-2:], "the new tags are kept")
+		assert.NotContains(t, tags, "sha-0000000", "the oldest made room")
 	})
 }
 

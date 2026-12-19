@@ -275,9 +275,9 @@ func (b *Build) Snapshot() BuildSnapshot {
 // details, and a report naming another commit is refused with
 // ErrBuildConflict, because the same digest cannot come from two commits:
 // either CI is misconfigured or the report is forged. A report from its commit
-// adds the tags it names that the Build lacks, since one image is tagged again
-// each time CI reuses it; past maxReportedTags, the newer tags are dropped,
-// since tags are only hints. It returns whether the Build changed.
+// adds the tags it names that the Build lacks: a tag pipeline on a commit
+// already built, or CI that reuses an image built from an earlier commit and
+// reports that commit. It returns whether the Build changed.
 func (b *Build) Report(report BuildDetails) (bool, error) {
 	details, err := report.normalize()
 	if err != nil {
@@ -303,21 +303,22 @@ func (b *Build) Report(report BuildDetails) (bool, error) {
 	return true, nil
 }
 
-// addTags returns have with the tags in more it lacks, sorted, up to
-// maxReportedTags, and whether any were added.
+// addTags returns have with the tags in more it lacks appended, in the order
+// they arrived, and whether any were added. Past maxReportedTags the oldest
+// tags make room: the newest are the ones people look for, and tags are only
+// hints.
 func addTags(have, more []string) ([]string, bool) {
 	out := slices.Clone(have)
 	added := false
 	for _, tag := range more {
-		if len(out) >= maxReportedTags {
-			break
-		}
 		if !slices.Contains(out, tag) {
 			out = append(out, tag)
 			added = true
 		}
 	}
-	slices.Sort(out)
+	if over := len(out) - maxReportedTags; over > 0 {
+		out = out[over:]
+	}
 	return out, added
 }
 

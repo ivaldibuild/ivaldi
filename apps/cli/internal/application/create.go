@@ -1,8 +1,10 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 
 	"github.com/spf13/cobra"
 
@@ -11,20 +13,26 @@ import (
 	"github.com/ivaldibuild/ivaldi-cli/internal/client"
 
 	"github.com/ivaldibuild/ivaldi/pkg/optional"
+	"github.com/ivaldibuild/ivaldi/pkg/slug"
 )
 
 func createCommand(a *app.App) *cobra.Command {
-	var project, name, slug, team, source, lifecycle string
+	var project, name, slugFlag, team, source, lifecycle string
+	var ifNotExists bool
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create an Application in a Project, with its default Channel",
 		Long: "Create an Application in a Project. Its slug and owning Team default to a slug\n" +
-			"derived from the name and the Project's owning Team.",
+			"derived from the name and the Project's owning Team.\n\n" +
+			"With --if-not-exists, an active Application with the same slug in the Project\n" +
+			"is printed as if it were just created, so CI can run the command every time. It\n" +
+			"fails if that Application differs from what was asked: its name, or --team,\n" +
+			"--source, or --lifecycle when they are given.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			body := apiclient.CreateApplicationJSONRequestBody{
 				DisplayName:        name,
-				Slug:               optional.Of(slug),
+				Slug:               optional.Of(slugFlag),
 				OwnerTeamId:        optional.Of(team),
 				SourceId:           optional.Of(source),
 				DefaultLifecycleId: optional.Of(lifecycle),
@@ -38,25 +46,54 @@ func createCommand(a *app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := client.Check(resp, resp.JSON201 != nil); err != nil {
+			err = client.Check(resp, resp.JSON201 != nil)
+			var refused *client.Error
+			switch {
+			case err == nil:
+				return printCreated(a, cmd, resp.JSON201.Data, "is active")
+			case !ifNotExists || !errors.As(err, &refused) || refused.Status != http.StatusConflict:
 				return err
 			}
-			created := resp.JSON201.Data
-			return a.Print(cmd, created, func(w io.Writer) {
-				fmt.Fprintf(w, "Application %s (%s) is active, with default Channel %s (%s).\n",
-					created.Application.DisplayName, created.Application.Id,
-					created.DefaultChannel.DisplayName, created.DefaultChannel.Id)
-			})
+
+			// The slug is taken in the Project: by the Application asked for, if it matches.
+			s := slugFlag
+			if s == "" {
+				s = slug.Create(name)
+			}
+			existing, lookupErr := existingApplication(cmd.Context(), c, project, s)
+			if lookupErr != nil {
+				return fmt.Errorf("%w; looking for the Application with slug %s: %w", err, s, lookupErr)
+			}
+			if existing == nil {
+				return err
+			}
+			asked := wanted{name: name, team: team, source: source, lifecycle: lifecycle}
+			if diff := asked.differences(*existing); diff != "" {
+				return fmt.Errorf("application %s already exists in Project %s, but %s", s, project, diff)
+			}
+			return printCreated(a, cmd, *existing, "already exists")
 		},
 	}
 	fl := cmd.Flags()
 	fl.StringVar(&project, "project", "", "The Project's ID (required)")
 	fl.StringVar(&name, "name", "", "The Application's display name (required)")
-	fl.StringVar(&slug, "slug", "", "URL slug; derived from the name when omitted")
+	fl.StringVar(&slugFlag, "slug", "", "URL slug; derived from the name when omitted")
 	fl.StringVar(&team, "team", "", "The owning Team's ID; the Project's owning Team when omitted")
 	fl.StringVar(&source, "source", "", "The ID of the Source the Application is built from")
 	fl.StringVar(&lifecycle, "lifecycle", "", "The ID of the Lifecycle the default Channel follows; the Workspace's default Lifecycle when omitted")
+	fl.BoolVar(&ifNotExists, "if-not-exists", false, "Print the active Application with the same slug in the Project instead of failing, if it matches")
 	_ = cmd.MarkFlagRequired("project")
 	_ = cmd.MarkFlagRequired("name")
 	return cmd
+}
+
+// printCreated writes an Application and its default Channel as JSON, the
+// same whether it was just created or already existed, or for -o text, a
+// summary saying which.
+func printCreated(a *app.App, cmd *cobra.Command, created apiclient.CreatedApplication, state string) error {
+	return a.Print(cmd, created, func(w io.Writer) {
+		fmt.Fprintf(w, "Application %s (%s) %s, with default Channel %s (%s).\n",
+			created.Application.DisplayName, created.Application.Id, state,
+			created.DefaultChannel.DisplayName, created.DefaultChannel.Id)
+	})
 }

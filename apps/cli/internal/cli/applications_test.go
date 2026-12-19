@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -216,6 +217,121 @@ func TestApplications(t *testing.T) {
 		}
 		if !strings.Contains(out, "is active") {
 			t.Errorf("text output %q", out)
+		}
+	})
+}
+
+// newTakenSlugPlane fakes a Project whose create always refuses with 409,
+// listing the Application that holds the slug payments on its second page.
+func newTakenSlugPlane(t *testing.T) *controlPlane {
+	cp := &controlPlane{}
+	mux := http.NewServeMux()
+	record := func(r *http.Request) { cp.requests = append(cp.requests, r) }
+	ok := func(w http.ResponseWriter, body string) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"status":"success","data":`+body+`}`)
+	}
+	other := strings.Replace(strings.Replace(strings.Replace(applicationJSON, `"payments"`, `"billing"`, 1),
+		"%s", "null", 1), "%s", "null", 1)
+	payments := strings.Replace(strings.Replace(applicationJSON, "%s", `"src_1"`, 1), "%s", "null", 1)
+	mux.HandleFunc("POST /v1/projects/{id}/applications", func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_, _ = io.WriteString(w, `{"title":"Conflict","status":409,"detail":"the slug or name is already in use"}`)
+	})
+	mux.HandleFunc("GET /v1/projects/{id}/applications", func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		if r.URL.Query().Get("next_cursor") == "" {
+			ok(w, `{"items":[`+other+`],"total_count":2,"has_next":true,"has_previous":false,"next_cursor":"c2","previous_cursor":null}`)
+			return
+		}
+		ok(w, `{"items":[`+payments+`],"total_count":2,"has_next":false,"has_previous":true,"next_cursor":null,"previous_cursor":"c1"}`)
+	})
+	mux.HandleFunc("GET /v1/applications/{id}/channels", func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		ok(w, `[{"id":"chn_1","organization_id":"org_1","application_id":"app_1","slug":"production",
+			"display_name":"Production","description":null,"lifecycle_id":"lfc_1","is_default":true,"rules":[],
+			"created_at":"2026-11-06T12:00:00Z","updated_at":"2026-11-06T12:00:00Z","archived_at":null}]`)
+	})
+	cp.srv = httptest.NewServer(mux)
+	t.Cleanup(cp.srv.Close)
+	return cp
+}
+
+func TestApplicationCreateIfNotExists(t *testing.T) {
+	requests := func(cp *controlPlane) []string {
+		var out []string
+		for _, r := range cp.requests {
+			out = append(out, r.Method+" "+r.URL.RequestURI())
+		}
+		return out
+	}
+	login := func(cp *controlPlane) memoryStore {
+		return memoryStore{cp.srv.URL: {AccessToken: "at-1", RefreshToken: "rt-1", ExpiresAt: now.Add(time.Hour)}}
+	}
+
+	t.Run("without the flag a taken slug fails", func(t *testing.T) {
+		cp := newTakenSlugPlane(t)
+		_, err := run(t, cp, nil, login(cp), "application", "create", "--project", "prj_1", "--name", "Payments")
+		if err == nil || err.Error() != "the slug or name is already in use" {
+			t.Errorf("error %v", err)
+		}
+		if len(cp.requests) != 1 {
+			t.Errorf("only the create is sent: %v", requests(cp))
+		}
+	})
+
+	t.Run("the matching Application is printed as created", func(t *testing.T) {
+		cp := newTakenSlugPlane(t)
+		out, err := run(t, cp, nil, login(cp), "application", "create", "--project", "prj_1", "--name", "Payments",
+			"--source", "src_1", "--team", "team_1", "--lifecycle", "lfc_1", "--if-not-exists", "-o", "text")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := requests(cp); !reflect.DeepEqual(got, []string{
+			"POST /v1/projects/prj_1/applications",
+			"GET /v1/projects/prj_1/applications?limit=100&sort_by=slug",
+			"GET /v1/projects/prj_1/applications?limit=100&sort_by=slug&next_cursor=c2",
+			"GET /v1/applications/app_1/channels",
+		}) {
+			t.Errorf("requests %v", got)
+		}
+		if !strings.Contains(out, "Application Payments (app_1) already exists, with default Channel Production (chn_1).") {
+			t.Errorf("text output %q", out)
+		}
+
+		// The JSON is what a create prints, so scripts read it the same way.
+		out, err = run(t, cp, nil, login(cp), "application", "create", "--project", "prj_1", "--name", "Payments", "--if-not-exists")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			Application    struct{ ID string } `json:"application"`
+			DefaultChannel struct{ ID string } `json:"default_channel"`
+		}
+		if err := json.Unmarshal([]byte(out), &got); err != nil || got.Application.ID != "app_1" || got.DefaultChannel.ID != "chn_1" {
+			t.Errorf("JSON output %q (%v)", out, err)
+		}
+	})
+
+	t.Run("an Application that differs fails, naming the differences", func(t *testing.T) {
+		cp := newTakenSlugPlane(t)
+		_, err := run(t, cp, nil, login(cp), "application", "create", "--project", "prj_1", "--name", "Payments API",
+			"--slug", "payments", "--team", "team_2", "--source", "src_2", "--lifecycle", "lfc_2", "--if-not-exists")
+		want := `application payments already exists in Project prj_1, but its name is "Payments", not "Payments API"; ` +
+			`it is owned by Team team_1, not team_2; it is built from Source src_1, not src_2; ` +
+			`its default Channel follows Lifecycle lfc_1, not lfc_2`
+		if err == nil || err.Error() != want {
+			t.Errorf("error %v", err)
+		}
+	})
+
+	t.Run("a conflict with no Application holding the slug stays an error", func(t *testing.T) {
+		cp := newTakenSlugPlane(t)
+		_, err := run(t, cp, nil, login(cp), "application", "create", "--project", "prj_1", "--name", "Ledger", "--if-not-exists")
+		if err == nil || err.Error() != "the slug or name is already in use" {
+			t.Errorf("error %v", err)
 		}
 	})
 }

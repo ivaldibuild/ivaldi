@@ -116,7 +116,7 @@ Set `IVALDI_API_TOKEN` as a masked CI/CD variable.
 
 ## Charts in a Helm chart repository
 
-A chart kept in a classic Helm chart repository, such as ChartMuseum, rather than in an OCI registry, is fetched by its version and checked by the SHA-256 of its archive, so its Build needs both. Its artifact names a `helm_chart` Registry, and its published name is the repository's address without its scheme, then the chart's name, such as `charts.example.com/acme/api` ([design](../design/helm-http-repositories.md)).
+A chart kept in a classic Helm chart repository, such as ChartMuseum, rather than in an OCI registry, is fetched by its version and checked by the SHA-256 of its archive, so its Build needs both. Its artifact names a `helm_http` Registry, and its published name is the repository's address without its scheme, then the chart's name, such as `charts.example.com/acme/api` ([design](../design/helm-http-repositories.md)).
 
 Give the packaged chart's path, and `ivaldictl` hashes the archive and reads the chart's version from its `Chart.yaml`:
 

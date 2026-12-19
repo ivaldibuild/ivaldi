@@ -683,10 +683,11 @@ type AssignmentChartRepositoryKind string
 
 // AssignmentImage defines model for AssignmentImage.
 type AssignmentImage struct {
-	ArtifactId string `json:"artifact_id"`
-	Digest     string `json:"digest"`
-	Image      string `json:"image"`
-	Repository string `json:"repository"`
+	ArtifactId string  `json:"artifact_id"`
+	Digest     string  `json:"digest"`
+	Image      string  `json:"image"`
+	Repository string  `json:"repository"`
+	Version    *string `json:"version"`
 }
 
 // AssignmentSecret defines model for AssignmentSecret.

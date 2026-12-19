@@ -35,10 +35,33 @@ const (
 	TargetSlug      = "Ivaldi.Target.Slug"
 )
 
-// SystemNames lists the system variable names, sorted.
+// SystemNames lists the system variable names every Deployment defines,
+// sorted. Each image a Deployment runs adds its artifact's names too (see
+// ArtifactName).
 var SystemNames = []string{
 	ApplicationID, ClusterSlug, DeploymentID, EnvironmentID, EnvironmentSlug,
 	ReleaseID, ReleaseVersion, TargetID, TargetNamespace, TargetSlug,
+}
+
+// The fields of an image a Deployment runs, as its system variables name
+// them: Ivaldi.Artifacts.<artifact name>.<field>.
+const (
+	// ArtifactRepository is where the image is published, without a tag or
+	// digest, such as ghcr.io/acme/api.
+	ArtifactRepository = "Repository"
+	// ArtifactDigest is the image's digest, such as sha256:<hex>.
+	ArtifactDigest = "Digest"
+	// ArtifactImage is Repository@Digest.
+	ArtifactImage = "Image"
+	// ArtifactVersion is the version CI gave the image's Build. It is
+	// defined only when the Build has one.
+	ArtifactVersion = "Version"
+)
+
+// ArtifactName returns the system variable name of one field of the image
+// an Application's artifact names, such as Ivaldi.Artifacts.api.Digest.
+func ArtifactName(artifact, field string) string {
+	return "Ivaldi.Artifacts." + artifact + "." + field
 }
 
 // System is what the system variables stand for in one Deployment.
@@ -53,10 +76,36 @@ type System struct {
 	TargetID        string
 	TargetNamespace string
 	TargetSlug      string
+	// Artifacts are the images the Deployment runs, by the Application's
+	// artifact name.
+	Artifacts map[string]Artifact
+}
+
+// Artifact is one image a Deployment runs.
+type Artifact struct {
+	Repository string
+	Digest     string
+	// Version is the Build's version, empty when CI gave none.
+	Version string
 }
 
 // Map returns the system variables by name.
 func (s System) Map() map[string]string {
+	m := s.fixed()
+	for name, a := range s.Artifacts {
+		m[ArtifactName(name, ArtifactRepository)] = a.Repository
+		m[ArtifactName(name, ArtifactDigest)] = a.Digest
+		m[ArtifactName(name, ArtifactImage)] = a.Repository + "@" + a.Digest
+		// An empty version is left undefined, so a binding of it fails by
+		// name rather than deploying an image reference with no tag.
+		if a.Version != "" {
+			m[ArtifactName(name, ArtifactVersion)] = a.Version
+		}
+	}
+	return m
+}
+
+func (s System) fixed() map[string]string {
 	return map[string]string{
 		ApplicationID:   s.ApplicationID,
 		ClusterSlug:     s.ClusterSlug,

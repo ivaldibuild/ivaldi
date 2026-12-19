@@ -1170,7 +1170,10 @@ type plan struct {
 	// executed Deployment a rollback replays, if one was recorded.
 	reason   delivery.DeploymentReason
 	restores *delivery.Deployment
-	checks   []delivery.DeploymentCheck
+	// images are the images the Release runs, which its variables may
+	// bind; nil for a Release that has no variables.
+	images map[string]delivery.AssignmentImage
+	checks []delivery.DeploymentCheck
 }
 
 func (s *service) plan(ctx context.Context, organizationID string, rel *delivery.Release, targetID string) (*plan, error) {
@@ -1298,8 +1301,16 @@ func (s *service) preflight(ctx context.Context, organizationID string, rel *del
 // names with values, and reads secrets only from stores the Environment
 // and the cluster's runtime agent may use.
 func (s *service) checkVariables(ctx context.Context, p *plan, rel *delivery.Release) error {
+	if p.variables == nil {
+		return refusal(&p.checks, "variables_defined", nil)
+	}
+	images, err := s.imagesOf(ctx, rel)
+	if err != nil {
+		return err
+	}
+	p.images = images
 	resolved := s.resolve(p.variables, rel, p.target)
-	if err := refusal(&p.checks, "variables_defined", delivery.CheckBindings(resolved)); err != nil {
+	if err := refusal(&p.checks, "variables_defined", delivery.CheckBindings(resolved, images)); err != nil {
 		return err
 	}
 	stores, err := s.stores.LookupSecretStores(ctx, rel.OrganizationID(), delivery.SecretStoreIDs(resolved))
@@ -1622,6 +1633,7 @@ func (s *service) assignment(ctx context.Context, d *delivery.Deployment) (*deli
 	if err != nil {
 		return nil, err
 	}
+	images := delivery.ReleaseImages(artifacts, builds)
 	config := placement.ApplyConfig()
 	if config == nil {
 		return nil, delivery.NewErrInvalidInput("the target has no apply config; deployments there are tracked only")
@@ -1688,7 +1700,7 @@ func (s *service) assignment(ctx context.Context, d *delivery.Deployment) (*deli
 		Deployer:  delivery.DeployerHelm,
 		Namespace: target.Locator()[delivery.LocatorNamespace],
 		Overlays:  config.Values,
-		Images:    map[string]delivery.AssignmentImage{},
+		Images:    images,
 		Variables: variables,
 		Secrets:   secrets,
 		Helm:      &delivery.HelmApply{ReleaseName: helmReleaseName(d.ApplicationID())},
@@ -1704,27 +1716,20 @@ func (s *service) assignment(ctx context.Context, d *delivery.Deployment) (*deli
 		if a == nil || b == nil {
 			continue
 		}
-		// Helm applies a chart and the images it runs; any other artifact
-		// kind, such as an archive, has no part in a Helm apply.
-		switch a.ArtifactKind() {
-		case delivery.ArtifactHelmChart:
-			if a.Name() == config.DefinitionArtifact {
-				repository, err := s.chartRepositoryOf(ctx, a, b)
-				if err != nil {
-					return nil, err
-				}
-				apply.Definition = delivery.AssignmentArtifact{
-					ArtifactID: a.ID(), ArtifactName: a.Name(), Kind: a.ArtifactKind(),
-					BuildID: b.ID(), PublishedAs: b.ArtifactName(), Digest: b.Digest(),
-					ChartRepository: repository,
-				}
-				found = true
+		// Helm applies a chart and the images it runs, already in images;
+		// any other artifact kind, such as an archive, has no part in a
+		// Helm apply.
+		if a.ArtifactKind() == delivery.ArtifactHelmChart && a.Name() == config.DefinitionArtifact {
+			repository, err := s.chartRepositoryOf(ctx, a, b)
+			if err != nil {
+				return nil, err
 			}
-		case delivery.ArtifactContainerImage:
-			apply.Images[a.Name()] = delivery.AssignmentImage{
-				ArtifactID: a.ID(), Repository: b.ArtifactName(), Digest: b.Digest(),
-				Image: b.ArtifactName() + "@" + b.Digest(),
+			apply.Definition = delivery.AssignmentArtifact{
+				ArtifactID: a.ID(), ArtifactName: a.Name(), Kind: a.ArtifactKind(),
+				BuildID: b.ID(), PublishedAs: b.ArtifactName(), Digest: b.Digest(),
+				ChartRepository: repository,
 			}
+			found = true
 		}
 	}
 	if !found {
@@ -1763,7 +1768,7 @@ func (s *service) fixSecretPaths(ctx context.Context, d *delivery.Deployment, re
 	if p.restores != nil && !d.SecretsLatest() {
 		restored = p.restores.SecretVersions()
 	}
-	paths, err := s.secretPaths(ctx, d, rel, p.target, p.environment, s.resolve(p.variables, rel, p.target), restored)
+	paths, err := s.secretPaths(ctx, d, rel, p.target, p.environment, p.images, s.resolve(p.variables, rel, p.target), restored)
 	if err != nil {
 		return err
 	}
@@ -1781,17 +1786,21 @@ func (s *service) pathsOf(ctx context.Context, d *delivery.Deployment, rel *deli
 	if err != nil {
 		return nil, err
 	}
-	return s.secretPaths(ctx, d, rel, target, env, resolved, restored)
+	images, err := s.imagesOf(ctx, rel)
+	if err != nil {
+		return nil, err
+	}
+	return s.secretPaths(ctx, d, rel, target, env, images, resolved, restored)
 }
 
 // secretPaths returns the paths d's secrets are read from, filled in with
 // d's system variables and text variables, or replayed from restored.
-func (s *service) secretPaths(ctx context.Context, d *delivery.Deployment, rel *delivery.Release, target *delivery.Target, env *delivery.Environment, resolved []delivery.ResolvedVariable, restored []delivery.SecretVersion) (map[string]string, error) {
+func (s *service) secretPaths(ctx context.Context, d *delivery.Deployment, rel *delivery.Release, target *delivery.Target, env *delivery.Environment, images map[string]delivery.AssignmentImage, resolved []delivery.ResolvedVariable, restored []delivery.SecretVersion) (map[string]string, error) {
 	cluster, err := s.clusters.GetCluster(ctx, d.OrganizationID(), target.ClusterID())
 	if err != nil {
 		return nil, err
 	}
-	paths, err := delivery.SecretPaths(resolved, delivery.DeploymentSystem(d, rel, target, env, cluster.Slug()), restored)
+	paths, err := delivery.SecretPaths(resolved, delivery.DeploymentSystem(d, rel, target, env, cluster.Slug(), images), restored)
 	if err != nil {
 		return nil, fmt.Errorf("fill in the secrets' paths: %w", err)
 	}
@@ -1818,6 +1827,19 @@ func (s *service) buildsOf(ctx context.Context, rel *delivery.Release) (map[stri
 		}
 	}
 	return out, nil
+}
+
+// imagesOf returns the images rel runs, by artifact name.
+func (s *service) imagesOf(ctx context.Context, rel *delivery.Release) (map[string]delivery.AssignmentImage, error) {
+	artifacts, err := s.applications.ListArtifacts(ctx, rel.OrganizationID(), rel.ApplicationID(), true)
+	if err != nil {
+		return nil, err
+	}
+	builds, err := s.buildsOf(ctx, rel)
+	if err != nil {
+		return nil, err
+	}
+	return delivery.ReleaseImages(artifacts, builds), nil
 }
 
 func (s *service) applyCurrent(ctx context.Context, d *delivery.Deployment) error {

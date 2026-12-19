@@ -117,6 +117,30 @@ release:
 
 Set `IVALDI_API_TOKEN` as a masked CI/CD variable.
 
+## How the chart runs the Release's image
+
+A Release names each image by digest, and every Deployment of it runs exactly that digest. A chart that changes rarely can stay the same Build across Releases while the image changes every time; the runtime agent passes the image to the chart on each Deployment, and Helm rolls the workload when it changes.
+
+A chart you write can read it from the values Ivaldi generates, under the artifact's name in the Application:
+
+```yaml
+# templates/deployment.yaml
+image: {{ .Values.global.ivaldi.artifacts.api.image | quote }}   # ghcr.io/acme/api@sha256:…
+```
+
+`global.ivaldi.artifacts.<artifact name>` also holds `repository`, `digest`, and `version`, the Build's version, when CI gave one.
+
+A chart that reads its image from its own values, as most published charts do, gets it from variables instead. Add a text variable to the Application for each value, with the chart's values path, binding the image:
+
+| Variable | Values path | Value |
+|---|---|---|
+| `Image.Repository` | `image.repository` | `#{Ivaldi.Artifacts.api.Repository}` |
+| `Image.Digest` | `image.digest` | `#{Ivaldi.Artifacts.api.Digest}` |
+
+`#{Ivaldi.Artifacts.api.Image}` is the whole `<repository>@<digest>`. For a chart that only takes a tag, `#{Ivaldi.Artifacts.api.Version}` is the version the Build was reported with (`--artifact-version`, or the Release's version), which works only if CI pushed the image with that tag. A tag can be moved after the Release is created, and the cluster then runs another image than the one the Release names, so prefer the digest wherever the chart takes one.
+
+A binding of an image the Release does not carry, or of the version of a Build that has none, refuses the Deployment before it is requested, naming the binding.
+
 ## Charts in a Helm chart repository
 
 A chart kept in a classic Helm chart repository, such as ChartMuseum, rather than in an OCI registry, is fetched by its version and checked by the SHA-256 of its archive, so its Build needs both. Its artifact names a `helm_http` Registry, and its published name is the repository's address without its scheme, then the chart's name, such as `charts.example.com/acme/api` ([design](../design/helm-http-repositories.md)).

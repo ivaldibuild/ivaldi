@@ -1,5 +1,10 @@
 package delivery
 
+import (
+	"github.com/ivaldibuild/ivaldi/pkg/binding"
+	"github.com/ivaldibuild/ivaldi/pkg/optional"
+)
+
 // DeployerKind names how a runtime agent applies a Release. Helm is the only
 // deployer so far; Argo CD and Flux add their own value and sub-object
 // without changing the rest of the assignment.
@@ -41,6 +46,36 @@ type AssignmentImage struct {
 	Digest     string `json:"digest"`
 	// Image is Repository@Digest, the form a chart receives.
 	Image string `json:"image"`
+	// Version is the version CI gave the image's Build, if any.
+	Version *string `json:"version"`
+}
+
+// ReleaseImages returns the images a Release runs, by the Application's
+// artifact name: the Build of each of its container image artifacts.
+// builds holds the Release's Builds by artifact ID.
+func ReleaseImages(artifacts []*Artifact, builds map[string]*Build) map[string]AssignmentImage {
+	images := map[string]AssignmentImage{}
+	for _, a := range artifacts {
+		b := builds[a.ID()]
+		if b == nil || a.ArtifactKind() != ArtifactContainerImage {
+			continue
+		}
+		images[a.Name()] = AssignmentImage{
+			ArtifactID: a.ID(), Repository: b.ArtifactName(), Digest: b.Digest(),
+			Image: b.ArtifactName() + "@" + b.Digest(), Version: b.Version(),
+		}
+	}
+	return images
+}
+
+// ImageBindings returns images as the system variables name them, such as
+// Ivaldi.Artifacts.api.Digest.
+func ImageBindings(images map[string]AssignmentImage) map[string]binding.Artifact {
+	out := make(map[string]binding.Artifact, len(images))
+	for name, image := range images {
+		out[name] = binding.Artifact{Repository: image.Repository, Digest: image.Digest, Version: optional.Or(image.Version, "")}
+	}
+	return out
 }
 
 // HelmApply is the Helm deployer's settings.

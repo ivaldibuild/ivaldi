@@ -79,8 +79,9 @@ System variables are always defined, and can be bound but not overridden:
 | `Ivaldi.Target.Slug`, `Ivaldi.Target.Id`, `Ivaldi.Target.Namespace`, `Ivaldi.Cluster.Slug` | |
 | `Ivaldi.Release.Version`, `Ivaldi.Release.Id` | |
 | `Ivaldi.Deployment.Id` | |
+| `Ivaldi.Artifacts.<artifact>.Repository`, `.Digest`, `.Image`, `.Version` | Each container image the Release runs, by the Application's artifact name: where it is published, its digest, `<repository>@<digest>`, and the version CI gave its Build. `.Version` is defined only when the Build has one |
 
-The runtime agent defines these from the assignment, and the control plane's list of their names (`delivery.SystemVariableNames`) must match. The Organization's, Workspace's, Project's, Application's, and Channel's slugs and the Environment's tier are not defined yet: the assignment does not carry them.
+The runtime agent defines these from the assignment, and the control plane's list of their names (`delivery.SystemVariableNames`, plus the artifact names `binding.System` adds for the Release's images) must match. The artifact names let a chart that reads its image from its own values, as most published charts do, get the Release's image: a text variable with the `values_path` `image.digest` and the value `#{Ivaldi.Artifacts.api.Digest}`. A binding of an image the Release does not run, or of the version of a Build without one, fails the deploy plan's `variables_defined` check, so a Release missing the image is refused before it is requested rather than deployed with an empty tag. The Organization's, Workspace's, Project's, Application's, and Channel's slugs and the Environment's tier are not defined yet: the assignment does not carry them.
 
 ## Snapshots
 

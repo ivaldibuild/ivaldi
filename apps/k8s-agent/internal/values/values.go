@@ -45,6 +45,8 @@ type Secret struct {
 type Image struct {
 	Repository string
 	Digest     string
+	// Version is the version CI gave the image's Build, empty when none.
+	Version string
 }
 
 // Generated are the values Ivaldi adds under global.ivaldi.
@@ -164,11 +166,15 @@ func Build(_ context.Context, in Input) (Result, error) {
 func (g Generated) values() map[string]any {
 	artifacts := map[string]any{}
 	for name, image := range g.Artifacts {
-		artifacts[name] = map[string]any{
+		artifact := map[string]any{
 			"repository": image.Repository,
 			"digest":     image.Digest,
 			"image":      image.Repository + "@" + image.Digest,
 		}
+		if image.Version != "" {
+			artifact["version"] = image.Version
+		}
+		artifacts[name] = artifact
 	}
 	return map[string]any{
 		"application": g.Application,

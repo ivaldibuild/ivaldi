@@ -134,10 +134,10 @@ While it applies a Deployment, changes it sees for that Application on that Targ
    1. the chart's defaults;
    2. each of `apply.overlays`, the chart-relative values files the Placement selected, applied in order (deep-merged maps, replaced lists, `null` deletes a key);
    3. each variable with a `values_path`, at that path: `text` variables, and `secret` variables delivered as values;
-   4. the Release's images, under `global.ivaldi.artifacts.<artifact name>` as `repository`, `digest`, and `image` (`<repository>@<digest>`);
+   4. the Release's images, under `global.ivaldi.artifacts.<artifact name>` as `repository`, `digest`, `image` (`<repository>@<digest>`), and `version` when the Build has one;
    5. `global.ivaldi.application`, `.release`, `.deployment`, `.version`, and `global.ivaldi.secrets.name` when secrets are delivered as a Kubernetes Secret.
 
-   Every overlay and text value is free of bindings before the merge: `#{…}` in a scalar is replaced from the resolved variables and the system variables (`Ivaldi.Environment.Slug`, `Ivaldi.Cluster.Slug`, `Ivaldi.Target.Namespace`, `Ivaldi.Deployment.Id`, and so on). Undefined names and cycles fail the Deployment. `##{` writes a literal `#{`.
+   Every overlay and text value is free of bindings before the merge: `#{…}` in a scalar is replaced from the resolved variables and the system variables (`Ivaldi.Environment.Slug`, `Ivaldi.Cluster.Slug`, `Ivaldi.Target.Namespace`, `Ivaldi.Deployment.Id`, `Ivaldi.Artifacts.<artifact name>.Digest`, and so on). Undefined names and cycles fail the Deployment. `##{` writes a literal `#{`.
 4. **Install or upgrade** the Helm release `apply.helm.release_name` in the Target's namespace with the Helm Go SDK, server-side apply, and no wait: the runtime agent tracks the rollout itself. The Helm release is labelled `ivaldi.build/deployment=<deployment ID>`.
 5. **Label what it applies.** A post-renderer adds `ivaldi.build/application=<application ID>` to every workload's metadata and Pod template, and `ivaldi.build/deployment` and `ivaldi.build/release` annotations to every object, so the default workload selector holds for any chart.
 6. **Report** `progress` events for fetching, resolving, and applying, then `progressing`, then the [health](#health) mapping until the rollout is `healthy`, `degraded`, or `failed`.

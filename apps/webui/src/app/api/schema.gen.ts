@@ -3097,6 +3097,7 @@ export interface components {
       digest: string;
       image: string;
       repository: string;
+      version: string | null;
     };
     AssignmentSecret: {
       /** @enum {string} */

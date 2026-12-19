@@ -211,8 +211,14 @@ func AsFailure(err error) *Failure {
 // agent's Cluster, for the system variables.
 func FromAPI(a apiclient.DeploymentAssignment, clusterSlug string) Assignment {
 	images := make(map[string]values.Image, len(a.Apply.Images))
+	artifacts := make(map[string]binding.Artifact, len(a.Apply.Images))
 	for name, image := range a.Apply.Images {
-		images[name] = values.Image{Repository: image.Repository, Digest: image.Digest}
+		version := ""
+		if image.Version != nil {
+			version = *image.Version
+		}
+		images[name] = values.Image{Repository: image.Repository, Digest: image.Digest, Version: version}
+		artifacts[name] = binding.Artifact{Repository: image.Repository, Digest: image.Digest, Version: version}
 	}
 	var variables []values.Variable
 	for _, v := range a.Apply.Variables {
@@ -250,6 +256,7 @@ func FromAPI(a apiclient.DeploymentAssignment, clusterSlug string) Assignment {
 			TargetID:        a.Target.Id,
 			TargetNamespace: a.Apply.Namespace,
 			TargetSlug:      a.Target.Slug,
+			Artifacts:       artifacts,
 		}.Map(),
 	}
 	if a.Apply.Helm != nil {

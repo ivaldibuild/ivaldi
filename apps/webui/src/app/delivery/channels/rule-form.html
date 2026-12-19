@@ -1,0 +1,214 @@
+<form
+  class="border-border bg-background grid gap-5 border p-4 md:grid-cols-2"
+  novalidate
+  [attr.aria-labelledby]="uid + '-heading'"
+  (submit)="submit($event)"
+>
+  <h4 [id]="uid + '-heading'" class="text-heading text-sm font-semibold md:col-span-2">
+    {{ rule() ? 'Change the rule' : 'Add a rule' }}
+  </h4>
+  @if (status.error(); as message) {
+    <div hlmAlert variant="destructive" role="alert" class="md:col-span-2">
+      <p hlmAlertDescription>{{ message }}</p>
+    </div>
+  }
+
+  <fieldset class="flex flex-col gap-2 md:col-span-2">
+    <legend class="mb-2 text-sm font-semibold">Releases join when</legend>
+    <div class="grid gap-3 sm:grid-cols-2">
+      @for (kind of kinds; track kind.value) {
+        <label
+          class="border-border has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-ring flex cursor-pointer items-start gap-3 border p-3 has-focus-visible:ring-2"
+        >
+          <input
+            type="radio"
+            class="accent-primary mt-0.5 size-4"
+            [value]="kind.value"
+            [formField]="fields.kind"
+          />
+          <span class="flex flex-col gap-0.5 text-sm">
+            <span class="text-heading font-semibold">{{ kind.label }}</span>
+            <span class="text-muted-foreground">{{ kind.description }}</span>
+          </span>
+        </label>
+      }
+    </div>
+  </fieldset>
+
+  <div hlmField class="md:col-span-2">
+    <label hlmFieldLabel [for]="uid + '-subject'">Checks</label>
+    <select
+      class="border-input bg-background text-foreground h-9 border px-2"
+      [id]="uid + '-subject'"
+      [formField]="fields.artifact_id"
+    >
+      @for (subject of subjects(); track subject.id) {
+        <option [value]="subject.id">{{ subject.label }}</option>
+      }
+    </select>
+  </div>
+
+  @if (fields.kind().value() === 'version') {
+    <fieldset class="flex flex-wrap gap-x-6 gap-y-2 md:col-span-2">
+      <legend class="mb-2 text-sm font-semibold">Match by</legend>
+      <label class="flex items-center gap-2 text-sm">
+        <input
+          type="radio"
+          class="accent-primary size-4"
+          value="range"
+          [formField]="fields.version_match"
+        />
+        A version range
+      </label>
+      <label class="flex items-center gap-2 text-sm">
+        <input
+          type="radio"
+          class="accent-primary size-4"
+          value="pattern"
+          [formField]="fields.version_match"
+        />
+        A pattern, for versions that aren’t numbers
+      </label>
+    </fieldset>
+
+    @if (fields.version_match().value() === 'range') {
+      <div hlmField>
+        <label hlmFieldLabel [for]="uid + '-range'">Range</label>
+        <input
+          hlmInput
+          class="font-mono"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="[2.0,3.0)"
+          [id]="uid + '-range'"
+          [attr.aria-describedby]="uid + '-range-hint'"
+          [formField]="fields.range"
+        />
+        <div [id]="uid + '-range-hint'" class="text-muted-foreground flex flex-col gap-1 text-sm">
+          @if (rangeMeaning(); as meaning) {
+            <p class="text-foreground">{{ meaning }}</p>
+          }
+          <p>
+            <code>2.0</code> is 2.0 or higher, <code>[2.0,3.0)</code> 2.0 or higher and below 3.0,
+            <code>[2.0]</code> exactly 2.0, and <code>(,3.0]</code> 3.0 or lower.
+          </p>
+        </div>
+        @if (fields.range().touched() && fields.range().invalid()) {
+          <hlm-field-error forceShow>{{ fields.range().errors()[0].message }}</hlm-field-error>
+        }
+      </div>
+
+      <div hlmField>
+        <label hlmFieldLabel [for]="uid + '-pre-release'">Pre-release versions</label>
+        <select
+          class="border-input bg-background text-foreground h-9 border px-2"
+          [id]="uid + '-pre-release'"
+          [formField]="fields.pre_release"
+        >
+          <option value="any">Admitted, such as 2.1.0-beta.1</option>
+          <option value="none">Not admitted: stable versions only</option>
+          <option value="custom">Only tags matching a pattern</option>
+        </select>
+        @if (fields.pre_release().value() === 'custom') {
+          <label class="sr-only" [for]="uid + '-pre-release-pattern'"
+            >Pre-release tag pattern</label
+          >
+          <input
+            hlmInput
+            class="font-mono"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="^beta"
+            [id]="uid + '-pre-release-pattern'"
+            [attr.aria-describedby]="uid + '-pre-release-hint'"
+            [formField]="fields.pre_release_pattern"
+          />
+          <p [id]="uid + '-pre-release-hint'" class="text-muted-foreground text-sm">
+            A regular expression the tag after the hyphen must match, such as <code>^rc</code>.
+          </p>
+          @if (fields.pre_release_pattern().touched() && fields.pre_release_pattern().invalid()) {
+            <hlm-field-error forceShow>{{
+              fields.pre_release_pattern().errors()[0].message
+            }}</hlm-field-error>
+          }
+        }
+      </div>
+    } @else {
+      <div hlmField class="md:col-span-2">
+        <label hlmFieldLabel [for]="uid + '-pattern'">Pattern</label>
+        <input
+          hlmInput
+          class="font-mono"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="^build-\d+$"
+          [id]="uid + '-pattern'"
+          [attr.aria-describedby]="uid + '-pattern-hint'"
+          [formField]="fields.pattern"
+        />
+        <p [id]="uid + '-pattern-hint'" class="text-muted-foreground text-sm">
+          A regular expression the whole version string must match.
+        </p>
+        @if (fields.pattern().touched() && fields.pattern().invalid()) {
+          <hlm-field-error forceShow>{{ fields.pattern().errors()[0].message }}</hlm-field-error>
+        }
+      </div>
+    }
+  } @else {
+    <div hlmField class="md:col-span-2">
+      <label hlmFieldLabel [for]="uid + '-refs'">Git refs</label>
+      <textarea
+        rows="3"
+        class="border-input bg-background text-foreground border px-3 py-2 font-mono text-sm"
+        spellcheck="false"
+        placeholder="refs/heads/main"
+        [id]="uid + '-refs'"
+        [attr.aria-describedby]="uid + '-refs-hint'"
+        [formField]="fields.refs"
+      ></textarea>
+      <p [id]="uid + '-refs-hint'" class="text-muted-foreground text-sm">
+        One per line; a Build must come from one of them. <code>*</code> matches within a segment
+        and <code>**</code> across them, so <code>refs/heads/hotfix/**</code> is every hotfix branch
+        and <code>refs/tags/v*</code> every tag starting with v.
+      </p>
+      @if (fields.refs().touched() && fields.refs().invalid()) {
+        <hlm-field-error forceShow>{{ fields.refs().errors()[0].message }}</hlm-field-error>
+      }
+    </div>
+  }
+
+  <div hlmField class="md:col-span-2">
+    <label hlmFieldLabel [for]="uid + '-sample'">{{ sampleLabel() }}</label>
+    <input
+      hlmInput
+      class="font-mono sm:max-w-80"
+      autocomplete="off"
+      spellcheck="false"
+      [placeholder]="samplePlaceholder()"
+      [id]="uid + '-sample'"
+      [attr.aria-describedby]="uid + '-trial'"
+      [value]="sample()"
+      (input)="sample.set($any($event.target).value)"
+    />
+    <p [id]="uid + '-trial'" class="text-sm" aria-live="polite">
+      @if (trial(); as result) {
+        <span [class]="result.meets ? 'text-foreground' : 'text-destructive-text'">
+          {{ result.meets ? 'Joins:' : 'Doesn’t join:' }} {{ result.why }}
+        </span>
+      }
+    </p>
+  </div>
+
+  <div class="flex flex-wrap gap-2 md:col-span-2">
+    <button hlmBtn size="sm" type="submit" [disabled]="status.saving()">
+      @if (status.saving()) {
+        <hlm-spinner aria-hidden="true" /> Saving…
+      } @else {
+        {{ rule() ? 'Save rule' : 'Add rule' }}
+      }
+    </button>
+    <button hlmBtn size="sm" variant="outline" type="button" (click)="cancelled.emit()">
+      Cancel
+    </button>
+  </div>
+</form>

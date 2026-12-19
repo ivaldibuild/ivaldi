@@ -1,0 +1,187 @@
+<div
+  class="border-border flex flex-col gap-5 border p-5"
+  role="group"
+  [attr.aria-labelledby]="uid + '-heading'"
+>
+  <h3 [id]="uid + '-heading'" class="text-heading text-base font-semibold">
+    {{ channel() ? 'Change ' + channel()!.display_name : 'Add a Channel' }}
+  </h3>
+  @if (status.error(); as message) {
+    <div hlmAlert variant="destructive" role="alert">
+      <p hlmAlertDescription>{{ message }}</p>
+    </div>
+  }
+
+  <form class="grid gap-5 md:grid-cols-2" novalidate [id]="uid" (submit)="save($event)">
+    <div hlmField>
+      <label hlmFieldLabel [for]="uid + '-name'">Name</label>
+      <input
+        hlmInput
+        autocomplete="off"
+        placeholder="Hotfix"
+        [id]="uid + '-name'"
+        [formField]="fields.display_name"
+      />
+      @if (fields.display_name().touched() && fields.display_name().invalid()) {
+        <hlm-field-error forceShow>{{ fields.display_name().errors()[0].message }}</hlm-field-error>
+      }
+    </div>
+
+    <div hlmField>
+      <label hlmFieldLabel [for]="uid + '-slug'">Address</label>
+      <input
+        hlmInput
+        class="font-mono"
+        autocomplete="off"
+        spellcheck="false"
+        [placeholder]="slugPlaceholder()"
+        [id]="uid + '-slug'"
+        [attr.aria-describedby]="uid + '-slug-hint'"
+        [formField]="fields.slug"
+      />
+      <p [id]="uid + '-slug-hint'" class="text-muted-foreground text-sm">
+        {{
+          channel()
+            ? 'How the API and Release lists name it.'
+            : 'How the API and Release lists name it; made from the name when left empty.'
+        }}
+      </p>
+      @if (fields.slug().touched() && fields.slug().invalid()) {
+        <hlm-field-error forceShow>{{ fields.slug().errors()[0].message }}</hlm-field-error>
+      }
+    </div>
+
+    <div hlmField class="md:col-span-2">
+      <label hlmFieldLabel [for]="uid + '-description'">Description (optional)</label>
+      <input
+        hlmInput
+        autocomplete="off"
+        placeholder="Fixes shipped straight to production from hotfix branches"
+        [id]="uid + '-description'"
+        [formField]="fields.description"
+      />
+    </div>
+
+    <div hlmField class="md:col-span-2">
+      @if (lifecycleChoices().length === 0) {
+        <span hlmFieldLabel>Lifecycle</span>
+        <p class="text-sm" role="note">
+          This Workspace has no Lifecycles.
+          <a routerLink="/lifecycles/new" class="text-primary underline underline-offset-4"
+            >Create one</a
+          >, then come back.
+        </p>
+      } @else {
+        <label hlmFieldLabel [for]="uid + '-lifecycle'">Lifecycle</label>
+        <select
+          class="border-input bg-background text-foreground h-9 border px-2"
+          [id]="uid + '-lifecycle'"
+          [attr.aria-describedby]="uid + '-lifecycle-hint'"
+          [formField]="fields.lifecycle_id"
+        >
+          <option value="" disabled>Choose a Lifecycle</option>
+          @for (lifecycle of lifecycleChoices(); track lifecycle.id) {
+            <option [value]="lifecycle.id">{{ lifecycle.display_name }}</option>
+          }
+        </select>
+        <p [id]="uid + '-lifecycle-hint'" class="text-muted-foreground text-sm">
+          @if (phases(); as phases) {
+            Its Releases are deployed through {{ phases }}.
+          } @else {
+            The phases its Releases are deployed through, in order.
+          }
+        </p>
+        @if (fields.lifecycle_id().touched() && fields.lifecycle_id().invalid()) {
+          <hlm-field-error forceShow>{{
+            fields.lifecycle_id().errors()[0].message
+          }}</hlm-field-error>
+        }
+      }
+    </div>
+  </form>
+
+  @if (!channel()) {
+    <section class="flex flex-col gap-3" [attr.aria-labelledby]="uid + '-rules-heading'">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h4 [id]="uid + '-rules-heading'" class="text-sm font-semibold">Rules</h4>
+        @if (editingRule() === null && rules().length < maxRules) {
+          <button hlmBtn size="sm" variant="outline" type="button" (click)="editingRule.set('new')">
+            Add rule
+          </button>
+        }
+      </div>
+      <p class="text-muted-foreground text-sm">
+        A Release joins the Channel only when it meets every rule. Without rules, every Release
+        does.
+      </p>
+      @if (ruleRows().length > 0) {
+        <ul class="border-border flex flex-col border">
+          @for (row of ruleRows(); track $index) {
+            <li class="border-border flex flex-col gap-3 border-b p-3 text-sm last:border-b-0">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <span>{{ row }}</span>
+                @if (editingRule() === null) {
+                  <span class="flex gap-2">
+                    <button
+                      hlmBtn
+                      size="sm"
+                      variant="outline"
+                      type="button"
+                      [attr.aria-label]="'Change rule ' + ($index + 1)"
+                      (click)="editingRule.set($index)"
+                    >
+                      Change
+                    </button>
+                    <button
+                      hlmBtn
+                      size="sm"
+                      variant="outline"
+                      type="button"
+                      [attr.aria-label]="'Remove rule ' + ($index + 1)"
+                      (click)="removeRule($index)"
+                    >
+                      Remove
+                    </button>
+                  </span>
+                }
+              </div>
+              @if (editingRule() === $index) {
+                <app-rule-form
+                  [rule]="rules()[$index]"
+                  [artifacts]="artifacts()"
+                  [save]="keepRule"
+                  (done)="editingRule.set(null)"
+                  (cancelled)="editingRule.set(null)"
+                />
+              }
+            </li>
+          }
+        </ul>
+      }
+      @if (editingRule() === 'new') {
+        <app-rule-form
+          [artifacts]="artifacts()"
+          [save]="keepRule"
+          (done)="editingRule.set(null)"
+          (cancelled)="editingRule.set(null)"
+        />
+      }
+    </section>
+  }
+
+  <div class="flex flex-wrap gap-2">
+    <button
+      hlmBtn
+      type="submit"
+      [attr.form]="uid"
+      [disabled]="status.saving() || editingRule() !== null"
+    >
+      @if (status.saving()) {
+        <hlm-spinner aria-hidden="true" /> Saving…
+      } @else {
+        {{ channel() ? 'Save changes' : 'Add Channel' }}
+      }
+    </button>
+    <button hlmBtn variant="outline" type="button" (click)="cancelled.emit()">Cancel</button>
+  </div>
+</div>

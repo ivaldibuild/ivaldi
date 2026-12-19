@@ -1,0 +1,240 @@
+<section aria-labelledby="channels-heading" class="flex flex-col gap-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 id="channels-heading" class="text-heading text-lg font-semibold">Channels</h2>
+    <div class="flex flex-wrap items-center gap-3">
+      @if (archivedCount() > 0) {
+        <label class="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            class="accent-primary size-4"
+            [checked]="showArchived()"
+            (change)="showArchived.set($any($event.target).checked)"
+          />
+          Show archived ({{ archivedCount() }})
+        </label>
+      }
+      @if (editable() && !isEditing('new')) {
+        <button hlmBtn variant="outline" type="button" (click)="edit({ channel: 'new' })">
+          <ng-icon name="lucidePlus" aria-hidden="true" /> Add Channel
+        </button>
+      }
+    </div>
+  </div>
+  <p class="text-muted-foreground text-sm">
+    Each Channel is a way Releases ship, such as mainline or hotfix: its rules decide which Releases
+    join it, and its Lifecycle where they're deployed. A Release created without naming a Channel
+    joins the one whose rules it meets.
+  </p>
+
+  @if (overlap(); as warning) {
+    <div hlmAlert role="note">
+      <p hlmAlertDescription>{{ warning }}</p>
+    </div>
+  }
+
+  @if (isEditing('new')) {
+    <app-channel-form
+      [applicationId]="applicationId()"
+      [lifecycles]="lifecycles()"
+      [artifacts]="activeArtifacts()"
+      [suggestedLifecycleId]="suggestedLifecycleId()"
+      (saved)="saved()"
+      (cancelled)="edit(null)"
+    />
+  }
+
+  @if (actionStatus.error(); as message) {
+    <div hlmAlert variant="destructive" role="alert">
+      <p hlmAlertDescription>{{ message }}</p>
+    </div>
+  }
+
+  <ul class="flex flex-col gap-3">
+    @for (row of rows(); track row.channel.id) {
+      <li class="border-border flex flex-col gap-4 border p-5">
+        <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div class="flex min-w-0 flex-col gap-1">
+            <h3 class="text-heading flex flex-wrap items-center gap-2 font-semibold">
+              {{ row.channel.display_name }}
+              @if (row.channel.is_default) {
+                <span hlmBadge variant="outline">Default</span>
+              }
+              @if (row.archived) {
+                <span hlmBadge variant="secondary">Archived</span>
+              }
+            </h3>
+            @if (row.channel.description) {
+              <p class="text-sm">{{ row.channel.description }}</p>
+            }
+            <p class="text-muted-foreground text-sm">
+              Follows {{ row.lifecycle }} · Address <code>{{ row.channel.slug }}</code> · ID
+              <code>{{ row.channel.id }}</code>
+            </p>
+          </div>
+          @if (editable() && !isEditing(row.channel.id)) {
+            <div class="flex flex-wrap gap-2">
+              @if (row.archived) {
+                <button
+                  hlmBtn
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  [attr.aria-label]="'Restore ' + row.channel.display_name"
+                  [disabled]="actionStatus.saving()"
+                  (click)="restore(row.channel)"
+                >
+                  Restore
+                </button>
+              } @else {
+                <button
+                  hlmBtn
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  [attr.aria-label]="'Change ' + row.channel.display_name"
+                  (click)="edit({ channel: row.channel.id })"
+                >
+                  Change
+                </button>
+                @if (!row.channel.is_default) {
+                  <button
+                    hlmBtn
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    [attr.aria-label]="'Make ' + row.channel.display_name + ' the default'"
+                    [disabled]="actionStatus.saving()"
+                    (click)="makeDefault(row.channel)"
+                  >
+                    Make default
+                  </button>
+                  <button
+                    hlmBtn
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    [attr.aria-label]="'Archive ' + row.channel.display_name"
+                    [disabled]="actionStatus.saving()"
+                    (click)="archive(row.channel)"
+                  >
+                    Archive
+                  </button>
+                }
+              }
+            </div>
+          }
+        </div>
+
+        @if (isEditing(row.channel.id)) {
+          <app-channel-form
+            [applicationId]="applicationId()"
+            [channel]="row.channel"
+            [lifecycles]="lifecycles()"
+            [artifacts]="activeArtifacts()"
+            (saved)="saved()"
+            (cancelled)="edit(null)"
+          />
+        }
+
+        <ol
+          class="flex flex-wrap items-center gap-2 text-sm"
+          [attr.aria-label]="row.lifecycle + ' phases'"
+        >
+          @for (phase of row.phases; track $index; let last = $last) {
+            <li class="border-input flex flex-col border px-3 py-2">
+              <span class="text-heading font-semibold">{{ phase.name }}</span>
+              @if (phase.environments && phase.environments !== phase.name) {
+                <span class="text-muted-foreground text-[13px]">{{ phase.environments }}</span>
+              }
+            </li>
+            @if (!last) {
+              <li aria-hidden="true" class="text-muted-foreground">
+                <ng-icon name="lucideArrowRight" />
+              </li>
+            }
+          }
+        </ol>
+
+        <div class="flex flex-col gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h4 class="text-sm font-semibold">
+              {{ row.rules.length === 0 ? 'Admits every Release' : 'Releases join when' }}
+            </h4>
+            @if (
+              editable() &&
+              !row.archived &&
+              row.rules.length < maxRules &&
+              !isEditing(row.channel.id, 'new')
+            ) {
+              <button
+                hlmBtn
+                variant="outline"
+                size="sm"
+                type="button"
+                [attr.aria-label]="'Add a rule to ' + row.channel.display_name"
+                (click)="edit({ channel: row.channel.id, rule: 'new' })"
+              >
+                Add rule
+              </button>
+            }
+          </div>
+          @if (row.rules.length > 0) {
+            <ul class="border-border flex flex-col border">
+              @for (item of row.rules; track item.rule.id) {
+                <li
+                  class="border-border flex flex-col gap-3 border-b px-3 py-2 text-sm last:border-b-0"
+                >
+                  <div class="flex flex-wrap items-center justify-between gap-3">
+                    <span>{{ item.text }}</span>
+                    @if (editable() && !row.archived && !isEditing(row.channel.id, item.rule.id)) {
+                      <span class="flex gap-2">
+                        <button
+                          hlmBtn
+                          variant="outline"
+                          size="sm"
+                          type="button"
+                          [attr.aria-label]="'Change rule: ' + item.text"
+                          (click)="edit({ channel: row.channel.id, rule: item.rule.id })"
+                        >
+                          Change
+                        </button>
+                        <button
+                          hlmBtn
+                          variant="outline"
+                          size="sm"
+                          type="button"
+                          [attr.aria-label]="'Remove rule: ' + item.text"
+                          [disabled]="actionStatus.saving()"
+                          (click)="removeRule(row.channel, item.rule.id)"
+                        >
+                          Remove
+                        </button>
+                      </span>
+                    }
+                  </div>
+                  @if (isEditing(row.channel.id, item.rule.id)) {
+                    <app-rule-form
+                      [rule]="item.rule"
+                      [artifacts]="activeArtifacts()"
+                      [save]="saveRule"
+                      (done)="saved()"
+                      (cancelled)="edit(null)"
+                    />
+                  }
+                </li>
+              }
+            </ul>
+          }
+          @if (isEditing(row.channel.id, 'new')) {
+            <app-rule-form
+              [artifacts]="activeArtifacts()"
+              [save]="saveRule"
+              (done)="saved()"
+              (cancelled)="edit(null)"
+            />
+          }
+        </div>
+      </li>
+    }
+  </ul>
+</section>

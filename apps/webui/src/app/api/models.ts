@@ -51,6 +51,9 @@ export type Artifact = Schemas['ArtifactSnapshot'];
 export type ArtifactKind = Artifact['artifact_kind'];
 export type ChannelRule = Schemas['ChannelRuleSnapshot'];
 export type Channel = Schemas['ChannelSnapshot'];
+export type ChannelRuleKind = ChannelRule['kind'];
+/** A Channel rule as the control plane takes it, without the JSON Schema link. */
+export type ChannelRuleBody = Omit<Schemas['RuleBody'], '$schema'>;
 export type Placement = Schemas['PlacementSnapshot'];
 
 /** Where a Workspace's artifacts are stored: an OCI registry or a classic Helm chart repository. */

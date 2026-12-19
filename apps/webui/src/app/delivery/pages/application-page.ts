@@ -1,9 +1,8 @@
 import { Component, computed, inject, input, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideArrowRight, lucidePlus } from '@ng-icons/lucide';
+import { lucidePlus } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
-import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
@@ -17,6 +16,7 @@ import { ReleaseList } from '../releases/release-list';
 import { VariableList } from '../variables/variable-list';
 import { RegistriesApi } from '../registries/registries-api';
 import { ArtifactList } from '../artifacts/artifact-list';
+import { ChannelList } from '../channels/channel-list';
 import { artifactKindLabel } from '../artifacts/artifact-kinds';
 
 /**
@@ -33,13 +33,13 @@ import { artifactKindLabel } from '../artifacts/artifact-kinds';
     DeploymentList,
     VariableList,
     ArtifactList,
+    ChannelList,
     HlmAlertImports,
-    HlmBadgeImports,
     HlmButtonImports,
     HlmFieldImports,
     HlmSpinnerImports,
   ],
-  providers: [provideIcons({ lucideArrowRight, lucidePlus })],
+  providers: [provideIcons({ lucidePlus })],
   templateUrl: './application-page.html',
 })
 export class ApplicationPage {
@@ -66,7 +66,7 @@ export class ApplicationPage {
       ] = await Promise.all([
         this.api.projects(ws),
         this.api.teams(),
-        this.api.channels(id),
+        this.api.channels(id, true),
         this.api.artifacts(id, true),
         this.api.placements(id),
         this.api.lifecycles(ws),
@@ -101,30 +101,10 @@ export class ApplicationPage {
     return d?.teams.find((t) => t.id === d.application.owner_team_id)?.display_name ?? '';
   });
 
-  protected readonly channels = computed(() => {
-    const d = this.details.value();
-    if (!d) {
-      return [];
-    }
-    return [...d.channels]
-      .sort((a, b) => Number(b.is_default) - Number(a.is_default))
-      .map((channel) => {
-        const lifecycle = d.lifecycles.find((l) => l.id === channel.lifecycle_id);
-        return {
-          channel,
-          lifecycle: lifecycle?.display_name ?? 'Unknown Lifecycle',
-          phases: [...(lifecycle?.phases ?? [])]
-            .sort((a, b) => a.position - b.position)
-            .map((phase) => ({
-              name: phase.name,
-              environments: phase.environment_ids
-                .map((id) => d.environments.find((e) => e.id === id)?.display_name)
-                .filter(Boolean)
-                .join(', '),
-            })),
-        };
-      });
-  });
+  /** The active Channels, which Variable values can be scoped to; the list shows archived ones too. */
+  protected readonly activeChannels = computed(() =>
+    (this.details.value()?.channels ?? []).filter((c) => !c.archived_at),
+  );
 
   /** The active artifacts, which Releases and placements use; the list shows archived ones too. */
   protected readonly artifacts = computed(() =>
@@ -170,15 +150,6 @@ export class ApplicationPage {
     const error = this.details.error();
     return error ? (error instanceof ApiError ? error.message : 'Something went wrong.') : null;
   });
-
-  protected rulesLabel(count: number): string {
-    if (count === 0) {
-      return 'accepts every Release';
-    }
-    return count === 1
-      ? '1 rule for which Releases join'
-      : `${count} rules for which Releases join`;
-  }
 
   protected readonly kindLabel = artifactKindLabel;
 

@@ -1,0 +1,155 @@
+<form
+  class="border-border grid gap-5 border p-5 md:grid-cols-2"
+  novalidate
+  aria-labelledby="artifact-form-heading"
+  (submit)="save($event)"
+>
+  <h3 id="artifact-form-heading" class="text-heading text-base font-semibold md:col-span-2">
+    {{ artifact() ? 'Change ' + artifact()!.name : 'Add an artifact' }}
+  </h3>
+  @if (status.error(); as message) {
+    <div hlmAlert variant="destructive" role="alert" class="md:col-span-2">
+      <p hlmAlertDescription>{{ message }}</p>
+    </div>
+  }
+
+  @if (artifact(); as current) {
+    <div hlmField class="md:col-span-2">
+      <span hlmFieldLabel>Kind</span>
+      <p class="text-sm">{{ kindLabel(current.artifact_kind) }}</p>
+    </div>
+  } @else {
+    <fieldset class="flex flex-col gap-2 md:col-span-2">
+      <legend class="mb-2 text-sm font-semibold">Kind</legend>
+      <div class="grid gap-3 sm:grid-cols-2">
+        @for (kind of kinds; track kind.value) {
+          <label
+            class="border-border has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-ring flex cursor-pointer items-start gap-3 border p-3 has-focus-visible:ring-2"
+          >
+            <input
+              type="radio"
+              class="accent-primary mt-0.5 size-4"
+              [value]="kind.value"
+              [formField]="fields.kind"
+            />
+            <ng-icon [name]="kind.icon" class="text-muted-foreground mt-0.5" aria-hidden="true" />
+            <span class="flex flex-col gap-0.5 text-sm">
+              <span class="text-heading font-semibold">{{ kind.label }}</span>
+              <span class="text-muted-foreground">{{ kind.description }}</span>
+            </span>
+          </label>
+        }
+      </div>
+    </fieldset>
+  }
+
+  <div hlmField class="md:col-span-2">
+    @if (choices().length === 0 && !mayKeepNone()) {
+      <span hlmFieldLabel>Registry</span>
+      <p class="text-sm" role="note">
+        No Registry in this Workspace can hold a
+        {{ kindLabel(fields.kind().value()).toLowerCase() }}.
+        <a routerLink="/registries" class="text-primary underline underline-offset-4"
+          >Add one on the Registries page</a
+        >, then come back.
+      </p>
+    } @else {
+      <label hlmFieldLabel for="artifact-registry">Registry</label>
+      <select
+        id="artifact-registry"
+        class="border-input bg-background text-foreground h-9 border px-2"
+        aria-describedby="artifact-registry-hint"
+        [formField]="fields.registry_id"
+      >
+        @if (mayKeepNone()) {
+          <option value="">Not in a Registry</option>
+        } @else {
+          <option value="" disabled>Choose a Registry</option>
+        }
+        @for (choice of choices(); track choice.id) {
+          <option [value]="choice.id">
+            {{ choice.display_name }} · {{ registryKindLabel(choice.kind)
+            }}{{ choice.deleted_at ? ' (archived)' : '' }}
+          </option>
+        }
+      </select>
+      <p id="artifact-registry-hint" class="text-muted-foreground text-sm">
+        @if (registryNote(); as note) {
+          {{ note }}
+        } @else if (registry()?.kind === 'helm_http') {
+          A Helm chart repository holds only Helm charts. Each Build is fetched by its version.
+        } @else {
+          Where its Builds are published.
+          <a routerLink="/registries" class="underline underline-offset-4">Manage Registries</a>
+        }
+      </p>
+      @if (fields.registry_id().touched() && fields.registry_id().invalid()) {
+        <hlm-field-error forceShow>{{ fields.registry_id().errors()[0].message }}</hlm-field-error>
+      }
+    }
+  </div>
+
+  <div hlmField class="md:col-span-2">
+    <label hlmFieldLabel for="artifact-path">{{ pathLabel() }}</label>
+    <div class="flex">
+      @if (prefix()) {
+        <span
+          id="artifact-prefix"
+          class="border-input bg-muted text-muted-foreground flex items-center border border-r-0 px-2 font-mono text-sm"
+          >{{ prefix() }}</span
+        >
+      }
+      <input
+        hlmInput
+        id="artifact-path"
+        class="min-w-0 flex-1 font-mono"
+        autocomplete="off"
+        spellcheck="false"
+        [placeholder]="pathPlaceholder()"
+        [attr.aria-describedby]="(prefix() ? 'artifact-prefix ' : '') + 'artifact-path-hint'"
+        [formField]="fields.path"
+      />
+    </div>
+    <p id="artifact-path-hint" class="text-muted-foreground text-sm break-all">
+      {{ whereBuildsComeFrom() }}
+    </p>
+    @if (fields.path().touched() && fields.path().invalid()) {
+      <hlm-field-error forceShow>{{ fields.path().errors()[0].message }}</hlm-field-error>
+    }
+  </div>
+
+  <div hlmField>
+    <label hlmFieldLabel for="artifact-name">Name</label>
+    <input
+      hlmInput
+      id="artifact-name"
+      autocomplete="off"
+      placeholder="payments-api"
+      aria-describedby="artifact-name-hint"
+      [formField]="fields.name"
+    />
+    <p id="artifact-name-hint" class="text-muted-foreground text-sm">
+      Releases name its Builds by it:
+      <code>{{ releaseFlag() }}</code>
+    </p>
+    @if (fields.name().touched() && fields.name().invalid()) {
+      <hlm-field-error forceShow>{{ fields.name().errors()[0].message }}</hlm-field-error>
+    }
+  </div>
+
+  <label class="flex items-center gap-2 self-center text-sm">
+    <input type="checkbox" class="accent-primary size-4" [formField]="fields.required" />
+    Every Release must include a Build of it
+  </label>
+
+  <div class="flex flex-wrap gap-2 md:col-span-2">
+    <button hlmBtn type="submit" [disabled]="status.saving()">
+      @if (status.saving()) {
+        <hlm-spinner aria-hidden="true" /> Saving…
+      } @else {
+        {{ artifact() ? 'Save changes' : 'Add artifact' }}
+      }
+    </button>
+    <button hlmBtn variant="outline" type="button" (click)="cancelled.emit()">Cancel</button>
+  </div>
+</form>

@@ -112,8 +112,10 @@ export class DeliveryApi {
     return created.application;
   }
 
-  artifacts(applicationId: string): Promise<Artifact[]> {
-    return this.api.get(`/applications/${applicationId}/artifacts`);
+  /** An Application's artifacts, with its archived ones when asked. */
+  artifacts(applicationId: string, includeArchived = false): Promise<Artifact[]> {
+    const query = includeArchived ? '?include_archived=true' : '';
+    return this.api.get(`/applications/${applicationId}/artifacts${query}`);
   }
 
   createArtifact(
@@ -128,6 +130,30 @@ export class DeliveryApi {
     },
   ): Promise<Artifact> {
     return this.api.send('POST', `/applications/${applicationId}/artifacts`, artifact);
+  }
+
+  /**
+   * Changes an artifact. A published name and a Registry given together are checked against each
+   * other, so an artifact can move to a Registry its current name doesn't suit.
+   */
+  updateArtifact(
+    artifactId: string,
+    changes: { name?: string; artifact_name?: string; required?: boolean; registry_id?: string },
+  ): Promise<Artifact> {
+    return this.api.send('PATCH', `/artifacts/${artifactId}`, changes);
+  }
+
+  /** Confirms an artifact the runtime agent observed. */
+  declareArtifact(artifactId: string): Promise<Artifact> {
+    return this.api.send('POST', `/artifacts/${artifactId}/declare`);
+  }
+
+  archiveArtifact(artifactId: string): Promise<Artifact> {
+    return this.api.send('POST', `/artifacts/${artifactId}/archive`);
+  }
+
+  restoreArtifact(artifactId: string): Promise<Artifact> {
+    return this.api.send('POST', `/artifacts/${artifactId}/restore`);
   }
 
   channels(applicationId: string): Promise<Channel[]> {

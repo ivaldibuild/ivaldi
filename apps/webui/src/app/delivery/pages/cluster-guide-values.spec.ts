@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import Ajv from 'ajv';
 import { parse } from 'yaml';
-import { AgentChoices, agentValues } from './cluster-guide-values';
+import {
+  AgentChoices,
+  agentValues,
+  invalidRegistryHosts,
+  registryHostList,
+  registrySecretCommand,
+} from './cluster-guide-values';
 
 /** The agent chart's schema, read from the repository. */
 const schema = JSON.parse(
@@ -24,14 +30,24 @@ function combinations(): AgentChoices[] {
     ]) {
       for (const allowRBAC of [false, true]) {
         for (const authentication of ['bearer', 'kubernetes'] as const) {
-          out.push({
-            observeAll,
-            observeNamespaces: observeAll ? '' : 'reporting, payments-prod',
-            executeNamespaces,
-            allowRBAC,
-            agentNamespace: 'ivaldi-system',
-            authentication,
-          });
+          for (const [privateRegistries, privateCA] of [
+            [false, false],
+            [true, false],
+            [false, true],
+            [true, true],
+          ]) {
+            out.push({
+              observeAll,
+              observeNamespaces: observeAll ? '' : 'reporting, payments-prod',
+              executeNamespaces,
+              allowRBAC,
+              agentNamespace: 'ivaldi-system',
+              authentication,
+              privateRegistries,
+              registryHosts: privateRegistries ? 'charts.example.com, ghcr.io' : '',
+              privateCA,
+            });
+          }
         }
       }
     }
@@ -61,5 +77,40 @@ describe('the guide writes valid ivaldi-k8s-agent values', () => {
   it('never writes the enrolment token', () => {
     const values = parse(agentValues('https://ivaldi.example.com', combinations()[0]));
     expect(values.enrolment).toEqual({ secretName: 'ivaldi-enrolment' });
+  });
+
+  it('names the pull Secret and the CA only when asked for', () => {
+    const plain = parse(agentValues('https://ivaldi.example.com', combinations()[0]));
+    expect(plain.registry).toBeUndefined();
+    const both = combinations().find((c) => c.privateRegistries && c.privateCA)!;
+    expect(parse(agentValues('https://ivaldi.example.com', both)).registry).toEqual({
+      pullSecret: 'ivaldi-registry',
+      caBundle: { configMap: 'ivaldi-registry-ca' },
+    });
+  });
+});
+
+describe('registry hosts', () => {
+  it('takes hosts as a Registry address shows them', () => {
+    expect(registryHostList('https://charts.example.com/, ghcr.io registry.local:5000')).toEqual([
+      'charts.example.com',
+      'ghcr.io',
+      'registry.local:5000',
+    ]);
+  });
+
+  it('refuses anything that is not a host', () => {
+    expect(
+      invalidRegistryHosts(['charts.example.com', 'ghcr.io/acme', 'a"b', 'x:port', '$(id)']),
+    ).toEqual(['ghcr.io/acme', 'a"b', 'x:port', '$(id)']);
+  });
+
+  it('reads each login at a prompt rather than from the command line', () => {
+    const command = registrySecretCommand('ivaldi-system', ['charts.example.com', 'ghcr.io']);
+    expect(command).toContain('read -rs IVALDI_REGISTRY_PASSWORD_1  # charts.example.com password');
+    expect(command).toContain('read -rs IVALDI_REGISTRY_PASSWORD_2  # ghcr.io password');
+    expect(command).toContain(
+      'unset IVALDI_REGISTRY_USER_1 IVALDI_REGISTRY_PASSWORD_1 IVALDI_REGISTRY_USER_2 IVALDI_REGISTRY_PASSWORD_2',
+    );
   });
 });

@@ -13,10 +13,26 @@ export interface AgentChoices {
   allowRBAC: boolean;
   agentNamespace: string;
   authentication: 'bearer' | 'kubernetes';
+  /** Charts come from registries or chart repositories that need a login. */
+  privateRegistries: boolean;
+  /** The hosts that need one, comma- or space-separated. */
+  registryHosts: string;
+  /** Those registries' certificates are signed by a private CA. */
+  privateCA: boolean;
 }
 
-/** The Secrets the guide's commands create and the chart reads. */
+/** The Secrets and ConfigMap the guide's commands create and the chart reads. */
 export const enrolmentSecretName = 'ivaldi-enrolment';
+export const registrySecretName = 'ivaldi-registry';
+export const registryCAConfigMapName = 'ivaldi-registry-ca';
+
+/**
+ * A registry host, with an optional port, as the runtime agent matches it
+ * against a chart's address. It also keeps the host safe to put in the
+ * commands' shell strings and JSON.
+ */
+const registryHostPattern =
+  /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*(?::[0-9]{1,5})?$/;
 
 /** Splits a comma- or space-separated list of namespaces. */
 export function namespaceList(value: string): string[] {
@@ -28,6 +44,65 @@ export function namespaceList(value: string): string[] {
         .filter(Boolean),
     ),
   ];
+}
+
+/**
+ * The hosts that need a login, without any scheme or trailing slash someone
+ * pasted from the Registry's address.
+ */
+export function registryHostList(value: string): string[] {
+  return [
+    ...new Set(
+      value
+        .split(/[\s,]+/)
+        .map((v) =>
+          v
+            .trim()
+            .replace(/^https?:\/\//, '')
+            .replace(/\/+$/, ''),
+        )
+        .filter(Boolean),
+    ),
+  ];
+}
+
+/** The hosts in registryHostList that are not registry hosts. */
+export function invalidRegistryHosts(hosts: string[]): string[] {
+  return hosts.filter((host) => !registryHostPattern.test(host));
+}
+
+/**
+ * Creates the pull Secret the runtime agent reads chart credentials from, one
+ * entry per host. Each username and password is read from a prompt, so none
+ * lands in the shell's history, and goes into the JSON base64-encoded as
+ * `auth`, so a password with quotes or backslashes cannot break it. The hosts
+ * must have passed invalidRegistryHosts.
+ */
+export function registrySecretCommand(namespace: string, hosts: string[]): string {
+  const prompts = hosts.flatMap((host, i) => [
+    `read -r IVALDI_REGISTRY_USER_${i + 1}  # ${host} username, then Enter`,
+    `read -rs IVALDI_REGISTRY_PASSWORD_${i + 1}  # ${host} password, then Enter`,
+  ]);
+  const auths = hosts
+    .map(
+      (host, i) =>
+        `\\"${host}\\":{\\"auth\\":\\"$(printf '%s:%s' "$IVALDI_REGISTRY_USER_${i + 1}" "$IVALDI_REGISTRY_PASSWORD_${i + 1}" | base64 | tr -d '\\n')\\"}`,
+    )
+    .join(',');
+  const variables = hosts.flatMap((_, i) => [
+    `IVALDI_REGISTRY_USER_${i + 1}`,
+    `IVALDI_REGISTRY_PASSWORD_${i + 1}`,
+  ]);
+  return [
+    ...prompts,
+    `kubectl -n ${namespace} create secret generic ${registrySecretName} --type=kubernetes.io/dockerconfigjson --from-literal=.dockerconfigjson="{\\"auths\\":{${auths}}}" --dry-run=client -o yaml | kubectl apply -f -`,
+    `unset ${variables.join(' ')}`,
+  ].join('\n');
+}
+
+/** Puts the private CA's PEM bundle in the ConfigMap the chart mounts. */
+export function registryCACommand(namespace: string): string {
+  return `kubectl -n ${namespace} create configmap ${registryCAConfigMapName} --from-file=ca.crt=./ca.pem --dry-run=client -o yaml | kubectl apply -f -  # ca.pem: your CA's PEM bundle`;
 }
 
 /**
@@ -56,8 +131,22 @@ export function agentValues(serverURL: string, c: AgentChoices): string {
     'execute:',
     namespaces('  ', execute),
     `  allowRBAC: ${c.allowRBAC}`,
+    ...registry(c),
   ];
   return `${lines.join('\n')}\n`;
+}
+
+/** The registry block, only when the person asked for credentials or a CA. */
+function registry(c: AgentChoices): string[] {
+  const pullSecret = c.privateRegistries && registryHostList(c.registryHosts).length > 0;
+  if (!pullSecret && !c.privateCA) {
+    return [];
+  }
+  return [
+    'registry:',
+    ...(pullSecret ? [`  pullSecret: ${registrySecretName}`] : []),
+    ...(c.privateCA ? ['  caBundle:', `    configMap: ${registryCAConfigMapName}`] : []),
+  ];
 }
 
 function namespaces(indent: string, values: string[]): string {

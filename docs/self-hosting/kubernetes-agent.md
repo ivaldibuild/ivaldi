@@ -45,6 +45,10 @@ helm upgrade ivaldi-k8s-agent … --set registry.caBundle.configMap=chart-reposi
 
 `registry.caBundle.key` names another key when the bundle is not under `ca.crt`. The runtime agent trusts these CAs as well as the system's, for OCI registries and chart repositories alike, and reads them when it starts, so restart it (`kubectl -n ivaldi-system rollout restart deployment/ivaldi-k8s-agent`) after changing the ConfigMap. Credentials for a chart repository go in the pull Secret (`registry.pullSecret`) under its host, as for an OCI registry: `kubectl create secret docker-registry … --docker-server=charts.example.com --docker-username=… --docker-password=…`.
 
+The onboarding guide asks for both in its second step. When charts come from hosts that need a login, such as a ChartMuseum with basic auth, it lists the hosts, and its install commands prompt for each username and password and create one pull Secret, `ivaldi-registry`, with an entry per host. When their certificates are signed by a private CA, it creates the `ivaldi-registry-ca` ConfigMap from `ca.pem`. Its `values.yaml` names whichever it created. The runtime agent holds one pull Secret, so to add a host later, recreate that Secret with every host's entry.
+
+Re-enrolling a Cluster's runtime agent from its page only swaps the token: it mints one for the method the runtime agent authenticates with, and its commands put the token in the enrolment Secret and restart the Deployment, since a running runtime agent reads the token only when it starts. The chart's values stay as installed. To change them, choose **Change its settings**, which writes a new `values.yaml` and a `helm upgrade` that replaces the installed values, so add back anything you set by hand.
+
 ## For a fork: package settings
 
 A new ghcr.io package is private and unlinked. After the first publish, once, by hand, in the organization's package settings:

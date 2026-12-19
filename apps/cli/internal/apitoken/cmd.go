@@ -2,11 +2,8 @@
 package apitoken
 
 import (
-	"errors"
 	"fmt"
 	"io"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -14,6 +11,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-cli/internal/apiclient"
 	"github.com/ivaldibuild/ivaldi-cli/internal/app"
 	"github.com/ivaldibuild/ivaldi-cli/internal/client"
+	"github.com/ivaldibuild/ivaldi-cli/internal/expiry"
 )
 
 func New(a *app.App) *cobra.Command {
@@ -28,7 +26,8 @@ func New(a *app.App) *cobra.Command {
 }
 
 type createFlags struct {
-	serviceAccount, name, expiresAt, expiresIn string
+	serviceAccount, name string
+	expires              expiry.Flags
 }
 
 func createCommand(a *app.App) *cobra.Command {
@@ -39,7 +38,7 @@ func createCommand(a *app.App) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			body := apiclient.CreateApiTokenJSONRequestBody{Name: f.name}
-			expires, err := f.expiry(a.Now())
+			expires, err := f.expires.Time(a.Now())
 			if err != nil {
 				return err
 			}
@@ -59,7 +58,7 @@ func createCommand(a *app.App) *cobra.Command {
 
 			issued := resp.JSON201.Data
 			return a.Print(cmd, issued, func(w io.Writer) {
-				fmt.Fprintf(w, "API token %s (%s) for %s, %s.\n", issued.Token.Name, issued.Token.Id, issued.Token.PrincipalId, expiry(issued.Token))
+				fmt.Fprintf(w, "API token %s (%s) for %s, %s.\n", issued.Token.Name, issued.Token.Id, issued.Token.PrincipalId, status(issued.Token))
 				fmt.Fprintln(w, issued.Secret)
 				fmt.Fprintln(cmd.ErrOrStderr(), "Store the secret now: it will not be shown again.")
 			})
@@ -68,55 +67,10 @@ func createCommand(a *app.App) *cobra.Command {
 	fl := cmd.Flags()
 	fl.StringVar(&f.serviceAccount, "service-account", "", "The service account's ID (required)")
 	fl.StringVar(&f.name, "name", "", "What the token is for, such as github-actions (required)")
-	fl.StringVar(&f.expiresAt, "expires-at", "", "When it stops working, as RFC 3339, such as 2027-06-01T00:00:00Z")
-	fl.StringVar(&f.expiresIn, "expires-in", "", "How long it works, such as 90d or 12h")
 	_ = cmd.MarkFlagRequired("service-account")
 	_ = cmd.MarkFlagRequired("name")
-	cmd.MarkFlagsMutuallyExclusive("expires-at", "expires-in")
+	f.expires.Register(cmd, "it stops working")
 	return cmd
-}
-
-// expiry returns when the token stops working, or nil for never.
-func (f createFlags) expiry(now time.Time) (*time.Time, error) {
-	switch {
-	case f.expiresAt != "":
-		t, err := time.Parse(time.RFC3339, f.expiresAt)
-		if err != nil {
-			return nil, fmt.Errorf("--expires-at %q must be RFC 3339, such as 2027-06-01T00:00:00Z", f.expiresAt)
-		}
-		return &t, nil
-	case f.expiresIn != "":
-		d, err := parseDuration(f.expiresIn)
-		if err != nil {
-			return nil, err
-		}
-		t := now.Add(d).UTC().Truncate(time.Second)
-		return &t, nil
-	}
-	return nil, nil
-}
-
-// parseDuration reads a whole number of days, such as 90d, or a Go
-// duration, such as 12h.
-func parseDuration(s string) (time.Duration, error) {
-	invalid := fmt.Errorf("--expires-in %q must be days, such as 90d, or a duration, such as 12h", s)
-	var d time.Duration
-	if days, ok := strings.CutSuffix(s, "d"); ok {
-		n, err := strconv.Atoi(days)
-		if err != nil {
-			return 0, invalid
-		}
-		d = time.Duration(n) * 24 * time.Hour
-	} else {
-		var err error
-		if d, err = time.ParseDuration(s); err != nil {
-			return 0, invalid
-		}
-	}
-	if d <= 0 {
-		return 0, errors.New("--expires-in must be in the future")
-	}
-	return d, nil
 }
 
 func listCommand(a *app.App) *cobra.Command {
@@ -140,7 +94,7 @@ func listCommand(a *app.App) *cobra.Command {
 			tokens := resp.JSON200.Data
 			return a.Print(cmd, tokens, func(w io.Writer) {
 				for _, t := range tokens {
-					fmt.Fprintf(w, "%-32s %-16s %-24s %s\n", t.Id, t.TokenPrefix, t.Name, expiry(t))
+					fmt.Fprintf(w, "%-32s %-16s %-24s %s\n", t.Id, t.TokenPrefix, t.Name, status(t))
 				}
 			})
 		},
@@ -169,14 +123,14 @@ func revokeCommand(a *app.App) *cobra.Command {
 			}
 			t := resp.JSON200.Data
 			return a.Print(cmd, t, func(w io.Writer) {
-				fmt.Fprintf(w, "API token %s (%s) is %s.\n", t.Name, t.Id, expiry(t))
+				fmt.Fprintf(w, "API token %s (%s) is %s.\n", t.Name, t.Id, status(t))
 			})
 		},
 	}
 }
 
-// expiry says whether a token works, and until when.
-func expiry(t apiclient.APITokenSnapshot) string {
+// status says whether a token works, and until when.
+func status(t apiclient.APITokenSnapshot) string {
 	switch {
 	case t.RevokedAt != nil:
 		return "revoked " + t.RevokedAt.UTC().Format(time.RFC3339)

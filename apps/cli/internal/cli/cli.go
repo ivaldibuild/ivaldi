@@ -10,6 +10,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-cli/internal/application"
 	"github.com/ivaldibuild/ivaldi-cli/internal/auth"
 	"github.com/ivaldibuild/ivaldi-cli/internal/change"
+	"github.com/ivaldibuild/ivaldi-cli/internal/channel"
 	"github.com/ivaldibuild/ivaldi-cli/internal/helpers"
 	"github.com/ivaldibuild/ivaldi-cli/internal/project"
 	"github.com/ivaldibuild/ivaldi-cli/internal/release"
@@ -62,6 +63,7 @@ func New(a *app.App) *cobra.Command {
 		auth.New(a),
 		project.New(a),
 		application.New(a),
+		channel.New(a),
 		release.New(a),
 		change.New(a),
 		serviceaccount.New(a),

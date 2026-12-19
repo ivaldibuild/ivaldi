@@ -40,6 +40,18 @@ output-options:
     - transfer-application
     - archive-application
     - restore-application
+    - list-artifacts
+    - create-channel
+    - list-channels
+    - get-channel
+    - update-channel
+    - set-channel-lifecycle
+    - set-default-channel
+    - archive-channel
+    - restore-channel
+    - add-channel-rule
+    - update-channel-rule
+    - remove-channel-rule
 compatibility:
   # Name enum values after their type, such as ListReleasesParamsSortOrderDesc,
   # so values of different enums never collide.

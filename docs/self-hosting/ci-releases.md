@@ -59,6 +59,17 @@ ivaldictl release create --app <application ID or slug> --artifact api=sha256:<d
 - **The version.** On a version tag such as `v1.4.0`, it defaults to `1.4.0`. Elsewhere, give `--version`.
 - **The Channel.** Without `--channel`, the Release joins the one Channel whose rules it meets, such as a Channel for versions without a pre-release tag, or one for `refs/pull/**`. If no Channel's rules match, or more than one does, the command fails and says why.
 
+  Set Channels up once, outside CI, with `ivaldictl channel` (or on the Application's page). A Channel without rules admits every Release, so it overlaps every other Channel: once an Application has two, give each rules that no Release meets both of, or name the Channel each time. For example, an Application with a stable mainline and a hotfix Channel:
+
+  ```sh
+  ivaldictl channel create --application payments --name Hotfix --lifecycle <lifecycle ID> \
+    --git-ref 'refs/heads/hotfix/**'
+  ivaldictl channel rule add <mainline Channel ID> --git-ref refs/heads/main --git-ref 'refs/tags/v*'
+  ivaldictl channel list --application payments -o text
+  ```
+
+  `--channel` takes the Channel's ID, which `ivaldictl channel list` shows.
+
 ## GitHub Actions
 
 ```yaml

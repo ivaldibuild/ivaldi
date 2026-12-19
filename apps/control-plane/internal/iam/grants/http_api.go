@@ -112,14 +112,20 @@ type Grant struct {
 	CreatedAt            time.Time  `json:"created_at"`
 }
 
+// Principal is a grant's grantee when it is a principal. Its schema is
+// nullable, since a grant to a group has none; huma allows nullable objects
+// only through the struct itself.
 type Principal struct {
+	_           struct{}            `nullable:"true"`
 	ID          string              `json:"id"`
 	Kind        iam.PrincipalKind   `json:"kind"`
 	DisplayName string              `json:"display_name"`
 	Status      iam.PrincipalStatus `json:"status"`
 }
 
+// Group is a grant's grantee when it is a group, or null.
 type Group struct {
+	_      struct{}        `nullable:"true"`
 	ID     string          `json:"id"`
 	Name   string          `json:"name"`
 	Source iam.GroupSource `json:"source"`

@@ -3943,7 +3943,7 @@ export interface components {
       name: string;
       source: string;
       team_id: string | null;
-    };
+    } | null;
     HeartbeatRequestBody: {
       /**
        * Format: uri
@@ -4350,7 +4350,7 @@ export interface components {
       id: string;
       kind: string;
       status: string;
-    };
+    } | null;
     PrincipalTeam: {
       /** Format: date-time */
       archived_at: string | null;

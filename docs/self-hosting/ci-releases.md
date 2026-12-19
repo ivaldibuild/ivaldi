@@ -69,6 +69,7 @@ ivaldictl release create --app <application ID or slug> --artifact api=sha256:<d
   ```
 
   `--channel` takes the Channel's ID or its slug, such as `--channel hotfix`; `ivaldictl channel list` shows both. A slug is looked up among the Application's active Channels first, so the API token also needs to read the Application, as the built-in roles that can create Releases do.
+- **The Application.** `release create` never creates one: `--app` must name an existing Application. A pipeline that sets its Application up too can run `ivaldictl application create --project <project ID> --name Payments --if-not-exists` every time. When an active Application already has the slug in the Project, it prints that Application as a create would and exits 0, unless it differs from what was asked: its name, or `--team`, `--source`, or `--lifecycle` when given. Then it fails and names the differences, rather than releasing into an Application set up differently.
 
 ## GitHub Actions
 

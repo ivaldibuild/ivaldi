@@ -6,6 +6,7 @@ import {
   Artifact,
   ArtifactKind,
   Channel,
+  ChannelRuleBody,
   CursorPage,
   Deployment,
   DeploymentDetail,
@@ -156,8 +157,61 @@ export class DeliveryApi {
     return this.api.send('POST', `/artifacts/${artifactId}/restore`);
   }
 
-  channels(applicationId: string): Promise<Channel[]> {
-    return this.api.get(`/applications/${applicationId}/channels`);
+  channels(applicationId: string, includeArchived = false): Promise<Channel[]> {
+    const query = includeArchived ? '?include_archived=true' : '';
+    return this.api.get(`/applications/${applicationId}/channels${query}`);
+  }
+
+  /** Adds a Channel with its rules; its slug is derived from its name when left out. */
+  createChannel(
+    applicationId: string,
+    channel: {
+      display_name: string;
+      slug?: string;
+      description?: string;
+      lifecycle_id: string;
+      rules: ChannelRuleBody[];
+    },
+  ): Promise<Channel> {
+    return this.api.send('POST', `/applications/${applicationId}/channels`, channel);
+  }
+
+  /** Changes the fields given; an empty description removes it. */
+  updateChannel(
+    id: string,
+    changes: { display_name?: string; slug?: string; description?: string },
+  ): Promise<Channel> {
+    return this.api.send('PATCH', `/channels/${id}`, changes);
+  }
+
+  setChannelLifecycle(id: string, lifecycleId: string): Promise<Channel> {
+    return this.api.send('PUT', `/channels/${id}/lifecycle`, { lifecycle_id: lifecycleId });
+  }
+
+  /** Makes a Channel its Application's default, in place of the one that was. */
+  makeDefaultChannel(id: string): Promise<Channel> {
+    return this.api.send('POST', `/channels/${id}/default`);
+  }
+
+  /** Archives a Channel that isn't the default and has no Variable values scoped to it. */
+  archiveChannel(id: string): Promise<Channel> {
+    return this.api.send('POST', `/channels/${id}/archive`);
+  }
+
+  restoreChannel(id: string): Promise<Channel> {
+    return this.api.send('POST', `/channels/${id}/restore`);
+  }
+
+  addChannelRule(id: string, rule: ChannelRuleBody): Promise<Channel> {
+    return this.api.send('POST', `/channels/${id}/rules`, rule);
+  }
+
+  updateChannelRule(id: string, ruleId: string, rule: ChannelRuleBody): Promise<Channel> {
+    return this.api.send('PUT', `/channels/${id}/rules/${ruleId}`, rule);
+  }
+
+  removeChannelRule(id: string, ruleId: string): Promise<Channel> {
+    return this.api.send('DELETE', `/channels/${id}/rules/${ruleId}`);
   }
 
   placements(applicationId: string): Promise<Placement[]> {

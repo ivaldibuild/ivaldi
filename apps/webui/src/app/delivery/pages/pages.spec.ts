@@ -150,7 +150,7 @@ describe('delivery pages', () => {
           '/applications/app_1': ok(application),
           '/workspaces/wsp_1/projects?limit=100&sort_by=display_name': page([project]),
           '/teams': page([team]),
-          '/applications/app_1/channels': ok([]),
+          '/applications/app_1/channels?include_archived=true': ok([]),
           '/applications/app_1/artifacts?include_archived=true': ok([]),
           '/applications/app_1/placements': ok([]),
           '/workspaces/wsp_1/lifecycles': page([standard]),
@@ -323,7 +323,7 @@ describe('delivery pages', () => {
     await settle(fixture);
     http.expectOne(projectList).flush(page([project]));
     http.expectOne(`${v1}/teams`).flush(page([team]));
-    http.expectOne(`${v1}/applications/app_1/channels`).flush(
+    http.expectOne(`${v1}/applications/app_1/channels?include_archived=true`).flush(
       ok([
         {
           id: 'ch_1',

@@ -28,43 +28,16 @@
       </p>
     </app-page-header>
 
-    <section aria-labelledby="channels-heading" class="flex flex-col gap-4">
-      <h2 id="channels-heading" class="text-heading text-lg font-semibold">Channels</h2>
-      <ul class="flex flex-col gap-3">
-        @for (item of channels(); track item.channel.id) {
-          <li class="border-border flex flex-col gap-4 border p-5">
-            <div class="flex flex-wrap items-center gap-3">
-              <span class="text-heading font-semibold">{{ item.channel.display_name }}</span>
-              @if (item.channel.is_default) {
-                <span hlmBadge variant="outline">Default</span>
-              }
-              <span class="text-muted-foreground text-sm">
-                Follows {{ item.lifecycle }} ·
-                {{ rulesLabel(item.channel.rules.length) }}
-              </span>
-            </div>
-            <ol
-              class="flex flex-wrap items-center gap-2 text-sm"
-              [attr.aria-label]="item.lifecycle + ' phases'"
-            >
-              @for (phase of item.phases; track $index; let last = $last) {
-                <li class="border-input flex flex-col border px-3 py-2">
-                  <span class="text-heading font-semibold">{{ phase.name }}</span>
-                  @if (phase.environments && phase.environments !== phase.name) {
-                    <span class="text-muted-foreground text-[13px]">{{ phase.environments }}</span>
-                  }
-                </li>
-                @if (!last) {
-                  <li aria-hidden="true" class="text-muted-foreground">
-                    <ng-icon name="lucideArrowRight" />
-                  </li>
-                }
-              }
-            </ol>
-          </li>
-        }
-      </ul>
-    </section>
+    <app-channel-list
+      [applicationId]="application()!.id"
+      [projectId]="application()!.project_id"
+      [channels]="details.value()!.channels"
+      [lifecycles]="details.value()!.lifecycles"
+      [environments]="details.value()!.environments"
+      [artifacts]="details.value()!.artifacts"
+      [archived]="!!application()!.archived_at"
+      (changed)="details.reload()"
+    />
 
     <section aria-labelledby="releases-heading" class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -93,7 +66,7 @@
       [projectId]="application()!.project_id"
       [applicationId]="application()!.id"
       [workspaceId]="application()!.workspace_id"
-      [channels]="details.value()!.channels"
+      [channels]="activeChannels()"
     />
 
     <app-artifact-list

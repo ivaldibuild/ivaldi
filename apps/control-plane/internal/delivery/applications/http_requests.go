@@ -40,17 +40,35 @@ func deref(s *string) string {
 type CreateApplicationRequest struct {
 	ProjectID string `path:"project_id" doc:"The Project the Application belongs to"`
 	Body      struct {
-		DisplayName        string            `json:"display_name" required:"true" minLength:"3" doc:"The display name for the application"`
-		Slug               *string           `json:"slug,omitempty" required:"false" doc:"Url slug for the application; derived from the display name when omitted"`
-		OwnerTeamID        *string           `json:"owner_team_id,omitempty" required:"false" doc:"The Team that owns the application; the Project's owning Team when omitted"`
-		SourceID           *string           `json:"source_id,omitempty" required:"false" doc:"The Source the application is built from"`
-		WorkloadSelector   map[string]string `json:"workload_selector,omitempty" required:"false" doc:"Labels that pick out the application's workloads; a label with the application's ID when omitted"`
-		DefaultLifecycleID *string           `json:"default_lifecycle_id,omitempty" required:"false" doc:"The Lifecycle the default Channel follows, in the Project's Workspace; the delivery.default_lifecycle setting for the Project when omitted"`
+		DisplayName        string                   `json:"display_name" required:"true" minLength:"3" doc:"The display name for the application"`
+		Slug               *string                  `json:"slug,omitempty" required:"false" doc:"Url slug for the application; derived from the display name when omitted"`
+		OwnerTeamID        *string                  `json:"owner_team_id,omitempty" required:"false" doc:"The Team that owns the application; the Project's owning Team when omitted"`
+		SourceID           *string                  `json:"source_id,omitempty" required:"false" doc:"The Source the application is built from"`
+		WorkloadSelector   map[string]string        `json:"workload_selector,omitempty" required:"false" doc:"Labels that pick out the application's workloads; a label with the application's ID when omitted"`
+		DefaultLifecycleID *string                  `json:"default_lifecycle_id,omitempty" required:"false" doc:"The Lifecycle the default Channel follows, in the Project's Workspace; the delivery.default_lifecycle setting for the Project when omitted"`
+		Setup              *ApplicationSetupRequest `json:"setup,omitempty" required:"false" doc:"The starting Channels and artifacts to create with the Application; only the default Channel when omitted"`
 	}
 }
 
+// ApplicationSetupRequest describes the starting Channels and artifacts
+// created atomically with a new Application.
+type ApplicationSetupRequest struct {
+	ReleaseChannels string                            `json:"release_channels,omitempty" required:"false" enum:"default,stable_and_prerelease" doc:"The starting Channels: default, or stable_and_prerelease to add a Channel for pre-release versions; default when omitted"`
+	PrereleaseTag   *string                           `json:"prerelease_tag,omitempty" required:"false" doc:"With stable_and_prerelease: the pre-release tag and slug of the additional Channel; beta when omitted"`
+	Artifacts       []ApplicationSetupArtifactRequest `json:"artifacts,omitempty" required:"false" doc:"Artifacts to declare with the Application; none when omitted"`
+}
+
+// ApplicationSetupArtifactRequest declares one artifact in a setup bundle.
+type ApplicationSetupArtifactRequest struct {
+	Name         string  `json:"name" required:"true" minLength:"1" doc:"The artifact's name in the application, such as api or chart"`
+	ArtifactKind string  `json:"artifact_kind" required:"true" enum:"container_image,helm_chart,archive,binary" doc:"What kind of artifact it is"`
+	ArtifactName string  `json:"artifact_name" required:"true" minLength:"1" doc:"What its Builds are published under, without a tag or digest"`
+	RegistryID   *string `json:"registry_id,omitempty" required:"false" doc:"The Registry it is looked up in, in the Project's Workspace"`
+	Required     bool    `json:"required,omitempty" required:"false" doc:"Whether every Release must include a Build of it"`
+}
+
 func (r *CreateApplicationRequest) input(organizationID string) delivery.CreateApplicationInput {
-	return delivery.CreateApplicationInput{
+	in := delivery.CreateApplicationInput{
 		OrganizationID:     organizationID,
 		ProjectID:          r.ProjectID,
 		OwnerTeamID:        deref(r.Body.OwnerTeamID),
@@ -60,6 +78,20 @@ func (r *CreateApplicationRequest) input(organizationID string) delivery.CreateA
 		WorkloadSelector:   r.Body.WorkloadSelector,
 		DefaultLifecycleID: deref(r.Body.DefaultLifecycleID),
 	}
+	if s := r.Body.Setup; s != nil {
+		in.Setup.ChannelStrategy = delivery.ChannelSetupStrategy(s.ReleaseChannels)
+		in.Setup.PrereleaseTag = deref(s.PrereleaseTag)
+		for _, a := range s.Artifacts {
+			in.Setup.Artifacts = append(in.Setup.Artifacts, delivery.SetupArtifact{
+				Name:         a.Name,
+				ArtifactKind: delivery.ArtifactKind(a.ArtifactKind),
+				ArtifactName: a.ArtifactName,
+				RegistryID:   deref(a.RegistryID),
+				Required:     a.Required,
+			})
+		}
+	}
+	return in
 }
 
 // ApplicationFilter narrows an Application list.

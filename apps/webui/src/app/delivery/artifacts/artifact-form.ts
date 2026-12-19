@@ -14,8 +14,11 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideArchive, lucideBinary, lucideContainer, lucideShipWheel } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
+import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
+import { HlmInputGroupImports } from '@spartan-ng/helm/input-group';
 import { HlmInputImports } from '@spartan-ng/helm/input';
+import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { Artifact, ArtifactKind, Registry } from '../../api/models';
 import { RequestStatus } from '../../shared/request-status';
@@ -56,8 +59,11 @@ interface ArtifactFields {
     RouterLink,
     HlmAlertImports,
     HlmButtonImports,
+    HlmCheckboxImports,
     HlmFieldImports,
+    HlmInputGroupImports,
     HlmInputImports,
+    HlmNativeSelectImports,
     HlmSpinnerImports,
   ],
   providers: [provideIcons({ lucideArchive, lucideBinary, lucideContainer, lucideShipWheel })],

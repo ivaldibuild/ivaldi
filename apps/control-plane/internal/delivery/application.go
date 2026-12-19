@@ -340,7 +340,10 @@ func (in CreateApplicationInput) Validate() error {
 		return err
 	}
 	if len(in.WorkloadSelector) > 0 {
-		return validateSelector(in.WorkloadSelector)
+		if err := validateSelector(in.WorkloadSelector); err != nil {
+			return err
+		}
 	}
-	return nil
+	_, err := in.Setup.Normalize()
+	return err
 }

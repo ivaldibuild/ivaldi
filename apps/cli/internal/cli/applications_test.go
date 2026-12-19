@@ -79,6 +79,53 @@ func TestApplications(t *testing.T) {
 		}
 	})
 
+	t.Run("create with starting channels and artifacts", func(t *testing.T) {
+		cp := newApplicationsPlane(t)
+		store := memoryStore{cp.srv.URL: {AccessToken: "at-1", RefreshToken: "rt-1", ExpiresAt: now.Add(time.Hour)}}
+		_, err := run(t, cp, nil, store,
+			"application", "create", "--project", "prj_1", "--name", "Payments",
+			"--release-channels", "stable-and-prerelease", "--prerelease-tag", "rc",
+			"--artifact", "name=api,kind=container_image,published=ghcr.io/acme/api,registry=reg_1,required=false")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := cp.bodies[len(cp.bodies)-1]
+		setup, _ := body["setup"].(map[string]any)
+		if setup["release_channels"] != "stable_and_prerelease" || setup["prerelease_tag"] != "rc" {
+			t.Fatalf("setup %v", setup)
+		}
+		artifacts, _ := setup["artifacts"].([]any)
+		if len(artifacts) != 1 {
+			t.Fatalf("artifacts %v", setup["artifacts"])
+		}
+		a := artifacts[0].(map[string]any)
+		required, hasRequired := a["required"]
+		if a["name"] != "api" || a["artifact_kind"] != "container_image" || a["artifact_name"] != "ghcr.io/acme/api" ||
+			a["registry_id"] != "reg_1" || (hasRequired && required != false) {
+			t.Errorf("artifact %v", a)
+		}
+	})
+
+	t.Run("bad setup flags are refused before sending", func(t *testing.T) {
+		cp := newApplicationsPlane(t)
+		store := memoryStore{cp.srv.URL: {AccessToken: "at-1", RefreshToken: "rt-1", ExpiresAt: now.Add(time.Hour)}}
+		for _, args := range [][]string{
+			{"--release-channels", "canary"},
+			{"--prerelease-tag", "rc"},
+			{"--artifact", "name=api"},
+			{"--artifact", "name=api,kind=jar,published=x"},
+		} {
+			before := len(cp.requests)
+			full := append([]string{"application", "create", "--project", "prj_1", "--name", "Payments"}, args...)
+			if _, err := run(t, cp, nil, store, full...); err == nil {
+				t.Errorf("args %v should fail", args)
+			}
+			if len(cp.requests) != before {
+				t.Errorf("args %v sent a request", args)
+			}
+		}
+	})
+
 	t.Run("list in a Project and in a Workspace", func(t *testing.T) {
 		_, err := run(t, cp, nil, store, "app", "list", "--project", "prj_1", "--team", "team_1", "-o", "text")
 		if err != nil {
@@ -334,4 +381,97 @@ func TestApplicationCreateIfNotExists(t *testing.T) {
 			t.Errorf("error %v", err)
 		}
 	})
+}
+
+func TestApplicationCreateIfNotExistsEnsuresSetup(t *testing.T) {
+	cp := &controlPlane{}
+	mux := http.NewServeMux()
+	record := func(r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		cp.requests = append(cp.requests, r)
+		cp.bodies = append(cp.bodies, body)
+	}
+	ok := func(w http.ResponseWriter, status int, body string) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, `{"status":"success","data":`+body+`}`)
+	}
+	active := strings.Replace(strings.Replace(applicationJSON, "%s", `"src_1"`, 1), "%s", "null", 1)
+	page := `{"items":[` + active + `],"total_count":1,"has_next":false,"has_previous":false,"next_cursor":null,"previous_cursor":null}`
+	emptyRules := `[{"id":"chn_1","organization_id":"org_1","application_id":"app_1","slug":"production",
+		"display_name":"Production","description":null,"lifecycle_id":"lfc_1","is_default":true,"rules":[],
+		"created_at":"2026-11-06T12:00:00Z","updated_at":"2026-11-06T12:00:00Z","archived_at":null}]`
+	stableRule := `[{"id":"chn_1","organization_id":"org_1","application_id":"app_1","slug":"production",
+		"display_name":"Production","description":null,"lifecycle_id":"lfc_1","is_default":true,
+		"rules":[{"id":"chr_1","kind":"version","artifact_id":null,"config":{"range":"[0.0.0,)","pre_release":"^$"},
+		"created_at":"2026-11-06T12:00:00Z","updated_at":"2026-11-06T12:00:00Z"}],
+		"created_at":"2026-11-06T12:00:00Z","updated_at":"2026-11-06T12:00:00Z","archived_at":null}]`
+	mux.HandleFunc("POST /v1/projects/{id}/applications", func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_, _ = io.WriteString(w, `{"title":"Conflict","status":409,"detail":"the slug or name is already in use"}`)
+	})
+	mux.HandleFunc("GET /v1/projects/{id}/applications", func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		ok(w, http.StatusOK, page)
+	})
+	mux.HandleFunc("GET /v1/applications/{id}/channels", func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		ok(w, http.StatusOK, emptyRules)
+	})
+	mux.HandleFunc("POST /v1/channels/{id}/rules", func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		ok(w, http.StatusOK, strings.TrimSuffix(strings.TrimPrefix(stableRule, "["), "]"))
+	})
+	mux.HandleFunc("POST /v1/applications/{id}/channels", func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		ok(w, http.StatusCreated, `{"id":"chn_2","organization_id":"org_1","application_id":"app_1","slug":"beta",
+			"display_name":"Beta","description":null,"lifecycle_id":"lfc_1","is_default":false,
+			"rules":[{"id":"chr_2","kind":"version","artifact_id":null,"config":{"range":"[0.0.0,)","pre_release":"^beta"},
+			"created_at":"2026-11-06T12:00:00Z","updated_at":"2026-11-06T12:00:00Z"}],
+			"created_at":"2026-11-06T12:00:00Z","updated_at":"2026-11-06T12:00:00Z","archived_at":null}`)
+	})
+	mux.HandleFunc("GET /v1/applications/{id}/artifacts", func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		ok(w, http.StatusOK, `[]`)
+	})
+	mux.HandleFunc("POST /v1/applications/{id}/artifacts", func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		ok(w, http.StatusCreated, `{"id":"art_1","organization_id":"org_1","application_id":"app_1",
+			"name":"api","artifact_kind":"container_image","artifact_name":"ghcr.io/acme/api","registry_id":null,
+			"required":true,"source":"declared","created_at":"2026-11-06T12:00:00Z","updated_at":"2026-11-06T12:00:00Z","archived_at":null}`)
+	})
+	cp.srv = httptest.NewServer(mux)
+	t.Cleanup(cp.srv.Close)
+	store := memoryStore{cp.srv.URL: {AccessToken: "at-1", RefreshToken: "rt-1", ExpiresAt: now.Add(time.Hour)}}
+
+	out, err := run(t, cp, nil, store, "application", "create", "--project", "prj_1", "--name", "Payments",
+		"--source", "src_1", "--team", "team_1", "--lifecycle", "lfc_1",
+		"--release-channels", "stable-and-prerelease",
+		"--artifact", "name=api,kind=container_image,published=ghcr.io/acme/api", "--if-not-exists", "-o", "text")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "already exists") {
+		t.Errorf("text output %q", out)
+	}
+	var got []string
+	for _, r := range cp.requests {
+		got = append(got, r.Method+" "+r.URL.RequestURI())
+	}
+	want := []string{
+		"POST /v1/projects/prj_1/applications",
+		"GET /v1/projects/prj_1/applications?limit=100&sort_by=slug",
+		"GET /v1/applications/app_1/channels",
+		"GET /v1/applications/app_1/channels",
+		"POST /v1/channels/chn_1/rules",
+		"POST /v1/applications/app_1/channels",
+		"GET /v1/applications/app_1/artifacts",
+		"POST /v1/applications/app_1/artifacts",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("requests %v, want %v", got, want)
+	}
 }

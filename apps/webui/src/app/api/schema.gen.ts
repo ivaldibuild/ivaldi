@@ -2878,6 +2878,32 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
     };
+    ApplicationSetupArtifactRequest: {
+      /**
+       * @description What kind of artifact it is
+       * @enum {string}
+       */
+      artifact_kind: 'container_image' | 'helm_chart' | 'archive' | 'binary';
+      /** @description What its Builds are published under, without a tag or digest */
+      artifact_name: string;
+      /** @description The artifact's name in the application, such as api or chart */
+      name: string;
+      /** @description The Registry it is looked up in, in the Project's Workspace */
+      registry_id?: string;
+      /** @description Whether every Release must include a Build of it */
+      required?: boolean;
+    };
+    ApplicationSetupRequest: {
+      /** @description Artifacts to declare with the Application; none when omitted */
+      artifacts?: components['schemas']['ApplicationSetupArtifactRequest'][];
+      /** @description With stable_and_prerelease: the pre-release tag and slug of the additional Channel; beta when omitted */
+      prerelease_tag?: string;
+      /**
+       * @description The starting Channels: default, or stable_and_prerelease to add a Channel for pre-release versions; default when omitted
+       * @enum {string}
+       */
+      release_channels?: 'default' | 'stable_and_prerelease';
+    };
     ApplicationSnapshot: {
       /** Format: date-time */
       archived_at: string | null;
@@ -3351,6 +3377,8 @@ export interface components {
       display_name: string;
       /** @description The Team that owns the application; the Project's owning Team when omitted */
       owner_team_id?: string;
+      /** @description The starting Channels and artifacts to create with the Application; only the default Channel when omitted */
+      setup?: components['schemas']['ApplicationSetupRequest'];
       /** @description Url slug for the application; derived from the display name when omitted */
       slug?: string;
       /** @description The Source the application is built from */

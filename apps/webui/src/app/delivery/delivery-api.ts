@@ -41,6 +41,25 @@ export interface TargetFields {
   namespace: string;
 }
 
+/** A Channel strategy for a new Application's starting Channels. */
+export type ChannelStrategy = 'default' | 'stable_and_prerelease';
+
+/** One artifact declared in an Application's setup. */
+export interface ApplicationSetupArtifact {
+  name: string;
+  artifact_kind: ArtifactKind;
+  artifact_name: string;
+  registry_id?: string;
+  required: boolean;
+}
+
+/** The starting Channels and artifacts created atomically with an Application. */
+export interface ApplicationSetup {
+  release_channels?: ChannelStrategy;
+  prerelease_tag?: string;
+  artifacts?: ApplicationSetupArtifact[];
+}
+
 /** The delivery configuration operations: Applications and where they run. */
 @Service()
 export class DeliveryApi {
@@ -103,7 +122,12 @@ export class DeliveryApi {
 
   async createApplication(
     projectId: string,
-    application: { display_name: string; owner_team_id: string; default_lifecycle_id: string },
+    application: {
+      display_name: string;
+      owner_team_id: string;
+      default_lifecycle_id: string;
+      setup?: ApplicationSetup;
+    },
   ): Promise<Application> {
     const created = await this.api.send<{ application: Application }>(
       'POST',

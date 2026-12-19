@@ -44,6 +44,7 @@ output-options:
     - archive-application
     - restore-application
     - list-artifacts
+    - create-artifact
     - create-channel
     - list-channels
     - get-channel

@@ -268,6 +268,7 @@ describe('delivery pages', () => {
       .expectOne(`${v1}/teams`)
       .flush(page([team, { ...team, id: 'team_2', display_name: 'Core' }]));
     http.expectOne(`${v1}/workspaces/wsp_1/lifecycles`).flush(page([standard]));
+    http.expectOne(`${v1}/workspaces/wsp_1/registries`).flush(page([]));
     await settle(fixture);
 
     expect(el.querySelector<HTMLSelectElement>('#application-project')!.value).toBe('prj_2');
@@ -280,6 +281,7 @@ describe('delivery pages', () => {
     http.expectOne(projectList).flush(page([]));
     http.expectOne(`${v1}/teams`).flush(page([team]));
     http.expectOne(`${v1}/workspaces/wsp_1/lifecycles`).flush(page([standard]));
+    http.expectOne(`${v1}/workspaces/wsp_1/registries`).flush(page([]));
     await settle(fixture);
 
     const type = (selector: string, value: string) => {
@@ -287,8 +289,21 @@ describe('delivery pages', () => {
       input.value = value;
       input.dispatchEvent(new Event('input'));
     };
+    const clickButton = (label: string) => {
+      const button = [...el.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === label,
+      );
+      if (!button) {
+        throw new Error(`no button ${label}`);
+      }
+      button.click();
+    };
     type('#application-name', 'payments-api');
     type('#project-name', 'Payments Team');
+    clickButton('Next');
+    await settle(fixture);
+    clickButton('Next');
+    await settle(fixture);
     el.querySelector('#application-form')!.dispatchEvent(new Event('submit'));
     await settle(fixture);
 
@@ -311,6 +326,75 @@ describe('delivery pages', () => {
     createApplication.flush(ok({ application, default_channel: {} }));
     await settle(fixture);
 
+    expect(navigate).toHaveBeenCalledWith(['/applications', 'app_1']);
+  });
+
+  it('creates starting Channels and an image artifact from the guided setup', async () => {
+    const ghcr = {
+      id: 'reg_ghcr',
+      workspace_id: 'wsp_1',
+      slug: 'ghcr',
+      display_name: 'GHCR',
+      kind: 'oci',
+      url: 'https://ghcr.io',
+      deleted_at: null,
+    };
+    const { fixture, el } = render(NewApplicationPage);
+    await settle(fixture);
+    http.expectOne(projectList).flush(page([project]));
+    http.expectOne(`${v1}/teams`).flush(page([team]));
+    http.expectOne(`${v1}/workspaces/wsp_1/lifecycles`).flush(page([standard]));
+    http.expectOne(`${v1}/workspaces/wsp_1/registries`).flush(page([ghcr]));
+    await settle(fixture);
+
+    const type = (selector: string, value: string) => {
+      const input = el.querySelector<HTMLInputElement>(selector)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    const clickButton = (label: string) => {
+      const button = [...el.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === label,
+      );
+      if (!button) {
+        throw new Error(`no button ${label}`);
+      }
+      button.click();
+    };
+    type('#application-name', 'payments-api');
+    clickButton('Next');
+    await settle(fixture);
+    clickButton('Stable + pre-release');
+    await settle(fixture);
+    clickButton('Next');
+    await settle(fixture);
+    clickButton('Container image');
+    await settle(fixture);
+    expect(el.querySelector('#artifact-prefix-0')?.textContent).toContain('ghcr.io/');
+    el.querySelector('#application-form')!.dispatchEvent(new Event('submit'));
+    await settle(fixture);
+
+    const createApplication = http.expectOne(`${v1}/projects/prj_1/applications`);
+    expect(createApplication.request.body).toEqual({
+      display_name: 'payments-api',
+      owner_team_id: 'team_1',
+      default_lifecycle_id: 'lc_std',
+      setup: {
+        release_channels: 'stable_and_prerelease',
+        prerelease_tag: 'beta',
+        artifacts: [
+          {
+            name: 'api',
+            artifact_kind: 'container_image',
+            artifact_name: 'ghcr.io/payments/payments-api',
+            registry_id: 'reg_ghcr',
+            required: true,
+          },
+        ],
+      },
+    });
+    createApplication.flush(ok({ application, default_channel: {} }));
+    await settle(fixture);
     expect(navigate).toHaveBeenCalledWith(['/applications', 'app_1']);
   });
 

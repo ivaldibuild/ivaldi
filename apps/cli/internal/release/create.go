@@ -49,12 +49,16 @@ pull or merge request), and the CI run are read from the environment; flags
 override them. On a version tag such as v1.4.0, the version defaults to 1.4.0.
 
 Without --channel, the Release joins the one Channel whose rules it meets.
+--channel takes the Channel's ID or its slug, such as hotfix.
 With --publish it is published at once, as a tag pipeline would.`,
 		Example: `  # From a tag pipeline: create and publish
   ivaldictl release create --app app_01H... --artifact api=sha256:4f2a... --publish
 
   # From a pull request: a draft, with an explicit version
   ivaldictl release create --app app_01H... --version 1.5.0-pr.42 --artifact api=sha256:9c1d...
+
+  # Into a named Channel, by its slug
+  ivaldictl release create --app api --channel hotfix --artifact api=sha256:7b3e...
 
   # A chart published to a Helm chart repository, with the image it runs
   helm package ./charts/api -d dist
@@ -69,6 +73,11 @@ With --publish it is published at once, as a tag pipeline would.`,
 			if err != nil {
 				return err
 			}
+			channel, err := channelID(cmd.Context(), c, flags.app, flags.channel, false)
+			if err != nil {
+				return err
+			}
+			body.ChannelId = optional.Of(channel)
 			resp, err := c.CreateReleaseWithResponse(cmd.Context(), flags.app, body)
 			if err != nil {
 				return err
@@ -85,7 +94,7 @@ With --publish it is published at once, as a tag pipeline would.`,
 	fl.StringVar(&flags.version, "version", "", "The Release's version; defaults to the version a v-prefixed tag names")
 	fl.StringArrayVar(&flags.artifacts, "artifact", nil, "An artifact's Build as name=digest, such as api=sha256:4f2a..., or name=path to a packaged chart, such as chart=dist/api-1.2.3.tgz; repeat for each artifact")
 	fl.StringArrayVar(&flags.artifactVersions, "artifact-version", nil, "The version to record on one artifact's Build, as name=version, such as chart=1.2.3; repeat for each artifact. A chart in a Helm chart repository is fetched by this version")
-	fl.StringVar(&flags.channel, "channel", "", "The Channel's ID; by default the one whose rules the Release meets")
+	fl.StringVar(&flags.channel, "channel", "", "The Channel's ID or slug; by default the one whose rules the Release meets")
 	fl.BoolVar(&flags.publish, "publish", false, "Publish the Release as soon as it is created")
 	fl.StringVar(&flags.buildVersion, "build-version", "", "The version to record on each Build; defaults to the Release's version")
 	fl.StringVar(&flags.commit, "commit", "", "The commit the Builds were built from; detected in CI")
@@ -116,7 +125,6 @@ func (flags createCmdFlags) body(ci ciinfo.Info) (apiclient.CreateReleaseJSONReq
 	}
 
 	body.Version = version
-	body.ChannelId = optional.Of(flags.channel)
 
 	if flags.publish {
 		body.Publish = &flags.publish

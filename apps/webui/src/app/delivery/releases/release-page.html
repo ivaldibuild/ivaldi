@@ -128,6 +128,20 @@
                   <code class="text-muted-foreground block text-[13px]">{{
                     item.build.artifact_name
                   }}</code>
+                  @if (item.build.reported_tags.length) {
+                    <ul
+                      class="mt-2 flex flex-wrap gap-1"
+                      [attr.aria-label]="'Tags of ' + item.artifact"
+                    >
+                      @for (tag of item.build.reported_tags; track tag) {
+                        <li>
+                          <code class="border-border border px-1.5 py-0.5 text-[12px]">{{
+                            tag
+                          }}</code>
+                        </li>
+                      }
+                    </ul>
+                  }
                 </th>
                 <td class="border-border border-b px-4 py-3 align-top">
                   <code class="text-[13px] break-all">{{ item.build.digest }}</code>

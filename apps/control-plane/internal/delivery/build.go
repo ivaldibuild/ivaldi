@@ -271,11 +271,13 @@ func (b *Build) Snapshot() BuildSnapshot {
 }
 
 // Report applies a CI report of the Build. An observed Build takes the
-// report's details and becomes CI-reported; that is the only change a Build
-// ever makes. A CI-reported Build does not change, and a report naming
-// another commit is refused with ErrBuildConflict, because the same digest
-// cannot come from two commits: either CI is misconfigured or the report is
-// forged. It returns whether the Build changed.
+// report's details and becomes CI-reported. A CI-reported Build keeps its
+// details, and a report naming another commit is refused with
+// ErrBuildConflict, because the same digest cannot come from two commits:
+// either CI is misconfigured or the report is forged. A report from its commit
+// adds the tags it names that the Build lacks, since one image is tagged again
+// each time CI reuses it; past maxReportedTags, the newer tags are dropped,
+// since tags are only hints. It returns whether the Build changed.
 func (b *Build) Report(report BuildDetails) (bool, error) {
 	details, err := report.normalize()
 	if err != nil {
@@ -285,13 +287,38 @@ func (b *Build) Report(report BuildDetails) (bool, error) {
 		if c := details.CommitSHA; c != nil && b.details.CommitSHA != nil && !sameCommit(*c, *b.details.CommitSHA) {
 			return false, fmt.Errorf("%s@%s was built from commit %s, not %s: %w", b.artifactName, b.digest, *b.details.CommitSHA, *c, ErrBuildConflict)
 		}
-		return false, nil
+		tags, added := addTags(b.details.ReportedTags, details.ReportedTags)
+		if !added {
+			return false, nil
+		}
+		b.details.ReportedTags = tags
+		b.updatedAt = clock.Now()
+		b.RecordEvent(BuildTagsAdded{b.Snapshot()})
+		return true, nil
 	}
 	b.details = details
 	b.provenance = BuildCIReported
 	b.updatedAt = clock.Now()
 	b.RecordEvent(BuildReported{b.Snapshot()})
 	return true, nil
+}
+
+// addTags returns have with the tags in more it lacks, sorted, up to
+// maxReportedTags, and whether any were added.
+func addTags(have, more []string) ([]string, bool) {
+	out := slices.Clone(have)
+	added := false
+	for _, tag := range more {
+		if len(out) >= maxReportedTags {
+			break
+		}
+		if !slices.Contains(out, tag) {
+			out = append(out, tag)
+			added = true
+		}
+	}
+	slices.Sort(out)
+	return out, added
 }
 
 // sameCommit reports whether two commit hashes name the same commit, one

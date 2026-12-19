@@ -47,6 +47,7 @@ ivaldictl release create --app <application ID or slug> --artifact api=sha256:<d
 - **Builds** are named by digest: `--artifact <artifact name>=<digest>`, once per artifact. Tags cannot be resolved to digests yet. A chart packaged with `helm package` can be named by its path instead, as below.
 - **Build versions.** Each Build records a version: `--artifact-version <artifact name>=<version>` for that artifact, a packaged chart's own version, `--build-version` for all of them, or else the Release's version.
 - **Build commits.** Each Build records the commit it was built from: `--artifact-commit <artifact name>=<commit>` for that artifact, or else the Release's commit (`--commit`, or the one CI detects). A digest comes from one commit only, and Ivaldi refuses a report of a known digest from another commit, so a Build that outlives the commits around it gives its own. A chart several image Builds share is one: give the commit that last changed it, which every Release carrying it agrees on.
+- **Build tags.** `--artifact-tag <artifact name>=<tag>`, repeatable for each tag, records the tags pushed with that artifact's digest. They are hints, shown with the Build, and never resolved. A Build keeps everything else it was first reported with, but a later report from its commit adds the tags it lacks, so an image CI reuses for later commits gathers each tag CI gave it, up to 50.
 - **What CI knows.** In GitHub Actions and GitLab CI, `ivaldictl` reads the commit, the full Git ref, and the CI run's URL from the environment:
 
   | Pipeline | Ref |

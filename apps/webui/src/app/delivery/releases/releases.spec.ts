@@ -285,6 +285,18 @@ describe('releases', () => {
       expect(row.textContent).toContain('9e1f0c2');
       expect(row.textContent).toContain('refs/tags/v1.4.0');
       expect(row.querySelector('a')?.getAttribute('href')).toBe(build.ci_run_ref);
+      expect(row.querySelector('ul'), 'no tags, no list').toBeNull();
+    });
+
+    it("lists the tags reported with a Build's digest", async () => {
+      const tagged = { ...build, reported_tags: ['main', 'sha-9e1f0c2'] };
+      const { el } = await renderRelease({ builds: [{ artifact_id: 'art_api', build: tagged }] });
+
+      const list = el.querySelector('tbody tr ul[aria-label="Tags of api"]');
+      expect([...list!.querySelectorAll('li')].map((li) => li.textContent?.trim())).toEqual([
+        'main',
+        'sha-9e1f0c2',
+      ]);
     });
 
     it('withdraws a published Release once confirmed', async () => {

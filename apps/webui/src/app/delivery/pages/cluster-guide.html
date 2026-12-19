@@ -178,6 +178,61 @@
             </select>
           </div>
         </div>
+        <fieldset class="flex flex-col gap-3">
+          <legend class="text-heading font-semibold">Where does it fetch charts from?</legend>
+          <p class="text-muted-foreground text-[13px]">
+            The runtime agent fetches each Deployment's chart itself, from an OCI registry or a Helm
+            chart repository such as ChartMuseum. Nodes pull container images with their own
+            credentials, so list only where charts are kept.
+          </p>
+          <label class="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              class="mt-1"
+              [checked]="choices().privateRegistries"
+              (change)="setPrivateRegistries($any($event.target).checked)"
+            />
+            <span>
+              Some need a login
+              <span class="text-muted-foreground block text-[13px]">
+                Basic auth, such as a ChartMuseum with a username and password, or a private
+                registry. The commands in the next step prompt for each login and keep them in one
+                Secret in the cluster; Ivaldi never sees them.
+              </span>
+            </span>
+          </label>
+          @if (choices().privateRegistries) {
+            <div hlmField>
+              <label hlmFieldLabel for="guide-registry-hosts">Hosts that need a login</label>
+              <input
+                hlmInput
+                id="guide-registry-hosts"
+                class="h-10"
+                placeholder="charts.example.com, ghcr.io"
+                [value]="choices().registryHosts"
+                (input)="setRegistryHosts($any($event.target).value)"
+              />
+              <p class="text-muted-foreground text-[13px]">
+                Comma-separated, as in each Registry's address, with any port.
+              </p>
+            </div>
+          }
+          <label class="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              class="mt-1"
+              [checked]="choices().privateCA"
+              (change)="setPrivateCA($any($event.target).checked)"
+            />
+            <span>
+              Their certificates are signed by a private CA
+              <span class="text-muted-foreground block text-[13px]">
+                Such as a self-hosted ChartMuseum. The runtime agent trusts that CA as well as the
+                system's.
+              </span>
+            </span>
+          </label>
+        </fieldset>
         <div hlmAlert role="note">
           <ng-icon name="lucideInfo" aria-hidden="true" />
           <h3 hlmAlertTitle>Nothing here is stored in Ivaldi</h3>
@@ -247,62 +302,144 @@
             </p>
           </div>
 
-          <div class="flex flex-col gap-2">
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="text-heading font-semibold">values.yaml</h3>
-              <button
-                hlmBtn
-                variant="outline"
-                size="sm"
-                type="button"
-                (click)="copy(valuesYaml(), 'values')"
-              >
-                <ng-icon name="lucideCopy" aria-hidden="true" />
-                {{ copied() === 'values' ? 'Copied' : 'Copy' }}
-              </button>
-            </div>
-            <pre
-              class="bg-muted overflow-x-auto p-3 text-[13px]"
-            ><code>{{ valuesYaml() }}</code></pre>
-          </div>
-
-          <div class="flex flex-col gap-2">
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="text-heading font-semibold">Install it</h3>
-              <button
-                hlmBtn
-                variant="outline"
-                size="sm"
-                type="button"
-                (click)="
-                  copy(
-                    namespaceCommand() + '\n' + secretCommand() + '\n' + helmCommand(),
-                    'commands'
-                  )
-                "
-              >
-                <ng-icon name="lucideCopy" aria-hidden="true" />
-                {{ copied() === 'commands' ? 'Copied' : 'Copy all' }}
-              </button>
-            </div>
-            <pre class="bg-muted overflow-x-auto p-3 text-[13px]"><code>{{ namespaceCommand() }}
-{{ secretCommand() }}
-{{ helmCommand() }}</code></pre>
-            <p class="text-muted-foreground text-[13px]">
-              The token goes into a Kubernetes Secret, not into the values file, so it is not
-              committed with the chart.
-              @if (!issued.install.chart_version) {
-                This control plane is not a release build, so the chart's version is left out and
-                Helm installs the latest.
+          @if (keepSettings()) {
+            <div class="flex flex-col gap-4">
+              <p class="text-muted-foreground text-sm">
+                The runtime agent keeps its chart values: its namespaces, registry logins, and CA
+                stay as installed. Put the token in its enrolment Secret and restart it, and it
+                enrols with the token when it starts.
+              </p>
+              <div class="grid gap-4 sm:grid-cols-2">
+                <div hlmField>
+                  <label hlmFieldLabel for="guide-reenrol-namespace">Runtime agent namespace</label>
+                  <input
+                    hlmInput
+                    id="guide-reenrol-namespace"
+                    class="h-10"
+                    [value]="agentNamespace()"
+                    (input)="setAgentNamespace($any($event.target).value)"
+                  />
+                </div>
+                @if (!methodKnown()) {
+                  <div hlmField>
+                    <label hlmFieldLabel for="guide-reenrol-auth">How it authenticates</label>
+                    <select
+                      id="guide-reenrol-auth"
+                      class="border-input bg-background text-foreground h-10 border px-2"
+                      [value]="choices().authentication"
+                      [disabled]="minting.saving()"
+                      (change)="remint($any($event.target).value)"
+                    >
+                      <option value="bearer">Bearer token</option>
+                      <option value="kubernetes">Projected service-account token</option>
+                    </select>
+                    <p class="text-muted-foreground text-[13px]">
+                      As agent.authentication in its values.yaml. The token works only for that
+                      method; changing it mints another.
+                    </p>
+                  </div>
+                }
+              </div>
+              <div class="flex flex-col gap-2">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="text-heading font-semibold">Re-enrol it</h3>
+                  <button
+                    hlmBtn
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    (click)="copy(reenrolCommands(), 'commands')"
+                  >
+                    <ng-icon name="lucideCopy" aria-hidden="true" />
+                    {{ copied() === 'commands' ? 'Copied' : 'Copy all' }}
+                  </button>
+                </div>
+                <pre
+                  class="bg-muted overflow-x-auto p-3 text-[13px]"
+                ><code>{{ reenrolCommands() }}</code></pre>
+              </div>
+              @if (choicesError(); as message) {
+                <p class="text-destructive-text text-sm" role="alert">{{ message }}</p>
               }
-            </p>
-          </div>
+            </div>
+          } @else {
+            @if (installed()?.runtime_agent_principal_id) {
+              <div hlmAlert role="note">
+                <ng-icon name="lucideInfo" aria-hidden="true" />
+                <h3 hlmAlertTitle>This replaces the runtime agent's settings</h3>
+                <p hlmAlertDescription>
+                  helm upgrade applies these values in place of the ones it was installed with.
+                  Anything step 2 did not ask for, such as a registry login you added by hand, is
+                  dropped unless you add it back to values.yaml.
+                </p>
+              </div>
+            }
+            <div class="flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-heading font-semibold">values.yaml</h3>
+                <button
+                  hlmBtn
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  (click)="copy(valuesYaml(), 'values')"
+                >
+                  <ng-icon name="lucideCopy" aria-hidden="true" />
+                  {{ copied() === 'values' ? 'Copied' : 'Copy' }}
+                </button>
+              </div>
+              <pre
+                class="bg-muted overflow-x-auto p-3 text-[13px]"
+              ><code>{{ valuesYaml() }}</code></pre>
+            </div>
+
+            <div class="flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-heading font-semibold">Install it</h3>
+                <button
+                  hlmBtn
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  (click)="copy(installCommands(), 'commands')"
+                >
+                  <ng-icon name="lucideCopy" aria-hidden="true" />
+                  {{ copied() === 'commands' ? 'Copied' : 'Copy all' }}
+                </button>
+              </div>
+              <pre
+                class="bg-muted overflow-x-auto p-3 text-[13px]"
+              ><code>{{ installCommands() }}</code></pre>
+              <p class="text-muted-foreground text-[13px]">
+                The token goes into a Kubernetes Secret, not into the values file, so it is not
+                committed with the chart.
+                @if (registryHosts().length > 0) {
+                  Each registry login is read at a prompt and kept in the
+                  {{ registrySecret }} Secret.
+                }
+                @if (choices().privateCA) {
+                  Save your CA's PEM bundle as ca.pem before running them.
+                }
+                @if (!issued.install.chart_version) {
+                  This control plane is not a release build, so the chart's version is left out and
+                  Helm installs the latest.
+                }
+              </p>
+            </div>
+          }
           @if (copyError(); as message) {
             <p class="text-destructive-text text-sm" role="alert">{{ message }}</p>
           }
         </div>
         <div class="flex flex-wrap gap-2">
-          <button hlmBtn type="button" (click)="startWaiting()">I've installed it</button>
+          <button
+            hlmBtn
+            type="button"
+            (click)="startWaiting()"
+            [disabled]="keepSettings() && !!choicesError()"
+          >
+            {{ keepSettings() ? "I've restarted it" : "I've installed it" }}
+          </button>
           <button
             hlmBtn
             variant="outline"
@@ -312,7 +449,13 @@
           >
             Mint another token
           </button>
-          <button hlmBtn variant="ghost" type="button" (click)="goTo(2)">Back</button>
+          @if (keepSettings()) {
+            <button hlmBtn variant="ghost" type="button" (click)="changeSettings()">
+              Change its settings
+            </button>
+          } @else {
+            <button hlmBtn variant="ghost" type="button" (click)="goTo(2)">Back</button>
+          }
         </div>
       } @else {
         <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">

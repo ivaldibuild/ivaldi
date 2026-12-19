@@ -37,7 +37,12 @@ import {
   AgentChoices,
   agentValues,
   enrolmentSecretName,
+  invalidRegistryHosts,
   namespaceList,
+  registryCACommand,
+  registryHostList,
+  registrySecretCommand,
+  registrySecretName,
 } from './cluster-guide-values';
 
 const emptyCluster = { display_name: '', slug: '' };
@@ -80,9 +85,28 @@ export class ClusterGuide implements OnInit {
   readonly cluster = input<Cluster | null>(null);
   readonly environments = input<Environment[]>([]);
   readonly startAt = input<number>(3);
+  /** The Cluster's runtime agent as last seen, when re-enrolling one. */
+  readonly installed = input<RuntimeAgentStatus | null>(null);
   readonly done = output<void>();
 
   protected readonly step = linkedSignal(() => this.startAt());
+
+  /**
+   * Re-enrolling, which opens on the install step, only swaps the token: a
+   * running runtime agent reads it when it starts, so a restart is enough, and
+   * its chart values stay as installed. The guide cannot know those values,
+   * so writing new ones would quietly drop its namespaces, registry logins,
+   * and CA. Changing them goes back through step 2 and a helm upgrade.
+   */
+  protected readonly keepSettings = linkedSignal(() => this.startAt() === 3);
+
+  /** Leaves re-enrolment for a full install with new settings. */
+  protected changeSettings(): void {
+    this.keepSettings.set(false);
+    this.enrolment.set(null);
+    this.copied.set(null);
+    this.goTo(2);
+  }
 
   /** Moves to a step. Leaving step 4 stops its polling. */
   protected goTo(step: number): void {
@@ -145,6 +169,9 @@ export class ClusterGuide implements OnInit {
     allowRBAC: false,
     agentNamespace: 'ivaldi-system',
     authentication: 'bearer',
+    privateRegistries: false,
+    registryHosts: '',
+    privateCA: false,
   });
   protected readonly observeAll = computed(() => this.choices().observeAll);
   protected readonly agentNamespace = computed(() => this.choices().agentNamespace);
@@ -166,6 +193,22 @@ export class ClusterGuide implements OnInit {
   protected setAuthentication(value: 'bearer' | 'kubernetes'): void {
     this.choices.update((c) => ({ ...c, authentication: value }));
   }
+  protected setPrivateRegistries(value: boolean): void {
+    this.choices.update((c) => ({ ...c, privateRegistries: value }));
+  }
+  protected setRegistryHosts(value: string): void {
+    this.choices.update((c) => ({ ...c, registryHosts: value }));
+  }
+  protected setPrivateCA(value: boolean): void {
+    this.choices.update((c) => ({ ...c, privateCA: value }));
+  }
+
+  protected readonly registrySecret = registrySecretName;
+
+  /** The hosts the pull Secret holds a login for; none unless asked for. */
+  protected readonly registryHosts = computed(() =>
+    this.choices().privateRegistries ? registryHostList(this.choices().registryHosts) : [],
+  );
 
   /**
    * What is wrong with the step 2 choices, if anything. Namespaces go into
@@ -184,6 +227,16 @@ export class ClusterGuide implements OnInit {
     const bad = named.filter((ns) => !dnsLabel.test(ns));
     if (bad.length > 0) {
       return `${bad.join(', ')} ${bad.length === 1 ? 'is not a' : 'are not'} Kubernetes namespace${bad.length === 1 ? '' : 's'}: use lower-case letters, digits and hyphens.`;
+    }
+    if (c.privateRegistries) {
+      const hosts = registryHostList(c.registryHosts);
+      if (hosts.length === 0) {
+        return 'Name the hosts that need a login, such as charts.example.com.';
+      }
+      const badHosts = invalidRegistryHosts(hosts);
+      if (badHosts.length > 0) {
+        return `${badHosts.join(', ')} ${badHosts.length === 1 ? 'is not a host' : 'are not hosts'}: give only the host and any port, such as charts.example.com or registry.example.com:5000.`;
+      }
     }
     return null;
   });
@@ -234,6 +287,22 @@ export class ClusterGuide implements OnInit {
     return install ? agentValues(install.server_url, this.choices()) : '';
   }
 
+  /** Makes the runtime agent read the new token, keeping its chart values. */
+  protected restartCommand(): string {
+    return `kubectl -n ${this.agentNamespace()} rollout restart deployment/ivaldi-k8s-agent`;
+  }
+
+  /** Re-enrolment's commands: the token's Secret, then a restart. */
+  protected reenrolCommands(): string {
+    return `${this.secretCommand()}\n${this.restartCommand()}`;
+  }
+
+  /** Mints a token for another method, when the installed one is not known. */
+  protected async remint(method: 'bearer' | 'kubernetes'): Promise<void> {
+    this.setAuthentication(method);
+    await this.install();
+  }
+
   protected namespaceCommand(): string {
     return `kubectl create namespace ${this.agentNamespace()} --dry-run=client -o yaml | kubectl apply -f -`;
   }
@@ -248,6 +317,27 @@ export class ClusterGuide implements OnInit {
       `kubectl -n ${this.agentNamespace()} create secret generic ${enrolmentSecretName} --from-literal=token="$IVALDI_ENROLMENT_TOKEN" --dry-run=client -o yaml | kubectl apply -f -`,
       'unset IVALDI_ENROLMENT_TOKEN',
     ].join('\n');
+  }
+
+  /** The commands for the registry login and CA, each only when asked for. */
+  protected registryCommands(): string {
+    const hosts = this.registryHosts();
+    return [
+      ...(hosts.length > 0 ? [registrySecretCommand(this.agentNamespace(), hosts)] : []),
+      ...(this.choices().privateCA ? [registryCACommand(this.agentNamespace())] : []),
+    ].join('\n');
+  }
+
+  /** Every command step 3 shows, in the order to run them. */
+  protected installCommands(): string {
+    return [
+      this.namespaceCommand(),
+      this.secretCommand(),
+      this.registryCommands(),
+      this.helmCommand(),
+    ]
+      .filter(Boolean)
+      .join('\n');
   }
 
   /** Leaves out --version when this control plane is not a release build. */
@@ -381,6 +471,12 @@ export class ClusterGuide implements OnInit {
         'Can the cluster reach the control plane? Check egress rules, any proxy, and that the cluster trusts its TLS certificate.',
         'Was the token already used, or is the Secret missing? Mint a new token and create the Secret again.',
       ];
+      if (this.keepSettings()) {
+        tips.push(
+          `Did the runtime agent restart after the Secret changed? It reads the token only when it starts: kubectl -n ${ns} rollout status deployment/ivaldi-k8s-agent`,
+          'Is the token for the method the runtime agent was installed with? Its values.yaml says so under agent.authentication.',
+        );
+      }
       if (this.choices().authentication === 'kubernetes') {
         tips.push(
           "Does this control plane trust the cluster's OIDC issuer? It must be listed in runners.kubernetes_issuers.",
@@ -407,12 +503,22 @@ export class ClusterGuide implements OnInit {
   protected readonly addingTarget = new RequestStatus();
   protected readonly addedTarget = signal('');
 
-  /** Opening on the install step, as re-enrolling does, mints its token. */
+  /**
+   * Opening on the install step, as re-enrolling does, mints its token, for
+   * the method the runtime agent last authenticated with when that is known.
+   */
   ngOnInit(): void {
     if (this.step() === 3 && !this.enrolment()) {
+      const method = installedMethod(this.installed());
+      if (method) {
+        this.setAuthentication(method);
+      }
       void this.install();
     }
   }
+
+  /** The installed runtime agent's method is known, so it is not offered. */
+  protected readonly methodKnown = computed(() => !!installedMethod(this.installed()));
 
   constructor() {
     this.destroyRef.onDestroy(() => this.stopPolling());
@@ -460,4 +566,16 @@ export class ClusterGuide implements OnInit {
   protected readonly mintError = computed(() => this.errorOf(this.minting.error()));
   protected readonly createError = computed(() => this.errorOf(this.creating.error()));
   protected readonly targetError = computed(() => this.errorOf(this.addingTarget.error()));
+}
+
+/** The enrolment method a runtime agent's live credential came from, if known. */
+function installedMethod(status: RuntimeAgentStatus | null): 'bearer' | 'kubernetes' | null {
+  switch (status?.credential_kind) {
+    case 'bearer_token':
+      return 'bearer';
+    case 'kubernetes_service_account':
+      return 'kubernetes';
+    default:
+      return null;
+  }
 }

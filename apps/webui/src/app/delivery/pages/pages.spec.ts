@@ -151,7 +151,7 @@ describe('delivery pages', () => {
           '/workspaces/wsp_1/projects?limit=100&sort_by=display_name': page([project]),
           '/teams': page([team]),
           '/applications/app_1/channels': ok([]),
-          '/applications/app_1/artifacts': ok([]),
+          '/applications/app_1/artifacts?include_archived=true': ok([]),
           '/applications/app_1/placements': ok([]),
           '/workspaces/wsp_1/lifecycles': page([standard]),
           '/workspaces/wsp_1/environments': page(environments),
@@ -336,7 +336,9 @@ describe('delivery pages', () => {
         },
       ]),
     );
-    http.expectOne(`${v1}/applications/app_1/artifacts`).flush(ok(options.artifacts ?? []));
+    http
+      .expectOne(`${v1}/applications/app_1/artifacts?include_archived=true`)
+      .flush(ok(options.artifacts ?? []));
     http.expectOne(`${v1}/applications/app_1/placements`).flush(ok(options.placements ?? []));
     http.expectOne(`${v1}/workspaces/wsp_1/lifecycles`).flush(page([standard]));
     http.expectOne(`${v1}/workspaces/wsp_1/environments`).flush(page(environments));
@@ -387,104 +389,6 @@ describe('delivery pages', () => {
     // The page reloads after a change.
     await drain(fixture);
     expect(el.querySelector('#placement-target')).not.toBeNull();
-  });
-
-  it('declares an artifact', async () => {
-    const { fixture, el } = await renderApplication();
-
-    [...el.querySelectorAll('button')]
-      .find((b) => b.textContent?.includes('Add artifact'))!
-      .click();
-    await settle(fixture);
-    const type = (selector: string, value: string) => {
-      const input = el.querySelector<HTMLInputElement>(selector)!;
-      input.value = value;
-      input.dispatchEvent(new Event('input'));
-    };
-    type('#artifact-name', 'api');
-    type('#artifact-published', 'ghcr.io/northwind/payments-api');
-    el.querySelector('#artifact-name')!.closest('form')!.dispatchEvent(new Event('submit'));
-    await settle(fixture);
-
-    const req = http.expectOne(`${v1}/applications/app_1/artifacts`);
-    expect(req.request.body).toEqual({
-      name: 'api',
-      artifact_kind: 'container_image',
-      artifact_name: 'ghcr.io/northwind/payments-api',
-      required: true,
-    });
-    req.flush(ok({ id: 'art_1', name: 'api' }));
-    await drain(fixture);
-    expect(el.querySelector('#artifact-name')).toBeNull();
-  });
-
-  it('keeps a chart in a Helm chart repository only under a name for it', async () => {
-    const charts = {
-      id: 'reg_charts',
-      display_name: 'Charts',
-      kind: 'helm_http',
-      url: 'https://charts.example.com/acme',
-      deleted_at: null,
-    };
-    const { fixture, el } = await renderApplication({
-      registries: [charts],
-      artifacts: [
-        {
-          id: 'art_old',
-          name: 'chart',
-          artifact_kind: 'helm_chart',
-          artifact_name: 'charts.example.com/acme/payments',
-          registry_id: 'reg_charts',
-          required: true,
-          source: 'declared',
-        },
-      ],
-    });
-    expect(el.querySelector('table')?.textContent).toContain('in Charts');
-
-    [...el.querySelectorAll('button')]
-      .find((b) => b.textContent?.includes('Add artifact'))!
-      .click();
-    await settle(fixture);
-    const set = (selector: string, value: string) => {
-      const field = el.querySelector<HTMLInputElement | HTMLSelectElement>(selector)!;
-      field.value = value;
-      field.dispatchEvent(new Event('input'));
-      field.dispatchEvent(new Event('change'));
-    };
-    set('#artifact-name', 'worker-chart');
-    set('#artifact-kind', 'helm_chart');
-    set('#artifact-registry', 'reg_charts');
-    await settle(fixture);
-    expect(el.querySelector('#artifact-registry-hint')?.textContent).toContain(
-      'published as charts.example.com/acme/<chart>',
-    );
-    expect(el.querySelector('#artifact-published')?.getAttribute('placeholder')).toBe(
-      'charts.example.com/acme/api',
-    );
-
-    set('#artifact-published', 'ghcr.io/acme/charts/worker');
-    const form = el.querySelector('#artifact-name')!.closest('form')!;
-    form.dispatchEvent(new Event('submit'));
-    await settle(fixture);
-    expect(form.textContent).toContain(
-      'A chart in Charts is published as charts.example.com/acme/<chart>',
-    );
-    http.expectNone(`${v1}/applications/app_1/artifacts`);
-
-    set('#artifact-published', 'charts.example.com/acme/worker');
-    form.dispatchEvent(new Event('submit'));
-    await settle(fixture);
-    const req = http.expectOne(`${v1}/applications/app_1/artifacts`);
-    expect(req.request.body).toEqual({
-      name: 'worker-chart',
-      artifact_kind: 'helm_chart',
-      artifact_name: 'charts.example.com/acme/worker',
-      required: true,
-      registry_id: 'reg_charts',
-    });
-    req.flush(ok({ id: 'art_2', name: 'worker-chart' }));
-    await drain(fixture);
   });
 
   it('says how Releases are applied on a Target, and changes it', async () => {

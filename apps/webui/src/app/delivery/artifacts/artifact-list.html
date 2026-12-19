@@ -1,0 +1,142 @@
+<section aria-labelledby="artifacts-heading" class="flex flex-col gap-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 id="artifacts-heading" class="text-heading text-lg font-semibold">Artifacts</h2>
+    <div class="flex flex-wrap items-center gap-3">
+      @if (archivedCount() > 0) {
+        <label class="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            class="accent-primary size-4"
+            [checked]="showArchived()"
+            (change)="showArchived.set($any($event.target).checked)"
+          />
+          Show archived ({{ archivedCount() }})
+        </label>
+      }
+      @if (editable() && editing() !== 'new') {
+        <button hlmBtn variant="outline" type="button" (click)="edit('new')">
+          <ng-icon name="lucidePlus" aria-hidden="true" /> Add artifact
+        </button>
+      }
+    </div>
+  </div>
+  <p class="text-muted-foreground text-sm">
+    What each Release is made of: one Build per artifact. Artifacts the runtime agent finds without
+    a declaration show as observed until someone confirms them.
+  </p>
+
+  @if (editing() === 'new') {
+    <app-artifact-form
+      [applicationId]="applicationId()"
+      [registries]="registries()"
+      (saved)="saved()"
+      (cancelled)="edit(null)"
+    />
+  }
+
+  @if (actionStatus.error(); as message) {
+    <div hlmAlert variant="destructive" role="alert">
+      <p hlmAlertDescription>{{ message }}</p>
+    </div>
+  }
+
+  @if (rows().length > 0) {
+    <ul class="border-border flex flex-col border">
+      @for (row of rows(); track row.artifact.id) {
+        <li class="border-border flex flex-col gap-3 border-b p-4 last:border-b-0">
+          <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div class="flex min-w-0 items-start gap-3">
+              <ng-icon [name]="row.icon" class="text-muted-foreground mt-1" aria-hidden="true" />
+              <div class="flex min-w-0 flex-col gap-1">
+                <h3 class="text-heading flex flex-wrap items-center gap-2 font-semibold">
+                  {{ row.artifact.name }}
+                  @if (row.observed) {
+                    <span hlmBadge variant="outline">Observed</span>
+                  }
+                  @if (row.archived) {
+                    <span hlmBadge variant="secondary">Archived</span>
+                  }
+                </h3>
+                <p class="text-muted-foreground text-sm">
+                  {{ row.kind }} · {{ row.artifact.required ? 'Required' : 'Optional' }} in every
+                  Release
+                </p>
+                <p class="text-sm">
+                  <code class="break-all">{{ row.artifact.artifact_name }}</code>
+                  @if (row.registry; as registry) {
+                    <span class="text-muted-foreground"> in {{ registry }}</span>
+                  } @else {
+                    <span class="text-muted-foreground"> · not in a Registry</span>
+                  }
+                </p>
+              </div>
+            </div>
+            @if (editable() && editing() !== row.artifact.id) {
+              <div class="flex flex-wrap gap-2">
+                @if (row.archived) {
+                  <button
+                    hlmBtn
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    [attr.aria-label]="'Restore ' + row.artifact.name"
+                    [disabled]="actionStatus.saving()"
+                    (click)="restore(row.artifact)"
+                  >
+                    Restore
+                  </button>
+                } @else {
+                  @if (row.observed) {
+                    <button
+                      hlmBtn
+                      variant="outline"
+                      size="sm"
+                      type="button"
+                      [attr.aria-label]="'Confirm ' + row.artifact.name"
+                      [disabled]="actionStatus.saving()"
+                      (click)="declare(row.artifact)"
+                    >
+                      Confirm
+                    </button>
+                  }
+                  <button
+                    hlmBtn
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    [attr.aria-label]="'Change ' + row.artifact.name"
+                    (click)="edit(row.artifact.id)"
+                  >
+                    Change
+                  </button>
+                  <button
+                    hlmBtn
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    [attr.aria-label]="'Archive ' + row.artifact.name"
+                    [disabled]="actionStatus.saving()"
+                    (click)="archive(row.artifact)"
+                  >
+                    Archive
+                  </button>
+                }
+              </div>
+            }
+          </div>
+          @if (editing() === row.artifact.id) {
+            <app-artifact-form
+              [applicationId]="applicationId()"
+              [registries]="registries()"
+              [artifact]="row.artifact"
+              (saved)="saved()"
+              (cancelled)="edit(null)"
+            />
+          }
+        </li>
+      }
+    </ul>
+  } @else if (editing() !== 'new') {
+    <p class="text-foreground text-sm">No artifacts declared yet.</p>
+  }
+</section>

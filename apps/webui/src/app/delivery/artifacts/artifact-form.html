@@ -55,9 +55,8 @@
       </p>
     } @else {
       <label hlmFieldLabel for="artifact-registry">Registry</label>
-      <select
-        id="artifact-registry"
-        class="border-input bg-background text-foreground h-9 border px-2"
+      <hlm-native-select
+        selectId="artifact-registry"
         aria-describedby="artifact-registry-hint"
         [formField]="fields.registry_id"
       >
@@ -72,7 +71,7 @@
             }}{{ choice.deleted_at ? ' (archived)' : '' }}
           </option>
         }
-      </select>
+      </hlm-native-select>
       <p id="artifact-registry-hint" class="text-muted-foreground text-sm">
         @if (registryNote(); as note) {
           {{ note }}
@@ -91,16 +90,14 @@
 
   <div hlmField class="md:col-span-2">
     <label hlmFieldLabel for="artifact-path">{{ pathLabel() }}</label>
-    <div class="flex">
+    <div hlmInputGroup>
       @if (prefix()) {
-        <span
-          id="artifact-prefix"
-          class="border-input bg-muted text-muted-foreground flex items-center border border-r-0 px-2 font-mono text-sm"
-          >{{ prefix() }}</span
-        >
+        <span hlmInputGroupAddon id="artifact-prefix">
+          <span hlmInputGroupText class="font-mono">{{ prefix() }}</span>
+        </span>
       }
       <input
-        hlmInput
+        hlmInputGroupInput
         id="artifact-path"
         class="min-w-0 flex-1 font-mono"
         autocomplete="off"
@@ -137,10 +134,10 @@
     }
   </div>
 
-  <label class="flex items-center gap-2 self-center text-sm">
-    <input type="checkbox" class="accent-primary size-4" [formField]="fields.required" />
-    Every Release must include a Build of it
-  </label>
+  <div hlmField orientation="horizontal" class="self-center">
+    <hlm-checkbox inputId="artifact-required" [formField]="fields.required" />
+    <label hlmFieldLabel for="artifact-required">Every Release must include a Build of it</label>
+  </div>
 
   <div class="flex flex-wrap gap-2 md:col-span-2">
     <button hlmBtn type="submit" [disabled]="status.saving()">

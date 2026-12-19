@@ -284,6 +284,53 @@ func TestRunsOnOverHTTP(t *testing.T) {
 	assert.Equal(t, "healthy", placed["deployment_status"])
 }
 
+func TestApplicationSetupOverHTTP(t *testing.T) {
+	h := newHTTPWorld(t)
+	l := h.lifecycle(t, wsActive, "mainline", false)
+	reg := h.registry(t, wsActive, "ghcr", false)
+
+	body := `{"display_name": "Checkout API", "default_lifecycle_id": "` + l.ID() + `", "setup": {
+		"release_channels": "stable_and_prerelease",
+		"artifacts": [
+			{"name": "api", "artifact_kind": "container_image", "artifact_name": "ghcr.io/acme/api", "registry_id": "` + reg.ID() + `", "required": true},
+			{"name": "worker", "artifact_kind": "binary", "artifact_name": "ghcr.io/acme/worker"}
+		]
+	}}`
+	rec, out := h.call(t, http.MethodPost, "/projects/"+prjActive+"/applications", "ada", body)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	appID := data(out)["application"].(map[string]any)["id"].(string)
+	defaultCh := data(out)["default_channel"].(map[string]any)
+	assert.Equal(t, true, defaultCh["is_default"])
+	assert.Len(t, defaultCh["rules"], 1, "the default Channel takes only stable versions")
+
+	rec, out = h.call(t, http.MethodGet, "/applications/"+appID+"/channels", "ada", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	channels := out["data"].([]any)
+	require.Len(t, channels, 2)
+	slugs := map[string]bool{}
+	for _, c := range channels {
+		slugs[c.(map[string]any)["slug"].(string)] = true
+	}
+	assert.True(t, slugs["default"])
+	assert.True(t, slugs["beta"])
+
+	rec, out = h.call(t, http.MethodGet, "/applications/"+appID+"/artifacts", "ada", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	artifacts := out["data"].([]any)
+	require.Len(t, artifacts, 2)
+	byName := map[string]map[string]any{}
+	for _, a := range artifacts {
+		snap := a.(map[string]any)
+		byName[snap["name"].(string)] = snap
+	}
+	assert.Equal(t, "declared", byName["api"]["source"])
+	assert.Equal(t, "binary", byName["worker"]["artifact_kind"])
+
+	rec, _ = h.call(t, http.MethodPost, "/projects/"+prjActive+"/applications", "ada",
+		`{"display_name": "Another", "default_lifecycle_id": "`+l.ID()+`", "setup": {"release_channels": "canary"}}`)
+	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+}
+
 func TestHTTPErrors(t *testing.T) {
 	cases := []struct {
 		name         string

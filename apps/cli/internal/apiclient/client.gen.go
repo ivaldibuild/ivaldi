@@ -17,6 +17,48 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for ApplicationSetupArtifactRequestArtifactKind.
+const (
+	ApplicationSetupArtifactRequestArtifactKindArchive        ApplicationSetupArtifactRequestArtifactKind = "archive"
+	ApplicationSetupArtifactRequestArtifactKindBinary         ApplicationSetupArtifactRequestArtifactKind = "binary"
+	ApplicationSetupArtifactRequestArtifactKindContainerImage ApplicationSetupArtifactRequestArtifactKind = "container_image"
+	ApplicationSetupArtifactRequestArtifactKindHelmChart      ApplicationSetupArtifactRequestArtifactKind = "helm_chart"
+)
+
+// Valid indicates whether the value is a known member of the ApplicationSetupArtifactRequestArtifactKind enum.
+func (e ApplicationSetupArtifactRequestArtifactKind) Valid() bool {
+	switch e {
+	case ApplicationSetupArtifactRequestArtifactKindArchive:
+		return true
+	case ApplicationSetupArtifactRequestArtifactKindBinary:
+		return true
+	case ApplicationSetupArtifactRequestArtifactKindContainerImage:
+		return true
+	case ApplicationSetupArtifactRequestArtifactKindHelmChart:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ApplicationSetupRequestReleaseChannels.
+const (
+	ApplicationSetupRequestReleaseChannelsDefault             ApplicationSetupRequestReleaseChannels = "default"
+	ApplicationSetupRequestReleaseChannelsStableAndPrerelease ApplicationSetupRequestReleaseChannels = "stable_and_prerelease"
+)
+
+// Valid indicates whether the value is a known member of the ApplicationSetupRequestReleaseChannels enum.
+func (e ApplicationSetupRequestReleaseChannels) Valid() bool {
+	switch e {
+	case ApplicationSetupRequestReleaseChannelsDefault:
+		return true
+	case ApplicationSetupRequestReleaseChannelsStableAndPrerelease:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ArtifactSnapshotArtifactKind.
 const (
 	ArtifactSnapshotArtifactKindArchive        ArtifactSnapshotArtifactKind = "archive"
@@ -113,6 +155,30 @@ func (e ChannelRuleSnapshotKind) Valid() bool {
 	case ChannelRuleSnapshotKindGitRef:
 		return true
 	case ChannelRuleSnapshotKindVersion:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateArtifactRequestBodyArtifactKind.
+const (
+	CreateArtifactRequestBodyArtifactKindArchive        CreateArtifactRequestBodyArtifactKind = "archive"
+	CreateArtifactRequestBodyArtifactKindBinary         CreateArtifactRequestBodyArtifactKind = "binary"
+	CreateArtifactRequestBodyArtifactKindContainerImage CreateArtifactRequestBodyArtifactKind = "container_image"
+	CreateArtifactRequestBodyArtifactKindHelmChart      CreateArtifactRequestBodyArtifactKind = "helm_chart"
+)
+
+// Valid indicates whether the value is a known member of the CreateArtifactRequestBodyArtifactKind enum.
+func (e CreateArtifactRequestBodyArtifactKind) Valid() bool {
+	switch e {
+	case CreateArtifactRequestBodyArtifactKindArchive:
+		return true
+	case CreateArtifactRequestBodyArtifactKindBinary:
+		return true
+	case CreateArtifactRequestBodyArtifactKindContainerImage:
+		return true
+	case CreateArtifactRequestBodyArtifactKindHelmChart:
 		return true
 	default:
 		return false
@@ -363,6 +429,42 @@ type APITokenSnapshot struct {
 	TokenPrefix    string     `json:"token_prefix"`
 }
 
+// ApplicationSetupArtifactRequest defines model for ApplicationSetupArtifactRequest.
+type ApplicationSetupArtifactRequest struct {
+	// ArtifactKind What kind of artifact it is
+	ArtifactKind ApplicationSetupArtifactRequestArtifactKind `json:"artifact_kind"`
+
+	// ArtifactName What its Builds are published under, without a tag or digest
+	ArtifactName string `json:"artifact_name"`
+
+	// Name The artifact's name in the application, such as api or chart
+	Name string `json:"name"`
+
+	// RegistryId The Registry it is looked up in, in the Project's Workspace
+	RegistryId *string `json:"registry_id,omitempty"`
+
+	// Required Whether every Release must include a Build of it
+	Required *bool `json:"required,omitempty"`
+}
+
+// ApplicationSetupArtifactRequestArtifactKind What kind of artifact it is
+type ApplicationSetupArtifactRequestArtifactKind string
+
+// ApplicationSetupRequest defines model for ApplicationSetupRequest.
+type ApplicationSetupRequest struct {
+	// Artifacts Artifacts to declare with the Application; none when omitted
+	Artifacts *[]ApplicationSetupArtifactRequest `json:"artifacts,omitempty"`
+
+	// PrereleaseTag With stable_and_prerelease: the pre-release tag and slug of the additional Channel; beta when omitted
+	PrereleaseTag *string `json:"prerelease_tag,omitempty"`
+
+	// ReleaseChannels The starting Channels: default, or stable_and_prerelease to add a Channel for pre-release versions; default when omitted
+	ReleaseChannels *ApplicationSetupRequestReleaseChannels `json:"release_channels,omitempty"`
+}
+
+// ApplicationSetupRequestReleaseChannels The starting Channels: default, or stable_and_prerelease to add a Channel for pre-release versions; default when omitted
+type ApplicationSetupRequestReleaseChannels string
+
 // ApplicationSnapshot defines model for ApplicationSnapshot.
 type ApplicationSnapshot struct {
 	ArchivedAt       *time.Time        `json:"archived_at"`
@@ -526,7 +628,8 @@ type CreateApplicationRequestBody struct {
 	DisplayName string `json:"display_name"`
 
 	// OwnerTeamId The Team that owns the application; the Project's owning Team when omitted
-	OwnerTeamId *string `json:"owner_team_id,omitempty"`
+	OwnerTeamId *string                  `json:"owner_team_id,omitempty"`
+	Setup       *ApplicationSetupRequest `json:"setup,omitempty"`
 
 	// Slug Url slug for the application; derived from the display name when omitted
 	Slug *string `json:"slug,omitempty"`
@@ -537,6 +640,32 @@ type CreateApplicationRequestBody struct {
 	// WorkloadSelector Labels that pick out the application's workloads; a label with the application's ID when omitted
 	WorkloadSelector *map[string]string `json:"workload_selector,omitempty"`
 }
+
+// CreateArtifactRequestBody defines model for CreateArtifactRequestBody.
+type CreateArtifactRequestBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/CreateArtifactRequestBody.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// ArtifactKind What kind of artifact it is
+	ArtifactKind CreateArtifactRequestBodyArtifactKind `json:"artifact_kind"`
+
+	// ArtifactName What its Builds are published under, without a tag or digest
+	ArtifactName string `json:"artifact_name"`
+
+	// Name The artifact's name in the application, such as api or chart
+	Name string `json:"name"`
+
+	// RegistryId The Registry it is looked up in, in the application's Workspace
+	RegistryId *string `json:"registry_id,omitempty"`
+
+	// Required Whether every Release must include a Build of it
+	Required *bool `json:"required,omitempty"`
+}
+
+// CreateArtifactRequestBodyArtifactKind What kind of artifact it is
+type CreateArtifactRequestBodyArtifactKind string
 
 // CreateChannelRequestBody defines model for CreateChannelRequestBody.
 type CreateChannelRequestBody struct {
@@ -887,6 +1016,21 @@ type ResponseApplicationSnapshot struct {
 	// Example: https://example.com/schemas/ResponseApplicationSnapshot.json
 	Schema *string             `json:"$schema,omitempty"`
 	Data   ApplicationSnapshot `json:"data"`
+
+	// Message Human-readable message
+	Message *string `json:"message,omitempty"`
+
+	// Status Request status
+	Status string `json:"status"`
+}
+
+// ResponseArtifactSnapshot defines model for ResponseArtifactSnapshot.
+type ResponseArtifactSnapshot struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/ResponseArtifactSnapshot.json
+	Schema *string          `json:"$schema,omitempty"`
+	Data   ArtifactSnapshot `json:"data"`
 
 	// Message Human-readable message
 	Message *string `json:"message,omitempty"`
@@ -1481,6 +1625,9 @@ type ListProjectsParamsSortOrder string
 // UpdateApplicationJSONRequestBody defines body for UpdateApplication for application/json ContentType.
 type UpdateApplicationJSONRequestBody = UpdateApplicationRequestBody
 
+// CreateArtifactJSONRequestBody defines body for CreateArtifact for application/json ContentType.
+type CreateArtifactJSONRequestBody = CreateArtifactRequestBody
+
 // CreateChannelJSONRequestBody defines body for CreateChannel for application/json ContentType.
 type CreateChannelJSONRequestBody = CreateChannelRequestBody
 
@@ -1636,6 +1783,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/applications/{application}/artifacts (the `ListArtifacts` operationId).
 	ListArtifacts(ctx context.Context, application string, params *ListArtifactsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateArtifactWithBody Declare an artifact of an Application
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/applications/{application}/artifacts (the `CreateArtifact` operationId).
+	CreateArtifactWithBody(ctx context.Context, application string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateArtifact Declare an artifact of an Application
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/applications/{application}/artifacts (the `CreateArtifact` operationId).
+	CreateArtifact(ctx context.Context, application string, body CreateArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListChannels List an Application's Channels
 	//
@@ -2079,6 +2240,40 @@ func (c *Client) ArchiveApplication(ctx context.Context, application string, req
 // Corresponds with GET /v1/applications/{application}/artifacts (the `ListArtifacts` operationId).
 func (c *Client) ListArtifacts(ctx context.Context, application string, params *ListArtifactsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListArtifactsRequest(c.Server, application, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateArtifactWithBody Declare an artifact of an Application
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/applications/{application}/artifacts (the `CreateArtifact` operationId).
+func (c *Client) CreateArtifactWithBody(ctx context.Context, application string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateArtifactRequestWithBody(c.Server, application, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateArtifact Declare an artifact of an Application
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/applications/{application}/artifacts (the `CreateArtifact` operationId).
+func (c *Client) CreateArtifact(ctx context.Context, application string, body CreateArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateArtifactRequest(c.Server, application, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3222,6 +3417,53 @@ func NewListArtifactsRequest(server string, application string, params *ListArti
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewCreateArtifactRequest calls the generic CreateArtifact builder with application/json body
+func NewCreateArtifactRequest(server string, application string, body CreateArtifactJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateArtifactRequestWithBody(server, application, "application/json", bodyReader)
+}
+
+// NewCreateArtifactRequestWithBody constructs an http.Request for the CreateArtifact method, with any body, and a specified content type
+func NewCreateArtifactRequestWithBody(server string, application string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "application", application, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/applications/%s/artifacts", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -5450,6 +5692,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/applications/{application}/artifacts (the `ListArtifacts` operationId).
 	ListArtifactsWithResponse(ctx context.Context, application string, params *ListArtifactsParams, reqEditors ...RequestEditorFn) (*ListArtifactsResponse, error)
 
+	// CreateArtifactWithBodyWithResponse Declare an artifact of an Application
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/applications/{application}/artifacts (the `CreateArtifact` operationId).
+	CreateArtifactWithBodyWithResponse(ctx context.Context, application string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateArtifactResponse, error)
+
+	// CreateArtifactWithResponse Declare an artifact of an Application
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/applications/{application}/artifacts (the `CreateArtifact` operationId).
+	CreateArtifactWithResponse(ctx context.Context, application string, body CreateArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateArtifactResponse, error)
+
 	// ListChannelsWithResponse List an Application's Channels
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -6092,6 +6348,54 @@ func (r ListArtifactsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListArtifactsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ResponseArtifactSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateArtifactResponse) GetJSON201() *ResponseArtifactSnapshot {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateArtifactResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateArtifactResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8137,6 +8441,32 @@ func (c *ClientWithResponses) ListArtifactsWithResponse(ctx context.Context, app
 	return ParseListArtifactsResponse(rsp)
 }
 
+// CreateArtifactWithBodyWithResponse Declare an artifact of an Application
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/applications/{application}/artifacts (the `CreateArtifact` operationId).
+func (c *ClientWithResponses) CreateArtifactWithBodyWithResponse(ctx context.Context, application string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateArtifactResponse, error) {
+	rsp, err := c.CreateArtifactWithBody(ctx, application, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateArtifactResponse(rsp)
+}
+
+// CreateArtifactWithResponse Declare an artifact of an Application
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/applications/{application}/artifacts (the `CreateArtifact` operationId).
+func (c *ClientWithResponses) CreateArtifactWithResponse(ctx context.Context, application string, body CreateArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateArtifactResponse, error) {
+	rsp, err := c.CreateArtifact(ctx, application, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateArtifactResponse(rsp)
+}
+
 // ListChannelsWithResponse List an Application's Channels
 //
 // Returns a wrapper object for the known response body format(s).
@@ -9038,6 +9368,39 @@ func ParseListArtifactsResponse(rsp *http.Response) (*ListArtifactsResponse, err
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateArtifactResponse parses an HTTP response from a CreateArtifactWithResponse call
+func ParseCreateArtifactResponse(rsp *http.Response) (*CreateArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ResponseArtifactSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorModel

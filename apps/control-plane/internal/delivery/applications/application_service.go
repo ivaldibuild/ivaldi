@@ -260,18 +260,24 @@ type service struct {
 var _ delivery.ApplicationService = (*service)(nil)
 
 // CreateApplication creates an Application in an active Project, with its
-// default Channel. The Application's Workspace is copied from the Project.
-// The default Channel follows the Lifecycle the input names, or else the
-// one delivery.default_lifecycle resolves to for the Project.
+// default Channel and any Channels and artifacts its setup asks for. The
+// Application's Workspace is copied from the Project. The default Channel
+// follows the Lifecycle the input names, or else the one
+// delivery.default_lifecycle resolves to for the Project. Everything the
+// setup names is created in one transaction.
 func (s *service) CreateApplication(ctx context.Context, actor identity.Actor, in delivery.CreateApplicationInput) (*delivery.Application, *delivery.Channel, error) {
 	// NewApplication needs the Project's Workspace, so it runs in the
 	// transaction; this refuses bad input before it starts.
 	if err := in.Validate(); err != nil {
 		return nil, nil, err
 	}
+	setup, err := in.Setup.Normalize()
+	if err != nil {
+		return nil, nil, err
+	}
 	var app *delivery.Application
 	var ch *delivery.Channel
-	err := s.w.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = s.w.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		p, err := delivery.ActiveProject(ctx, s.workspaces, in.OrganizationID, in.ProjectID)
 		if err != nil {
 			return err
@@ -304,6 +310,10 @@ func (s *service) CreateApplication(ctx context.Context, actor identity.Actor, i
 		if err != nil {
 			return err
 		}
+		rules, err := setup.DefaultChannelRules()
+		if err != nil {
+			return err
+		}
 		ch, err = delivery.NewChannel(delivery.NewChannelProps{
 			OrganizationID: in.OrganizationID,
 			ApplicationID:  app.ID(),
@@ -311,31 +321,101 @@ func (s *service) CreateApplication(ctx context.Context, actor identity.Actor, i
 			Slug:           delivery.DefaultChannelSlug,
 			DisplayName:    delivery.DefaultChannelName,
 			IsDefault:      true,
+			Rules:          rules,
 		}, nil)
 		if err != nil {
 			return err
 		}
+		extraProps, err := setup.ExtraChannels(in.OrganizationID, app.ID(), l.ID())
+		if err != nil {
+			return err
+		}
+		extraChannels := make([]*delivery.Channel, len(extraProps))
+		for i, props := range extraProps {
+			extraChannels[i], err = delivery.NewChannel(props, nil)
+			if err != nil {
+				return err
+			}
+		}
+		artifacts := make([]*delivery.Artifact, len(setup.Artifacts))
+		for i, a := range setup.Artifacts {
+			var registryID *string
+			if a.RegistryID != "" {
+				registryID = &a.RegistryID
+			}
+			artifacts[i], err = delivery.NewArtifact(delivery.NewArtifactProps{
+				OrganizationID: in.OrganizationID,
+				ApplicationID:  app.ID(),
+				Name:           a.Name,
+				ArtifactKind:   a.ArtifactKind,
+				ArtifactName:   a.ArtifactName,
+				RegistryID:     registryID,
+				Required:       a.Required,
+				Source:         delivery.ArtifactDeclared,
+			}, nil)
+			if err != nil {
+				return err
+			}
+			if registryID != nil {
+				registry, err := s.registryFor(ctx, in.OrganizationID, app.WorkspaceID(), *registryID)
+				if err != nil {
+					return err
+				}
+				if err := delivery.CheckArtifactRegistry(artifacts[i], registry); err != nil {
+					return err
+				}
+			}
+		}
 		if err := s.applications.CreateApplication(ctx, app); err != nil {
 			return fmt.Errorf("create application: %w", err)
 		}
-		if err := s.applications.CreateChannel(ctx, ch); err != nil {
-			return fmt.Errorf("create default channel: %w", err)
-		}
 		if err := s.w.Events(ctx, delivery.AggregateApplication, app.ID(), app); err != nil {
-			return err
-		}
-		if err := s.w.Events(ctx, delivery.AggregateChannel, ch.ID(), ch); err != nil {
 			return err
 		}
 		if err := s.w.AuditRecord(ctx, audit.Event{Type: delivery.EventApplicationCreated, OrganizationID: in.OrganizationID, ResourceID: app.ID(), Actor: actor, After: app.Snapshot()}); err != nil {
 			return err
 		}
-		return s.w.AuditRecord(ctx, audit.Event{Type: delivery.EventChannelCreated, OrganizationID: in.OrganizationID, ResourceID: ch.ID(), Actor: actor, After: ch.Snapshot()})
+		if err := s.persistChannel(ctx, actor, ch); err != nil {
+			return err
+		}
+		for _, extra := range extraChannels {
+			if err := s.persistChannel(ctx, actor, extra); err != nil {
+				return err
+			}
+		}
+		for _, artifact := range artifacts {
+			if err := s.persistArtifact(ctx, actor, artifact); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, nil, err
 	}
 	return app, ch, nil
+}
+
+// persistChannel stores a new Channel and records its event and audit record.
+func (s *service) persistChannel(ctx context.Context, actor identity.Actor, c *delivery.Channel) error {
+	if err := s.applications.CreateChannel(ctx, c); err != nil {
+		return fmt.Errorf("create channel: %w", err)
+	}
+	if err := s.w.Events(ctx, delivery.AggregateChannel, c.ID(), c); err != nil {
+		return err
+	}
+	return s.w.AuditRecord(ctx, audit.Event{Type: delivery.EventChannelCreated, OrganizationID: c.OrganizationID(), ResourceID: c.ID(), Actor: actor, After: c.Snapshot()})
+}
+
+// persistArtifact stores a new artifact and records its event and audit record.
+func (s *service) persistArtifact(ctx context.Context, actor identity.Actor, a *delivery.Artifact) error {
+	if err := s.applications.CreateArtifact(ctx, a); err != nil {
+		return fmt.Errorf("create artifact: %w", err)
+	}
+	if err := s.w.Events(ctx, delivery.AggregateArtifact, a.ID(), a); err != nil {
+		return err
+	}
+	return s.w.AuditRecord(ctx, audit.Event{Type: delivery.EventArtifactCreated, OrganizationID: a.OrganizationID(), ResourceID: a.ID(), Actor: actor, After: a.Snapshot()})
 }
 
 // defaultLifecycleID returns the Lifecycle a new Application's default

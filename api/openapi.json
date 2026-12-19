@@ -357,6 +357,70 @@
         ],
         "type": "object"
       },
+      "ApplicationSetupArtifactRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_kind": {
+            "description": "What kind of artifact it is",
+            "enum": [
+              "container_image",
+              "helm_chart",
+              "archive",
+              "binary"
+            ],
+            "type": "string"
+          },
+          "artifact_name": {
+            "description": "What its Builds are published under, without a tag or digest",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "The artifact's name in the application, such as api or chart",
+            "minLength": 1,
+            "type": "string"
+          },
+          "registry_id": {
+            "description": "The Registry it is looked up in, in the Project's Workspace",
+            "type": "string"
+          },
+          "required": {
+            "description": "Whether every Release must include a Build of it",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "artifact_kind",
+          "artifact_name"
+        ],
+        "type": "object"
+      },
+      "ApplicationSetupRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "artifacts": {
+            "description": "Artifacts to declare with the Application; none when omitted",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationSetupArtifactRequest"
+            },
+            "type": "array"
+          },
+          "prerelease_tag": {
+            "description": "With stable_and_prerelease: the pre-release tag and slug of the additional Channel; beta when omitted",
+            "type": "string"
+          },
+          "release_channels": {
+            "description": "The starting Channels: default, or stable_and_prerelease to add a Channel for pre-release versions; default when omitted",
+            "enum": [
+              "default",
+              "stable_and_prerelease"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApplicationSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -1866,6 +1930,10 @@
           "owner_team_id": {
             "description": "The Team that owns the application; the Project's owning Team when omitted",
             "type": "string"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/ApplicationSetupRequest",
+            "description": "The starting Channels and artifacts to create with the Application; only the default Channel when omitted"
           },
           "slug": {
             "description": "Url slug for the application; derived from the display name when omitted",

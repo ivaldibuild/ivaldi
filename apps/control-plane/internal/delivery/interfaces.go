@@ -474,6 +474,9 @@ type CreateApplicationInput struct {
 	// must be active and in the Project's Workspace. When it is empty, the
 	// delivery.default_lifecycle setting resolved for the Project names it.
 	DefaultLifecycleID string
+	// Setup is the starting set of Channels and artifacts created with the
+	// Application. Its zero value creates only the default Channel.
+	Setup ApplicationSetup
 }
 
 // CreateArtifactInput describes an artifact someone declares for an Application.

@@ -4,14 +4,36 @@
     [crumbs]="[{ label: 'Projects', link: '/projects' }, { label: 'New application' }]"
   />
 
-  <p class="text-foreground text-base leading-relaxed">
-    An Application is a deployable unit, such as an API or a web app. It gets a default Channel
-    whose Releases move through the Lifecycle you choose.
-  </p>
+  <div class="flex flex-col gap-2">
+    <p class="text-foreground text-base leading-relaxed">
+      Set up an Application with its starting Release channels and artifacts. Every choice can be
+      changed later.
+    </p>
+    <div class="flex items-center gap-3">
+      <div hlmProgress [value]="progress()" [max]="100" class="flex-1">
+        <div hlmProgressIndicator></div>
+      </div>
+      <span class="text-muted-foreground text-xs whitespace-nowrap"
+        >Step {{ step() }} of {{ steps.length }}</span
+      >
+    </div>
+    <ol class="text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 text-xs">
+      @for (item of steps; track item.label; let i = $index) {
+        <li [class]="i + 1 === step() ? 'text-foreground font-semibold' : ''">
+          {{ i + 1 }}. {{ item.label }}
+        </li>
+      }
+    </ol>
+  </div>
 
   @if (status.error(); as message) {
     <div hlmAlert variant="destructive" role="alert">
       <h2 hlmAlertTitle>The Application wasn't created</h2>
+      <p hlmAlertDescription>{{ message }}</p>
+    </div>
+  }
+  @if (stepError(); as message) {
+    <div hlmAlert variant="destructive" role="alert">
       <p hlmAlertDescription>{{ message }}</p>
     </div>
   }
@@ -29,102 +51,333 @@
       <a hlmBtn routerLink="/setup/team">Go to setup</a>
     </section>
   } @else {
-    <form
-      id="application-form"
-      class="grid gap-5 md:grid-cols-2"
-      novalidate
-      (submit)="create($event)"
-    >
-      <div hlmField class="md:col-span-2">
-        <label hlmFieldLabel for="application-name">Name</label>
-        <input
-          hlmInput
-          id="application-name"
-          class="h-10"
-          placeholder="payments-api"
-          [formField]="applicationForm.display_name"
-        />
-        @if (applicationForm.display_name().touched() && applicationForm.display_name().invalid()) {
-          <hlm-field-error forceShow>{{
-            applicationForm.display_name().errors()[0].message
-          }}</hlm-field-error>
-        }
-      </div>
+    <form id="application-form" class="flex flex-col gap-6" novalidate (submit)="create($event)">
+      @if (step() === 1) {
+        <section hlmCard>
+          <div hlmCardHeader>
+            <h2 hlmCardTitle>Application basics</h2>
+            <p hlmCardDescription>What the Application is called and where it belongs.</p>
+          </div>
+          <div hlmCardContent class="grid gap-5 md:grid-cols-2">
+            <div hlmField class="md:col-span-2">
+              <label hlmFieldLabel for="application-name">Name</label>
+              <input
+                hlmInput
+                id="application-name"
+                class="h-10"
+                placeholder="payments-api"
+                [formField]="applicationForm.display_name"
+              />
+              @if (
+                applicationForm.display_name().touched() && applicationForm.display_name().invalid()
+              ) {
+                <hlm-field-error forceShow>{{
+                  applicationForm.display_name().errors()[0].message
+                }}</hlm-field-error>
+              }
+            </div>
 
-      <div hlmField>
-        <label hlmFieldLabel for="application-project">Project</label>
-        <select
-          id="application-project"
-          class="border-input bg-background text-foreground h-10 border px-2"
-          [formField]="applicationForm.project_id"
-          (change)="projectChanged()"
-        >
-          @for (project of projects(); track project.id) {
-            <option [value]="project.id">{{ project.display_name }}</option>
-          }
-          <option [value]="newProject">New Project…</option>
-        </select>
-      </div>
+            <div hlmField>
+              <label hlmFieldLabel for="application-project">Project</label>
+              <hlm-native-select
+                selectId="application-project"
+                [formField]="applicationForm.project_id"
+                (valueChange)="projectChanged()"
+              >
+                @for (project of projects(); track project.id) {
+                  <option [value]="project.id">{{ project.display_name }}</option>
+                }
+                <option [value]="newProject">New Project…</option>
+              </hlm-native-select>
+            </div>
 
-      @if (creatingProject()) {
-        <div hlmField>
-          <label hlmFieldLabel for="project-name">Project name</label>
-          <input
-            hlmInput
-            id="project-name"
-            class="h-10"
-            placeholder="Payments"
-            [value]="applicationForm.project_name().value()"
-            (input)="applicationForm.project_name().value.set($any($event.target).value)"
-          />
-          @if (projectNameError(); as message) {
-            <hlm-field-error forceShow>{{ message }}</hlm-field-error>
-          }
-        </div>
+            @if (creatingProject()) {
+              <div hlmField>
+                <label hlmFieldLabel for="project-name">Project name</label>
+                <input
+                  hlmInput
+                  id="project-name"
+                  class="h-10"
+                  placeholder="Payments"
+                  [value]="applicationForm.project_name().value()"
+                  (input)="applicationForm.project_name().value.set($any($event.target).value)"
+                />
+                @if (projectNameError(); as message) {
+                  <hlm-field-error forceShow>{{ message }}</hlm-field-error>
+                }
+              </div>
+            }
+
+            <div hlmField>
+              <label hlmFieldLabel for="application-team">Owning Team</label>
+              <hlm-native-select
+                selectId="application-team"
+                [formField]="applicationForm.owner_team_id"
+              >
+                @for (team of teams(); track team.id) {
+                  <option [value]="team.id">{{ team.display_name }}</option>
+                }
+              </hlm-native-select>
+            </div>
+
+            <div hlmField>
+              <label hlmFieldLabel for="application-lifecycle"
+                >Lifecycle for its default Channel</label
+              >
+              <hlm-native-select
+                selectId="application-lifecycle"
+                [formField]="applicationForm.lifecycle_id"
+              >
+                @for (lifecycle of lifecycles(); track lifecycle.id) {
+                  <option [value]="lifecycle.id">{{ lifecycle.display_name }}</option>
+                }
+              </hlm-native-select>
+            </div>
+          </div>
+        </section>
       }
 
-      <div hlmField>
-        <label hlmFieldLabel for="application-team">Owning Team</label>
-        <select
-          id="application-team"
-          class="border-input bg-background text-foreground h-10 border px-2"
-          [formField]="applicationForm.owner_team_id"
-        >
-          @for (team of teams(); track team.id) {
-            <option [value]="team.id">{{ team.display_name }}</option>
-          }
-        </select>
-      </div>
+      @if (step() === 2) {
+        <section hlmCard>
+          <div hlmCardHeader>
+            <h2 hlmCardTitle>Release channels</h2>
+            <p hlmCardDescription>
+              A default Channel always exists. Add a second Channel for pre-release versions so
+              stable and beta Releases are routed automatically.
+            </p>
+          </div>
+          <div hlmCardContent class="flex flex-col gap-5">
+            <hlm-toggle-group
+              type="single"
+              [value]="model().release_channels"
+              (valueChange)="setChannels($event)"
+            >
+              <button type="button" hlmToggleGroupItem value="default">Default only</button>
+              <button type="button" hlmToggleGroupItem value="stable_and_prerelease">
+                Stable + pre-release
+              </button>
+            </hlm-toggle-group>
 
-      <div hlmField>
-        <label hlmFieldLabel for="application-lifecycle">Lifecycle for its default Channel</label>
-        <select
-          id="application-lifecycle"
-          class="border-input bg-background text-foreground h-10 border px-2"
-          [formField]="applicationForm.lifecycle_id"
-        >
-          @for (lifecycle of lifecycles(); track lifecycle.id) {
-            <option [value]="lifecycle.id">{{ lifecycle.display_name }}</option>
-          }
-        </select>
-      </div>
+            @if (model().release_channels === 'default') {
+              <p class="text-muted-foreground text-sm">
+                One default Channel admits every Release. You can add more Channels later on the
+                Application page.
+              </p>
+            } @else {
+              <div hlmField class="max-w-sm">
+                <label hlmFieldLabel for="prerelease-tag">Pre-release tag</label>
+                <input
+                  hlmInput
+                  id="prerelease-tag"
+                  autocomplete="off"
+                  placeholder="beta"
+                  [value]="model().prerelease_tag"
+                  (input)="setPrereleaseTag($any($event.target).value)"
+                />
+                <p class="text-muted-foreground text-sm">
+                  Versions without a pre-release tag join the default Channel. Versions whose tag
+                  starts with this value (such as 1.2.0-{{ model().prerelease_tag || 'beta' }}.1)
+                  join a Channel with this slug. Channel rules use SemVer versions.
+                </p>
+              </div>
+            }
+
+            <div hlmAlert>
+              <p hlmAlertDescription>
+                Both Channels follow the same Lifecycle for now. Change either one later if they
+                need different paths.
+              </p>
+            </div>
+          </div>
+        </section>
+      }
+
+      @if (step() === 3) {
+        <section hlmCard>
+          <div hlmCardHeader>
+            <h2 hlmCardTitle>Packaging</h2>
+            <p hlmCardDescription>
+              Declare the artifacts Releases are made of, or start empty and let the runtime agent
+              and CI fill them in.
+            </p>
+          </div>
+          <div hlmCardContent class="flex flex-col gap-5">
+            @if (activeRegistries().length === 0) {
+              <div hlmAlert>
+                <p hlmAlertDescription>
+                  This Workspace has no Registries yet. You can create the Application without
+                  artifacts and
+                  <a routerLink="/registries" class="underline underline-offset-4"
+                    >add a Registry</a
+                  >
+                  later.
+                </p>
+              </div>
+            }
+            <hlm-toggle-group
+              type="single"
+              [value]="model().packaging"
+              (valueChange)="setPackaging($event)"
+            >
+              <button type="button" hlmToggleGroupItem value="none">Track only</button>
+              <button
+                type="button"
+                hlmToggleGroupItem
+                value="container_image"
+                [disabled]="!hasImageRegistry()"
+              >
+                Container image
+              </button>
+              <button
+                type="button"
+                hlmToggleGroupItem
+                value="image_and_chart"
+                [disabled]="!hasImageRegistry() || !hasChartRegistry()"
+              >
+                Image + Helm chart
+              </button>
+            </hlm-toggle-group>
+            <p class="text-muted-foreground text-sm">
+              @if (model().packaging === 'none') {
+                No artifacts are declared now. Runtime observation and CI can supply them later.
+              } @else {
+                Starting artifacts use the Registries you can change below. You can add, remove, or
+                edit them later.
+              }
+            </p>
+
+            @if (artifacts().length > 0) {
+              <div class="flex flex-col gap-4">
+                @for (a of artifacts(); track a.key; let i = $index) {
+                  <section hlmCard>
+                    <div hlmCardContent class="grid gap-4 pt-5 md:grid-cols-2">
+                      <div hlmField>
+                        <label hlmFieldLabel [attr.for]="'artifact-name-' + i">Name</label>
+                        <input
+                          hlmInput
+                          [id]="'artifact-name-' + i"
+                          autocomplete="off"
+                          placeholder="api"
+                          [value]="a.name"
+                          (input)="updateArtifact(i, { name: $any($event.target).value })"
+                        />
+                      </div>
+                      <div hlmField>
+                        <label hlmFieldLabel [attr.for]="'artifact-kind-' + i">Kind</label>
+                        <hlm-native-select
+                          [selectId]="'artifact-kind-' + i"
+                          [value]="a.kind"
+                          (valueChange)="setArtifactKind(i, $any($event))"
+                        >
+                          @for (kind of artifactKinds; track kind.value) {
+                            <option [value]="kind.value">{{ kind.label }}</option>
+                          }
+                        </hlm-native-select>
+                      </div>
+                      <div hlmField class="md:col-span-2">
+                        <label hlmFieldLabel [attr.for]="'artifact-registry-' + i">Registry</label>
+                        <hlm-native-select
+                          [selectId]="'artifact-registry-' + i"
+                          [value]="a.registry_id"
+                          (valueChange)="updateArtifact(i, { registry_id: $any($event) ?? '' })"
+                        >
+                          <option value="" disabled>Choose a Registry</option>
+                          @for (registry of registryChoices(a.kind); track registry.id) {
+                            <option [value]="registry.id">{{ registry.display_name }}</option>
+                          }
+                        </hlm-native-select>
+                      </div>
+                      <div hlmField class="md:col-span-2">
+                        <label hlmFieldLabel [attr.for]="'artifact-path-' + i">
+                          {{ a.kind === 'helm_chart' ? 'Chart' : 'Repository' }}
+                        </label>
+                        <div hlmInputGroup>
+                          @if (prefixFor(a.registry_id); as prefix) {
+                            <span hlmInputGroupAddon [attr.id]="'artifact-prefix-' + i">
+                              <span hlmInputGroupText class="font-mono">{{ prefix }}</span>
+                            </span>
+                          }
+                          <input
+                            hlmInputGroupInput
+                            [id]="'artifact-path-' + i"
+                            class="font-mono"
+                            autocomplete="off"
+                            spellcheck="false"
+                            placeholder="acme/payments-api"
+                            [value]="a.path"
+                            (input)="updateArtifact(i, { path: $any($event.target).value })"
+                          />
+                        </div>
+                      </div>
+                      <div hlmField orientation="horizontal" class="md:col-span-2">
+                        <hlm-checkbox
+                          [inputId]="'artifact-required-' + i"
+                          [checked]="a.required"
+                          (checkedChange)="updateArtifact(i, { required: $event })"
+                        />
+                        <label hlmFieldLabel [attr.for]="'artifact-required-' + i">
+                          Every Release must include a Build of it
+                        </label>
+                      </div>
+                      <div class="md:col-span-2">
+                        <button
+                          hlmBtn
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          (click)="removeArtifact(i)"
+                        >
+                          Remove artifact
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+                }
+              </div>
+            }
+
+            @if (activeRegistries().length > 0 && model().packaging !== 'none') {
+              <div>
+                <button hlmBtn type="button" variant="outline" size="sm" (click)="addArtifact()">
+                  Add another artifact
+                </button>
+              </div>
+            }
+          </div>
+        </section>
+      }
     </form>
   }
 
   <div class="flex flex-wrap gap-3">
-    <button
-      hlmBtn
-      size="lg"
-      type="submit"
-      form="application-form"
-      [disabled]="status.saving() || teams().length === 0 || lifecycles().length === 0"
-    >
-      @if (status.saving()) {
-        <hlm-spinner aria-hidden="true" /> Creating…
-      } @else {
-        Create application
-      }
-    </button>
+    @if (step() > 1) {
+      <button hlmBtn size="lg" variant="outline" type="button" (click)="back()">Back</button>
+    }
+    @if (step() < steps.length) {
+      <button
+        hlmBtn
+        size="lg"
+        type="button"
+        [disabled]="choices.isLoading() && !choices.hasValue()"
+        (click)="next()"
+      >
+        Next
+      </button>
+    } @else {
+      <button
+        hlmBtn
+        size="lg"
+        type="submit"
+        form="application-form"
+        [disabled]="status.saving() || teams().length === 0 || lifecycles().length === 0"
+      >
+        @if (status.saving()) {
+          <hlm-spinner aria-hidden="true" /> Creating…
+        } @else {
+          Create application
+        }
+      </button>
+    }
     <a
       hlmBtn
       size="lg"

@@ -112,6 +112,14 @@ Ivaldi uses a Registry only for lookups: resolving a tag to a digest when a Rele
 
   `config` is stored in canonical form, so equal rules store equal JSON: `{"range":"[2.0,3.0)","pre_release":"^$"}` or `{"pattern":"^build-\\d+$"}` for `version`, and `{"patterns":["refs/heads/main"]}` for `git_ref`. Version ranges use NuGet's interval notation (`1.0`, `[1.0]`, `[1.0,2.0)`, `(,2.0]`), as Octopus does.
 
+#### Guided Application setup
+
+Creating an Application may include a `setup` in the same request: a starting set of Channels and artifacts. The setup is an input, not a stored record, and it is not tied to a deployment runtime. Everything is created in one transaction with the Application, with each created Channel and artifact raising its own event and audit record; a failure anywhere leaves nothing behind.
+
+- **Channels.** `release_channels` is `default` or `stable_and_prerelease`. The default strategy creates only the unrestricted default Channel. The stable-and-prerelease strategy gives the default Channel a SemVer version rule with pre-release pattern `^$` (stable versions only) and adds a Channel whose slug and display name come from `prerelease_tag` (default `beta`) with a version rule whose pre-release pattern starts with that tag. The two rules are disjoint, so Releases resolve without naming a Channel. Other strategies and the prerelease tag are validated before anything is written. More Channels and rules can be added later.
+- **Artifacts.** `artifacts` is an optional list of explicit declarations, using the same fields and validation as declaring one on an Application, including the Registry check. No artifact is inferred from a Registry, Source, or runtime: an Application can start with none and let runtime observation and CI fill them in. Preset artifact combinations in the web app and CLI are conveniences that expand into this list; the control plane only sees artifacts.
+- **Authorization.** Setup is part of the `application.create` request, and the whole setup is included in its proposal, so policy sees everything the request creates. The permission is `application.manage` on the Project, as for creating an artifact or Channel individually.
+
 ### What was built and released
 
 - **builds** — one version of one artifact, identified by `artifact_name` and `digest`. The pair is unique within an Organization. `artifact_kind` matches the artifact kinds above. A CI-reported Build records its `version` (if CI gave one), `source_id`, `commit_sha`, `source_ref` (the branch or tag it was built from), `ci_provider`, `ci_run_ref`, and `built_at`, and its `provenance` is `ci_reported`. A Build that the runtime agent saw running without any CI record is created with `provenance` set to `observed` and no commit. `reported_tags` lists tags seen with the digest, as hints only.

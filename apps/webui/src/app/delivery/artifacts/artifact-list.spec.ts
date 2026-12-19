@@ -297,7 +297,7 @@ describe('ArtifactList', () => {
     expect(el.querySelector('#artifact-prefix')).toBeNull();
     expect(el.querySelector<HTMLInputElement>('#artifact-path')!.value).toBe('acme/api');
     type(el, '#artifact-path', 'ghcr.io/acme/api');
-    el.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    el.querySelector<HTMLElement>('#artifact-required')!.click();
     await settle(fixture);
     await submit(fixture, el);
 

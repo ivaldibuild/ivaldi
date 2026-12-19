@@ -21,7 +21,7 @@ func listCommand(a *app.App) *cobra.Command {
 		Short: "List an Application's Releases, newest first",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			params := &apiclient.ListReleasesParams{Limit: &limit, ChannelId: optional.Of(channel)}
+			params := &apiclient.ListReleasesParams{Limit: &limit}
 			desc := apiclient.ListReleasesParamsSortOrderDesc
 			params.SortOrder = &desc
 			if status != "" {
@@ -36,6 +36,12 @@ func listCommand(a *app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+
+			filter, err := channelID(cmd.Context(), c, appID, channel, true)
+			if err != nil {
+				return err
+			}
+			params.ChannelId = optional.Of(filter)
 
 			resp, err := c.ListReleasesWithResponse(cmd.Context(), appID, params)
 			if err != nil {
@@ -58,7 +64,7 @@ func listCommand(a *app.App) *cobra.Command {
 
 	cmd.Flags().StringVar(&appID, "app", "", "The Application's ID or slug (required)")
 	cmd.Flags().StringVar(&status, "status", "", "Only Releases with this status: draft, published, or withdrawn")
-	cmd.Flags().StringVar(&channel, "channel", "", "Only Releases in this Channel")
+	cmd.Flags().StringVar(&channel, "channel", "", "Only Releases in this Channel, by its ID or slug")
 	cmd.Flags().Int64Var(&limit, "limit", 20, "Most Releases to show")
 	_ = cmd.MarkFlagRequired("app")
 

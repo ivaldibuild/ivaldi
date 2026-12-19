@@ -68,7 +68,7 @@ ivaldictl release create --app <application ID or slug> --artifact api=sha256:<d
   ivaldictl channel list --application payments -o text
   ```
 
-  `--channel` takes the Channel's ID, which `ivaldictl channel list` shows.
+  `--channel` takes the Channel's ID or its slug, such as `--channel hotfix`; `ivaldictl channel list` shows both. A slug is looked up among the Application's active Channels first, so the API token also needs to read the Application, as the built-in roles that can create Releases do.
 
 ## GitHub Actions
 

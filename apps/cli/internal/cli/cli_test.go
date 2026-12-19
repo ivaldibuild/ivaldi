@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -63,6 +64,26 @@ func newControlPlane(t *testing.T) *controlPlane {
 		}
 		_, _ = io.WriteString(w, `{"status":"success","data":{"id":"rel_1","application_id":"app_1","channel_id":"chn_main",
 			"version":"1.4.0","status":"published","builds":[{"artifact_id":"art_api","build":{"artifact_name":"ghcr.io/acme/api","digest":"sha256:aa"}}]}}`)
+	})
+	// One active Channel per slug, and an archived hotfix Channel that an active one replaced.
+	mux.HandleFunc("GET /v1/applications/{id}/channels", func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		w.Header().Set("Content-Type", "application/json")
+		channel := func(id, slug, archived string) string {
+			return `{"id":"` + id + `","organization_id":"org_1","application_id":"app_1","lifecycle_id":"lfc_1",
+				"slug":"` + slug + `","display_name":"` + slug + `","description":null,"is_default":false,"rules":[],
+				"created_at":"2026-11-06T12:00:00Z","updated_at":"2026-11-06T12:00:00Z","archived_at":` + archived + `}`
+		}
+		channels := []string{channel("chn_main", "mainline", "null"), channel("chn_hotfix", "hotfix", "null")}
+		if r.URL.Query().Get("include_archived") == "true" {
+			channels = append([]string{channel("chn_old", "hotfix", `"2026-11-01T12:00:00Z"`), channel("chn_beta", "beta", `"2026-11-01T12:00:00Z"`)}, channels...)
+		}
+		_, _ = io.WriteString(w, `{"status":"success","data":[`+strings.Join(channels, ",")+`]}`)
+	})
+	mux.HandleFunc("GET /v1/applications/{id}/releases", func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"status":"success","data":{"items":[],"total_count":0,"has_next":false,"has_previous":false,"next_cursor":null,"previous_cursor":null}}`)
 	})
 	mux.HandleFunc("POST /v1/sources/{id}/changes", func(w http.ResponseWriter, r *http.Request) {
 		record(r)
@@ -327,4 +348,78 @@ func TestAnAnswerTheCLICannotReadIsAnError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "could not read") {
 		t.Errorf("got %v", err)
 	}
+}
+
+func TestReleaseChannelBySlug(t *testing.T) {
+	// requests lists what was sent, as "METHOD path?query".
+	requests := func(cp *controlPlane) []string {
+		var out []string
+		for _, r := range cp.requests {
+			out = append(out, r.Method+" "+r.URL.RequestURI())
+		}
+		return out
+	}
+
+	t.Run("create looks a slug up among the active Channels", func(t *testing.T) {
+		cp := newControlPlane(t)
+		if _, err := run(t, cp, githubTag(), memoryStore{}, "release", "create", "--app", "payments",
+			"--channel", "hotfix", "--artifact", "api=sha256:aa"); err != nil {
+			t.Fatal(err)
+		}
+		if got := requests(cp); !reflect.DeepEqual(got, []string{
+			"GET /v1/applications/payments/channels", "POST /v1/applications/payments/releases",
+		}) {
+			t.Errorf("requests %v", got)
+		}
+		if got := cp.bodies[1]["channel_id"]; got != "chn_hotfix" {
+			t.Errorf("channel_id %v", got)
+		}
+	})
+
+	t.Run("create sends an ID as it is", func(t *testing.T) {
+		cp := newControlPlane(t)
+		if _, err := run(t, cp, githubTag(), memoryStore{}, "release", "create", "--app", "app_1",
+			"--channel", "chn_main", "--artifact", "api=sha256:aa"); err != nil {
+			t.Fatal(err)
+		}
+		if got := requests(cp); !reflect.DeepEqual(got, []string{"POST /v1/applications/app_1/releases"}) {
+			t.Errorf("requests %v", got)
+		}
+		if got := cp.bodies[0]["channel_id"]; got != "chn_main" {
+			t.Errorf("channel_id %v", got)
+		}
+	})
+
+	t.Run("create refuses a slug no active Channel has", func(t *testing.T) {
+		cp := newControlPlane(t)
+		_, err := run(t, cp, githubTag(), memoryStore{}, "release", "create", "--app", "app_1",
+			"--channel", "beta", "--artifact", "api=sha256:aa")
+		if err == nil || err.Error() != `application app_1 has no active Channel "beta"; ivaldictl channel list --application app_1 shows them` {
+			t.Errorf("error %v", err)
+		}
+		if got := requests(cp); !reflect.DeepEqual(got, []string{"GET /v1/applications/app_1/channels"}) {
+			t.Errorf("nothing is created: %v", got)
+		}
+	})
+
+	t.Run("list filters by an archived Channel's slug too, an active one first", func(t *testing.T) {
+		cp := newControlPlane(t)
+		if _, err := run(t, cp, githubTag(), memoryStore{}, "release", "list", "--app", "app_1", "--channel", "hotfix"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := run(t, cp, githubTag(), memoryStore{}, "release", "list", "--app", "app_1", "--channel", "beta"); err != nil {
+			t.Fatal(err)
+		}
+		var filters []string
+		for _, r := range cp.requests {
+			if strings.HasSuffix(r.URL.Path, "/releases") {
+				filters = append(filters, r.URL.Query().Get("channel_id"))
+			} else if r.URL.Query().Get("include_archived") != "true" {
+				t.Errorf("the lookup includes archived Channels: %s", r.URL.RequestURI())
+			}
+		}
+		if !reflect.DeepEqual(filters, []string{"chn_hotfix", "chn_beta"}) {
+			t.Errorf("channel filters %v", filters)
+		}
+	})
 }

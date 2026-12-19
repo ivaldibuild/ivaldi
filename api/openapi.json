@@ -1106,13 +1106,18 @@
           },
           "repository": {
             "type": "string"
+          },
+          "version": {
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
           "artifact_id",
           "repository",
           "digest",
-          "image"
+          "image",
+          "version"
         ],
         "type": "object"
       },

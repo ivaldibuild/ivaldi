@@ -122,7 +122,10 @@ func TestBuild_AddsIvaldisGeneratedValues(t *testing.T) {
 		Overlays: []Document{doc("a.yaml", "global: {imageRegistry: mirror.example.com}\n")},
 		Generated: Generated{
 			Application: "app_1", Release: "rel_1", Deployment: "dep_1", Version: "1.4.0",
-			Artifacts: map[string]Image{"api": {Repository: "ghcr.io/acme/api", Digest: "sha256:abc"}},
+			Artifacts: map[string]Image{
+				"api":     {Repository: "ghcr.io/acme/api", Digest: "sha256:abc", Version: "1.4.0"},
+				"migrate": {Repository: "ghcr.io/acme/migrate", Digest: "sha256:def"},
+			},
 		},
 	})
 	require.NoError(t, err)
@@ -130,11 +133,16 @@ func TestBuild_AddsIvaldisGeneratedValues(t *testing.T) {
 		"imageRegistry": "mirror.example.com",
 		"ivaldi": map[string]any{
 			"application": "app_1", "release": "rel_1", "deployment": "dep_1", "version": "1.4.0",
-			"artifacts": map[string]any{"api": map[string]any{
-				"repository": "ghcr.io/acme/api", "digest": "sha256:abc", "image": "ghcr.io/acme/api@sha256:abc",
-			}},
+			"artifacts": map[string]any{
+				"api": map[string]any{
+					"repository": "ghcr.io/acme/api", "digest": "sha256:abc", "image": "ghcr.io/acme/api@sha256:abc", "version": "1.4.0",
+				},
+				"migrate": map[string]any{
+					"repository": "ghcr.io/acme/migrate", "digest": "sha256:def", "image": "ghcr.io/acme/migrate@sha256:def",
+				},
+			},
 		},
-	}, got.Values["global"])
+	}, got.Values["global"], "a Build without a version gets no version key")
 }
 
 func TestBuild_GeneratedValuesReplaceWhatOverlaysPutThere(t *testing.T) {

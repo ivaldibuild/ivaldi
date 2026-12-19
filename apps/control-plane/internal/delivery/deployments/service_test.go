@@ -1092,13 +1092,16 @@ func TestAssignmentShape(t *testing.T) {
 	assert.Nil(t, apply.Restores)
 }
 
-func TestAssignmentCarriesImagesAndOverlays(t *testing.T) {
-	w := newWorld(t)
+// withImageRelease adds a published Release 2.0.0 that runs the world's
+// chart and a Build 2.0.0 of an "api" image, and returns it with the image's
+// digest.
+func (w *world) withImageRelease() (*delivery.Release, string) {
 	image := mustArtifact(appID, "api", delivery.ArtifactContainerImage)
 	imageDigest := "sha256:" + strings.Repeat("c", 64)
 	imageBuild := must(delivery.NewBuild(delivery.NewBuildProps{
 		OrganizationID: org, ArtifactKind: delivery.ArtifactContainerImage,
 		ArtifactName: image.ArtifactName(), Digest: imageDigest, Provenance: delivery.BuildCIReported,
+		Details: delivery.BuildDetails{Version: new("2.0.0")},
 	}, nil))
 	w.artifacts[image.ID()] = image
 	w.builds[imageBuild.ID()] = imageBuild
@@ -1113,6 +1116,12 @@ func TestAssignmentCarriesImagesAndOverlays(t *testing.T) {
 		},
 	}, nil))
 	w.releases[rel.ID()] = rel
+	return rel, imageDigest
+}
+
+func TestAssignmentCarriesImagesAndOverlays(t *testing.T) {
+	w := newWorld(t)
+	rel, imageDigest := w.withImageRelease()
 	d := mustDeployment(org, rel.ID(), appID, envID, targetID, release.DeploymentApplying)
 	w.deployments[d.ID()] = d
 
@@ -1131,6 +1140,29 @@ func TestAssignmentCarriesImagesAndOverlays(t *testing.T) {
 	assert.Equal(t, "ghcr.io/acme/api", apply.Images["api"].Repository)
 	assert.Equal(t, imageDigest, apply.Images["api"].Digest)
 	assert.Equal(t, "ghcr.io/acme/api@"+imageDigest, apply.Images["api"].Image)
+	assert.Equal(t, new("2.0.0"), apply.Images["api"].Version)
+}
+
+// A variable may bind the images the Release runs, such as to write an image
+// into a chart's own values, and only those.
+func TestRequestDeploymentsBindsTheReleasesImages(t *testing.T) {
+	w := newWorld(t)
+	digest := textVariable("Image.Digest", "image.digest", delivery.SnapshotValue{Value: "#{Ivaldi.Artifacts.api.Digest}"})
+
+	w.withVariables(digest)
+	_, err := w.svc.RequestDeployments(ctx, ada, delivery.RequestDeploymentsInput{
+		OrganizationID: org, ReleaseID: w.rel.ID(), TargetIDs: []string{targetID},
+	})
+	require.ErrorIs(t, err, delivery.ErrInvalid, "the world's Release runs no api image")
+	assert.Contains(t, err.Error(), "#{Ivaldi.Artifacts.api.Digest}")
+
+	w.rel, _ = w.withImageRelease()
+	w.withVariables(digest)
+	out, err := w.svc.RequestDeployments(ctx, ada, delivery.RequestDeploymentsInput{
+		OrganizationID: org, ReleaseID: w.rel.ID(), TargetIDs: []string{targetID},
+	})
+	require.NoError(t, err)
+	require.Len(t, out, 1)
 }
 
 func TestReleaseChanges(t *testing.T) {

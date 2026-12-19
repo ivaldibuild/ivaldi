@@ -112,11 +112,12 @@ func ResolveVariables(variables []SnapshotVariable, scope DeploymentScope) []Res
 // CheckBindings checks that the values a Deployment gets can be filled in:
 // every #{Name} a winning text value, or a winning secret's path, binds is
 // a system variable or a text variable the Deployment gets, and no
-// variables bind each other in a cycle. The runtime agent would fail the Deployment on either; this says so before
-// it is requested.
-func CheckBindings(resolved []ResolvedVariable) error {
+// variables bind each other in a cycle. The system variables include those
+// of the images the Deployment runs. The runtime agent would fail the
+// Deployment on either; this says so before it is requested.
+func CheckBindings(resolved []ResolvedVariable, images map[string]AssignmentImage) error {
 	binds := map[string][]string{}
-	for _, name := range SystemVariableNames {
+	for name := range (binding.System{Artifacts: ImageBindings(images)}).Map() {
 		binds[name] = nil
 	}
 	for _, r := range resolved {
@@ -433,8 +434,9 @@ func sameWinner(a, b ResolvedVariable) bool {
 }
 
 // DeploymentSystem is what the system variables stand for in d: the values
-// the runtime agent fills them in with, from the same records.
-func DeploymentSystem(d *Deployment, rel *Release, target *Target, env *Environment, clusterSlug string) binding.System {
+// the runtime agent fills them in with, from the same records. images are
+// the images d runs, as ReleaseImages gives them.
+func DeploymentSystem(d *Deployment, rel *Release, target *Target, env *Environment, clusterSlug string, images map[string]AssignmentImage) binding.System {
 	return binding.System{
 		ApplicationID:   d.ApplicationID(),
 		ClusterSlug:     clusterSlug,
@@ -446,6 +448,7 @@ func DeploymentSystem(d *Deployment, rel *Release, target *Target, env *Environm
 		TargetID:        target.ID(),
 		TargetNamespace: target.Locator()[LocatorNamespace],
 		TargetSlug:      target.Slug(),
+		Artifacts:       ImageBindings(images),
 	}
 }
 

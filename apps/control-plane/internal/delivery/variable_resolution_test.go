@@ -83,10 +83,18 @@ func TestCheckBindings(t *testing.T) {
 		return snapshotVariable(name, VariableSourceApplication, SnapshotValue{Value: value})
 	}
 
+	images := map[string]AssignmentImage{
+		"api":     {Repository: "ghcr.io/acme/api", Digest: "sha256:aa", Version: new("1.4.0")},
+		"migrate": {Repository: "ghcr.io/acme/migrate", Digest: "sha256:bb"},
+	}
+
 	assert.NoError(t, CheckBindings(resolve(
 		text("Database.Url", "postgres://#{Database.Host}/#{Ivaldi.Environment.Slug}"),
 		text("Database.Host", "db.internal"),
-	)))
+		text("Image.Repository", "#{Ivaldi.Artifacts.api.Repository}"),
+		text("Image.Tag", "#{Ivaldi.Artifacts.api.Version}"),
+		text("Migrate.Image", "#{Ivaldi.Artifacts.migrate.Image}"),
+	), images))
 
 	tests := []struct {
 		name      string
@@ -100,10 +108,12 @@ func TestCheckBindings(t *testing.T) {
 			snapshotVariable("B", VariableSourceApplication, SnapshotValue{Value: "b", Scope: scoped([]string{"staging"}, nil, nil)}),
 		}, "A binds #{B}"},
 		{"a cycle", []SnapshotVariable{text("A", "#{B}"), text("B", "#{C}"), text("C", "#{A}")}, "A → B → C → A"},
+		{"an image the release does not run", []SnapshotVariable{text("A", "#{Ivaldi.Artifacts.worker.Digest}")}, "A binds #{Ivaldi.Artifacts.worker.Digest}"},
+		{"the version of a build without one", []SnapshotVariable{text("A", "#{Ivaldi.Artifacts.migrate.Version}")}, "A binds #{Ivaldi.Artifacts.migrate.Version}"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := CheckBindings(resolve(tt.variables...))
+			err := CheckBindings(resolve(tt.variables...), images)
 			require.ErrorIs(t, err, ErrInvalid)
 			assert.Contains(t, err.Error(), tt.reason)
 		})
@@ -137,7 +147,7 @@ func TestSecretsForADeployment(t *testing.T) {
 
 	t.Run("the runtime agent is sent the reference and how to reach its store", func(t *testing.T) {
 		resolved := resolve(password, region, secret("Api.Key", kubernetes, "api", VariableDeliverAsValue, new("api.key")))
-		require.NoError(t, CheckBindings(resolved))
+		require.NoError(t, CheckBindings(resolved, nil))
 		require.NoError(t, CheckSecretStores(resolved, stores, "prod", AgentSecrets{Kinds: []string{"kubernetes"}}))
 		assert.Equal(t, []string{kubernetes}, SecretStoreIDs(resolved))
 		assert.Equal(t, []AssignmentSecret{
@@ -156,7 +166,7 @@ func TestSecretsForADeployment(t *testing.T) {
 	})
 
 	t.Run("a path may bind only what has a value", func(t *testing.T) {
-		err := CheckBindings(resolve(password))
+		err := CheckBindings(resolve(password), nil)
 		require.ErrorIs(t, err, ErrInvalid)
 		assert.Contains(t, err.Error(), "the path of secret Database.Password binds #{Region}")
 	})

@@ -61,3 +61,24 @@ func TestSystemNamesAreTheMapsKeys(t *testing.T) {
 	slices.Sort(keys)
 	assert.Equal(t, SystemNames, keys)
 }
+
+func TestArtifactBindings(t *testing.T) {
+	system := System{Artifacts: map[string]Artifact{
+		"api":     {Repository: "ghcr.io/acme/api", Digest: "sha256:aa", Version: "1.4.0"},
+		"migrate": {Repository: "ghcr.io/acme/migrate", Digest: "sha256:bb"},
+	}}.Map()
+
+	got, err := Bind(system, nil, []string{
+		"#{Ivaldi.Artifacts.api.Repository}",
+		"#{Ivaldi.Artifacts.api.Digest}",
+		"#{Ivaldi.Artifacts.api.Image}",
+		"#{Ivaldi.Artifacts.api.Version}",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ghcr.io/acme/api", "sha256:aa", "ghcr.io/acme/api@sha256:aa", "1.4.0"}, got)
+
+	_, err = Bind(system, nil, []string{"#{Ivaldi.Artifacts.migrate.Version}"})
+	assert.ErrorContains(t, err, "#{Ivaldi.Artifacts.migrate.Version} is not defined", "a Build without a version defines none")
+	_, err = Bind(system, nil, []string{"#{Ivaldi.Artifacts.worker.Image}"})
+	assert.ErrorContains(t, err, "is not defined", "an artifact the Release does not run defines nothing")
+}

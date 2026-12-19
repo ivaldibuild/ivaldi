@@ -46,6 +46,7 @@ ivaldictl release create --app <application ID or slug> --artifact api=sha256:<d
 - **The Application** is named by its ID or its slug. A slug is unique only within a Project, so if two Projects have an Application with the same slug, the command fails and you must give the ID.
 - **Builds** are named by digest: `--artifact <artifact name>=<digest>`, once per artifact. Tags cannot be resolved to digests yet. A chart packaged with `helm package` can be named by its path instead, as below.
 - **Build versions.** Each Build records a version: `--artifact-version <artifact name>=<version>` for that artifact, a packaged chart's own version, `--build-version` for all of them, or else the Release's version.
+- **Build commits.** Each Build records the commit it was built from: `--artifact-commit <artifact name>=<commit>` for that artifact, or else the Release's commit (`--commit`, or the one CI detects). A digest comes from one commit only, and Ivaldi refuses a report of a known digest from another commit, so a Build that outlives the commits around it gives its own. A chart several image Builds share is one: give the commit that last changed it, which every Release carrying it agrees on.
 - **What CI knows.** In GitHub Actions and GitLab CI, `ivaldictl` reads the commit, the full Git ref, and the CI run's URL from the environment:
 
   | Pipeline | Ref |
@@ -129,6 +130,15 @@ ivaldictl release create --app "$APP" --artifact chart=dist/api-1.2.3.tgz --arti
 ```
 
 Push the chart before creating the Release: `ivaldictl` uploads nothing, and the runtime agent fetches the version from the repository when it deploys. If the chart is packaged in another job, give its digest and version instead: `--artifact chart=sha256:<digest> --artifact-version chart=1.2.3`, where the digest is `sha256sum` of the `.tgz`.
+
+A chart usually changes less often than the image beside it, so most Releases carry a chart an earlier pipeline published. Give its digest as the repository serves it, and the commit that set its version, rather than the pipeline's. `git log` needs the history to find it, such as `fetch-depth: 0` on `actions/checkout`:
+
+```sh
+helm pull acme/api --version 1.2.3 -d dist
+chart_commit=$(git log -1 --format=%H -- charts/api/Chart.yaml)
+ivaldictl release create --app "$APP" --artifact chart=dist/api-1.2.3.tgz \
+  --artifact-commit "chart=$chart_commit" --artifact "api=$IMAGE_DIGEST" --publish
+```
 
 Keep every version you may roll back to, and do not let the repository overwrite a version (`ALLOW_OVERWRITE` is off by default in ChartMuseum): a rollback to a version that is gone, or whose archive changed, fails before anything is applied. [Helm chart repositories](chart-repositories.md) covers securing the repository and giving clusters access to it.
 

@@ -26,6 +26,7 @@ type createCmdFlags struct {
 	ciRun            string
 	artifacts        []string
 	artifactVersions []string
+	artifactCommits  []string
 	triggeredBy      string
 	triggeredByEmail string
 	publish          bool
@@ -42,7 +43,10 @@ or, for a chart packaged with helm package, by the path to its .tgz: ivaldictl
 hashes the archive and reads the chart's version from it, which is what a chart
 kept in a Helm chart repository such as ChartMuseum needs. Each Build records
 --artifact-version for its artifact, the packaged chart's version,
---build-version, or the Release's version, in that order.
+--build-version, or the Release's version, in that order, and the commit
+--artifact-commit gives for its artifact, or else --commit. A digest is only
+ever reported from one commit, so a Build that outlives the commits around it,
+such as a chart several image Builds share, gives its own commit.
 
 In GitHub Actions and GitLab CI, the commit, the Git ref (a branch, a tag, or a
 pull or merge request), and the CI run are read from the environment; flags
@@ -62,7 +66,11 @@ With --publish it is published at once, as a tag pipeline would.`,
 
   # A chart published to a Helm chart repository, with the image it runs
   helm package ./charts/api -d dist
-  ivaldictl release create --app api --artifact chart=dist/api-1.2.3.tgz --artifact api=sha256:4f2a...`,
+  ivaldictl release create --app api --artifact chart=dist/api-1.2.3.tgz --artifact api=sha256:4f2a...
+
+  # A chart built from an earlier commit than the image it ships with
+  ivaldictl release create --app api --artifact chart=sha256:bb21... --artifact-version chart=1.2.3 \
+    --artifact-commit chart=9e4c1d7 --artifact api=sha256:4f2a...`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			body, err := flags.body(ciinfo.Detect(a.Getenv))
@@ -98,6 +106,7 @@ With --publish it is published at once, as a tag pipeline would.`,
 	fl.BoolVar(&flags.publish, "publish", false, "Publish the Release as soon as it is created")
 	fl.StringVar(&flags.buildVersion, "build-version", "", "The version to record on each Build; defaults to the Release's version")
 	fl.StringVar(&flags.commit, "commit", "", "The commit the Builds were built from; detected in CI")
+	fl.StringArrayVar(&flags.artifactCommits, "artifact-commit", nil, "The commit one artifact's Build was built from, as name=commit, such as chart=9e4c1d7; repeat for each artifact. It overrides --commit for that artifact")
 	fl.StringVar(&flags.ref, "ref", "", "The full Git ref the Builds were built from, such as refs/tags/v1.4.0; detected in CI")
 	fl.StringVar(&flags.ciProvider, "ci-provider", "", "The CI system, such as github_actions; detected in CI")
 	fl.StringVar(&flags.ciRun, "ci-run", "", "The CI run's URL; detected in CI")
@@ -139,7 +148,11 @@ func (flags createCmdFlags) body(ci ciinfo.Info) (apiclient.CreateReleaseJSONReq
 	body.TriggeredBy = optional.Of(triggeredBy)
 	body.TriggeredByEmail = optional.Of(triggeredByEmail)
 
-	versions, err := flags.versionsByArtifact()
+	versions, err := perArtifact("--artifact-version", "version", "chart=1.2.3", flags.artifactVersions)
+	if err != nil {
+		return body, err
+	}
+	commits, err := perArtifact("--artifact-commit", "commit", "chart=9e4c1d7", flags.artifactCommits)
 	if err != nil {
 		return body, err
 	}
@@ -177,16 +190,21 @@ func (flags createCmdFlags) body(ci ciinfo.Info) (apiclient.CreateReleaseJSONReq
 			Artifact:   name,
 			Digest:     optional.Of(digest),
 			Version:    optional.Of(or(buildVersion, or(flags.buildVersion, version))),
-			CommitSha:  optional.Of(or(flags.commit, ci.CommitSHA)),
+			CommitSha:  optional.Of(or(commits[name], or(flags.commit, ci.CommitSHA))),
 			SourceRef:  optional.Of(ref),
 			CiProvider: optional.Of(or(flags.ciProvider, ci.Provider)),
 			CiRunRef:   optional.Of(or(flags.ciRun, ci.RunURL)),
 		})
 	}
 
-	for name := range versions {
-		if !seen[name] {
-			return body, fmt.Errorf("--artifact-version %s names no --artifact", name)
+	for _, perFlag := range []struct {
+		flag   string
+		byName map[string]string
+	}{{"--artifact-version", versions}, {"--artifact-commit", commits}} {
+		for name := range perFlag.byName {
+			if !seen[name] {
+				return body, fmt.Errorf("%s %s names no --artifact", perFlag.flag, name)
+			}
 		}
 	}
 
@@ -195,18 +213,19 @@ func (flags createCmdFlags) body(ci ciinfo.Info) (apiclient.CreateReleaseJSONReq
 	return body, nil
 }
 
-// versionsByArtifact reads --artifact-version.
-func (flags createCmdFlags) versionsByArtifact() (map[string]string, error) {
-	versions := map[string]string{}
-	for _, spec := range flags.artifactVersions {
-		name, version, ok := strings.Cut(spec, "=")
-		if !ok || name == "" || version == "" {
-			return nil, fmt.Errorf("--artifact-version %q must be name=version, such as chart=1.2.3", spec)
+// perArtifact reads a repeatable name=value flag, such as --artifact-version,
+// into values by artifact name.
+func perArtifact(flag, what, example string, specs []string) (map[string]string, error) {
+	values := map[string]string{}
+	for _, spec := range specs {
+		name, value, ok := strings.Cut(spec, "=")
+		if !ok || name == "" || value == "" {
+			return nil, fmt.Errorf("%s %q must be name=%s, such as %s", flag, spec, what, example)
 		}
-		if _, given := versions[name]; given {
-			return nil, fmt.Errorf("--artifact-version %s is given twice", name)
+		if _, given := values[name]; given {
+			return nil, fmt.Errorf("%s %s is given twice", flag, name)
 		}
-		versions[name] = version
+		values[name] = value
 	}
-	return versions, nil
+	return values, nil
 }

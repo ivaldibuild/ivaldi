@@ -129,9 +129,14 @@
                     item.build.artifact_name
                   }}</code>
                   @if (item.build.reported_tags.length) {
+                    <span
+                      class="text-muted-foreground mt-2 block text-[12px]"
+                      title="Tags CI reported with this digest. A tag that moves, such as latest, may now name another Build."
+                      >Reported with this digest</span
+                    >
                     <ul
-                      class="mt-2 flex flex-wrap gap-1"
-                      [attr.aria-label]="'Tags of ' + item.artifact"
+                      class="mt-1 flex flex-wrap gap-1"
+                      [attr.aria-label]="'Tags reported with the ' + item.artifact + ' digest'"
                     >
                       @for (tag of item.build.reported_tags; track tag) {
                         <li>

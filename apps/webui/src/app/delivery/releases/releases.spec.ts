@@ -292,7 +292,9 @@ describe('releases', () => {
       const tagged = { ...build, reported_tags: ['main', 'sha-9e1f0c2'] };
       const { el } = await renderRelease({ builds: [{ artifact_id: 'art_api', build: tagged }] });
 
-      const list = el.querySelector('tbody tr ul[aria-label="Tags of api"]');
+      const row = el.querySelector('tbody tr')!;
+      expect(row.textContent).toContain('Reported with this digest');
+      const list = row.querySelector('ul[aria-label="Tags reported with the api digest"]');
       expect([...list!.querySelectorAll('li')].map((li) => li.textContent?.trim())).toEqual([
         'main',
         'sha-9e1f0c2',

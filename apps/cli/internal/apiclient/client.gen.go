@@ -723,9 +723,9 @@ type Grant struct {
 	CreatedAt            time.Time  `json:"created_at"`
 	ExpiresAt            *time.Time `json:"expires_at"`
 	GrantedByPrincipalId string     `json:"granted_by_principal_id"`
-	Group                Group      `json:"group"`
+	Group                *Group     `json:"group"`
 	Id                   string     `json:"id"`
-	Principal            Principal  `json:"principal"`
+	Principal            *Principal `json:"principal"`
 	ResourceId           string     `json:"resource_id"`
 	Role                 string     `json:"role"`
 	RoleId               string     `json:"role_id"`

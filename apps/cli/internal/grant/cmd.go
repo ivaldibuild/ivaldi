@@ -192,11 +192,11 @@ func removeCommand(a *app.App) *cobra.Command {
 // (prn_1)" or "Team team_1".
 func grantee(g apiclient.Grant) string {
 	switch {
-	case g.Principal.Id != "":
+	case g.Principal != nil:
 		return fmt.Sprintf("%s %s (%s)", g.Principal.Kind, g.Principal.DisplayName, g.Principal.Id)
-	case g.Group.TeamId != nil:
+	case g.Group != nil && g.Group.TeamId != nil:
 		return "Team " + *g.Group.TeamId
-	case g.Group.Id != "":
+	case g.Group != nil:
 		return fmt.Sprintf("group %s (%s)", g.Group.Name, g.Group.Id)
 	}
 	return "nobody"

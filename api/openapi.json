@@ -3321,6 +3321,7 @@
       },
       "Group": {
         "additionalProperties": false,
+        "nullable": true,
         "properties": {
           "id": {
             "type": "string"
@@ -4535,6 +4536,7 @@
       },
       "Principal": {
         "additionalProperties": false,
+        "nullable": true,
         "properties": {
           "display_name": {
             "type": "string"

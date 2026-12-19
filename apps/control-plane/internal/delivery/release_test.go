@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -99,7 +100,7 @@ func TestBuildReport(t *testing.T) {
 		assert.Equal(t, []aggregate.Event{BuildReported{s}}, b.PullEvents())
 	})
 
-	t.Run("a CI-reported build does not change", func(t *testing.T) {
+	t.Run("a CI-reported build keeps its details", func(t *testing.T) {
 		b, err := NewBuild(domBuildProps(), nil)
 		require.NoError(t, err)
 		b.PullEvents()
@@ -118,6 +119,59 @@ func TestBuildReport(t *testing.T) {
 		require.NoError(t, err)
 		_, err = b.Report(BuildDetails{CommitSHA: new("fedcba9876543210")})
 		assert.ErrorIs(t, err, ErrBuildConflict)
+	})
+
+	t.Run("a report from its commit adds the tags it lacks", func(t *testing.T) {
+		b, err := NewBuild(domBuildProps(), nil)
+		require.NoError(t, err)
+		b.PullEvents()
+		clock.Fix(t, domT1)
+		again := domBuildProps().Details
+		again.Version = new("1.5.0")
+		again.ReportedTags = []string{"main", "latest", "sha-0123456"}
+		changed, err := b.Report(again)
+		require.NoError(t, err)
+		assert.True(t, changed)
+		s := b.Snapshot()
+		assert.Equal(t, []string{"latest", "main", "sha-0123456", "v1.4.0"}, s.ReportedTags)
+		assert.Equal(t, new("1.4.0"), s.Version, "the rest of the Build does not change")
+		assert.Equal(t, domT1, s.UpdatedAt)
+		assert.Equal(t, []aggregate.Event{BuildTagsAdded{s}}, b.PullEvents())
+	})
+
+	t.Run("a report with no new tags changes nothing", func(t *testing.T) {
+		b, err := NewBuild(domBuildProps(), nil)
+		require.NoError(t, err)
+		b.PullEvents()
+		changed, err := b.Report(BuildDetails{ReportedTags: []string{"latest"}})
+		require.NoError(t, err)
+		assert.False(t, changed)
+		assert.Empty(t, b.PullEvents())
+	})
+
+	t.Run("a report from another commit adds no tags", func(t *testing.T) {
+		b, err := NewBuild(domBuildProps(), nil)
+		require.NoError(t, err)
+		_, err = b.Report(BuildDetails{CommitSHA: new("fedcba9876543210"), ReportedTags: []string{"main"}})
+		assert.ErrorIs(t, err, ErrBuildConflict)
+		assert.Equal(t, []string{"latest", "v1.4.0"}, b.Snapshot().ReportedTags)
+	})
+
+	t.Run("tags past the limit are dropped, not refused", func(t *testing.T) {
+		props := domBuildProps()
+		props.Details.ReportedTags = nil
+		for i := range maxReportedTags - 1 {
+			props.Details.ReportedTags = append(props.Details.ReportedTags, fmt.Sprintf("sha-%07d", i))
+		}
+		b, err := NewBuild(props, nil)
+		require.NoError(t, err)
+		changed, err := b.Report(BuildDetails{ReportedTags: []string{"main", "pr-42"}})
+		require.NoError(t, err)
+		assert.True(t, changed)
+		tags := b.Snapshot().ReportedTags
+		assert.Len(t, tags, maxReportedTags)
+		assert.Contains(t, tags, "main", "the first new tag fits")
+		assert.NotContains(t, tags, "pr-42")
 	})
 }
 

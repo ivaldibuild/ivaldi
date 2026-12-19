@@ -119,6 +119,17 @@ func TestReportBuild(t *testing.T) {
 		assert.Len(t, w.events, 1)
 	})
 
+	t.Run("a report with new tags adds them, and is audited", func(t *testing.T) {
+		retagged := apiBuild("a")
+		retagged.Details.ReportedTags = []string{"main", "sha-aaaaaaa"}
+		got, err := report(w, retagged)
+		require.NoError(t, err)
+		assert.Equal(t, b.ID(), got.ID())
+		assert.Subset(t, w.builds[b.ID()].ReportedTags, []string{"main", "sha-aaaaaaa"}, "stored")
+		assert.Equal(t, "delivery.v1.build.tags_added", w.eventTypes()[len(w.events)-1])
+		assert.Equal(t, delivery.EventBuildReported, w.audit[len(w.audit)-1].Type)
+	})
+
 	t.Run("an observed build is filled in", func(t *testing.T) {
 		seen := must(delivery.NewBuild(delivery.NewBuildProps{
 			OrganizationID: org, ArtifactKind: delivery.ArtifactContainerImage, ArtifactName: "ghcr.io/acme/api",

@@ -14,5 +14,12 @@ type BuildReported struct {
 	Build BuildSnapshot `json:"build"`
 }
 
-func (BuildRecorded) EventName() string { return "delivery.v1.build.recorded" }
-func (BuildReported) EventName() string { return "delivery.v1.build.reported" }
+// BuildTagsAdded is recorded when a CI report of a CI-reported Build names
+// tags it did not have, as when CI tags the same image again.
+type BuildTagsAdded struct {
+	Build BuildSnapshot `json:"build"`
+}
+
+func (BuildRecorded) EventName() string  { return "delivery.v1.build.recorded" }
+func (BuildReported) EventName() string  { return "delivery.v1.build.reported" }
+func (BuildTagsAdded) EventName() string { return "delivery.v1.build.tags_added" }

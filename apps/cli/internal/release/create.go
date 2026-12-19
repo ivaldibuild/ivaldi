@@ -27,6 +27,7 @@ type createCmdFlags struct {
 	artifacts        []string
 	artifactVersions []string
 	artifactCommits  []string
+	artifactTags     []string
 	triggeredBy      string
 	triggeredByEmail string
 	publish          bool
@@ -47,6 +48,8 @@ kept in a Helm chart repository such as ChartMuseum needs. Each Build records
 --artifact-commit gives for its artifact, or else --commit. A digest is only
 ever reported from one commit, so a Build that outlives the commits around it,
 such as a chart several image Builds share, gives its own commit.
+--artifact-tag names tags pushed with an artifact's digest; reporting a
+recorded digest again adds the tags it lacks.
 
 In GitHub Actions and GitLab CI, the commit, the Git ref (a branch, a tag, or a
 pull or merge request), and the CI run are read from the environment; flags
@@ -107,6 +110,7 @@ With --publish it is published at once, as a tag pipeline would.`,
 	fl.StringVar(&flags.buildVersion, "build-version", "", "The version to record on each Build; defaults to the Release's version")
 	fl.StringVar(&flags.commit, "commit", "", "The commit the Builds were built from; detected in CI")
 	fl.StringArrayVar(&flags.artifactCommits, "artifact-commit", nil, "The commit one artifact's Build was built from, as name=commit, such as chart=9e4c1d7; repeat for each artifact. It overrides --commit for that artifact")
+	fl.StringArrayVar(&flags.artifactTags, "artifact-tag", nil, "A tag pushed with one artifact's digest, as name=tag, such as api=sha-9e4c1d7; repeat for each tag. Tags are hints, and a digest reported again gains the tags it lacks")
 	fl.StringVar(&flags.ref, "ref", "", "The full Git ref the Builds were built from, such as refs/tags/v1.4.0; detected in CI")
 	fl.StringVar(&flags.ciProvider, "ci-provider", "", "The CI system, such as github_actions; detected in CI")
 	fl.StringVar(&flags.ciRun, "ci-run", "", "The CI run's URL; detected in CI")
@@ -156,6 +160,10 @@ func (flags createCmdFlags) body(ci ciinfo.Info) (apiclient.CreateReleaseJSONReq
 	if err != nil {
 		return body, err
 	}
+	tags, err := tagsByArtifact(flags.artifactTags)
+	if err != nil {
+		return body, err
+	}
 
 	builds := []apiclient.BuildBody{}
 	seen := map[string]bool{}
@@ -194,13 +202,14 @@ func (flags createCmdFlags) body(ci ciinfo.Info) (apiclient.CreateReleaseJSONReq
 			SourceRef:  optional.Of(ref),
 			CiProvider: optional.Of(or(flags.ciProvider, ci.Provider)),
 			CiRunRef:   optional.Of(or(flags.ciRun, ci.RunURL)),
+			Tags:       optionalSlice(tags[name]),
 		})
 	}
 
 	for _, perFlag := range []struct {
 		flag   string
 		byName map[string]string
-	}{{"--artifact-version", versions}, {"--artifact-commit", commits}} {
+	}{{"--artifact-version", versions}, {"--artifact-commit", commits}, {"--artifact-tag", firstTags(tags)}} {
 		for name := range perFlag.byName {
 			if !seen[name] {
 				return body, fmt.Errorf("%s %s names no --artifact", perFlag.flag, name)
@@ -228,4 +237,35 @@ func perArtifact(flag, what, example string, specs []string) (map[string]string,
 		values[name] = value
 	}
 	return values, nil
+}
+
+// tagsByArtifact reads --artifact-tag, which may name several tags for one
+// artifact, into tags by artifact name.
+func tagsByArtifact(specs []string) (map[string][]string, error) {
+	tags := map[string][]string{}
+	for _, spec := range specs {
+		name, tag, ok := strings.Cut(spec, "=")
+		if !ok || name == "" || tag == "" {
+			return nil, fmt.Errorf("--artifact-tag %q must be name=tag, such as api=sha-9e4c1d7", spec)
+		}
+		tags[name] = append(tags[name], tag)
+	}
+	return tags, nil
+}
+
+// firstTags gives each artifact with tags one of them, to check the names.
+func firstTags(tags map[string][]string) map[string]string {
+	out := make(map[string]string, len(tags))
+	for name, t := range tags {
+		out[name] = t[0]
+	}
+	return out
+}
+
+// optionalSlice leaves an empty list out of the request.
+func optionalSlice(s []string) *[]string {
+	if len(s) == 0 {
+		return nil
+	}
+	return &s
 }

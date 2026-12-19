@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -124,6 +125,22 @@ func TestReleaseCreateArtifactCommit(t *testing.T) {
 	}
 }
 
+func TestReleaseCreateArtifactTag(t *testing.T) {
+	cp := newControlPlane(t)
+	if _, err := run(t, cp, githubTag(), memoryStore{}, "release", "create", "--app", "app_1",
+		"--artifact", "api=sha256:aa", "--artifact-tag", "api=sha-aaaaaaa", "--artifact-tag", "api=main",
+		"--artifact", "chart=sha256:bb"); err != nil {
+		t.Fatal(err)
+	}
+	builds := buildsByArtifact(t, cp.bodies[0])
+	if got := builds["api"]["tags"]; fmt.Sprint(got) != "[sha-aaaaaaa main]" {
+		t.Errorf("every tag for its artifact, in order: got %v", got)
+	}
+	if _, ok := builds["chart"]["tags"]; ok {
+		t.Error("a Build without tags sends none")
+	}
+}
+
 func TestReleaseCreateChartInputErrors(t *testing.T) {
 	path, _ := apiChart(t)
 	notGzip := filepath.Join(t.TempDir(), "broken.tgz")
@@ -142,6 +159,8 @@ func TestReleaseCreateChartInputErrors(t *testing.T) {
 		"a version the chart is not":  {[]string{"--artifact", "chart=" + path, "--artifact-version", "chart=2.0.0"}, "is chart api version 1.2.3"},
 		"a commit for no artifact":    {[]string{"--artifact", "api=sha256:aa", "--artifact-commit", "chart=9e4c1d7"}, "--artifact-commit chart names no --artifact"},
 		"a commit without a name":     {[]string{"--artifact", "api=sha256:aa", "--artifact-commit", "9e4c1d7"}, "must be name=commit"},
+		"a tag for no artifact":       {[]string{"--artifact", "api=sha256:aa", "--artifact-tag", "chart=main"}, "--artifact-tag chart names no --artifact"},
+		"a tag without a name":        {[]string{"--artifact", "api=sha256:aa", "--artifact-tag", "main"}, "must be name=tag"},
 		"a commit twice":              {[]string{"--artifact", "api=sha256:aa", "--artifact-commit", "api=9e4c1d7", "--artifact-commit", "api=4f2a9c1"}, "--artifact-commit api is given twice"},
 		"a missing archive":           {[]string{"--artifact", "chart=" + filepath.Join(t.TempDir(), "gone.tgz")}, "no such file"},
 		"an archive that is not gzip": {[]string{"--artifact", "chart=" + notGzip}, "is not a packaged chart"},

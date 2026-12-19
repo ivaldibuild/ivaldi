@@ -3024,7 +3024,7 @@ export interface components {
       /** Format: date-time */
       archived_at: string | null;
       /** @enum {string} */
-      artifact_kind: 'container_image' | 'helm_chart' | 'archive';
+      artifact_kind: 'container_image' | 'helm_chart' | 'archive' | 'binary';
       artifact_name: string;
       /** Format: date-time */
       created_at: string;
@@ -3050,7 +3050,7 @@ export interface components {
       chart_repository?: components['schemas']['AssignmentChartRepository'];
       digest: string;
       /** @enum {string} */
-      kind: 'container_image' | 'helm_chart' | 'archive';
+      kind: 'container_image' | 'helm_chart' | 'archive' | 'binary';
       published_as: string;
     };
     AssignmentChartRepository: {
@@ -3135,7 +3135,7 @@ export interface components {
     };
     BuildSnapshot: {
       /** @enum {string} */
-      artifact_kind: 'container_image' | 'helm_chart' | 'archive';
+      artifact_kind: 'container_image' | 'helm_chart' | 'archive' | 'binary';
       artifact_name: string;
       /** Format: date-time */
       built_at: string | null;
@@ -3394,7 +3394,7 @@ export interface components {
        * @description What kind of artifact it is
        * @enum {string}
        */
-      artifact_kind: 'container_image' | 'helm_chart' | 'archive';
+      artifact_kind: 'container_image' | 'helm_chart' | 'archive' | 'binary';
       /** @description What its Builds are published under, without a tag or digest */
       artifact_name: string;
       /** @description The artifact's name in the application, such as api or chart */
@@ -6571,6 +6571,8 @@ export interface components {
       artifact_name?: string;
       /** @description New name */
       name?: string;
+      /** @description The Registry it is looked up in, in the application's Workspace; empty removes it. Changed with the published name, it is checked against the new name */
+      registry_id?: string;
       /** @description Whether every Release must include a Build of it */
       required?: boolean;
     };

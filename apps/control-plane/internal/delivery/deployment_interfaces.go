@@ -94,7 +94,7 @@ type DeploymentDetail struct {
 type AssignmentArtifact struct {
 	ArtifactID   string       `json:"artifact_id"`
 	ArtifactName string       `json:"artifact_name"`
-	Kind         ArtifactKind `json:"kind" enum:"container_image,helm_chart,archive"`
+	Kind         ArtifactKind `json:"kind" enum:"container_image,helm_chart,archive,binary"`
 	BuildID      string       `json:"build_id"`
 	PublishedAs  string       `json:"published_as"`
 	Digest       string       `json:"digest"`

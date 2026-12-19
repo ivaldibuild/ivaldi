@@ -20,6 +20,7 @@ import (
 // Defines values for BuildSnapshotArtifactKind.
 const (
 	BuildSnapshotArtifactKindArchive        BuildSnapshotArtifactKind = "archive"
+	BuildSnapshotArtifactKindBinary         BuildSnapshotArtifactKind = "binary"
 	BuildSnapshotArtifactKindContainerImage BuildSnapshotArtifactKind = "container_image"
 	BuildSnapshotArtifactKindHelmChart      BuildSnapshotArtifactKind = "helm_chart"
 )
@@ -28,6 +29,8 @@ const (
 func (e BuildSnapshotArtifactKind) Valid() bool {
 	switch e {
 	case BuildSnapshotArtifactKindArchive:
+		return true
+	case BuildSnapshotArtifactKindBinary:
 		return true
 	case BuildSnapshotArtifactKindContainerImage:
 		return true

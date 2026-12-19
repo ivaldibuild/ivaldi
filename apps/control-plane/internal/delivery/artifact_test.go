@@ -205,6 +205,12 @@ func TestArtifactUpdate(t *testing.T) {
 	assert.Equal(t, ArtifactContainerImage, a.ArtifactKind(), "the kind never changes")
 	assert.Equal(t, domT1, a.UpdatedAt())
 
+	t.Run("a bad registry ID changes nothing", func(t *testing.T) {
+		require.ErrorIs(t, a.Update(UpdateArtifactProps{Name: new("other"), RegistryID: new("ghcr")}), ErrInvalid)
+		assert.Equal(t, "worker", a.Name())
+		assert.Nil(t, a.RegistryID())
+	})
+
 	t.Run("unset fields are kept", func(t *testing.T) {
 		require.NoError(t, a.Update(UpdateArtifactProps{Required: new(true)}))
 		assert.Equal(t, "worker", a.Name())

@@ -36,7 +36,7 @@ and install with `--set image.repository=registry.example.com/ivaldi-k8s-agent`.
 
 The runtime agent pulls charts over HTTPS. For local development against a registry without TLS, such as `registry:2` beside a kind cluster, name its host in `registry.plainHTTPHosts` (for example `--set 'registry.plainHTTPHosts={registry:5000}'`). Nothing else uses plain HTTP, and the nodes pull images through their own container runtime's registry configuration.
 
-A registry or Helm chart repository with a private CA, such as a self-hosted ChartMuseum, needs that CA. Put the PEM bundle in a ConfigMap in the runtime agent's namespace and name it in `registry.caBundle`:
+Setting up a Helm chart repository securely, from ChartMuseum to the runtime agent's access, is in [Helm chart repositories](chart-repositories.md). A registry or Helm chart repository with a private CA, such as a self-hosted ChartMuseum, needs that CA. Put the PEM bundle in a ConfigMap in the runtime agent's namespace and name it in `registry.caBundle`:
 
 ```sh
 kubectl -n ivaldi-system create configmap chart-repository-ca --from-file=ca.crt=./ca.pem

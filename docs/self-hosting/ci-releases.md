@@ -130,7 +130,7 @@ ivaldictl release create --app "$APP" --artifact chart=dist/api-1.2.3.tgz --arti
 
 Push the chart before creating the Release: `ivaldictl` uploads nothing, and the runtime agent fetches the version from the repository when it deploys. If the chart is packaged in another job, give its digest and version instead: `--artifact chart=sha256:<digest> --artifact-version chart=1.2.3`, where the digest is `sha256sum` of the `.tgz`.
 
-Keep every version you may roll back to, and do not let the repository overwrite a version (`ALLOW_OVERWRITE` is off by default in ChartMuseum): a rollback to a version that is gone, or whose archive changed, fails before anything is applied.
+Keep every version you may roll back to, and do not let the repository overwrite a version (`ALLOW_OVERWRITE` is off by default in ChartMuseum): a rollback to a version that is gone, or whose archive changed, fails before anything is applied. [Helm chart repositories](chart-repositories.md) covers securing the repository and giving clusters access to it.
 
 ## Recording which work produced a commit
 

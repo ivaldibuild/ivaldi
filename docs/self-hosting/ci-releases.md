@@ -21,8 +21,7 @@ ivaldictl service-account create --name "GitHub Actions" --description "Releases
 
 # Give it a role. Creating and publishing Releases needs release.manage and
 # release.publish, which admins hold; admin can be granted on a Workspace.
-# ivaldictl has no grant command yet, so call the API:
-#   POST /v1/grants  {"principal_id": "<service account ID>", "role": "admin", "resource_id": "<workspace ID>"}
+ivaldictl grant create --role admin --resource <workspace ID> --principal <service account ID> -o text
 
 # Issue a token. Its secret is shown once.
 ivaldictl api-token create --service-account <service account ID> --name github-actions --expires-in 180d -o text
@@ -32,8 +31,9 @@ Store the secret (it starts with `ivt_`) as a CI secret. Ivaldi keeps only its S
 
 - **Listing tokens:** `ivaldictl api-token list --service-account <id>` shows each token's prefix and expiry, never its secret.
 - **Revoking a token:** `ivaldictl api-token revoke <token ID>` ends it for good.
+- **Checking its roles:** `ivaldictl grant list --resource <workspace ID> --inherited -o text` lists who holds which role there, including grants on the Organization. `ivaldictl grant remove <grant ID>` takes one away.
 - **Suspending the account:** `ivaldictl service-account suspend <id>` stops all of its tokens until `ivaldictl service-account reactivate <id>`.
-- **The API underneath:** `POST /v1/service-accounts`, `POST /v1/service-accounts/{id}/tokens`, `POST /v1/api-tokens/{id}/revoke`, and `POST /v1/service-accounts/{id}/suspend` or `/reactivate`, with `service_account.manage` on the Organization.
+- **The API underneath:** `POST /v1/service-accounts`, `POST /v1/service-accounts/{id}/tokens`, `POST /v1/api-tokens/{id}/revoke`, `POST /v1/grants` (with `grant.manage` on the resource), and `POST /v1/service-accounts/{id}/suspend` or `/reactivate`, with `service_account.manage` on the Organization.
 
 A token acts with its service account's grants. The authorizer checks it like any other caller.
 

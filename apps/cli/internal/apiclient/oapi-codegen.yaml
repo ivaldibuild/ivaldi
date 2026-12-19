@@ -23,6 +23,9 @@ output-options:
     - list-api-tokens
     - create-api-token
     - revoke-api-token
+    - list-grants
+    - create-grant
+    - remove-grant
     - record-change
     - create-project
     - list-projects

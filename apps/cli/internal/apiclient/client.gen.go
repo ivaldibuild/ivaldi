@@ -119,6 +119,30 @@ func (e ChannelRuleSnapshotKind) Valid() bool {
 	}
 }
 
+// Defines values for CreateGrantRequestBodyRole.
+const (
+	CreateGrantRequestBodyRoleAdmin  CreateGrantRequestBodyRole = "admin"
+	CreateGrantRequestBodyRoleMember CreateGrantRequestBodyRole = "member"
+	CreateGrantRequestBodyRoleOwner  CreateGrantRequestBodyRole = "owner"
+	CreateGrantRequestBodyRoleViewer CreateGrantRequestBodyRole = "viewer"
+)
+
+// Valid indicates whether the value is a known member of the CreateGrantRequestBodyRole enum.
+func (e CreateGrantRequestBodyRole) Valid() bool {
+	switch e {
+	case CreateGrantRequestBodyRoleAdmin:
+		return true
+	case CreateGrantRequestBodyRoleMember:
+		return true
+	case CreateGrantRequestBodyRoleOwner:
+		return true
+	case CreateGrantRequestBodyRoleViewer:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReleaseSource.
 const (
 	ReleaseSourceCreated  ReleaseSource = "created"
@@ -227,6 +251,24 @@ func (e ListReleasesParamsSortOrder) Valid() bool {
 	case ListReleasesParamsSortOrderAsc:
 		return true
 	case ListReleasesParamsSortOrderDesc:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListGrantsParamsSortOrder.
+const (
+	ListGrantsParamsSortOrderAsc  ListGrantsParamsSortOrder = "asc"
+	ListGrantsParamsSortOrderDesc ListGrantsParamsSortOrder = "desc"
+)
+
+// Valid indicates whether the value is a known member of the ListGrantsParamsSortOrder enum.
+func (e ListGrantsParamsSortOrder) Valid() bool {
+	switch e {
+	case ListGrantsParamsSortOrderAsc:
+		return true
+	case ListGrantsParamsSortOrderDesc:
 		return true
 	default:
 		return false
@@ -519,6 +561,35 @@ type CreateChannelRequestBody struct {
 	Slug *string `json:"slug,omitempty"`
 }
 
+// CreateGrantRequestBody defines model for CreateGrantRequestBody.
+type CreateGrantRequestBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/CreateGrantRequestBody.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// ExpiresAt When the grant stops applying; it never does when omitted
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// GroupId The group to grant the role to
+	GroupId *string `json:"group_id,omitempty"`
+
+	// PrincipalId The user, Agent, or service account to grant the role to
+	PrincipalId *string `json:"principal_id,omitempty"`
+
+	// ResourceId The resource the role is granted on, and everything beneath it
+	ResourceId string `json:"resource_id"`
+
+	// Role The role to grant
+	Role CreateGrantRequestBodyRole `json:"role"`
+
+	// TeamId The Team to grant the role to; its members hold it while they are members
+	TeamId *string `json:"team_id,omitempty"`
+}
+
+// CreateGrantRequestBodyRole The role to grant
+type CreateGrantRequestBodyRole string
+
 // CreateProjectRequestBody defines model for CreateProjectRequestBody.
 type CreateProjectRequestBody struct {
 	// Schema A URL to the JSON Schema for this object.
@@ -647,6 +718,27 @@ type ErrorModel struct {
 	Type *string `json:"type,omitempty"`
 }
 
+// Grant defines model for Grant.
+type Grant struct {
+	CreatedAt            time.Time  `json:"created_at"`
+	ExpiresAt            *time.Time `json:"expires_at"`
+	GrantedByPrincipalId string     `json:"granted_by_principal_id"`
+	Group                Group      `json:"group"`
+	Id                   string     `json:"id"`
+	Principal            Principal  `json:"principal"`
+	ResourceId           string     `json:"resource_id"`
+	Role                 string     `json:"role"`
+	RoleId               string     `json:"role_id"`
+}
+
+// Group defines model for Group.
+type Group struct {
+	Id     string  `json:"id"`
+	Name   string  `json:"name"`
+	Source string  `json:"source"`
+	TeamId *string `json:"team_id"`
+}
+
 // IssuedToken defines model for IssuedToken.
 type IssuedToken struct {
 	// Secret The token itself. Store it now: Ivaldi keeps only its hash.
@@ -693,6 +785,14 @@ type MeRole struct {
 	ResourceId string `json:"resource_id"`
 	Role       string `json:"role"`
 	RoleId     string `json:"role_id"`
+}
+
+// Principal defines model for Principal.
+type Principal struct {
+	DisplayName string `json:"display_name"`
+	Id          string `json:"id"`
+	Kind        string `json:"kind"`
+	Status      string `json:"status"`
 }
 
 // ProjectSnapshot defines model for ProjectSnapshot.
@@ -832,6 +932,21 @@ type ResponseCreatedApplication struct {
 	// Example: https://example.com/schemas/ResponseCreatedApplication.json
 	Schema *string            `json:"$schema,omitempty"`
 	Data   CreatedApplication `json:"data"`
+
+	// Message Human-readable message
+	Message *string `json:"message,omitempty"`
+
+	// Status Request status
+	Status string `json:"status"`
+}
+
+// ResponseGrant defines model for ResponseGrant.
+type ResponseGrant struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/ResponseGrant.json
+	Schema *string `json:"$schema,omitempty"`
+	Data   Grant   `json:"data"`
 
 	// Message Human-readable message
 	Message *string `json:"message,omitempty"`
@@ -983,6 +1098,21 @@ type ResponseResultApplicationSnapshot struct {
 	Status string `json:"status"`
 }
 
+// ResponseResultGrant defines model for ResponseResultGrant.
+type ResponseResultGrant struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/ResponseResultGrant.json
+	Schema *string     `json:"$schema,omitempty"`
+	Data   ResultGrant `json:"data"`
+
+	// Message Human-readable message
+	Message *string `json:"message,omitempty"`
+
+	// Status Request status
+	Status string `json:"status"`
+}
+
 // ResponseResultProjectSnapshot defines model for ResponseResultProjectSnapshot.
 type ResponseResultProjectSnapshot struct {
 	// Schema A URL to the JSON Schema for this object.
@@ -1036,6 +1166,16 @@ type ResultApplicationSnapshot struct {
 	NextCursor     *string               `json:"next_cursor"`
 	PreviousCursor *string               `json:"previous_cursor"`
 	TotalCount     int64                 `json:"total_count"`
+}
+
+// ResultGrant defines model for ResultGrant.
+type ResultGrant struct {
+	HasNext        bool    `json:"has_next"`
+	HasPrevious    bool    `json:"has_previous"`
+	Items          []Grant `json:"items"`
+	NextCursor     *string `json:"next_cursor"`
+	PreviousCursor *string `json:"previous_cursor"`
+	TotalCount     int64   `json:"total_count"`
 }
 
 // ResultProjectSnapshot defines model for ResultProjectSnapshot.
@@ -1218,6 +1358,33 @@ type ListReleasesParamsSortBy string
 // ListReleasesParamsSortOrder defines parameters for ListReleases.
 type ListReleasesParamsSortOrder string
 
+// ListGrantsParams defines parameters for ListGrants.
+type ListGrantsParams struct {
+	// ResourceId The resource whose grants are listed, such as the Organization's ID or a Workspace's
+	ResourceId string `form:"resource_id" json:"resource_id"`
+
+	// IncludeAncestors Also list the grants on the resources above it
+	IncludeAncestors *bool `form:"include_ancestors,omitempty" json:"include_ancestors,omitempty"`
+
+	// IncludeExpired Also list grants that have expired
+	IncludeExpired *bool `form:"include_expired,omitempty" json:"include_expired,omitempty"`
+
+	// Limit Most items to return
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// SortOrder Sort direction; grants sort by when they were made
+	SortOrder *ListGrantsParamsSortOrder `form:"sort_order,omitempty" json:"sort_order,omitempty"`
+
+	// NextCursor Cursor from a previous page's next_cursor
+	NextCursor *string `form:"next_cursor,omitempty" json:"next_cursor,omitempty"`
+
+	// PreviousCursor Cursor from a previous page's previous_cursor
+	PreviousCursor *string `form:"previous_cursor,omitempty" json:"previous_cursor,omitempty"`
+}
+
+// ListGrantsParamsSortOrder defines parameters for ListGrants.
+type ListGrantsParamsSortOrder string
+
 // ListApplicationsParams defines parameters for ListApplications.
 type ListApplicationsParams struct {
 	// OwnerTeamId Only the Applications this Team owns
@@ -1337,6 +1504,9 @@ type AddChannelRuleJSONRequestBody = RuleBody
 
 // UpdateChannelRuleJSONRequestBody defines body for UpdateChannelRule for application/json ContentType.
 type UpdateChannelRuleJSONRequestBody = RuleBody
+
+// CreateGrantJSONRequestBody defines body for CreateGrant for application/json ContentType.
+type CreateGrantJSONRequestBody = CreateGrantRequestBody
 
 // UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
 type UpdateProjectJSONRequestBody = UpdateProjectRequestBody
@@ -1618,6 +1788,38 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /v1/channels/{channel_id}/rules/{rule_id} (the `UpdateChannelRule` operationId).
 	UpdateChannelRule(ctx context.Context, channelId string, ruleId string, body UpdateChannelRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListGrants List the roles granted on a resource
+	//
+	// Lists the grants on the resource, and with include_ancestors those on the resources above it, which apply to it too.
+	//
+	// Corresponds with GET /v1/grants (the `ListGrants` operationId).
+	ListGrants(ctx context.Context, params *ListGrantsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateGrantWithBody Grant a role on a resource to a principal, a group, or a Team
+	//
+	// owner may be granted only on the Organization, and admin on the Organization or a Workspace. Granting needs grant.manage on the resource; granting owner needs owner.manage, which only owners hold.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/grants (the `CreateGrant` operationId).
+	CreateGrantWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateGrant Grant a role on a resource to a principal, a group, or a Team
+	//
+	// owner may be granted only on the Organization, and admin on the Organization or a Workspace. Granting needs grant.manage on the resource; granting owner needs owner.manage, which only owners hold.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/grants (the `CreateGrant` operationId).
+	CreateGrant(ctx context.Context, body CreateGrantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveGrant Remove a grant
+	//
+	// Removing the owner grant of the Organization's last active owner is refused.
+	//
+	// Corresponds with DELETE /v1/grants/{grant_id} (the `RemoveGrant` operationId).
+	RemoveGrant(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetMe Get the signed-in caller, their Organization, and their roles in it
 	//
@@ -2269,6 +2471,78 @@ func (c *Client) UpdateChannelRuleWithBody(ctx context.Context, channelId string
 // Corresponds with PUT /v1/channels/{channel_id}/rules/{rule_id} (the `UpdateChannelRule` operationId).
 func (c *Client) UpdateChannelRule(ctx context.Context, channelId string, ruleId string, body UpdateChannelRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateChannelRuleRequest(c.Server, channelId, ruleId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListGrants List the roles granted on a resource
+//
+// Lists the grants on the resource, and with include_ancestors those on the resources above it, which apply to it too.
+//
+// Corresponds with GET /v1/grants (the `ListGrants` operationId).
+func (c *Client) ListGrants(ctx context.Context, params *ListGrantsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListGrantsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateGrantWithBody Grant a role on a resource to a principal, a group, or a Team
+//
+// owner may be granted only on the Organization, and admin on the Organization or a Workspace. Granting needs grant.manage on the resource; granting owner needs owner.manage, which only owners hold.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/grants (the `CreateGrant` operationId).
+func (c *Client) CreateGrantWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateGrantRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateGrant Grant a role on a resource to a principal, a group, or a Team
+//
+// owner may be granted only on the Organization, and admin on the Organization or a Workspace. Granting needs grant.manage on the resource; granting owner needs owner.manage, which only owners hold.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/grants (the `CreateGrant` operationId).
+func (c *Client) CreateGrant(ctx context.Context, body CreateGrantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateGrantRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveGrant Remove a grant
+//
+// Removing the owner grant of the Organization's last active owner is refused.
+//
+// Corresponds with DELETE /v1/grants/{grant_id} (the `RemoveGrant` operationId).
+func (c *Client) RemoveGrant(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveGrantRequest(c.Server, grantId)
 	if err != nil {
 		return nil, err
 	}
@@ -3740,6 +4014,202 @@ func NewUpdateChannelRuleRequestWithBody(server string, channelId string, ruleId
 	return req, nil
 }
 
+// NewListGrantsRequest constructs an http.Request for the ListGrants method
+func NewListGrantsRequest(server string, params *ListGrantsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/grants")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "resource_id", params.ResourceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.IncludeAncestors != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "include_ancestors", *params.IncludeAncestors, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IncludeExpired != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "include_expired", *params.IncludeExpired, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.SortOrder != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "sort_order", *params.SortOrder, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.NextCursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "next_cursor", *params.NextCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.PreviousCursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "previous_cursor", *params.PreviousCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateGrantRequest calls the generic CreateGrant builder with application/json body
+func NewCreateGrantRequest(server string, body CreateGrantJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateGrantRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateGrantRequestWithBody constructs an http.Request for the CreateGrant method, with any body, and a specified content type
+func NewCreateGrantRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/grants")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRemoveGrantRequest constructs an http.Request for the RemoveGrant method
+func NewRemoveGrantRequest(server string, grantId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "grant_id", grantId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/grants/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetMeRequest constructs an http.Request for the GetMe method
 func NewGetMeRequest(server string) (*http.Request, error) {
 	var err error
@@ -5148,6 +5618,42 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/channels/{channel_id}/rules/{rule_id} (the `UpdateChannelRule` operationId).
 	UpdateChannelRuleWithResponse(ctx context.Context, channelId string, ruleId string, body UpdateChannelRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateChannelRuleResponse, error)
 
+	// ListGrantsWithResponse List the roles granted on a resource
+	//
+	// Lists the grants on the resource, and with include_ancestors those on the resources above it, which apply to it too.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/grants (the `ListGrants` operationId).
+	ListGrantsWithResponse(ctx context.Context, params *ListGrantsParams, reqEditors ...RequestEditorFn) (*ListGrantsResponse, error)
+
+	// CreateGrantWithBodyWithResponse Grant a role on a resource to a principal, a group, or a Team
+	//
+	// owner may be granted only on the Organization, and admin on the Organization or a Workspace. Granting needs grant.manage on the resource; granting owner needs owner.manage, which only owners hold.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/grants (the `CreateGrant` operationId).
+	CreateGrantWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGrantResponse, error)
+
+	// CreateGrantWithResponse Grant a role on a resource to a principal, a group, or a Team
+	//
+	// owner may be granted only on the Organization, and admin on the Organization or a Workspace. Granting needs grant.manage on the resource; granting owner needs owner.manage, which only owners hold.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/grants (the `CreateGrant` operationId).
+	CreateGrantWithResponse(ctx context.Context, body CreateGrantJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGrantResponse, error)
+
+	// RemoveGrantWithResponse Remove a grant
+	//
+	// Removing the owner grant of the Organization's last active owner is refused.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/grants/{grant_id} (the `RemoveGrant` operationId).
+	RemoveGrantWithResponse(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*RemoveGrantResponse, error)
+
 	// GetMeWithResponse Get the signed-in caller, their Organization, and their roles in it
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -6354,6 +6860,143 @@ func (r UpdateChannelRuleResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateChannelRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListGrantsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseResultGrant
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListGrantsResponse) GetJSON200() *ResponseResultGrant {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListGrantsResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListGrantsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListGrantsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListGrantsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListGrantsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateGrantResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ResponseGrant
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateGrantResponse) GetJSON201() *ResponseGrant {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateGrantResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateGrantResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateGrantResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateGrantResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateGrantResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveGrantResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveGrantResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveGrantResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveGrantResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveGrantResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveGrantResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -7806,6 +8449,66 @@ func (c *ClientWithResponses) UpdateChannelRuleWithResponse(ctx context.Context,
 	return ParseUpdateChannelRuleResponse(rsp)
 }
 
+// ListGrantsWithResponse List the roles granted on a resource
+//
+// Lists the grants on the resource, and with include_ancestors those on the resources above it, which apply to it too.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/grants (the `ListGrants` operationId).
+func (c *ClientWithResponses) ListGrantsWithResponse(ctx context.Context, params *ListGrantsParams, reqEditors ...RequestEditorFn) (*ListGrantsResponse, error) {
+	rsp, err := c.ListGrants(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListGrantsResponse(rsp)
+}
+
+// CreateGrantWithBodyWithResponse Grant a role on a resource to a principal, a group, or a Team
+//
+// owner may be granted only on the Organization, and admin on the Organization or a Workspace. Granting needs grant.manage on the resource; granting owner needs owner.manage, which only owners hold.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/grants (the `CreateGrant` operationId).
+func (c *ClientWithResponses) CreateGrantWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGrantResponse, error) {
+	rsp, err := c.CreateGrantWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateGrantResponse(rsp)
+}
+
+// CreateGrantWithResponse Grant a role on a resource to a principal, a group, or a Team
+//
+// owner may be granted only on the Organization, and admin on the Organization or a Workspace. Granting needs grant.manage on the resource; granting owner needs owner.manage, which only owners hold.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/grants (the `CreateGrant` operationId).
+func (c *ClientWithResponses) CreateGrantWithResponse(ctx context.Context, body CreateGrantJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGrantResponse, error) {
+	rsp, err := c.CreateGrant(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateGrantResponse(rsp)
+}
+
+// RemoveGrantWithResponse Remove a grant
+//
+// Removing the owner grant of the Organization's last active owner is refused.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/grants/{grant_id} (the `RemoveGrant` operationId).
+func (c *ClientWithResponses) RemoveGrantWithResponse(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*RemoveGrantResponse, error) {
+	rsp, err := c.RemoveGrant(ctx, grantId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveGrantResponse(rsp)
+}
+
 // GetMeWithResponse Get the signed-in caller, their Organization, and their roles in it
 //
 // Returns a wrapper object for the known response body format(s).
@@ -8863,6 +9566,101 @@ func ParseUpdateChannelRuleResponse(rsp *http.Response) (*UpdateChannelRuleRespo
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListGrantsResponse parses an HTTP response from a ListGrantsWithResponse call
+func ParseListGrantsResponse(rsp *http.Response) (*ListGrantsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListGrantsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseResultGrant
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateGrantResponse parses an HTTP response from a CreateGrantWithResponse call
+func ParseCreateGrantResponse(rsp *http.Response) (*CreateGrantResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateGrantResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ResponseGrant
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveGrantResponse parses an HTTP response from a RemoveGrantWithResponse call
+func ParseRemoveGrantResponse(rsp *http.Response) (*RemoveGrantResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveGrantResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorModel

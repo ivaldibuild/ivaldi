@@ -96,6 +96,34 @@ func TestReleaseCreateArtifactVersion(t *testing.T) {
 	}
 }
 
+func TestReleaseCreateArtifactCommit(t *testing.T) {
+	chartCommit, flagCommit := strings.Repeat("b", 40), strings.Repeat("c", 40)
+	cases := map[string]struct {
+		args          []string
+		wantAPICommit string
+	}{
+		"beside the commit CI detects": {nil, strings.Repeat("a", 40)},
+		"beside --commit":              {[]string{"--commit", flagCommit}, flagCommit},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			cp := newControlPlane(t)
+			args := append([]string{"release", "create", "--app", "app_1",
+				"--artifact", "chart=sha256:bb", "--artifact-commit", "chart=" + chartCommit, "--artifact", "api=sha256:aa"}, tc.args...)
+			if _, err := run(t, cp, githubTag(), memoryStore{}, args...); err != nil {
+				t.Fatal(err)
+			}
+			builds := buildsByArtifact(t, cp.bodies[0])
+			if got := builds["chart"]["commit_sha"]; got != chartCommit {
+				t.Errorf("--artifact-commit wins for its artifact: got %v", got)
+			}
+			if got := builds["api"]["commit_sha"]; got != tc.wantAPICommit {
+				t.Errorf("the other Builds keep the Release's commit: got %v, want %s", got, tc.wantAPICommit)
+			}
+		})
+	}
+}
+
 func TestReleaseCreateChartInputErrors(t *testing.T) {
 	path, _ := apiChart(t)
 	notGzip := filepath.Join(t.TempDir(), "broken.tgz")
@@ -112,6 +140,9 @@ func TestReleaseCreateChartInputErrors(t *testing.T) {
 		"a version without a name":    {[]string{"--artifact", "api=sha256:aa", "--artifact-version", "1.2.3"}, "must be name=version"},
 		"a version twice":             {[]string{"--artifact", "api=sha256:aa", "--artifact-version", "api=1", "--artifact-version", "api=2"}, "given twice"},
 		"a version the chart is not":  {[]string{"--artifact", "chart=" + path, "--artifact-version", "chart=2.0.0"}, "is chart api version 1.2.3"},
+		"a commit for no artifact":    {[]string{"--artifact", "api=sha256:aa", "--artifact-commit", "chart=9e4c1d7"}, "--artifact-commit chart names no --artifact"},
+		"a commit without a name":     {[]string{"--artifact", "api=sha256:aa", "--artifact-commit", "9e4c1d7"}, "must be name=commit"},
+		"a commit twice":              {[]string{"--artifact", "api=sha256:aa", "--artifact-commit", "api=9e4c1d7", "--artifact-commit", "api=4f2a9c1"}, "--artifact-commit api is given twice"},
 		"a missing archive":           {[]string{"--artifact", "chart=" + filepath.Join(t.TempDir(), "gone.tgz")}, "no such file"},
 		"an archive that is not gzip": {[]string{"--artifact", "chart=" + notGzip}, "is not a packaged chart"},
 		"an archive with no chart":    {[]string{"--artifact", "chart=" + noChartYAML}, "has no Chart.yaml"},

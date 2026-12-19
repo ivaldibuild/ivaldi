@@ -19,7 +19,17 @@ const (
 	ArtifactContainerImage ArtifactKind = "container_image"
 	ArtifactHelmChart      ArtifactKind = "helm_chart"
 	ArtifactArchive        ArtifactKind = "archive"
+	ArtifactBinary         ArtifactKind = "binary"
 )
+
+// validateArtifactKind refuses a kind Ivaldi does not know.
+func validateArtifactKind(kind ArtifactKind) error {
+	switch kind {
+	case ArtifactContainerImage, ArtifactHelmChart, ArtifactArchive, ArtifactBinary:
+		return nil
+	}
+	return NewErrInvalidInput(fmt.Sprintf("artifact kind %q must be container_image, helm_chart, archive, or binary", kind))
+}
 
 // ArtifactSource says whether someone declared an artifact or the runtime
 // runtime agent found it in the Application's workloads.
@@ -55,7 +65,7 @@ type ArtifactSnapshot struct {
 	OrganizationID string         `json:"organization_id"`
 	ApplicationID  string         `json:"application_id"`
 	Name           string         `json:"name"`
-	ArtifactKind   ArtifactKind   `json:"artifact_kind" enum:"container_image,helm_chart,archive"`
+	ArtifactKind   ArtifactKind   `json:"artifact_kind" enum:"container_image,helm_chart,archive,binary"`
 	ArtifactName   string         `json:"artifact_name"`
 	RegistryID     *string        `json:"registry_id"`
 	Required       bool           `json:"required"`
@@ -91,6 +101,9 @@ type UpdateArtifactProps struct {
 	Name         *string
 	ArtifactName *string
 	Required     *bool
+	// RegistryID sets the Registry its Builds are looked up in, or removes
+	// it when empty. The caller checks the Registry, as for UseRegistry.
+	RegistryID *string
 }
 
 // NewArtifact returns an Artifact, with a new ID unless artifactID gives a stored one.
@@ -108,10 +121,8 @@ func NewArtifact(props NewArtifactProps, artifactID *string) (*Artifact, error) 
 	if err := validateArtifactName(props.Name); err != nil {
 		return nil, err
 	}
-	switch props.ArtifactKind {
-	case ArtifactContainerImage, ArtifactHelmChart, ArtifactArchive:
-	default:
-		return nil, NewErrInvalidInput(fmt.Sprintf("artifact kind %q must be container_image, helm_chart, or archive", props.ArtifactKind))
+	if err := validateArtifactKind(props.ArtifactKind); err != nil {
+		return nil, err
 	}
 	if err := validatePublishedName(props.ArtifactName); err != nil {
 		return nil, err
@@ -221,6 +232,9 @@ func (a *Artifact) Update(props UpdateArtifactProps) error {
 			return err
 		}
 	}
+	if props.RegistryID != nil && *props.RegistryID != "" && !id.Valid(Registry{}.Prefix(), *props.RegistryID) {
+		return NewErrInvalidInput(fmt.Sprintf("%q is not a registry ID", *props.RegistryID))
+	}
 
 	changed := anyTrue(
 		set(&a.name, props.Name),
@@ -230,6 +244,9 @@ func (a *Artifact) Update(props UpdateArtifactProps) error {
 	a.updatedAt = clock.Now()
 	if changed {
 		a.RecordEvent(ArtifactUpdated{a.Snapshot()})
+	}
+	if props.RegistryID != nil {
+		a.changeRegistry(optional.Of(*props.RegistryID))
 	}
 	return nil
 }
@@ -243,12 +260,7 @@ func (a *Artifact) UseRegistry(registryID string) error {
 	if !id.Valid(Registry{}.Prefix(), registryID) {
 		return NewErrInvalidInput(fmt.Sprintf("%q is not a registry ID", registryID))
 	}
-	changed := !equalPtr(a.registryID, &registryID)
-	a.registryID = &registryID
-	a.updatedAt = clock.Now()
-	if changed {
-		a.RecordEvent(ArtifactRegistrySet{a.Snapshot()})
-	}
+	a.changeRegistry(&registryID)
 	return nil
 }
 
@@ -257,13 +269,23 @@ func (a *Artifact) ClearRegistry() error {
 	if err := a.checkActive(); err != nil {
 		return err
 	}
-	changed := a.registryID != nil
-	a.registryID = nil
-	a.updatedAt = clock.Now()
-	if changed {
-		a.RecordEvent(ArtifactRegistryCleared{a.Snapshot()})
-	}
+	a.changeRegistry(nil)
 	return nil
+}
+
+// changeRegistry sets the Registry, or removes it when registryID is nil,
+// recording the event that says which.
+func (a *Artifact) changeRegistry(registryID *string) {
+	changed := !equalPtr(a.registryID, registryID)
+	a.registryID = copyString(registryID)
+	a.updatedAt = clock.Now()
+	switch {
+	case !changed:
+	case registryID == nil:
+		a.RecordEvent(ArtifactRegistryCleared{a.Snapshot()})
+	default:
+		a.RecordEvent(ArtifactRegistrySet{a.Snapshot()})
+	}
 }
 
 // Declare marks an observed artifact as declared, once someone has

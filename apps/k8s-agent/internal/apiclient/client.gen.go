@@ -98,6 +98,7 @@ func (e ApplyAssignmentReason) Valid() bool {
 // Defines values for AssignmentArtifactKind.
 const (
 	AssignmentArtifactKindArchive        AssignmentArtifactKind = "archive"
+	AssignmentArtifactKindBinary         AssignmentArtifactKind = "binary"
 	AssignmentArtifactKindContainerImage AssignmentArtifactKind = "container_image"
 	AssignmentArtifactKindHelmChart      AssignmentArtifactKind = "helm_chart"
 )
@@ -106,6 +107,8 @@ const (
 func (e AssignmentArtifactKind) Valid() bool {
 	switch e {
 	case AssignmentArtifactKindArchive:
+		return true
+	case AssignmentArtifactKindBinary:
 		return true
 	case AssignmentArtifactKindContainerImage:
 		return true

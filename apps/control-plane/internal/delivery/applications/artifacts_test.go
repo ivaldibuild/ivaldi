@@ -260,4 +260,37 @@ func TestArtifactsInAChartRepository(t *testing.T) {
 		require.ErrorIs(t, err, delivery.ErrInvalid)
 		assert.Equal(t, "charts.example.com/acme/api", w.artifacts[chart.ID()].ArtifactName)
 	})
+
+	// A name and a Registry that only suit each other change in one update,
+	// which checks the name against the Registry the artifact ends up in.
+	t.Run("a chart moves to another chart repository with its new name", func(t *testing.T) {
+		mirror := must(delivery.NewRegistry(delivery.NewRegistryProps{
+			OrganizationID: org, WorkspaceID: wsActive, DisplayName: "Mirror", Kind: delivery.RegistryHelmHTTP, URL: "https://mirror.example.com",
+		}, nil))
+		mirror.PullEvents()
+		w.registries[mirror.ID()] = mirror.Snapshot()
+
+		_, err := w.svc.UpdateArtifact(ctx, ada, org, chart.ID(), delivery.UpdateArtifactProps{RegistryID: new(mirror.ID())})
+		require.ErrorIs(t, err, delivery.ErrInvalid, "the old name does not suit the new repository")
+
+		got, err := w.svc.UpdateArtifact(ctx, ada, org, chart.ID(), delivery.UpdateArtifactProps{
+			ArtifactName: new("mirror.example.com/api"), RegistryID: new(mirror.ID()),
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "mirror.example.com/api", got.ArtifactName())
+		assert.Equal(t, mirror.ID(), *got.RegistryID())
+	})
+	t.Run("a chart moves out to an OCI registry with its new name", func(t *testing.T) {
+		ghcr := w.registry(t, wsActive, "ghcr", false)
+		got, err := w.svc.UpdateArtifact(ctx, ada, org, chart.ID(), delivery.UpdateArtifactProps{
+			ArtifactName: new("ghcr.io/acme/charts/api"), RegistryID: new(ghcr.ID()),
+		})
+		require.NoError(t, err)
+		assert.Equal(t, ghcr.ID(), *got.RegistryID())
+	})
+	t.Run("a registry in another workspace is refused", func(t *testing.T) {
+		foreign := w.registry(t, wsOther, "foreign", false)
+		_, err := w.svc.UpdateArtifact(ctx, ada, org, chart.ID(), delivery.UpdateArtifactProps{RegistryID: new(foreign.ID())})
+		require.ErrorIs(t, err, delivery.ErrWorkspaceMismatch)
+	})
 }

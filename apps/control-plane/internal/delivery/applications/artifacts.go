@@ -81,7 +81,9 @@ func (s *service) changeArtifact(ctx context.Context, actor identity.Actor, orga
 
 // UpdateArtifact changes an active artifact. Renaming one that a placement
 // applies Releases from is refused, because the placement refers to it by name.
-// A new published name must still suit the artifact's Registry.
+// A new Registry must be active and in the Application's Workspace, and the
+// published name, new or not, must suit the Registry it ends up in, so a name
+// and a Registry that only suit each other change together.
 func (s *service) UpdateArtifact(ctx context.Context, actor identity.Actor, organizationID, artifactID string, props delivery.UpdateArtifactProps) (*delivery.Artifact, error) {
 	return s.changeArtifact(ctx, actor, organizationID, artifactID, delivery.EventArtifactUpdated,
 		func(ctx context.Context, a *delivery.Artifact) error {
@@ -90,16 +92,28 @@ func (s *service) UpdateArtifact(ctx context.Context, actor identity.Actor, orga
 					return err
 				}
 			}
+			var registry *delivery.Registry
+			if props.RegistryID != nil && *props.RegistryID != "" {
+				app, err := s.applications.GetApplication(ctx, organizationID, a.ApplicationID())
+				if err != nil {
+					return err
+				}
+				if registry, err = s.registryFor(ctx, organizationID, app.WorkspaceID(), *props.RegistryID); err != nil {
+					return err
+				}
+			}
 			if err := a.Update(props); err != nil {
 				return err
 			}
 			registryID := a.RegistryID()
-			if props.ArtifactName == nil || registryID == nil {
+			if registryID == nil || (props.ArtifactName == nil && props.RegistryID == nil) {
 				return nil
 			}
-			registry, err := s.registries.GetRegistry(ctx, organizationID, *registryID)
-			if err != nil {
-				return err
+			if registry == nil {
+				var err error
+				if registry, err = s.registries.GetRegistry(ctx, organizationID, *registryID); err != nil {
+					return err
+				}
 			}
 			return delivery.CheckArtifactRegistry(a, registry)
 		})

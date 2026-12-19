@@ -129,7 +129,7 @@ type CreateArtifactRequest struct {
 	ApplicationIdentifier string `path:"application" doc:"The Application's ID, or the slug of an active Application"`
 	Body                  struct {
 		Name         string  `json:"name" required:"true" minLength:"1" doc:"The artifact's name in the application, such as api or chart"`
-		ArtifactKind string  `json:"artifact_kind" required:"true" enum:"container_image,helm_chart,archive" doc:"What kind of artifact it is"`
+		ArtifactKind string  `json:"artifact_kind" required:"true" enum:"container_image,helm_chart,archive,binary" doc:"What kind of artifact it is"`
 		ArtifactName string  `json:"artifact_name" required:"true" minLength:"1" doc:"What its Builds are published under, without a tag or digest"`
 		RegistryID   *string `json:"registry_id,omitempty" required:"false" doc:"The Registry it is looked up in, in the application's Workspace"`
 		Required     bool    `json:"required,omitempty" required:"false" doc:"Whether every Release must include a Build of it"`
@@ -163,11 +163,12 @@ type UpdateArtifactRequest struct {
 		Name         *string `json:"name,omitempty" required:"false" minLength:"1" doc:"New name"`
 		ArtifactName *string `json:"artifact_name,omitempty" required:"false" minLength:"1" doc:"New published name"`
 		Required     *bool   `json:"required,omitempty" required:"false" doc:"Whether every Release must include a Build of it"`
+		RegistryID   *string `json:"registry_id,omitempty" required:"false" doc:"The Registry it is looked up in, in the application's Workspace; empty removes it. Changed with the published name, it is checked against the new name"`
 	}
 }
 
 func (r *UpdateArtifactRequest) props() delivery.UpdateArtifactProps {
-	return delivery.UpdateArtifactProps{Name: r.Body.Name, ArtifactName: r.Body.ArtifactName, Required: r.Body.Required}
+	return delivery.UpdateArtifactProps{Name: r.Body.Name, ArtifactName: r.Body.ArtifactName, Required: r.Body.Required, RegistryID: r.Body.RegistryID}
 }
 
 type SetArtifactRegistryRequest struct {

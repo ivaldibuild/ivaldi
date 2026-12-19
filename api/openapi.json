@@ -883,7 +883,8 @@
             "enum": [
               "container_image",
               "helm_chart",
-              "archive"
+              "archive",
+              "binary"
             ],
             "type": "string"
           },
@@ -977,7 +978,8 @@
             "enum": [
               "container_image",
               "helm_chart",
-              "archive"
+              "archive",
+              "binary"
             ],
             "type": "string"
           },
@@ -1224,7 +1226,8 @@
             "enum": [
               "container_image",
               "helm_chart",
-              "archive"
+              "archive",
+              "binary"
             ],
             "type": "string"
           },
@@ -1957,7 +1960,8 @@
             "enum": [
               "container_image",
               "helm_chart",
-              "archive"
+              "archive",
+              "binary"
             ],
             "type": "string"
           },
@@ -10440,6 +10444,10 @@
           "name": {
             "description": "New name",
             "minLength": 1,
+            "type": "string"
+          },
+          "registry_id": {
+            "description": "The Registry it is looked up in, in the application's Workspace; empty removes it. Changed with the published name, it is checked against the new name",
             "type": "string"
           },
           "required": {

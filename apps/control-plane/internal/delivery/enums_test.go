@@ -36,7 +36,7 @@ func TestSnapshotEnumTagsMatchTheDomain(t *testing.T) {
 	assert.ElementsMatch(t, []string{string(DeploymentRollout), string(DeploymentRedeploy), string(DeploymentRollback)},
 		enumTag(t, DeploymentApprovalSummary{}, "Reason"))
 	assert.ElementsMatch(t, []string{string(RegistryOCI), string(RegistryHelmHTTP)}, enumTag(t, RegistrySnapshot{}, "Kind"))
-	kinds := []string{string(ArtifactContainerImage), string(ArtifactHelmChart), string(ArtifactArchive)}
+	kinds := []string{string(ArtifactContainerImage), string(ArtifactHelmChart), string(ArtifactArchive), string(ArtifactBinary)}
 	assert.ElementsMatch(t, kinds, enumTag(t, ArtifactSnapshot{}, "ArtifactKind"))
 	assert.ElementsMatch(t, kinds, enumTag(t, BuildSnapshot{}, "ArtifactKind"))
 	assert.ElementsMatch(t, []string{string(ArtifactDeclared), string(ArtifactObserved)}, enumTag(t, ArtifactSnapshot{}, "Source"))

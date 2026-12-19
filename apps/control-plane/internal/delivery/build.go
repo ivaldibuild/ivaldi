@@ -80,7 +80,7 @@ type BuildDetails struct {
 type BuildSnapshot struct {
 	ID             string          `json:"id"`
 	OrganizationID string          `json:"organization_id"`
-	ArtifactKind   ArtifactKind    `json:"artifact_kind" enum:"container_image,helm_chart,archive"`
+	ArtifactKind   ArtifactKind    `json:"artifact_kind" enum:"container_image,helm_chart,archive,binary"`
 	ArtifactName   string          `json:"artifact_name"`
 	Digest         string          `json:"digest"`
 	Provenance     BuildProvenance `json:"provenance" enum:"ci_reported,observed"`
@@ -118,10 +118,8 @@ func NewBuild(props NewBuildProps, buildID *string) (*Build, error) {
 	if err != nil {
 		return nil, err
 	}
-	switch props.ArtifactKind {
-	case ArtifactContainerImage, ArtifactHelmChart, ArtifactArchive:
-	default:
-		return nil, NewErrInvalidInput(fmt.Sprintf("artifact kind %q must be container_image, helm_chart, or archive", props.ArtifactKind))
+	if err := validateArtifactKind(props.ArtifactKind); err != nil {
+		return nil, err
 	}
 	if err := validatePublishedName(props.ArtifactName); err != nil {
 		return nil, err

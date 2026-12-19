@@ -254,6 +254,14 @@ func TestArtifactEvents(t *testing.T) {
 			require.NoError(t, a.ClearRegistry())
 		}, func(a *Artifact) aggregate.Event { return ArtifactRegistryCleared{a.Snapshot()} }},
 		{"clear without a registry", func(t *testing.T, a *Artifact) { require.NoError(t, a.ClearRegistry()) }, nil},
+		{"update the registry", func(t *testing.T, a *Artifact) {
+			require.NoError(t, a.Update(UpdateArtifactProps{RegistryID: new(registryID)}))
+		}, func(a *Artifact) aggregate.Event { return ArtifactRegistrySet{a.Snapshot()} }},
+		{"update removing the registry", func(t *testing.T, a *Artifact) {
+			require.NoError(t, a.UseRegistry(registryID))
+			a.PullEvents()
+			require.NoError(t, a.Update(UpdateArtifactProps{RegistryID: new("")}))
+		}, func(a *Artifact) aggregate.Event { return ArtifactRegistryCleared{a.Snapshot()} }},
 		{"declare a declared artifact", func(t *testing.T, a *Artifact) { require.NoError(t, a.Declare()) }, nil},
 		{"archive", func(t *testing.T, a *Artifact) { a.Archive() },
 			func(a *Artifact) aggregate.Event { return ArtifactArchived{a.Snapshot()} }},

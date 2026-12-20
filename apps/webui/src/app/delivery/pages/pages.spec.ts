@@ -512,6 +512,10 @@ describe('delivery pages', () => {
     const values = el.querySelector<HTMLTextAreaElement>('#apply-values')!;
     values.value = 'values.staging.yaml\n\n';
     values.dispatchEvent(new Event('input'));
+    await settle(fixture);
+
+    expect(el.querySelector<HTMLInputElement>('#apply-release')!.placeholder).toBe('payments-api');
+    expect(el.textContent).toContain("Left empty, it's payments-api.");
     values.closest('form')!.dispatchEvent(new Event('submit'));
     await settle(fixture);
 
@@ -523,5 +527,99 @@ describe('delivery pages', () => {
     put.flush(ok({}));
     await drain(fixture);
     expect(el.querySelector('#apply-artifact')).toBeNull();
+  });
+
+  const chartArtifact = {
+    id: 'art_chart',
+    name: 'chart',
+    artifact_kind: 'helm_chart',
+    artifact_name: 'ghcr.io/northwind/charts/payments-api',
+    required: true,
+    source: 'declared',
+  };
+
+  async function openConfiguration(fixture: ComponentFixture<unknown>, el: HTMLElement) {
+    el.querySelector<HTMLButtonElement>(
+      'button[aria-label="How Releases are applied on staging-eu-1"]',
+    )!.click();
+    await settle(fixture);
+  }
+
+  it('offers the Helm release another tool deployed with, so Ivaldi takes it over', async () => {
+    const { fixture, el } = await renderApplication({
+      artifacts: [chartArtifact],
+      placements: [
+        {
+          application_id: 'app_1',
+          target_id: 'tgt_stg',
+          source: 'observed',
+          apply_config: null,
+          current_deployment_id: 'dep_seen',
+          current_release_id: 'rel_seen',
+        },
+      ],
+    });
+    await openConfiguration(fixture, el);
+    http
+      .expectOne(`${v1}/deployments/dep_seen`)
+      .flush(
+        ok({
+          deployment: { id: 'dep_seen', external_ref: { type: 'helm', name: 'payments' } },
+          events: [],
+        }),
+      );
+    await settle(fixture);
+    expect(el.querySelector<HTMLInputElement>('#apply-release')!.value).toBe('payments');
+
+    const select = el.querySelector<HTMLSelectElement>('#apply-artifact')!;
+    select.value = 'chart';
+    select.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(el.textContent).not.toContain('stays in the namespace');
+
+    const release = el.querySelector<HTMLInputElement>('#apply-release')!;
+    release.value = 'payments-v2';
+    release.dispatchEvent(new Event('input'));
+    await settle(fixture);
+    expect(el.textContent).toContain('payments stays in the namespace');
+    expect(el.textContent).toContain('helm uninstall payments -n payments');
+
+    release.value = 'payments';
+    release.dispatchEvent(new Event('input'));
+    release.closest('form')!.dispatchEvent(new Event('submit'));
+    await settle(fixture);
+    const put = http.expectOne(`${v1}/applications/app_1/placements/tgt_stg`);
+    expect(put.request.body).toEqual({
+      apply_config: { definition_artifact: 'chart', values: [], release_name: 'payments' },
+    });
+    put.flush(ok({}));
+    await drain(fixture);
+  });
+
+  it('warns that renaming the release leaves the old one running', async () => {
+    const { fixture, el } = await renderApplication({
+      artifacts: [chartArtifact],
+      placements: [
+        {
+          application_id: 'app_1',
+          target_id: 'tgt_stg',
+          source: 'configured',
+          apply_config: { definition_artifact: 'chart', release_name: 'ivaldi-app-1' },
+          current_deployment_id: 'dep_1',
+          current_release_id: 'rel_1',
+        },
+      ],
+    });
+    expect(el.textContent).toContain('Applies chart as ivaldi-app-1');
+    await openConfiguration(fixture, el);
+    const release = el.querySelector<HTMLInputElement>('#apply-release')!;
+    expect(release.value).toBe('ivaldi-app-1');
+    expect(el.textContent).not.toContain('stays in the namespace');
+
+    release.value = 'payments-api';
+    release.dispatchEvent(new Event('input'));
+    await settle(fixture);
+    expect(el.textContent).toContain('ivaldi-app-1 stays in the namespace');
+    expect(el.textContent).toContain('installs payments-api beside it');
   });
 });

@@ -166,7 +166,9 @@ func deployFromChartRepository(t *testing.T, cp *controlPlane, kube kubernetes.I
 
 	first, second := s.imageDigests[0], s.imageDigests[1]
 	awaitDeployment(t, cp, requestDeployment(t, cp, release("1.0.0", first), target), "healthy")
-	assert.Equal(t, s.registry+"/demo@"+first, runningImage(t, kube, app).image, "the workload runs the Release's image, from the chart in ChartMuseum")
+	seen := runningImage(t, kube, app)
+	assert.Equal(t, s.registry+"/demo@"+first, seen.image, "the workload runs the Release's image, from the chart in ChartMuseum")
+	assert.Equal(t, "demo-chartmuseum", seen.name, "a placement that names no Helm release is applied as the Application's slug")
 
 	republished := m.publish(t, m.republished)
 	require.NotEqual(t, pinned, republished, "the republished chart has other bytes")

@@ -36,7 +36,7 @@ func TestDeploymentRepository(t *testing.T) {
 	require.NoError(t, releases.CreateRelease(f.ctx, rel))
 	placement := must(delivery.NewPlacement(delivery.NewPlacementProps{
 		OrganizationID: orgA, ApplicationID: app.ID(), TargetID: target.ID(),
-		ApplyConfig: &delivery.ApplyConfig{DefinitionArtifact: "chart"},
+		ApplyConfig: &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "demo"},
 	}))
 	require.NoError(t, f.apps.CreatePlacement(f.ctx, placement))
 

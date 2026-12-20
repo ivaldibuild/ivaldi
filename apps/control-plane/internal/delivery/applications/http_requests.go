@@ -300,13 +300,14 @@ type UpdateChannelRuleRequest struct {
 type ApplyConfigBody struct {
 	DefinitionArtifact string   `json:"definition_artifact" required:"true" doc:"The name of the application's artifact that holds the deployment definition"`
 	Values             []string `json:"values,omitempty" required:"false" doc:"The chart's overlay values files, in order, such as values.production.yaml"`
+	ReleaseName        string   `json:"release_name,omitempty" required:"false" maxLength:"53" doc:"The Helm release the runtime agent installs or upgrades in the Target's namespace, such as one already running there. When omitted, the placement keeps the release it is applied as, or a placement configured for the first time takes the Application's slug. Another name leaves the old release in the namespace."`
 }
 
 func (b *ApplyConfigBody) config() *delivery.ApplyConfig {
 	if b == nil {
 		return nil
 	}
-	return &delivery.ApplyConfig{DefinitionArtifact: b.DefinitionArtifact, Values: b.Values}
+	return &delivery.ApplyConfig{DefinitionArtifact: b.DefinitionArtifact, Values: b.Values, ReleaseName: b.ReleaseName}
 }
 
 type CreatePlacementRequest struct {

@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -48,7 +49,18 @@ type ApplyConfig struct {
 	// "values.production.yaml", applied in order. They are file names, never
 	// values.
 	Values []string `json:"values,omitempty"`
+	// ReleaseName is the Helm release the Target's runtime agent installs or
+	// upgrades in the Target's namespace, such as the name a release already
+	// running there was installed with. The service defaults it to the
+	// Application's slug when the placement is configured; placements
+	// configured before it existed were given "ivaldi-<application ID>",
+	// the name they had been deployed with.
+	ReleaseName string `json:"release_name"`
 }
+
+// helmReleaseName is Helm's rule for a release name: a DNS subdomain of
+// lowercase letters, digits, hyphens, and dots, at most 53 characters.
+var helmReleaseName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
 
 func (c ApplyConfig) clone() *ApplyConfig {
 	c.Values = copyStrings(c.Values)
@@ -59,10 +71,12 @@ func (c *ApplyConfig) equal(o *ApplyConfig) bool {
 	if c == nil || o == nil {
 		return c == o
 	}
-	return c.DefinitionArtifact == o.DefinitionArtifact && slices.Equal(c.Values, o.Values)
+	return c.DefinitionArtifact == o.DefinitionArtifact && slices.Equal(c.Values, o.Values) && c.ReleaseName == o.ReleaseName
 }
 
-// Validate checks the config on its own, without the artifacts it names.
+// Validate checks the config on its own, without the artifacts it names. A
+// config may leave its release name out, for the service to fill in; a
+// placement's must name one.
 func (c ApplyConfig) Validate() error {
 	if err := validateArtifactName(c.DefinitionArtifact); err != nil {
 		return NewErrInvalidInput("apply config needs the name of the artifact that holds the deployment definition")
@@ -77,6 +91,20 @@ func (c ApplyConfig) Validate() error {
 		if strings.HasPrefix(file, "/") || slices.Contains(strings.Split(file, "/"), "..") {
 			return NewErrInvalidInput(fmt.Sprintf("values file %q must be relative to the chart", file))
 		}
+	}
+	if c.ReleaseName != "" && (len(c.ReleaseName) > maxHelmReleaseNameLength || !helmReleaseName.MatchString(c.ReleaseName)) {
+		return NewErrInvalidInput(fmt.Sprintf("helm release name %q must be at most %d lowercase letters, digits, hyphens, and dots, starting and ending with a letter or digit", c.ReleaseName, maxHelmReleaseNameLength))
+	}
+	return nil
+}
+
+// validateNamed checks a placement's config, which names its Helm release.
+func (c ApplyConfig) validateNamed() error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	if c.ReleaseName == "" {
+		return NewErrInvalidInput("apply config needs the name of the Helm release it is applied as")
 	}
 	return nil
 }
@@ -136,7 +164,7 @@ func NewPlacement(props NewPlacementProps) (*Placement, error) {
 		currentReleaseID:    optional.OfPtr(props.CurrentReleaseID),
 	}
 	if props.ApplyConfig != nil {
-		if err := props.ApplyConfig.Validate(); err != nil {
+		if err := props.ApplyConfig.validateNamed(); err != nil {
 			return nil, err
 		}
 		p.applyConfig = props.ApplyConfig.clone()
@@ -192,7 +220,7 @@ func (p *Placement) Snapshot() PlacementSnapshot {
 // definition artifact is one of the Application's. Configuring an observed
 // placement makes it configured: someone has now set it up.
 func (p *Placement) Configure(c ApplyConfig) error {
-	if err := c.Validate(); err != nil {
+	if err := c.validateNamed(); err != nil {
 		return err
 	}
 	changed := p.source != PlacementConfigured || !p.applyConfig.equal(&c)

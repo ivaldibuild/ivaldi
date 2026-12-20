@@ -159,6 +159,40 @@
                       values.production.yaml.
                     </p>
                   </div>
+                  <div hlmField>
+                    <label hlmFieldLabel for="apply-release">Helm release</label>
+                    <input
+                      id="apply-release"
+                      type="text"
+                      autocomplete="off"
+                      spellcheck="false"
+                      maxlength="53"
+                      class="border-input bg-background text-foreground h-9 border px-3 font-mono text-[13px]"
+                      aria-describedby="apply-release-hint"
+                      [disabled]="applyArtifact() === ''"
+                      [placeholder]="defaultRelease()"
+                      [value]="releaseName()"
+                      (input)="releaseName.set($any($event.target).value)"
+                    />
+                    <p id="apply-release-hint" class="text-muted-foreground text-[13px]">
+                      The release the runtime agent installs or upgrades in
+                      {{ item.namespace || 'the namespace' }}. To take over a release already
+                      running there, give its name. Left empty, it's {{ defaultRelease() }}.
+                    </p>
+                  </div>
+                  @if (leftBehind(); as old) {
+                    <div hlmAlert class="md:col-span-2" role="status">
+                      <p hlmAlertTitle>{{ old.name }} stays in the namespace</p>
+                      <p hlmAlertDescription>
+                        What runs on this Target now was deployed as Helm release {{ old.name }}.
+                        The next Deployment installs {{ effectiveRelease() }} beside it, and
+                        {{ old.name }} keeps running until someone removes it with
+                        <code class="font-mono"
+                          >helm uninstall {{ old.name }} -n {{ old.namespace }}</code
+                        >.
+                      </p>
+                    </div>
+                  }
                   @if (configurationStatus.error(); as message) {
                     <p class="text-destructive-text text-sm md:col-span-2" role="alert">
                       {{ message }}

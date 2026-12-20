@@ -163,9 +163,11 @@ func TestDeployAndRollBack(t *testing.T) {
 		obj{"name": "chart", "artifact_kind": "helm_chart", "artifact_name": s.registry + "/charts/demo", "required": true})
 	cp.call(http.MethodPost, "/v1/applications/"+app+"/artifacts",
 		obj{"name": "app", "artifact_kind": "container_image", "artifact_name": s.registry + "/demo", "required": true})
+	// The operator names the Helm release, as when taking over one already
+	// running; the demo chart names its workload after the release.
 	cp.call(http.MethodPost, "/v1/applications/"+app+"/placements", obj{
 		"target_id":    id(target),
-		"apply_config": obj{"definition_artifact": "chart", "values": []string{overlay}},
+		"apply_config": obj{"definition_artifact": "chart", "values": []string{overlay}, "release_name": "demo-web"},
 	})
 
 	// A variable the chart receives at `greeting`: one value for every
@@ -261,6 +263,7 @@ func TestDeployAndRollBack(t *testing.T) {
 		want := s.registry + "/demo@" + imageDigest
 		running := runningImage(t, kube, app)
 		assert.Equal(t, want, running.image, "the workload runs the Release's image")
+		assert.Equal(t, "demo-web", running.name, "the runtime agent applies the Helm release the placement names")
 		assert.Equal(t, slug, running.annotation, "the placement's overlay is applied, with its binding resolved")
 		assert.Equal(t, greeting, running.greeting, "the variable's most specific value, as the Release snapshotted it, with its binding resolved")
 
@@ -327,7 +330,7 @@ func TestDeployAndRollBack(t *testing.T) {
 	}
 }
 
-type running struct{ image, annotation, greeting, secretName string }
+type running struct{ name, image, annotation, greeting, secretName string }
 
 // runningImage returns the image of the Application's workload once its
 // rollout is complete, and the annotation the overlay sets.
@@ -346,7 +349,7 @@ func runningImage(t *testing.T, kube kubernetes.Interface, applicationID string)
 			return false, "the workload is still rolling out"
 		}
 		container := d.Spec.Template.Spec.Containers[0]
-		out = running{image: container.Image, annotation: d.Annotations[environmentAnnotation], greeting: d.Annotations[greetingAnnotation]}
+		out = running{name: d.Name, image: container.Image, annotation: d.Annotations[environmentAnnotation], greeting: d.Annotations[greetingAnnotation]}
 		for _, env := range container.Env {
 			if env.ValueFrom != nil && env.ValueFrom.SecretKeyRef != nil {
 				out.secretName = env.ValueFrom.SecretKeyRef.Name

@@ -58,7 +58,7 @@ func newFull(t *testing.T) *full {
 	f.archived = f.world.channel(t, f.app, f.lifecycle, "old")
 	_, err := f.svc.ArchiveChannel(context.Background(), ada, org, f.archived.ID())
 	require.NoError(t, err)
-	f.world.placement(t, f.app, f.target, &delivery.ApplyConfig{DefinitionArtifact: "chart"})
+	f.world.placement(t, f.app, f.target, &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "demo"})
 	f.reset()
 	return f
 }

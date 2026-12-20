@@ -45,6 +45,8 @@ func translate(err error) error {
 			return fmt.Errorf("%w: %w", delivery.ErrDeploymentInFlight, err)
 		case c == "idx_targets_cluster_namespace":
 			return fmt.Errorf("%w: %w", delivery.ErrNamespaceTaken, err)
+		case c == "idx_application_targets_helm_release":
+			return fmt.Errorf("%w: %w", delivery.ErrHelmReleaseTaken, err)
 		default:
 			return fmt.Errorf("%w: %w", delivery.ErrConflict, err)
 		}

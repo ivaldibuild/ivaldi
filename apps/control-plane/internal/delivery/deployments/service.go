@@ -1703,7 +1703,7 @@ func (s *service) assignment(ctx context.Context, d *delivery.Deployment) (*deli
 		Images:    images,
 		Variables: variables,
 		Secrets:   secrets,
-		Helm:      &delivery.HelmApply{ReleaseName: helmReleaseName(d.ApplicationID())},
+		Helm:      &delivery.HelmApply{ReleaseName: config.ReleaseName},
 		Reason:    d.Reason(),
 		Restores:  d.RestoresDeploymentID(),
 	}
@@ -1805,10 +1805,6 @@ func (s *service) secretPaths(ctx context.Context, d *delivery.Deployment, rel *
 		return nil, fmt.Errorf("fill in the secrets' paths: %w", err)
 	}
 	return paths, nil
-}
-
-func helmReleaseName(applicationID string) string {
-	return "ivaldi-" + strings.ReplaceAll(strings.ToLower(applicationID), "_", "-")
 }
 
 func (s *service) buildsOf(ctx context.Context, rel *delivery.Release) (map[string]*delivery.Build, error) {

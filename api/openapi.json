@@ -609,6 +609,9 @@
           "definition_artifact": {
             "type": "string"
           },
+          "release_name": {
+            "type": "string"
+          },
           "values": {
             "items": {
               "type": "string"
@@ -617,7 +620,8 @@
           }
         },
         "required": [
-          "definition_artifact"
+          "definition_artifact",
+          "release_name"
         ],
         "type": "object"
       },
@@ -626,6 +630,11 @@
         "properties": {
           "definition_artifact": {
             "description": "The name of the application's artifact that holds the deployment definition",
+            "type": "string"
+          },
+          "release_name": {
+            "description": "The Helm release the runtime agent installs or upgrades in the Target's namespace, such as one already running there. When omitted, the placement keeps the release it is applied as, or a placement configured for the first time takes the Application's slug. Another name leaves the old release in the namespace.",
+            "maxLength": 53,
             "type": "string"
           },
           "values": {

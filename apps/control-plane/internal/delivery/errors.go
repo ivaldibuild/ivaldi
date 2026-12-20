@@ -36,6 +36,10 @@ var (
 	// ErrNamespaceTaken means another active Target already uses the
 	// namespace in the same Cluster.
 	ErrNamespaceTaken = errors.New("namespace already has an active target in the cluster")
+	// ErrHelmReleaseTaken means another Application placed on the same
+	// Target is applied as the same Helm release, so one would upgrade the
+	// other's.
+	ErrHelmReleaseTaken = errors.New("helm release already used on the target")
 	// ErrIdentityInUse means the workload identity enrolling already serves
 	// another active Cluster, which would leave that Cluster without a runtime agent.
 	ErrIdentityInUse = errors.New("workload identity already serves another cluster")

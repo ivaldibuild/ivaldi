@@ -1064,7 +1064,7 @@ func TestListAssignments(t *testing.T) {
 	require.Len(t, items, 1)
 	assert.Equal(t, d.ID(), items[0].Deployment.ID)
 	require.NotNil(t, items[0].Apply.Helm)
-	assert.Contains(t, items[0].Apply.Helm.ReleaseName, "app-")
+	assert.Equal(t, "demo", items[0].Apply.Helm.ReleaseName, "the placement's release")
 	assert.Equal(t, "chart", items[0].Apply.Definition.ArtifactName)
 	assert.Empty(t, items[0].Apply.Images)
 }
@@ -1087,7 +1087,7 @@ func TestAssignmentShape(t *testing.T) {
 	assert.Empty(t, apply.Variables)
 	assert.Empty(t, apply.Secrets)
 	require.NotNil(t, apply.Helm)
-	assert.Contains(t, apply.Helm.ReleaseName, "app-")
+	assert.Equal(t, "demo", apply.Helm.ReleaseName)
 	assert.Equal(t, delivery.DeploymentRollout, apply.Reason)
 	assert.Nil(t, apply.Restores)
 }
@@ -1127,7 +1127,7 @@ func TestAssignmentCarriesImagesAndOverlays(t *testing.T) {
 
 	placement := mustPlacement(org, appID, targetID)
 	require.NoError(t, placement.Configure(delivery.ApplyConfig{
-		DefinitionArtifact: "chart", Values: []string{"values.production.yaml"},
+		DefinitionArtifact: "chart", Values: []string{"values.production.yaml"}, ReleaseName: "shop",
 	}))
 	w.placements[placementKey(appID, targetID)] = placement
 
@@ -1136,6 +1136,7 @@ func TestAssignmentCarriesImagesAndOverlays(t *testing.T) {
 	require.Len(t, items, 1)
 	apply := items[0].Apply
 	assert.Equal(t, []string{"values.production.yaml"}, apply.Overlays)
+	assert.Equal(t, "shop", apply.Helm.ReleaseName, "the release the placement names")
 	require.Contains(t, apply.Images, "api")
 	assert.Equal(t, "ghcr.io/acme/api", apply.Images["api"].Repository)
 	assert.Equal(t, imageDigest, apply.Images["api"].Digest)
@@ -1390,7 +1391,7 @@ func mustChannel(org, appID, lifecycleID string) *delivery.Channel {
 func mustPlacement(org, appID, targetID string) *delivery.Placement {
 	return must(delivery.NewPlacement(delivery.NewPlacementProps{
 		OrganizationID: org, ApplicationID: appID, TargetID: targetID,
-		ApplyConfig: &delivery.ApplyConfig{DefinitionArtifact: "chart"},
+		ApplyConfig: &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "demo"},
 	}))
 }
 

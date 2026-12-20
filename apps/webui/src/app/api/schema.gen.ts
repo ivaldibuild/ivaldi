@@ -2963,11 +2963,14 @@ export interface components {
     };
     ApplyConfig: {
       definition_artifact: string;
+      release_name: string;
       values?: string[];
     };
     ApplyConfigBody: {
       /** @description The name of the application's artifact that holds the deployment definition */
       definition_artifact: string;
+      /** @description The Helm release the runtime agent installs or upgrades in the Target's namespace, such as one already running there. When omitted, the placement keeps the release it is applied as, or a placement configured for the first time takes the Application's slug. Another name leaves the old release in the namespace. */
+      release_name?: string;
       /** @description The chart's overlay values files, in order, such as values.production.yaml */
       values?: string[];
     };

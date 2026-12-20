@@ -2,6 +2,7 @@ package applications
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/audit"
@@ -11,21 +12,23 @@ import (
 )
 
 // CreatePlacement places an active Application on an active Target in its
-// Workspace. Its audit record names the Application, since a placement has
-// no ID of its own.
+// Workspace. An apply config that names no Helm release is applied as the
+// Application's slug. Its audit record names the Application, since a
+// placement has no ID of its own.
 func (s *service) CreatePlacement(ctx context.Context, actor identity.Actor, in delivery.CreatePlacementInput) (*delivery.Placement, error) {
-	p, err := delivery.NewPlacement(delivery.NewPlacementProps{
-		OrganizationID: in.OrganizationID,
-		ApplicationID:  in.ApplicationID,
-		TargetID:       in.TargetID,
-		Source:         delivery.PlacementConfigured,
-		ApplyConfig:    in.ApplyConfig,
-	})
-	if err != nil {
-		return nil, err
-	}
-	err = s.w.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	var p *delivery.Placement
+	err := s.w.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		app, err := s.activeApplication(ctx, in.OrganizationID, in.ApplicationID)
+		if err != nil {
+			return err
+		}
+		p, err = delivery.NewPlacement(delivery.NewPlacementProps{
+			OrganizationID: in.OrganizationID,
+			ApplicationID:  in.ApplicationID,
+			TargetID:       in.TargetID,
+			Source:         delivery.PlacementConfigured,
+			ApplyConfig:    withReleaseName(in.ApplyConfig, nil, app),
+		})
 		if err != nil {
 			return err
 		}
@@ -52,7 +55,7 @@ func (s *service) CreatePlacement(ctx context.Context, actor identity.Actor, in 
 			}
 		}
 		if err := s.applications.CreatePlacement(ctx, p); err != nil {
-			return fmt.Errorf("create placement: %w", err)
+			return releaseTaken(fmt.Errorf("create placement: %w", err), p)
 		}
 		if err := s.w.Events(ctx, delivery.AggregatePlacement, p.Key(), p); err != nil {
 			return err
@@ -63,6 +66,34 @@ func (s *service) CreatePlacement(ctx context.Context, actor identity.Actor, in 
 		return nil, err
 	}
 	return p, nil
+}
+
+// withReleaseName returns a copy of config naming its Helm release: the one
+// it names, else the one the placement is applied as now, so changing only
+// its values files keeps the release, else the Application's slug.
+func withReleaseName(config, current *delivery.ApplyConfig, app *delivery.Application) *delivery.ApplyConfig {
+	if config == nil {
+		return nil
+	}
+	c := *config
+	if c.ReleaseName == "" && current != nil {
+		c.ReleaseName = current.ReleaseName
+	}
+	if c.ReleaseName == "" {
+		c.ReleaseName = app.Slug()
+	}
+	return &c
+}
+
+// releaseTaken words a clash with another Application's Helm release on the
+// Target for the caller, who can fix it by naming another release.
+func releaseTaken(err error, p *delivery.Placement) error {
+	c := p.ApplyConfig()
+	if c == nil || !errors.Is(err, delivery.ErrHelmReleaseTaken) {
+		return err
+	}
+	return fmt.Errorf("%w: another application on target %s is applied as helm release %q; name another release in the apply config",
+		delivery.ErrHelmReleaseTaken, p.TargetID(), c.ReleaseName)
 }
 
 // checkDefinitionArtifact checks that the Application has an active artifact with the name.
@@ -84,21 +115,23 @@ func (s *service) ListPlacements(ctx context.Context, _ identity.Actor, organiza
 }
 
 // ConfigurePlacement sets how Releases are applied to the Target, or removes
-// it when config is nil so Deployments there are tracked only.
+// it when config is nil so Deployments there are tracked only. A config that
+// names no Helm release keeps the one the placement is applied as, or, for a
+// placement configured for the first time, takes the Application's slug.
+// Naming another release leaves the old one in the namespace: the next
+// Deployment installs or upgrades the new one beside it.
 func (s *service) ConfigurePlacement(ctx context.Context, actor identity.Actor, organizationID, applicationID, targetID string, config *delivery.ApplyConfig) (*delivery.Placement, error) {
-	if config != nil {
-		if err := config.Validate(); err != nil {
-			return nil, err
-		}
-	}
-	return change.Run(ctx, s.w, actor, change.Spec[*delivery.Placement]{
+	var configured *delivery.Placement
+	p, err := change.Run(ctx, s.w, actor, change.Spec[*delivery.Placement]{
 		AggregateType: delivery.AggregatePlacement,
 		AggregateID:   (*delivery.Placement).Key,
 		Load: func(ctx context.Context) (*delivery.Placement, error) {
 			return s.applications.GetPlacement(ctx, organizationID, applicationID, targetID)
 		},
 		Apply: func(ctx context.Context, p *delivery.Placement) error {
-			if _, err := s.activeApplication(ctx, organizationID, applicationID); err != nil {
+			configured = p
+			app, err := s.activeApplication(ctx, organizationID, applicationID)
+			if err != nil {
 				return err
 			}
 			if config == nil {
@@ -108,10 +141,11 @@ func (s *service) ConfigurePlacement(ctx context.Context, actor identity.Actor, 
 				p.ClearApplyConfig()
 				return nil
 			}
-			if err := s.checkDefinitionArtifact(ctx, organizationID, applicationID, config.DefinitionArtifact); err != nil {
+			named := withReleaseName(config, p.ApplyConfig(), app)
+			if err := s.checkDefinitionArtifact(ctx, organizationID, applicationID, named.DefinitionArtifact); err != nil {
 				return err
 			}
-			return p.Configure(*config)
+			return p.Configure(*named)
 		},
 		Save:     s.applications.UpdatePlacement,
 		Snapshot: func(p *delivery.Placement) any { return p.Snapshot() },
@@ -119,6 +153,10 @@ func (s *service) ConfigurePlacement(ctx context.Context, actor identity.Actor, 
 			return audit.Event{Type: delivery.EventPlacementUpdated, OrganizationID: organizationID, ResourceID: applicationID}
 		},
 	})
+	if err != nil && configured != nil {
+		return nil, releaseTaken(err, configured)
+	}
+	return p, err
 }
 
 // RemovePlacement removes an Application from a Target. It is refused once

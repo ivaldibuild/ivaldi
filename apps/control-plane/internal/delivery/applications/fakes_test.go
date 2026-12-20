@@ -484,7 +484,25 @@ func (s *store) CreatePlacement(_ context.Context, p *delivery.Placement) error 
 	if _, ok := s.placements[k]; ok {
 		return delivery.ErrAlreadyExists
 	}
+	if err := s.releaseTaken(snap); err != nil {
+		return err
+	}
 	s.placements[k] = snap
+	return nil
+}
+
+// releaseTaken mirrors idx_application_targets_helm_release: no two
+// placements on a Target are applied as one Helm release.
+func (s *store) releaseTaken(snap delivery.PlacementSnapshot) error {
+	if snap.ApplyConfig == nil {
+		return nil
+	}
+	for _, o := range s.placements {
+		if o.ApplicationID != snap.ApplicationID && o.TargetID == snap.TargetID && o.OrganizationID == snap.OrganizationID &&
+			o.ApplyConfig != nil && o.ApplyConfig.ReleaseName == snap.ApplyConfig.ReleaseName {
+			return delivery.ErrHelmReleaseTaken
+		}
+	}
 	return nil
 }
 
@@ -571,6 +589,9 @@ func (s *store) UpdatePlacement(_ context.Context, p *delivery.Placement) error 
 	k := placementKey(p.ApplicationID(), p.TargetID())
 	if _, ok := s.placements[k]; !ok {
 		return delivery.ErrNotFound
+	}
+	if err := s.releaseTaken(p.Snapshot()); err != nil {
+		return err
 	}
 	s.placements[k] = p.Snapshot()
 	return nil

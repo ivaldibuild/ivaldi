@@ -624,7 +624,7 @@ func TestPlacementRepository(t *testing.T) {
 	f, app, env, one, two := placementFixture(t)
 	ctx := f.ctx
 
-	configured := newPlacement(orgA, app.ID(), one.ID(), &delivery.ApplyConfig{DefinitionArtifact: "chart", Values: []string{"cred_values_a", "cred_values_b"}})
+	configured := newPlacement(orgA, app.ID(), one.ID(), &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "demo", Values: []string{"cred_values_a", "cred_values_b"}})
 	require.NoError(t, f.apps.CreatePlacement(ctx, configured))
 	at(t, time.Second)
 	tracked := must(delivery.NewPlacement(delivery.NewPlacementProps{
@@ -698,9 +698,25 @@ func TestPlacementRepository(t *testing.T) {
 		assert.ErrorIs(t, f.apps.CreatePlacement(ctx, newPlacement(orgA, app.ID(), foreign.ID(), nil)), delivery.ErrNotFound)
 	})
 
+	t.Run("two applications on a target cannot be one helm release", func(t *testing.T) {
+		other := f.createApp(t, orgA, wsA, projA, "storefront")
+		clash := newPlacement(orgA, other.ID(), one.ID(), &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "demo"})
+		assert.ErrorIs(t, f.apps.CreatePlacement(ctx, clash), delivery.ErrHelmReleaseTaken)
+
+		elsewhere := newPlacement(orgA, other.ID(), two.ID(), &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "demo"})
+		require.NoError(t, f.apps.CreatePlacement(ctx, elsewhere), "another target is another namespace")
+		require.NoError(t, f.apps.DeletePlacement(ctx, orgA, other.ID(), two.ID()))
+
+		apart := newPlacement(orgA, other.ID(), one.ID(), &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "storefront"})
+		require.NoError(t, f.apps.CreatePlacement(ctx, apart))
+		require.NoError(t, apart.Configure(delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "demo"}))
+		assert.ErrorIs(t, f.apps.UpdatePlacement(ctx, apart), delivery.ErrHelmReleaseTaken, "nor renamed onto it")
+		require.NoError(t, f.apps.DeletePlacement(ctx, orgA, other.ID(), one.ID()))
+	})
+
 	t.Run("update writes the configuration", func(t *testing.T) {
 		at(t, time.Minute)
-		require.NoError(t, tracked.Configure(delivery.ApplyConfig{DefinitionArtifact: "manifests"}))
+		require.NoError(t, tracked.Configure(delivery.ApplyConfig{DefinitionArtifact: "manifests", ReleaseName: "tracked"}))
 		require.NoError(t, f.apps.UpdatePlacement(ctx, tracked))
 		got, err := f.apps.GetPlacement(ctx, orgA, app.ID(), two.ID())
 		require.NoError(t, err)
@@ -734,7 +750,7 @@ func TestPlacementRepository(t *testing.T) {
 		// configured was loaded before the Deployment set the current release.
 		require.Nil(t, configured.CurrentDeploymentID())
 		at(t, 3*time.Minute)
-		require.NoError(t, configured.Configure(delivery.ApplyConfig{DefinitionArtifact: "chart", Values: []string{"cred_values_c"}}))
+		require.NoError(t, configured.Configure(delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "demo", Values: []string{"cred_values_c"}}))
 		require.NoError(t, f.apps.UpdatePlacement(ctx, configured))
 
 		got, err := f.apps.GetPlacement(ctx, orgA, app.ID(), one.ID())

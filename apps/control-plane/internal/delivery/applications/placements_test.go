@@ -29,7 +29,7 @@ func TestCreatePlacement(t *testing.T) {
 
 	t.Run("created", func(t *testing.T) {
 		w, app, tg := placementSetup(t)
-		config := &delivery.ApplyConfig{DefinitionArtifact: "chart", Values: []string{"crd_values"}}
+		config := &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "demo", Values: []string{"crd_values"}}
 
 		p, err := w.svc.CreatePlacement(ctx, ada, delivery.CreatePlacementInput{OrganizationID: org, ApplicationID: app.ID(), TargetID: tg.ID(), ApplyConfig: config})
 
@@ -52,6 +52,39 @@ func TestCreatePlacement(t *testing.T) {
 		w, app, tg := placementSetup(t)
 		p := w.placement(t, app, tg, nil)
 		assert.Nil(t, p.ApplyConfig())
+	})
+
+	t.Run("applied as the application's slug unless it names a release", func(t *testing.T) {
+		w, app, tg := placementSetup(t)
+		config := &delivery.ApplyConfig{DefinitionArtifact: "chart"}
+
+		p, err := w.svc.CreatePlacement(ctx, ada, delivery.CreatePlacementInput{OrganizationID: org, ApplicationID: app.ID(), TargetID: tg.ID(), ApplyConfig: config})
+
+		require.NoError(t, err)
+		assert.Equal(t, "api", p.ApplyConfig().ReleaseName)
+		assert.Empty(t, config.ReleaseName, "the caller's config is not changed")
+	})
+
+	t.Run("two applications on a target cannot be one helm release", func(t *testing.T) {
+		w, app, tg := placementSetup(t)
+		w.placement(t, app, tg, &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "shop"})
+		other, _ := w.app(t, prjActive, "worker", w.lifecycle(t, wsActive, "l2", false))
+		w.artifact(t, other, "chart")
+		before := w.state.clone()
+
+		_, err := w.svc.CreatePlacement(ctx, ada, delivery.CreatePlacementInput{OrganizationID: org, ApplicationID: other.ID(), TargetID: tg.ID(),
+			ApplyConfig: &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "shop"}})
+
+		require.ErrorIs(t, err, delivery.ErrHelmReleaseTaken)
+		assert.Contains(t, err.Error(), `"shop"`)
+		assert.Equal(t, before, w.state)
+
+		_, err = w.svc.CreatePlacement(ctx, ada, delivery.CreatePlacementInput{OrganizationID: org, ApplicationID: other.ID(), TargetID: tg.ID(),
+			ApplyConfig: &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "shop-worker"}})
+		require.NoError(t, err)
+
+		_, err = w.svc.ConfigurePlacement(ctx, ada, org, other.ID(), tg.ID(), &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "shop"})
+		require.ErrorIs(t, err, delivery.ErrHelmReleaseTaken, "nor can a placement be renamed onto another's release")
 	})
 
 	refusals := []struct {
@@ -118,7 +151,7 @@ func TestConfigureAndRemovePlacement(t *testing.T) {
 	ctx := context.Background()
 	w, app, tg := placementSetup(t)
 	w.artifact(t, app, "helm")
-	w.placement(t, app, tg, &delivery.ApplyConfig{DefinitionArtifact: "chart"})
+	w.placement(t, app, tg, &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "demo"})
 
 	t.Run("list", func(t *testing.T) {
 		got, err := w.svc.ListPlacements(ctx, ada, org, app.ID())
@@ -131,6 +164,7 @@ func TestConfigureAndRemovePlacement(t *testing.T) {
 		got, err := w.svc.ConfigurePlacement(ctx, ada, org, app.ID(), tg.ID(), &delivery.ApplyConfig{DefinitionArtifact: "helm"})
 		require.NoError(t, err)
 		assert.Equal(t, "helm", got.ApplyConfig().DefinitionArtifact)
+		assert.Equal(t, "demo", got.ApplyConfig().ReleaseName, "a config that names no release keeps the one the placement is applied as")
 		ev := w.lastAudit()
 		assert.Equal(t, delivery.EventPlacementUpdated, ev.Type)
 		assert.Equal(t, app.ID(), ev.ResourceID)
@@ -141,7 +175,7 @@ func TestConfigureAndRemovePlacement(t *testing.T) {
 		before := w.state.clone()
 		_, err := w.svc.ConfigurePlacement(ctx, ada, org, app.ID(), tg.ID(), &delivery.ApplyConfig{DefinitionArtifact: "nope"})
 		require.ErrorIs(t, err, delivery.ErrNotFound)
-		_, err = w.svc.ConfigurePlacement(ctx, ada, org, app.ID(), tg.ID(), &delivery.ApplyConfig{DefinitionArtifact: "chart", Values: []string{""}})
+		_, err = w.svc.ConfigurePlacement(ctx, ada, org, app.ID(), tg.ID(), &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "demo", Values: []string{""}})
 		require.ErrorIs(t, err, delivery.ErrInvalid)
 		assert.Equal(t, before, w.state)
 	})
@@ -151,6 +185,12 @@ func TestConfigureAndRemovePlacement(t *testing.T) {
 		_, err := w.svc.ConfigurePlacement(ctx, ada, org, app.ID(), id.New(delivery.Target{}.Prefix()), &delivery.ApplyConfig{DefinitionArtifact: "Not A Name"})
 		assert.ErrorIs(t, err, delivery.ErrInvalid)
 		assert.Empty(t, w.authz.asked)
+	})
+
+	t.Run("renaming the release", func(t *testing.T) {
+		got, err := w.svc.ConfigurePlacement(ctx, ada, org, app.ID(), tg.ID(), &delivery.ApplyConfig{DefinitionArtifact: "helm", ReleaseName: "storefront"})
+		require.NoError(t, err)
+		assert.Equal(t, "storefront", got.ApplyConfig().ReleaseName)
 	})
 
 	t.Run("nil clears", func(t *testing.T) {
@@ -208,7 +248,7 @@ func TestConfigureAndRemovePlacement(t *testing.T) {
 	t.Run("configure is refused for an archived application", func(t *testing.T) {
 		w.placement(t, app, tg, nil)
 		w.archiveApp(t, app)
-		_, err := w.svc.ConfigurePlacement(ctx, ada, org, app.ID(), tg.ID(), &delivery.ApplyConfig{DefinitionArtifact: "chart"})
+		_, err := w.svc.ConfigurePlacement(ctx, ada, org, app.ID(), tg.ID(), &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "demo"})
 		require.ErrorIs(t, err, delivery.ErrArchived)
 	})
 }

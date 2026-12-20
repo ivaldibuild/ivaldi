@@ -124,8 +124,9 @@ export class ApplicationPage {
         environment:
           d.environments.find((e) => e.id === target?.environment_id)?.display_name ?? '',
         locator: target ? `${target.locator['cluster']} / ${target.locator['namespace']}` : '',
+        namespace: target?.locator['namespace'] ?? '',
         applies: placement.apply_config?.definition_artifact
-          ? `Applies ${placement.apply_config.definition_artifact}`
+          ? `Applies ${placement.apply_config.definition_artifact} as ${placement.apply_config.release_name}`
           : 'Tracked only',
       };
     });
@@ -157,13 +158,69 @@ export class ApplicationPage {
   protected readonly configuring = signal<string | null>(null);
   protected readonly applyArtifact = signal('');
   protected readonly valuesFiles = signal('');
+  protected readonly releaseName = signal('');
+  /** The Helm release another tool deployed the Application with, as observed on the Target. */
+  protected readonly observedRelease = signal<string | null>(null);
   protected readonly configurationStatus = new RequestStatus();
+
+  /** The placement being configured. */
+  private readonly configured = computed(
+    () => this.placements().find((p) => p.placement.target_id === this.configuring()) ?? null,
+  );
+
+  /** The release applied when the form names none: the one in use, else the slug. */
+  protected readonly defaultRelease = computed(
+    () => this.configured()?.placement.apply_config?.release_name || this.application()?.slug || '',
+  );
+
+  /** The release the form would apply. */
+  protected readonly effectiveRelease = computed(
+    () => this.releaseName().trim() || this.defaultRelease(),
+  );
+
+  /**
+   * The release that runs on the Target now and would be left behind by another name: the one
+   * Ivaldi applies there, or the one another tool deployed. Null when nothing would be.
+   */
+  protected readonly leftBehind = computed(() => {
+    const item = this.configured();
+    if (!item?.placement.current_deployment_id || this.applyArtifact() === '') {
+      return null;
+    }
+    const running = item.placement.apply_config?.release_name ?? this.observedRelease();
+    return running && running !== this.effectiveRelease()
+      ? { name: running, namespace: item.namespace }
+      : null;
+  });
 
   protected configure(placement: Placement): void {
     this.applyArtifact.set(placement.apply_config?.definition_artifact ?? '');
     this.valuesFiles.set((placement.apply_config?.values ?? []).join('\n'));
+    this.releaseName.set(placement.apply_config?.release_name ?? '');
+    this.observedRelease.set(null);
     this.configurationStatus.error.set(null);
     this.configuring.set(placement.target_id);
+    if (!placement.apply_config && placement.current_deployment_id) {
+      void this.findObservedRelease(placement.target_id, placement.current_deployment_id);
+    }
+  }
+
+  /**
+   * Reads which Helm release deployed what runs on a Target Ivaldi doesn't apply to yet, and
+   * offers it as the release name, so the first Deployment upgrades it rather than installing a
+   * second copy beside it.
+   */
+  private async findObservedRelease(targetId: string, deploymentId: string): Promise<void> {
+    const name = await this.api.deployment(deploymentId).then(
+      (detail) => helmReleaseOf(detail.deployment.external_ref),
+      () => null,
+    );
+    if (name && this.configuring() === targetId) {
+      this.observedRelease.set(name);
+      if (this.releaseName() === '') {
+        this.releaseName.set(name);
+      }
+    }
   }
 
   protected async saveConfiguration(event: Event, targetId: string): Promise<void> {
@@ -173,11 +230,18 @@ export class ApplicationPage {
       .split('\n')
       .map((file) => file.trim())
       .filter(Boolean);
+    const release = this.releaseName().trim();
     const saved = await this.configurationStatus.run(() =>
       this.api.configurePlacement(
         this.id(),
         targetId,
-        artifact ? { definition_artifact: artifact, values: files } : null,
+        artifact
+          ? {
+              definition_artifact: artifact,
+              values: files,
+              ...(release && { release_name: release }),
+            }
+          : null,
       ),
     );
     if (saved) {
@@ -201,4 +265,13 @@ export class ApplicationPage {
       this.details.reload();
     }
   }
+}
+
+/** The Helm release an observed Deployment's external reference names, if it names one. */
+function helmReleaseOf(ref: unknown): string | null {
+  if (typeof ref !== 'object' || ref === null) {
+    return null;
+  }
+  const { type, name } = ref as { type?: unknown; name?: unknown };
+  return type === 'helm' && typeof name === 'string' && name !== '' ? name : null;
 }

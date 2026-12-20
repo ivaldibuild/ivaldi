@@ -141,8 +141,11 @@ export type ReleaseStatus = Release['status'];
 export type ReleaseBuild = Schemas['ReleaseBuild'];
 export type Build = Schemas['BuildSnapshot'];
 
-/** How Releases are applied on a Target: the artifact holding the definition, and values. */
-export type ApplyConfig = Schemas['ApplyConfig'];
+/**
+ * How Releases are applied on a Target, as a change states it: the artifact holding the
+ * definition, values files, and the Helm release, which may be left out to keep the one in use.
+ */
+export type ApplyConfig = Schemas['ApplyConfigBody'];
 export type Deployment = Schemas['DeploymentSnapshot'];
 export type DeploymentStatus = Deployment['status'];
 /** A rule an observed Deployment broke: another tool deployed what Ivaldi would have refused. */

@@ -29,6 +29,8 @@ const (
 	maxSelectorKeyLength   = 253
 	maxValuesFiles         = 20
 	maxValuesFileLength    = 512
+	// maxHelmReleaseNameLength is Helm's own limit on a release name.
+	maxHelmReleaseNameLength = 53
 	// MaxVariablesPerOwner bounds how many active variables a Project or an
 	// Application can have, which also bounds a Release's snapshot.
 	MaxVariablesPerOwner   = 200

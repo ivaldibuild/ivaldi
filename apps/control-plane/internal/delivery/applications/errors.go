@@ -31,6 +31,7 @@ func httpError(ctx context.Context, err error) error {
 		errors.Is(err, delivery.ErrArchived),
 		errors.Is(err, delivery.ErrInUse),
 		errors.Is(err, delivery.ErrConflict),
+		errors.Is(err, delivery.ErrHelmReleaseTaken),
 		errors.Is(err, delivery.ErrDefaultChannel):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, delivery.ErrWorkspaceMismatch),

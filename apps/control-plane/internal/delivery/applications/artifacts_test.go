@@ -178,7 +178,7 @@ func TestArtifactsInUse(t *testing.T) {
 		l := w.lifecycle(t, wsActive, "l", false)
 		app, _ := w.app(t, prjActive, "api", l)
 		chart := w.artifact(t, app, "chart")
-		w.placement(t, app, tg, &delivery.ApplyConfig{DefinitionArtifact: "chart"})
+		w.placement(t, app, tg, &delivery.ApplyConfig{DefinitionArtifact: "chart", ReleaseName: "demo"})
 		before := w.state.clone()
 
 		_, err := w.svc.ArchiveArtifact(ctx, ada, org, chart.ID())

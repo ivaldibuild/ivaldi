@@ -55,6 +55,9 @@ type settings struct {
 	registry, chartDigest      string
 	imageDigests               []string
 	agentImage, agentChartPath string
+	// chartArchive is the demo chart, packaged, which the test installs
+	// with the helm CLI as a release Ivaldi then takes over.
+	chartArchive string
 	// doppler is set when the test also reads a brokered Doppler store.
 	doppler *doppler
 	// chartMuseum is set when the test also deploys a chart from a Helm
@@ -70,6 +73,7 @@ func load(t *testing.T) settings {
 		registry: os.Getenv("IVALDI_E2E_REGISTRY"), chartDigest: os.Getenv("IVALDI_E2E_CHART_DIGEST"),
 		imageDigests: strings.Split(os.Getenv("IVALDI_E2E_IMAGE_DIGESTS"), ","),
 		agentImage:   os.Getenv("IVALDI_E2E_AGENT_IMAGE"), agentChartPath: os.Getenv("IVALDI_E2E_AGENT_CHART"),
+		chartArchive: os.Getenv("IVALDI_E2E_CHART_ARCHIVE"),
 	}
 	if s.apiURL == "" {
 		t.Skip("IVALDI_E2E_API_URL is unset; run apps/k8s-agent/e2e/run.sh")
@@ -90,6 +94,8 @@ func load(t *testing.T) settings {
 // with an identity, from a federated one, with a JWT the control plane signs.
 // With IVALDI_E2E_CHARTMUSEUM_* set, as run.sh sets them, it then deploys a
 // second Application whose chart is in ChartMuseum (deployFromChartRepository).
+// With IVALDI_E2E_CHART_ARCHIVE set, as run.sh sets it, it then takes over a
+// release installed with the helm CLI (takeOverRelease).
 //
 // The first Release is deployed again as a rollout: the control plane does
 // not request rollbacks until Variables and Secret Stores land, and without
@@ -327,6 +333,9 @@ func TestDeployAndRollBack(t *testing.T) {
 
 	if s.chartMuseum != nil {
 		deployFromChartRepository(t, cp, kube, s, id(workspace), id(project), id(lifecycle), id(target))
+	}
+	if s.chartArchive != "" {
+		takeOverRelease(t, cp, kube, s, id(project), id(lifecycle), id(target))
 	}
 }
 

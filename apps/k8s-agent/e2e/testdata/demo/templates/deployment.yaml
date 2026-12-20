@@ -4,6 +4,11 @@ metadata:
   # Named for the Helm release, so two Applications can deploy it to one
   # namespace.
   name: {{ .Release.Name }}
+  # As charts conventionally label their workloads, so an Application's
+  # workload selector can pick out a release installed before Ivaldi.
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: {{ .Release.Name }}
   annotations:
     e2e.ivaldi.build/environment: {{ .Values.environment | quote }}
     e2e.ivaldi.build/greeting: {{ .Values.greeting | quote }}

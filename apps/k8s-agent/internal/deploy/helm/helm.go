@@ -220,6 +220,7 @@ func (d *deployer) Apply(ctx context.Context, a deploy.Assignment, progress depl
 		act.ReleaseName = a.HelmReleaseName
 		act.Namespace = a.Namespace
 		act.ServerSideApply = true
+		act.ForceConflicts = true
 		act.WaitStrategy = kube.HookOnlyStrategy
 		act.Timeout = d.cfg.Timeout
 		act.Labels = labels
@@ -233,6 +234,12 @@ func (d *deployer) Apply(ctx context.Context, a deploy.Assignment, progress depl
 		act := action.NewUpgrade(cfg)
 		act.Namespace = a.Namespace
 		act.ServerSideApply = "true"
+		// The runtime agent is the release's deployer of record: for the
+		// fields the chart sets, its apply wins over other field managers,
+		// as Helm's client-side apply always did. That includes the helm
+		// CLI's client-side ownership of a release Ivaldi takes over, which
+		// Helm migrates only under its own manager name, not the agent's.
+		act.ForceConflicts = true
 		act.WaitStrategy = kube.HookOnlyStrategy
 		act.Timeout = d.cfg.Timeout
 		act.MaxHistory = maxHistory

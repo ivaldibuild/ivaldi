@@ -23,5 +23,6 @@ Consequential architecture decisions, one per file. Each record states its conte
 | [0017](0017-control-plane-grants-secret-store-access.md) | The control plane grants access to Secret Stores | Proposed |
 | [0018](0018-agent-vocabulary.md) | "Agent" names an Agent; the deployment process is a runtime agent | Proposed |
 | [0019](0019-approval-rules-before-a-policy-engine.md) | Approval rules before a policy engine | Proposed |
+| [0020](0020-runner-channel.md) | The runner channel: HTTPS requests and a long-polled inbox | Proposed |
 
 New records take the next number and use the same section headings.

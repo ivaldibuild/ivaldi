@@ -56,4 +56,4 @@ Rules that follow from the split:
 ## Open questions
 
 - Which existing domain term is the tenant boundary: is a Workspace the tenant, or is a new Organization introduced above Workspace?
-- Which transport carries the runner channel (gRPC streams, WebSocket, or something else)?
+- Which transport carries the runner channel (gRPC streams, WebSocket, or something else)? *Proposed in [ADR 0020](0020-runner-channel.md): HTTPS requests up, and a durable inbox each runner reads with a long poll.*

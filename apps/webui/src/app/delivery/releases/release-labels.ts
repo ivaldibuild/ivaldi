@@ -12,6 +12,29 @@ export function shortDigest(digest: string): string {
   return algorithm ? `${algorithm}:${hex.slice(0, 12)}` : hex.slice(0, 12);
 }
 
+/** An ID shortened for display, such as dep_01MACKPZ…, kept whole when it is already short. */
+export function shortId(id: string): string {
+  return id.length > 16 ? `${id.slice(0, 12)}…` : id;
+}
+
+const ciProviders: Record<string, string> = {
+  github_actions: 'GitHub Actions',
+  gitlab_ci: 'GitLab CI',
+};
+
+/** A CI provider as people name it: GitHub Actions rather than github_actions. */
+export function ciProviderLabel(provider: string | null | undefined): string {
+  if (!provider) {
+    return 'CI';
+  }
+  const known = ciProviders[provider];
+  if (known) {
+    return known;
+  }
+  const words = provider.replace(/[_-]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export function channelName(channels: Channel[], id: string): string {
   return channels.find((c) => c.id === id)?.display_name ?? 'Unknown Channel';
 }

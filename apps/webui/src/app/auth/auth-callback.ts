@@ -41,7 +41,7 @@ export class AuthCallback {
   }
 
   protected retry(): void {
-    void this.session.signIn('/');
+    void this.session.signIn(this.session.returnTo());
   }
 
   private async complete(query: { get(name: string): string | null }): Promise<void> {

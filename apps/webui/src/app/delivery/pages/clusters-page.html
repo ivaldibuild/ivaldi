@@ -114,7 +114,7 @@
             @if (cluster.runtime_agent_principal_id) {
               Runtime agent connected
               @if (cluster.last_reported_at) {
-                · last reported {{ cluster.last_reported_at | date: 'medium' }}
+                · last reported {{ cluster.last_reported_at | dayAndTime }}
               }
             } @else {
               No runtime agent yet

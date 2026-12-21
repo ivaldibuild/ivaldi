@@ -261,14 +261,67 @@ describe('releases', () => {
   });
 
   describe('the Release page', () => {
-    async function renderRelease(overrides: Record<string, unknown> = {}) {
-      const { fixture, el } = render(ReleasePage, { id: 'rel_1' });
-      await settle(fixture);
+    const environments = [
+      { id: 'env_stg', display_name: 'Staging', tier: 'staging', execution_enabled: true },
+      { id: 'env_prd', display_name: 'Production', tier: 'production', execution_enabled: true },
+    ];
+    const targetOf = (environment_id: string, id: string, display_name: string) => ({
+      id,
+      environment_id,
+      display_name,
+      cluster_id: 'cls_1',
+      locator: {},
+    });
+    const attempt = (overrides: Record<string, unknown>) => ({
+      id: 'dep_1',
+      application_id: 'app_1',
+      release_id: 'rel_1',
+      environment_id: 'env_stg',
+      target_id: 'tgt_stg',
+      status: 'healthy',
+      source: 'executed',
+      reason: 'rollout',
+      findings: [],
+      requested_at: '2026-11-06T11:00:00Z',
+      ...overrides,
+    });
+
+    /** Answers the reads that load the Release, as a first load or a reload. */
+    async function answerRelease(
+      fixture: ComponentFixture<unknown>,
+      overrides: Record<string, unknown> = {},
+    ) {
       http.expectOne(`${v1}/releases/rel_1`).flush(ok(release(overrides)));
       await settle(fixture);
       http.expectOne(`${v1}/applications/app_1`).flush(ok(application));
       http.expectOne(`${v1}/applications/app_1/channels`).flush(ok(channels));
       http.expectOne(`${v1}/applications/app_1/artifacts`).flush(ok(artifacts));
+      await settle(fixture);
+      http
+        .expectOne(`${v1}/workspaces/wsp_1/environments?include_archived=true`)
+        .flush(page(environments));
+      await settle(fixture);
+      http
+        .expectOne((r) => r.url.startsWith(`${v1}/environments/env_stg/targets`))
+        .flush(page([targetOf('env_stg', 'tgt_stg', 'staging-eu-1')]));
+      http
+        .expectOne((r) => r.url.startsWith(`${v1}/environments/env_prd/targets`))
+        .flush(page([targetOf('env_prd', 'tgt_prd', 'prod-eu-1')]));
+      await settle(fixture);
+    }
+
+    async function renderRelease(
+      overrides: Record<string, unknown> = {},
+      deployments: ReturnType<typeof attempt>[] = [],
+    ) {
+      const { fixture, el } = render(ReleasePage, { id: 'rel_1' });
+      await settle(fixture);
+      await answerRelease(fixture, overrides);
+      http
+        .expectOne(
+          `${v1}/applications/app_1/deployments?limit=20&sort_by=requested_at&sort_order=desc&release_id=rel_1`,
+        )
+        .flush(page(deployments));
       await settle(fixture);
       return { fixture, el };
     }
@@ -281,8 +334,11 @@ describe('releases', () => {
       expect(el.textContent).toContain('In Mainline');
       const row = el.querySelector('tbody tr')!;
       expect(row.textContent).toContain('api');
-      expect(row.textContent).toContain(digest);
+      expect(row.textContent).toContain('sha256:4f9c2e1a7b30');
+      expect(row.querySelector(`code[title="${digest}"]`)).not.toBeNull();
+      expect(row.querySelector('button[aria-label="Copy api digest"]')).not.toBeNull();
       expect(row.textContent).toContain('9e1f0c2');
+      expect(row.textContent).toContain('GitHub Actions run');
       expect(row.textContent).toContain('refs/tags/v1.4.0');
       expect(row.querySelector('a')?.getAttribute('href')).toBe(build.ci_run_ref);
       expect(row.querySelector('ul'), 'no tags, no list').toBeNull();
@@ -313,15 +369,7 @@ describe('releases', () => {
       await settle(fixture);
       http.expectOne(`${v1}/releases/rel_1/withdraw`).flush(ok(release({ status: 'withdrawn' })));
       await settle(fixture);
-
-      http
-        .expectOne(`${v1}/releases/rel_1`)
-        .flush(ok(release({ status: 'withdrawn', withdrawn_at: '2026-11-06T12:00:00Z' })));
-      await settle(fixture);
-      http.expectOne(`${v1}/applications/app_1`).flush(ok(application));
-      http.expectOne(`${v1}/applications/app_1/channels`).flush(ok(channels));
-      http.expectOne(`${v1}/applications/app_1/artifacts`).flush(ok(artifacts));
-      await settle(fixture);
+      await answerRelease(fixture, { status: 'withdrawn', withdrawn_at: '2026-11-06T12:00:00Z' });
 
       expect(el.querySelector('[role="alertdialog"]')).toBeNull();
       expect(el.textContent).toContain('Withdrawn');
@@ -336,14 +384,38 @@ describe('releases', () => {
       await settle(fixture);
       http.expectOne(`${v1}/releases/rel_1/publish`).flush(ok(release()));
       await settle(fixture);
-      http.expectOne(`${v1}/releases/rel_1`).flush(ok(release()));
-      await settle(fixture);
-      http.expectOne(`${v1}/applications/app_1`).flush(ok(application));
-      http.expectOne(`${v1}/applications/app_1/channels`).flush(ok(channels));
-      http.expectOne(`${v1}/applications/app_1/artifacts`).flush(ok(artifacts));
-      await settle(fixture);
+      await answerRelease(fixture);
 
       expect(button(el, 'Publish')).toBeUndefined();
+    });
+
+    it('lists its Deployments in its history, failed attempts and observed ones included', async () => {
+      const { el } = await renderRelease({}, [
+        attempt({
+          id: 'dep_3',
+          environment_id: 'env_prd',
+          target_id: 'tgt_prd',
+          source: 'observed',
+          requested_at: '2026-11-06T13:00:00Z',
+        }),
+        attempt({ id: 'dep_2', status: 'healthy', requested_at: '2026-11-06T12:00:00Z' }),
+        attempt({ id: 'dep_1', status: 'failed', requested_at: '2026-11-06T11:00:00Z' }),
+      ]);
+
+      const entries = [...el.querySelectorAll('section[aria-labelledby="history-heading"] li')].map(
+        (li) => li.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+      expect(entries.length).toBe(5);
+      expect(entries[0]).toContain('Production · prod-eu-1');
+      expect(entries[0]).toContain('Observed from another tool');
+      expect(entries[1]).toContain('Healthy');
+      expect(entries[2]).toContain('Failed');
+      expect(entries[2]).toContain('Staging · staging-eu-1');
+      expect(entries[2]).toContain('Deployed by Ivaldi');
+      expect(entries[3]).toContain('Published');
+      expect(entries[4]).toContain('Created');
+      expect(el.querySelector('a[href="/deployments/dep_1"]')).not.toBeNull();
+      expect(el.textContent).not.toContain("hasn't been deployed anywhere yet");
     });
   });
 });

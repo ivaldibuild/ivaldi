@@ -27,7 +27,12 @@
           <app-deployment-status [status]="deployment()!.status" />
         </span>
         <span
-          >In <span class="text-foreground">{{ environment()?.display_name }}</span></span
+          >In
+          <a
+            class="text-foreground"
+            [routerLink]="['/environments', deployment()!.environment_id]"
+            >{{ environment()?.display_name }}</a
+          ></span
         >
         <a [routerLink]="['/releases', release()!.id]">Release {{ release()!.version }}</a>
         @if (moving()) {
@@ -98,6 +103,64 @@
       </div>
     }
 
+    @if (diagnosis(); as diagnosis) {
+      <section
+        aria-labelledby="diagnosis-heading"
+        class="border-destructive-text/40 flex flex-col gap-3 border p-5"
+      >
+        <h2
+          id="diagnosis-heading"
+          class="text-heading flex items-center gap-2 text-lg font-semibold"
+        >
+          <ng-icon name="lucideCircleAlert" class="text-destructive-text" aria-hidden="true" />
+          {{ deployment()!.status === 'failed' ? 'Why it failed' : 'Why it is unhealthy' }}
+        </h2>
+        <dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[max-content_minmax(0,1fr)]">
+          <dt class="text-muted-foreground">Last reported step</dt>
+          <dd>{{ diagnosis.step ?? 'None reported' }}</dd>
+          <dt class="text-muted-foreground">Reason</dt>
+          <dd class="min-w-0 break-words">
+            @if (diagnosis.reason) {
+              {{ diagnosis.reason }}
+            } @else {
+              The cause is unknown: the runtime agent reported no reason.
+            }
+          </dd>
+          @if (diagnosis.clearWith) {
+            <dt class="text-muted-foreground">To clear it</dt>
+            <dd class="min-w-0">
+              <app-copyable [value]="diagnosis.clearWith" label="the command" />
+            </dd>
+          }
+          @for (workload of diagnosis.workloads; track workload.kind + workload.name) {
+            <dt class="text-muted-foreground">{{ workload.kind }} {{ workload.name }}</dt>
+            <dd class="min-w-0 break-words">{{ workload.status }}: {{ workload.message }}</dd>
+          }
+          @if (diagnosis.elapsed) {
+            <dt class="text-muted-foreground">Ran for</dt>
+            <dd>{{ diagnosis.elapsed }}</dd>
+          }
+        </dl>
+        <p class="text-muted-foreground text-sm">
+          @if (!diagnosis.reason) {
+            Check the runtime agent's log below. If it is empty too, look at the runtime agent on
+          } @else {
+            For more, see the runtime agent's log below, or the runtime agent on
+          }
+          @if (clusterId(); as cluster) {
+            <a [routerLink]="['/clusters', cluster]">the Target's Cluster</a>
+          } @else {
+            the Target's Cluster
+          }
+          and the
+          <a [routerLink]="['/environments', deployment()!.environment_id]">{{
+            environment()?.display_name ?? 'Environment'
+          }}</a>
+          Environment. Quote the Deployment ID when you ask for help.
+        </p>
+      </section>
+    }
+
     @if (deployment()!.findings.length > 0) {
       <section aria-labelledby="findings-heading" class="flex flex-col gap-3">
         <h2 id="findings-heading" class="text-heading text-lg font-semibold">Findings</h2>
@@ -131,13 +194,27 @@
                   ></span>
                   <span class="bg-border w-px flex-1"></span>
                 </span>
-                <span class="flex flex-col pb-5">
+                <span class="flex min-w-0 flex-col pb-5">
                   <span
-                    class="text-sm"
+                    class="text-sm break-words"
                     [class.text-heading]="first"
                     [class.font-semibold]="first"
                     >{{ event.text }}</span
                   >
+                  @for (workload of event.workloads; track workload.kind + workload.name) {
+                    @if (workload.message) {
+                      <span class="text-foreground text-[13px] break-words"
+                        >{{ workload.kind }} {{ workload.name }}: {{ workload.message }}</span
+                      >
+                    }
+                  }
+                  @if (event.clearWith) {
+                    <app-copyable
+                      class="text-[13px]"
+                      [value]="event.clearWith"
+                      label="the command"
+                    />
+                  }
                   <span class="text-muted-foreground text-[13px]">{{ event.at }}</span>
                 </span>
               </li>
@@ -152,8 +229,23 @@
           <div
             class="border-border flex flex-wrap justify-between gap-2 border-b px-4 py-3 text-sm"
           >
+            <dt class="text-muted-foreground">ID</dt>
+            <dd class="min-w-0">
+              <app-copyable [value]="deployment()!.id" label="the Deployment ID" />
+            </dd>
+          </div>
+          <div
+            class="border-border flex flex-wrap justify-between gap-2 border-b px-4 py-3 text-sm"
+          >
             <dt class="text-muted-foreground">Target</dt>
-            <dd class="text-heading">{{ targetName() }}</dd>
+            <dd class="text-heading text-right">
+              {{ targetName() }}
+              @if (clusterId(); as cluster) {
+                <a class="block text-[13px] font-normal" [routerLink]="['/clusters', cluster]"
+                  >Its Cluster and runtime agent</a
+                >
+              }
+            </dd>
           </div>
           @for (fact of facts(); track fact.label) {
             <div

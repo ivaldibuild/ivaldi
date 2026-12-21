@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { ApiError } from '../../api/api-client';
 import { DeploymentLogLine, DeploymentStatus } from '../../api/models';
+import { formatTimeOfDay } from '../../shared/dates';
 import { DeliveryApi } from '../delivery-api';
 
 /** How often the log of a Deployment that is applying is looked at again. */
@@ -22,12 +23,6 @@ const pageSize = 500;
 
 /** The most pages one look reads, so a very long log can't keep the page busy. */
 const maxPagesPerLook = 20;
-
-const timeOfDay = new Intl.DateTimeFormat('en-GB', {
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-});
 
 const levelLabels = { debug: 'DEBUG', info: 'INFO', warn: 'WARN', error: 'ERROR' } as const;
 
@@ -74,7 +69,7 @@ export class DeploymentLogPanel {
         position: l.position,
         level: l.level,
         label: levelLabels[l.level],
-        time: timeOfDay.format(new Date(l.logged_at)),
+        time: formatTimeOfDay(l.logged_at),
         message: l.message,
         fields: fields(l.attributes),
       })),

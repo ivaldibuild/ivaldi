@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DayAndTimePipe } from '../../shared/dates';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { form, FormField, submit } from '@angular/forms/signals';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
@@ -27,7 +27,7 @@ const emptyCredential = (): Record<CredentialKey, string> => ({
 @Component({
   selector: 'app-store-credential',
   imports: [
-    DatePipe,
+    DayAndTimePipe,
     FormField,
     HlmAlertImports,
     HlmButtonImports,
@@ -40,7 +40,7 @@ const emptyCredential = (): Record<CredentialKey, string> => ({
       @if (store().credential_set_at; as setAt) {
         <p class="text-sm">
           <span class="text-muted-foreground">Minting credential set</span>
-          {{ setAt | date: 'medium' }}
+          {{ setAt | dayAndTime }}
           @if (setBy(); as name) {
             <span class="text-muted-foreground">by</span> {{ name }}
           }

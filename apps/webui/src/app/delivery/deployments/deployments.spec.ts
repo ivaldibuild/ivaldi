@@ -177,7 +177,10 @@ describe('deployments', () => {
   });
 
   describe('the Deploy page', () => {
-    async function renderDeploy(releaseOverrides: Record<string, unknown> = {}) {
+    async function renderDeploy(
+      releaseOverrides: Record<string, unknown> = {},
+      attempts: ReturnType<typeof deployment>[] = [],
+    ) {
       const { fixture, el } = render(DeployPage, { id: 'rel_2' });
       await settle(fixture);
       http.expectOne(`${v1}/releases/rel_2`).flush(ok(release(releaseOverrides)));
@@ -196,6 +199,11 @@ describe('deployments', () => {
       http
         .expectOne(`${v1}/applications/app_1/releases?limit=100&sort_by=created_at&sort_order=desc`)
         .flush(page([release(), release({ id: 'rel_1', version: '1.4.0' })]));
+      http
+        .expectOne(
+          `${v1}/applications/app_1/deployments?limit=100&sort_by=requested_at&sort_order=desc&release_id=rel_2`,
+        )
+        .flush(page(attempts));
       await settle(fixture);
       http
         .expectOne((r) => r.url.startsWith(`${v1}/environments/env_prd/targets`))
@@ -268,6 +276,7 @@ describe('deployments', () => {
           },
         ],
         checks: checks(failing),
+        approval: { required: false, exempt: false, rule: '', reason: '' } as object | null,
         changes: [commit('bbbbbbbb', 'Add checkout')],
         removed_changes: removed,
         variable_changes: {
@@ -455,7 +464,83 @@ describe('deployments', () => {
       expect(el.textContent).toContain('Failed: A runtime agent serves the Target’s Cluster');
       expect(el.textContent).toContain('the target has no agent assigned');
       expect(button(el, 'Deploy 1.5.0')?.disabled).toBe(true);
-      expect(el.textContent).toContain('Every chosen Target must pass its checks.');
+      expect(el.textContent).toContain('Every chosen Target must pass its checks');
+      expect(
+        el.querySelector('article[aria-label="prod-eu-1"] [role="note"]')?.textContent,
+      ).toContain('Production blocked: the target has no agent assigned.');
+    });
+
+    it('puts failed checks first and folds away the ones that passed', async () => {
+      const { fixture, el } = await renderDeploy();
+
+      await choose(fixture, el, 'prod-eu-1');
+      http.expectOne(`${v1}/releases/rel_2/changes?target_id=tgt_prd`).flush(
+        changes('tgt_prd', {
+          name: 'variables_defined',
+          reason: '#{Database.Host} has no value',
+        }),
+      );
+      await settle(fixture);
+
+      const preview = el.querySelector('article[aria-label="prod-eu-1"]')!;
+      const failed = preview.querySelector('ul[aria-label="Failed checks"]')!;
+      expect(failed.textContent).toContain('#{Database.Host} has no value');
+      const passed = preview.querySelector('details')!;
+      expect(passed.open).toBe(false);
+      expect(passed.querySelector('summary')?.textContent).toContain('1 check passed');
+      expect(passed.textContent).toContain('Passed: The Application is placed on the Target');
+      expect(
+        failed.compareDocumentPosition(passed) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('names the Environment a Lifecycle phase waits on and links to its last attempt', async () => {
+      const { fixture, el } = await renderDeploy({}, [
+        deployment({ id: 'dep_9', status: 'failed', environment_id: 'env_stg' }),
+      ]);
+
+      await choose(fixture, el, 'prod-eu-1');
+      const answer = changes('tgt_prd');
+      http.expectOne(`${v1}/releases/rel_2/changes?target_id=tgt_prd`).flush({
+        ...answer,
+        data: {
+          ...answer.data,
+          checks: [
+            { name: 'placement', ok: true, reason: '' },
+            {
+              name: 'phase_open',
+              ok: false,
+              reason:
+                'the release needs a successful deployment in Staging first (phase "Staging")',
+              environment_ids: ['env_stg'],
+            },
+          ],
+        },
+      });
+      await settle(fixture);
+
+      const block = el.querySelector('article[aria-label="prod-eu-1"] [role="note"]')!;
+      expect(block.textContent).toContain(
+        'Production blocked: this Release needs a successful Deployment in Staging first.',
+      );
+      expect(block.querySelector('a[href="/deployments/dep_9"]')?.textContent).toContain(
+        'Review the failed attempt',
+      );
+    });
+
+    it('blocks a Target policy would not let the reader deploy to', async () => {
+      const { fixture, el } = await renderDeploy();
+
+      await choose(fixture, el, 'prod-eu-1');
+      const answer = changes('tgt_prd');
+      http
+        .expectOne(`${v1}/releases/rel_2/changes?target_id=tgt_prd`)
+        .flush({ ...answer, data: { ...answer.data, approval: null } });
+      await settle(fixture);
+
+      const review = el.querySelector('section[aria-labelledby="review-heading"]')!;
+      expect(review.textContent).toContain('You can’t deploy here');
+      expect(button(el, 'Deploy 1.5.0')?.disabled).toBe(true);
     });
 
     it('deploys to several Targets and lists what started', async () => {
@@ -466,7 +551,16 @@ describe('deployments', () => {
       await choose(fixture, el, 'prod-eu-1');
       http.expectOne(`${v1}/releases/rel_2/changes?target_id=tgt_prd`).flush(changes('tgt_prd'));
       await settle(fixture);
-      button(el, 'Deploy to 2 Targets')!.click();
+
+      const rows = [...el.querySelectorAll('section[aria-labelledby="review-heading"] li')].map(
+        (r) => [...r.querySelectorAll('span:not(:has(span))')].map((c) => c.textContent?.trim()),
+      );
+      expect(rows).toEqual([
+        ['Staging', 'staging-eu-1', 'Roll out', 'Starts without approval'],
+        ['Production', 'prod-eu-1', 'Roll out', 'Starts without approval'],
+      ]);
+      expect(el.textContent).toContain('They all start without waiting for approval.');
+      button(el, 'Deploy to Staging and Production')!.click();
       await settle(fixture);
 
       const post = http.expectOne(`${v1}/releases/rel_2/deployments`);
@@ -568,6 +662,68 @@ describe('deployments', () => {
       ].map((li) => li.querySelector('span.text-sm')?.textContent?.trim());
       expect(timeline).toEqual(['Healthy', '2 of 3 pods ready', 'Applying']);
       expect(button(el, 'Cancel deployment')).toBeUndefined();
+    });
+
+    it('says why a Deployment failed: its last step, the reason, and where to look', async () => {
+      const { el } = await renderDeployment(
+        deployment({ status: 'failed', finished_at: '2026-11-07T10:02:05Z' }),
+        [
+          {
+            id: 'ev_1',
+            kind: 'progress',
+            status: null,
+            occurred_at: '2026-11-07T10:00:30Z',
+            detail: { step: 'applying', message: '' },
+          },
+          {
+            id: 'ev_2',
+            kind: 'status_changed',
+            status: 'failed',
+            occurred_at: '2026-11-07T10:02:05Z',
+            detail: {
+              reason: 'another operation is in progress for release payments-api',
+              clear_with: 'helm rollback payments-api -n payments',
+            },
+          },
+        ],
+      );
+
+      const diagnosis = el.querySelector('section[aria-labelledby="diagnosis-heading"]')!;
+      const text = diagnosis.textContent?.replace(/\s+/g, ' ');
+      expect(text).toContain('Why it failed');
+      expect(text).toContain('Last reported stepApplying with Helm');
+      expect(text).toContain('another operation is in progress for release payments-api');
+      expect(text).toContain('helm rollback payments-api -n payments');
+      expect(text).toContain('Ran for2m 05s');
+      expect(diagnosis.querySelector('a[href="/clusters/cls_agent"]')).not.toBeNull();
+      expect(diagnosis.querySelector('a[href="/environments/env_stg"]')).not.toBeNull();
+
+      const timeline = [
+        ...el.querySelectorAll('section[aria-labelledby="timeline-heading"] li'),
+      ].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
+      expect(timeline[0]).toContain(
+        'Failed: another operation is in progress for release payments-api',
+      );
+      expect(timeline[0]).toMatch(/\d\d:\d\d:\d\d/);
+      expect(el.querySelector('button[aria-label="Copy the Deployment ID"]')).not.toBeNull();
+    });
+
+    it('says the cause is unknown when the runtime agent reported none', async () => {
+      const { el } = await renderDeployment(deployment({ status: 'failed' }), [
+        {
+          id: 'ev_1',
+          kind: 'status_changed',
+          status: 'failed',
+          occurred_at: '2026-11-07T10:02:00Z',
+          detail: null,
+        },
+      ]);
+
+      const diagnosis = el.querySelector('section[aria-labelledby="diagnosis-heading"]')!;
+      expect(diagnosis.textContent).toContain('None reported');
+      expect(diagnosis.textContent).toContain(
+        'The cause is unknown: the runtime agent reported no reason.',
+      );
     });
 
     it('says which rules an observed Deployment broke', async () => {

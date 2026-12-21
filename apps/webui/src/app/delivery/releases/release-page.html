@@ -105,7 +105,7 @@
     <section aria-labelledby="builds-heading" class="flex flex-col gap-4">
       <h2 id="builds-heading" class="text-heading text-lg font-semibold">Builds</h2>
       <div class="border-border relative overflow-x-auto border">
-        <table class="w-full min-w-215 border-collapse text-sm">
+        <table class="w-full min-w-170 border-collapse text-sm">
           <thead>
             <tr class="text-muted-foreground text-left">
               <th scope="col" class="border-border border-b px-4 py-3 font-semibold">Artifact</th>
@@ -138,7 +138,7 @@
                       class="mt-1 flex flex-wrap gap-1"
                       [attr.aria-label]="'Tags reported with the ' + item.artifact + ' digest'"
                     >
-                      @for (tag of item.build.reported_tags; track tag) {
+                      @for (tag of item.build.reported_tags.slice(0, shownTags); track tag) {
                         <li>
                           <code class="border-border border px-1.5 py-0.5 text-[12px]">{{
                             tag
@@ -146,10 +146,29 @@
                         </li>
                       }
                     </ul>
+                    @if (item.build.reported_tags.length > shownTags) {
+                      <details class="mt-1 text-[12px]">
+                        <summary class="text-muted-foreground cursor-pointer">
+                          +{{ item.build.reported_tags.length - shownTags }} more
+                        </summary>
+                        <ul class="mt-1 flex flex-wrap gap-1">
+                          @for (tag of item.build.reported_tags.slice(shownTags); track tag) {
+                            <li>
+                              <code class="border-border border px-1.5 py-0.5">{{ tag }}</code>
+                            </li>
+                          }
+                        </ul>
+                      </details>
+                    }
                   }
                 </th>
                 <td class="border-border border-b px-4 py-3 align-top">
-                  <code class="text-[13px] break-all">{{ item.build.digest }}</code>
+                  <app-copyable
+                    class="text-[13px]"
+                    [value]="item.build.digest"
+                    [display]="shortDigest(item.build.digest)"
+                    [label]="item.artifact + ' digest'"
+                  />
                 </td>
                 <td class="border-border border-b px-4 py-3 align-top">
                   @if (item.build.commit_sha) {
@@ -168,13 +187,13 @@
                   <span class="block">{{ builtAt(item.build) }}</span>
                   @if (ciRunLink(item.build); as link) {
                     <a class="text-[13px]" [href]="link" target="_blank" rel="noopener"
-                      >{{ item.build.ci_provider ?? 'CI' }} run</a
+                      >{{ ciProviderLabel(item.build.ci_provider) }} run</a
                     >
                   } @else if (item.build.provenance === 'observed') {
                     <span class="text-muted-foreground text-[13px]">Observed</span>
                   } @else if (item.build.ci_provider) {
                     <span class="text-muted-foreground text-[13px]">{{
-                      item.build.ci_provider
+                      ciProviderLabel(item.build.ci_provider)
                     }}</span>
                   }
                 </td>
@@ -185,26 +204,61 @@
       </div>
     </section>
 
-    <section aria-labelledby="release-variables-heading" class="flex flex-col gap-4">
-      <h2 id="release-variables-heading" class="text-heading text-lg font-semibold">Variables</h2>
-      <app-release-variables [releaseId]="id()" [refreshable]="release()!.status !== 'withdrawn'" />
-    </section>
-
     <section aria-labelledby="history-heading" class="flex flex-col gap-4">
       <h2 id="history-heading" class="text-heading text-lg font-semibold">History</h2>
+      <p class="text-muted-foreground text-sm">
+        Every Deployment of {{ release()!.version }}, newest first, failed attempts included.
+      </p>
       <ol class="border-border flex flex-col border">
-        @for (event of history(); track event.label) {
+        @for (entry of history(); track entry.key) {
           <li
-            class="border-border flex flex-wrap justify-between gap-2 border-b px-4 py-3 text-sm last:border-b-0"
+            class="border-border flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3 text-sm last:border-b-0"
           >
-            <span class="text-heading font-semibold">{{ event.label }}</span>
-            <span class="text-muted-foreground">{{ event.at }}</span>
+            @if (entry.kind === 'deployment') {
+              <span class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                <app-deployment-status [status]="entry.deployment.status" />
+                <a class="text-heading font-semibold" [routerLink]="['/deployments', entry.key]"
+                  >{{ entry.environment }} · {{ entry.target }}</a
+                >
+                <span class="text-muted-foreground text-[13px]">{{ entry.origin }}</span>
+              </span>
+            } @else {
+              <span class="text-heading font-semibold">{{ entry.label }}</span>
+            }
+            <span class="text-muted-foreground">{{ entry.when }}</span>
           </li>
         }
       </ol>
-      <p class="text-muted-foreground text-sm">
-        Deployments of this Release will show here once the control plane records them.
-      </p>
+      @if (attemptsFailure(); as message) {
+        <p class="text-destructive-text text-sm" role="alert">
+          Its Deployments didn't load: {{ message }}
+        </p>
+      } @else if (attemptsLoading() && attempts().length === 0) {
+        <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">
+          <hlm-spinner aria-hidden="true" /> Loading its Deployments…
+        </p>
+      } @else if (attempts().length === 0) {
+        <p class="text-muted-foreground text-sm">
+          {{ release()!.version }} hasn't been deployed anywhere yet.
+        </p>
+      }
+      @if (moreAttempts()) {
+        <button
+          hlmBtn
+          variant="outline"
+          type="button"
+          class="self-start"
+          [disabled]="attemptsLoading()"
+          (click)="showMoreAttempts()"
+        >
+          Show more
+        </button>
+      }
+    </section>
+
+    <section aria-labelledby="release-variables-heading" class="flex flex-col gap-4">
+      <h2 id="release-variables-heading" class="text-heading text-lg font-semibold">Variables</h2>
+      <app-release-variables [releaseId]="id()" [refreshable]="release()!.status !== 'withdrawn'" />
     </section>
   </div>
 }

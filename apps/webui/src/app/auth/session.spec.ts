@@ -22,6 +22,7 @@ describe('Session', () => {
 
   beforeEach(() => {
     sessionStorage.clear();
+    localStorage.clear();
     assign = vi.fn();
     TestBed.configureTestingModule({
       providers: [
@@ -68,6 +69,25 @@ describe('Session', () => {
     expect(session.principalId()).toBe('prn_me');
     expect(session.organizationId()).toBe('org_1');
     expect(await session.accessToken()).toContain('.');
+  });
+
+  it('sends the Organisation last signed in to as a hint, until signing out', async () => {
+    await signInWith({ access_token: jwt({ sub: 'prn_me', org: 'org_1' }), expires_in: 900 });
+
+    await session.signIn('/deployments/dep_1');
+    expect(new URL(assign.mock.calls[1][0]).searchParams.get('organization')).toBe('org_1');
+
+    session.signOut();
+    await session.signIn('/');
+    expect(new URL(assign.mock.calls[3][0]).searchParams.has('organization')).toBe(false);
+  });
+
+  it('remembers where a failed sign-in was going, to try again', async () => {
+    await session.signIn('/deployments/dep_1');
+    expect(session.returnTo()).toBe('/deployments/dep_1');
+
+    await expect(session.completeSignIn('CODE', 'someone-else')).rejects.toThrow();
+    expect(session.returnTo()).toBe('/deployments/dep_1');
   });
 
   it('refuses a callback this tab did not start', async () => {

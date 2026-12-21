@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DayAndTimePipe } from '../../shared/dates';
 import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
 import { form, FormField, maxLength, required, submit } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
@@ -27,7 +27,7 @@ import { ClusterGuide } from './cluster-guide';
 @Component({
   selector: 'app-cluster-page',
   imports: [
-    DatePipe,
+    DayAndTimePipe,
     FormField,
     NgIcon,
     RouterLink,

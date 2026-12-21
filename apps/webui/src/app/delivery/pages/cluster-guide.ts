@@ -10,7 +10,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DayAndTimePipe } from '../../shared/dates';
 import { form, FormField, maxLength, pattern, required, submit } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -64,7 +64,7 @@ const stallMs = 2 * 60 * 1000;
 @Component({
   selector: 'app-cluster-guide',
   imports: [
-    DatePipe,
+    DayAndTimePipe,
     FormField,
     NgIcon,
     HlmAlertImports,

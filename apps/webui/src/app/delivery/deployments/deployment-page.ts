@@ -10,13 +10,14 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideClock } from '@ng-icons/lucide';
+import { lucideCircleAlert, lucideClock } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { ApiError } from '../../api/api-client';
 import { DeploymentEvent, DeploymentStatus } from '../../api/models';
-import { formatDayAndTime } from '../../shared/dates';
+import { Copyable } from '../../shared/copyable';
+import { formatElapsed, formatTime } from '../../shared/dates';
 import { RequestStatus } from '../../shared/request-status';
 import { DeliveryApi } from '../delivery-api';
 import { PageHeader } from '../page-header';
@@ -44,13 +45,14 @@ export const refreshMs = 5000;
     NgIcon,
     RouterLink,
     PageHeader,
+    Copyable,
     DeploymentStatusBadge,
     DeploymentLogPanel,
     HlmAlertImports,
     HlmButtonImports,
     HlmSpinnerImports,
   ],
-  providers: [provideIcons({ lucideClock })],
+  providers: [provideIcons({ lucideCircleAlert, lucideClock })],
   templateUrl: './deployment-page.html',
 })
 export class DeploymentPage {
@@ -100,6 +102,8 @@ export class DeploymentPage {
   protected readonly targetName = computed(
     () => this.loaded()?.target?.display_name ?? this.deployment()?.target_id ?? '',
   );
+  /** The Cluster the Target is in, whose page shows its runtime agent. */
+  protected readonly clusterId = computed(() => this.loaded()?.target?.cluster_id ?? null);
 
   protected readonly heading = computed(() => {
     const d = this.loaded();
@@ -115,16 +119,49 @@ export class DeploymentPage {
     return !!d && cancellable(d.status);
   });
 
-  /** The timeline, newest first. */
-  protected readonly timeline = computed(() =>
-    [...(this.loaded()?.events ?? [])]
-      .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))
-      .map((event) => ({
-        id: event.id,
-        text: describe(event),
-        at: formatDayAndTime(event.occurred_at),
-      })),
+  /** The events, newest first. */
+  private readonly events = computed(() =>
+    [...(this.loaded()?.events ?? [])].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)),
   );
+
+  /**
+   * The timeline, newest first, to the second: events often land within the same minute. The
+   * date shows only on an event that falls on another day than the request.
+   */
+  protected readonly timeline = computed(() => {
+    const requested = this.deployment()?.requested_at;
+    return this.events().map((event) => ({
+      id: event.id,
+      text: describe(event),
+      workloads: workloadsOf(event),
+      clearWith: detailOf(event).clear_with,
+      at: formatTime(event.occurred_at, requested),
+    }));
+  });
+
+  /**
+   * For a Deployment that failed or went unhealthy: the last step the runtime agent reported,
+   * why, if it said, and how long it ran, so whoever looks knows where to start.
+   */
+  protected readonly diagnosis = computed(() => {
+    const d = this.deployment();
+    if (!d || (d.status !== 'failed' && d.status !== 'degraded')) {
+      return null;
+    }
+    const events = this.events();
+    const step = events
+      .map((e) => (e.kind === 'progress' ? detailOf(e).step : undefined))
+      .find((s): s is string => !!s);
+    const reasoned = events.find((e) => detailOf(e).reason);
+    const workloads = events.map(workloadsOf).find((w) => w.length > 0) ?? [];
+    return {
+      step: step ? (stepLabels[step] ?? step) : null,
+      reason: reasoned ? detailOf(reasoned).reason! : null,
+      clearWith: reasoned ? (detailOf(reasoned).clear_with ?? null) : null,
+      workloads: workloads.filter((w) => w.message),
+      elapsed: formatElapsed(d.started_at, d.finished_at ?? d.status_changed_at),
+    };
+  });
 
   protected readonly facts = computed(() => {
     const d = this.deployment();
@@ -132,9 +169,9 @@ export class DeploymentPage {
       return [];
     }
     const facts = [
-      { label: 'Requested', value: formatDayAndTime(d.requested_at) },
-      { label: 'Started', value: d.started_at ? formatDayAndTime(d.started_at) : '—' },
-      { label: 'Finished', value: d.finished_at ? formatDayAndTime(d.finished_at) : '—' },
+      { label: 'Requested', value: formatTime(d.requested_at) },
+      { label: 'Started', value: d.started_at ? formatTime(d.started_at) : '—' },
+      { label: 'Finished', value: d.finished_at ? formatTime(d.finished_at) : '—' },
       { label: 'Kind', value: reasons[d.reason] },
       {
         label: 'How',
@@ -182,10 +219,64 @@ export class DeploymentPage {
 
 const reasons = { rollout: 'Rollout', rollback: 'Rollback', redeploy: 'Redeploy' } as const;
 
+/** The steps the runtime agent reports while it applies, in words. */
+const stepLabels: Record<string, string> = {
+  fetching: 'Fetching the chart',
+  resolving: 'Resolving variables and secrets',
+  applying: 'Applying with Helm',
+  interrupted: 'Interrupted',
+};
+
+/** What a workload's status looked like when the runtime agent last reported its health. */
+interface Workload {
+  kind: string;
+  name: string;
+  status: string;
+  message: string;
+}
+
+/**
+ * What an event's detail holds that the page reads. The runtime agent and the control plane put
+ * why something failed in `reason`, and a progress report's step in `step`.
+ */
+function detailOf(event: DeploymentEvent): {
+  reason?: string;
+  message?: string;
+  step?: string;
+  clear_with?: string;
+} {
+  const detail = (event.detail ?? {}) as Record<string, unknown>;
+  const text = (key: string) => (typeof detail[key] === 'string' ? detail[key] : undefined);
+  return {
+    reason: text('reason'),
+    message: text('message'),
+    step: text('step'),
+    clear_with: text('clear_with'),
+  };
+}
+
+function workloadsOf(event: DeploymentEvent): Workload[] {
+  const workloads = (event.detail as { workloads?: unknown } | null)?.workloads;
+  if (!Array.isArray(workloads)) {
+    return [];
+  }
+  return workloads
+    .filter((w): w is Record<string, unknown> => !!w && typeof w === 'object')
+    .map((w) => ({
+      kind: String(w['kind'] ?? ''),
+      name: String(w['name'] ?? ''),
+      status: String(w['status'] ?? ''),
+      message: String(w['message'] ?? ''),
+    }));
+}
+
 /** One timeline entry in words. */
 function describe(event: DeploymentEvent): string {
-  const detail = event.detail as { message?: unknown } | null;
-  const message = typeof detail?.message === 'string' ? detail.message : '';
+  const detail = detailOf(event);
+  const message =
+    detail.reason ??
+    detail.message ??
+    (detail.step ? (stepLabels[detail.step] ?? detail.step) : '');
   switch (event.kind) {
     case 'status_changed': {
       const status = event.status as DeploymentStatus | null;

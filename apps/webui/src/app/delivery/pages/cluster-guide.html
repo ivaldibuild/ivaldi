@@ -337,7 +337,7 @@
             <ng-icon name="lucideCircleCheck" aria-hidden="true" />
             <h3 hlmAlertTitle>Enrolment token minted</h3>
             <p hlmAlertDescription>
-              It can be used once, and expires {{ issued.expires_at | date: 'medium' }}. It is shown
+              It can be used once, and expires {{ issued.expires_at | dayAndTime }}. It is shown
               only here; mint another if you lose it.
             </p>
           </div>

@@ -7,6 +7,7 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { RequestStatus } from '../../shared/request-status';
+import { channelOverlap } from '../channels/channel-rules';
 import { DeliveryApi } from '../delivery-api';
 import { PageHeader } from '../page-header';
 
@@ -51,7 +52,8 @@ export class NewReleasePage {
         this.api.channels(id),
         this.api.artifacts(id),
       ]);
-      return { application, channels, artifacts };
+      const lifecycles = await this.api.lifecycles(application.workspace_id).catch(() => []);
+      return { application, channels, artifacts, lifecycles };
     },
   });
 
@@ -59,6 +61,14 @@ export class NewReleasePage {
   protected readonly channels = computed(() =>
     (this.details.value()?.channels ?? []).filter((c) => !c.archived_at),
   );
+
+  /** Channels whose rules overlap, as the Application page warns about them. */
+  protected readonly overlap = computed(() => channelOverlap(this.channels()));
+  /**
+   * Whether every Release must name its Channel, as when two Channels have no rules: letting the
+   * rules decide would only be refused.
+   */
+  protected readonly mustChoose = computed(() => this.overlap()?.reach === 'every');
 
   private readonly model = signal({
     version: '',
@@ -68,6 +78,10 @@ export class NewReleasePage {
   });
   protected readonly releaseForm = form(this.model, (path) => {
     required(path.version, { message: 'Give the version, such as 1.4.0.' });
+    required(path.channel_id, {
+      message: 'Choose the Channel this Release joins.',
+      when: () => this.mustChoose(),
+    });
     applyEach(path.builds, (build) => {
       required(build.digest, {
         message: 'Give the digest of the Build to release.',
@@ -78,6 +92,22 @@ export class NewReleasePage {
       });
     });
   });
+
+  /** The Lifecycle the chosen Channel deploys through, or null while the rules decide. */
+  protected readonly lifecycle = computed(() => {
+    const d = this.details.value();
+    const channel = d?.channels.find((c) => c.id === this.model().channel_id);
+    const lifecycle = d?.lifecycles.find((l) => l.id === channel?.lifecycle_id);
+    if (!lifecycle) {
+      return null;
+    }
+    const phases = [...lifecycle.phases].sort((a, b) => a.position - b.position);
+    return { name: lifecycle.display_name, phases: phases.map((p) => p.name).join(' → ') };
+  });
+
+  protected readonly submitLabel = computed(() =>
+    this.model().publish ? 'Create and publish' : 'Save draft',
+  );
 
   constructor() {
     // One row per artifact, required ones first.

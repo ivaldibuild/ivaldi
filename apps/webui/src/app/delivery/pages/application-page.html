@@ -28,232 +28,267 @@
       </p>
     </app-page-header>
 
-    <app-channel-list
-      [applicationId]="application()!.id"
-      [projectId]="application()!.project_id"
-      [channels]="details.value()!.channels"
-      [lifecycles]="details.value()!.lifecycles"
-      [environments]="details.value()!.environments"
-      [artifacts]="details.value()!.artifacts"
-      [archived]="!!application()!.archived_at"
-      (changed)="details.reload()"
-    />
-
-    <section aria-labelledby="releases-heading" class="flex flex-col gap-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="releases-heading" class="text-heading text-lg font-semibold">Releases</h2>
-        <a hlmBtn variant="outline" [routerLink]="['/applications', id(), 'releases', 'new']">
-          <ng-icon name="lucidePlus" aria-hidden="true" /> Create Release
-        </a>
-      </div>
-      <app-release-list
-        [applicationId]="id()"
-        [channels]="details.value()!.channels"
-        [artifacts]="artifacts()"
-      />
-    </section>
-
-    <section aria-labelledby="deployments-heading" class="flex flex-col gap-4">
-      <h2 id="deployments-heading" class="text-heading text-lg font-semibold">Deployments</h2>
-      <app-deployment-list
-        [applicationId]="id()"
-        [targets]="details.value()!.targets"
-        [environments]="details.value()!.environments"
-      />
-    </section>
-
-    <app-variable-list
-      [projectId]="application()!.project_id"
-      [applicationId]="application()!.id"
-      [workspaceId]="application()!.workspace_id"
-      [channels]="activeChannels()"
-    />
-
-    <app-artifact-list
-      [applicationId]="application()!.id"
-      [projectId]="application()!.project_id"
-      [artifacts]="details.value()!.artifacts"
-      [registries]="details.value()!.registries"
-      [archived]="!!application()!.archived_at"
-      (changed)="details.reload()"
-    />
-
-    <section aria-labelledby="placements-heading" class="flex flex-col gap-4">
-      <h2 id="placements-heading" class="text-heading text-lg font-semibold">Runs on</h2>
-      @if (placements().length > 0) {
-        <ul class="border-border flex flex-col border">
-          @for (item of placements(); track item.placement.target_id) {
-            <li
-              class="border-border flex flex-col gap-3 border-b px-4 py-3 text-sm last:border-b-0"
-            >
-              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                <span>
-                  <span class="text-heading font-semibold">{{ item.target }}</span>
-                  <span class="text-muted-foreground"> · {{ item.locator }}</span>
-                  <span class="text-muted-foreground block text-[13px]">
-                    {{ item.environment
-                    }}{{ item.placement.source === 'observed' ? ' · observed' : '' }}
-                  </span>
-                </span>
-                <span class="flex flex-wrap items-center gap-3">
-                  <span class="text-muted-foreground">{{ item.applies }}</span>
-                  @if (configuring() !== item.placement.target_id) {
-                    <button
-                      hlmBtn
-                      variant="outline"
-                      size="sm"
-                      type="button"
-                      [attr.aria-label]="'How Releases are applied on ' + item.target"
-                      (click)="configure(item.placement)"
-                    >
-                      Configure
-                    </button>
-                  }
-                </span>
-              </div>
-              @if (configuring() === item.placement.target_id) {
-                <form
-                  class="border-border grid gap-4 border-t pt-4 md:grid-cols-2"
-                  novalidate
-                  [attr.aria-label]="'How Releases are applied on ' + item.target"
-                  (submit)="saveConfiguration($event, item.placement.target_id)"
-                >
-                  <div hlmField>
-                    <label hlmFieldLabel for="apply-artifact">Deployment definition</label>
-                    <select
-                      id="apply-artifact"
-                      class="border-input bg-background text-foreground h-9 border px-2"
-                      aria-describedby="apply-artifact-hint"
-                      (change)="applyArtifact.set($any($event.target).value)"
-                    >
-                      <option value="" [selected]="applyArtifact() === ''">
-                        None: only track what runs there
-                      </option>
-                      @for (artifact of artifacts(); track artifact.id) {
-                        <option
-                          [value]="artifact.name"
-                          [selected]="applyArtifact() === artifact.name"
-                        >
-                          {{ artifact.name }} · {{ kindLabel(artifact.artifact_kind) }}
-                        </option>
-                      }
-                    </select>
-                    <p id="apply-artifact-hint" class="text-muted-foreground text-[13px]">
-                      The artifact the runtime agent applies, such as the Helm chart. Without one,
-                      Ivaldi records Deployments made by other tools but can't deploy here.
-                    </p>
-                  </div>
-                  <div hlmField>
-                    <label hlmFieldLabel for="apply-values">Values files for this Target</label>
-                    <textarea
-                      id="apply-values"
-                      rows="3"
-                      class="border-input bg-background text-foreground border px-3 py-2 font-mono text-[13px]"
-                      aria-describedby="apply-values-hint"
-                      [disabled]="applyArtifact() === ''"
-                      [value]="valuesFiles()"
-                      (input)="valuesFiles.set($any($event.target).value)"
-                    ></textarea>
-                    <p id="apply-values-hint" class="text-muted-foreground text-[13px]">
-                      One values file in the chart per line, applied in order, such as
-                      values.production.yaml.
-                    </p>
-                  </div>
-                  <div hlmField>
-                    <label hlmFieldLabel for="apply-release">Helm release</label>
-                    <input
-                      id="apply-release"
-                      type="text"
-                      autocomplete="off"
-                      spellcheck="false"
-                      maxlength="53"
-                      class="border-input bg-background text-foreground h-9 border px-3 font-mono text-[13px]"
-                      aria-describedby="apply-release-hint"
-                      [disabled]="applyArtifact() === ''"
-                      [placeholder]="defaultRelease()"
-                      [value]="releaseName()"
-                      (input)="releaseName.set($any($event.target).value)"
-                    />
-                    <p id="apply-release-hint" class="text-muted-foreground text-[13px]">
-                      The release the runtime agent installs or upgrades in
-                      {{ item.namespace || 'the namespace' }}. To take over a release already
-                      running there, give its name. Left empty, it's {{ defaultRelease() }}.
-                    </p>
-                  </div>
-                  @if (leftBehind(); as old) {
-                    <div hlmAlert class="md:col-span-2" role="status">
-                      <p hlmAlertTitle>{{ old.name }} stays in the namespace</p>
-                      <p hlmAlertDescription>
-                        What runs on this Target now was deployed as Helm release {{ old.name }}.
-                        The next Deployment installs {{ effectiveRelease() }} beside it, and
-                        {{ old.name }} keeps running until someone removes it with
-                        <code class="font-mono"
-                          >helm uninstall {{ old.name }} -n {{ old.namespace }}</code
-                        >.
-                      </p>
-                    </div>
-                  }
-                  @if (configurationStatus.error(); as message) {
-                    <p class="text-destructive-text text-sm md:col-span-2" role="alert">
-                      {{ message }}
-                    </p>
-                  }
-                  <div class="flex flex-wrap gap-2 md:col-span-2">
-                    <button hlmBtn type="submit" [disabled]="configurationStatus.saving()">
-                      @if (configurationStatus.saving()) {
-                        <hlm-spinner aria-hidden="true" /> Saving…
-                      } @else {
-                        Save
-                      }
-                    </button>
-                    <button hlmBtn variant="outline" type="button" (click)="configuring.set(null)">
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              }
-            </li>
-          }
-        </ul>
-      } @else {
-        <p class="text-foreground text-sm">Not placed on any Target yet.</p>
-      }
-
-      @if (unplacedTargets().length > 0) {
-        <form class="flex flex-wrap items-end gap-3" novalidate (submit)="place($event)">
-          <div hlmField class="min-w-60">
-            <label hlmFieldLabel for="placement-target">Place on a Target</label>
-            <select
-              id="placement-target"
-              class="border-input bg-background text-foreground h-9 border px-2"
-              (change)="targetToPlace.set($any($event.target).value)"
-            >
-              @for (target of unplacedTargets(); track target.id) {
-                <option
-                  [value]="target.id"
-                  [selected]="target.id === (targetToPlace() || unplacedTargets()[0].id)"
-                >
-                  {{ target.label }}
-                </option>
-              }
-            </select>
-          </div>
-          <button hlmBtn variant="outline" type="submit" [disabled]="placementStatus.saving()">
-            @if (placementStatus.saving()) {
-              <hlm-spinner aria-hidden="true" /> Placing…
-            } @else {
-              Place
-            }
-          </button>
-        </form>
-        @if (placementStatus.error(); as message) {
-          <p class="text-destructive-text text-sm" role="alert">{{ message }}</p>
+    <div hlmTabs [tab]="activeTab()" (tabActivated)="showTab($event)" class="gap-6">
+      <div hlmTabsList variant="line" aria-label="Application" class="self-start">
+        @for (t of tabs; track t) {
+          <button [hlmTabsTrigger]="t">{{ tabLabels()[t] }}</button>
         }
-      } @else if (placements().length === 0) {
-        <p class="text-muted-foreground text-sm">
-          There are no Targets to place it on. <a routerLink="/setup/cluster">Record a Target</a>
-        </p>
-      }
-    </section>
+      </div>
+
+      <div hlmTabsContent="overview">
+        <app-application-overview
+          [application]="application()!"
+          (configure)="showTab('configuration')"
+          (counted)="counts.set($event)"
+        />
+      </div>
+
+      <div hlmTabsContent="deployments">
+        <section aria-labelledby="deployments-heading" class="flex flex-col gap-4">
+          <h2 id="deployments-heading" class="text-heading text-lg font-semibold">Deployments</h2>
+          <app-deployment-list
+            [applicationId]="id()"
+            [targets]="details.value()!.targets"
+            [environments]="details.value()!.environments"
+          />
+        </section>
+      </div>
+
+      <div hlmTabsContent="releases">
+        <section aria-labelledby="releases-heading" class="flex flex-col gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="releases-heading" class="text-heading text-lg font-semibold">Releases</h2>
+            <a hlmBtn variant="outline" [routerLink]="['/applications', id(), 'releases', 'new']">
+              <ng-icon name="lucidePlus" aria-hidden="true" /> Create Release
+            </a>
+          </div>
+          <app-release-list
+            [applicationId]="id()"
+            [channels]="details.value()!.channels"
+            [artifacts]="artifacts()"
+            [status]="releaseStatusFilter()"
+            (statusChange)="setQuery({ release_status: $event })"
+            [channelId]="channel() ?? ''"
+            (channelIdChange)="setQuery({ channel: $event })"
+            [version]="version() ?? ''"
+            (versionChange)="setQuery({ version: $event })"
+          />
+        </section>
+      </div>
+
+      <div hlmTabsContent="configuration" class="flex flex-col gap-10">
+        <app-channel-list
+          [applicationId]="application()!.id"
+          [projectId]="application()!.project_id"
+          [channels]="details.value()!.channels"
+          [lifecycles]="details.value()!.lifecycles"
+          [environments]="details.value()!.environments"
+          [artifacts]="details.value()!.artifacts"
+          [archived]="!!application()!.archived_at"
+          (changed)="details.reload()"
+        />
+
+        <app-variable-list
+          [projectId]="application()!.project_id"
+          [applicationId]="application()!.id"
+          [workspaceId]="application()!.workspace_id"
+          [channels]="activeChannels()"
+        />
+
+        <app-artifact-list
+          [applicationId]="application()!.id"
+          [projectId]="application()!.project_id"
+          [artifacts]="details.value()!.artifacts"
+          [registries]="details.value()!.registries"
+          [archived]="!!application()!.archived_at"
+          (changed)="details.reload()"
+        />
+
+        <section aria-labelledby="placements-heading" class="flex flex-col gap-4">
+          <h2 id="placements-heading" class="text-heading text-lg font-semibold">Runs on</h2>
+          @if (placements().length > 0) {
+            <ul class="border-border flex flex-col border">
+              @for (item of placements(); track item.placement.target_id) {
+                <li
+                  class="border-border flex flex-col gap-3 border-b px-4 py-3 text-sm last:border-b-0"
+                >
+                  <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <span>
+                      <span class="text-heading font-semibold">{{ item.target }}</span>
+                      <span class="text-muted-foreground"> · {{ item.locator }}</span>
+                      <span class="text-muted-foreground block text-[13px]">
+                        {{ item.environment
+                        }}{{ item.placement.source === 'observed' ? ' · observed' : '' }}
+                      </span>
+                    </span>
+                    <span class="flex flex-wrap items-center gap-3">
+                      <span class="text-muted-foreground">{{ item.applies }}</span>
+                      @if (configuring() !== item.placement.target_id) {
+                        <button
+                          hlmBtn
+                          variant="outline"
+                          size="sm"
+                          type="button"
+                          [attr.aria-label]="'How Releases are applied on ' + item.target"
+                          (click)="configure(item.placement)"
+                        >
+                          Configure
+                        </button>
+                      }
+                    </span>
+                  </div>
+                  @if (configuring() === item.placement.target_id) {
+                    <form
+                      class="border-border grid gap-4 border-t pt-4 md:grid-cols-2"
+                      novalidate
+                      [attr.aria-label]="'How Releases are applied on ' + item.target"
+                      (submit)="saveConfiguration($event, item.placement.target_id)"
+                    >
+                      <div hlmField>
+                        <label hlmFieldLabel for="apply-artifact">Deployment definition</label>
+                        <select
+                          id="apply-artifact"
+                          class="border-input bg-background text-foreground h-9 border px-2"
+                          aria-describedby="apply-artifact-hint"
+                          (change)="applyArtifact.set($any($event.target).value)"
+                        >
+                          <option value="" [selected]="applyArtifact() === ''">
+                            None: only track what runs there
+                          </option>
+                          @for (artifact of artifacts(); track artifact.id) {
+                            <option
+                              [value]="artifact.name"
+                              [selected]="applyArtifact() === artifact.name"
+                            >
+                              {{ artifact.name }} · {{ kindLabel(artifact.artifact_kind) }}
+                            </option>
+                          }
+                        </select>
+                        <p id="apply-artifact-hint" class="text-muted-foreground text-[13px]">
+                          The artifact the runtime agent applies, such as the Helm chart. Without
+                          one, Ivaldi records Deployments made by other tools but can't deploy here.
+                        </p>
+                      </div>
+                      <div hlmField>
+                        <label hlmFieldLabel for="apply-values">Values files for this Target</label>
+                        <textarea
+                          id="apply-values"
+                          rows="3"
+                          class="border-input bg-background text-foreground border px-3 py-2 font-mono text-[13px]"
+                          aria-describedby="apply-values-hint"
+                          [disabled]="applyArtifact() === ''"
+                          [value]="valuesFiles()"
+                          (input)="valuesFiles.set($any($event.target).value)"
+                        ></textarea>
+                        <p id="apply-values-hint" class="text-muted-foreground text-[13px]">
+                          One values file in the chart per line, applied in order, such as
+                          values.production.yaml.
+                        </p>
+                      </div>
+                      <div hlmField>
+                        <label hlmFieldLabel for="apply-release">Helm release</label>
+                        <input
+                          id="apply-release"
+                          type="text"
+                          autocomplete="off"
+                          spellcheck="false"
+                          maxlength="53"
+                          class="border-input bg-background text-foreground h-9 border px-3 font-mono text-[13px]"
+                          aria-describedby="apply-release-hint"
+                          [disabled]="applyArtifact() === ''"
+                          [placeholder]="defaultRelease()"
+                          [value]="releaseName()"
+                          (input)="releaseName.set($any($event.target).value)"
+                        />
+                        <p id="apply-release-hint" class="text-muted-foreground text-[13px]">
+                          The release the runtime agent installs or upgrades in
+                          {{ item.namespace || 'the namespace' }}. To take over a release already
+                          running there, give its name. Left empty, it's {{ defaultRelease() }}.
+                        </p>
+                      </div>
+                      @if (leftBehind(); as old) {
+                        <div hlmAlert class="md:col-span-2" role="status">
+                          <p hlmAlertTitle>{{ old.name }} stays in the namespace</p>
+                          <p hlmAlertDescription>
+                            What runs on this Target now was deployed as Helm release
+                            {{ old.name }}. The next Deployment installs
+                            {{ effectiveRelease() }} beside it, and {{ old.name }} keeps running
+                            until someone removes it with
+                            <code class="font-mono"
+                              >helm uninstall {{ old.name }} -n {{ old.namespace }}</code
+                            >.
+                          </p>
+                        </div>
+                      }
+                      @if (configurationStatus.error(); as message) {
+                        <p class="text-destructive-text text-sm md:col-span-2" role="alert">
+                          {{ message }}
+                        </p>
+                      }
+                      <div class="flex flex-wrap gap-2 md:col-span-2">
+                        <button hlmBtn type="submit" [disabled]="configurationStatus.saving()">
+                          @if (configurationStatus.saving()) {
+                            <hlm-spinner aria-hidden="true" /> Saving…
+                          } @else {
+                            Save
+                          }
+                        </button>
+                        <button
+                          hlmBtn
+                          variant="outline"
+                          type="button"
+                          (click)="configuring.set(null)"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  }
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="text-foreground text-sm">Not placed on any Target yet.</p>
+          }
+
+          @if (unplacedTargets().length > 0) {
+            <form class="flex flex-wrap items-end gap-3" novalidate (submit)="place($event)">
+              <div hlmField class="min-w-60">
+                <label hlmFieldLabel for="placement-target">Place on a Target</label>
+                <select
+                  id="placement-target"
+                  class="border-input bg-background text-foreground h-9 border px-2"
+                  (change)="targetToPlace.set($any($event.target).value)"
+                >
+                  @for (target of unplacedTargets(); track target.id) {
+                    <option
+                      [value]="target.id"
+                      [selected]="target.id === (targetToPlace() || unplacedTargets()[0].id)"
+                    >
+                      {{ target.label }}
+                    </option>
+                  }
+                </select>
+              </div>
+              <button hlmBtn variant="outline" type="submit" [disabled]="placementStatus.saving()">
+                @if (placementStatus.saving()) {
+                  <hlm-spinner aria-hidden="true" /> Placing…
+                } @else {
+                  Place
+                }
+              </button>
+            </form>
+            @if (placementStatus.error(); as message) {
+              <p class="text-destructive-text text-sm" role="alert">{{ message }}</p>
+            }
+          } @else if (placements().length === 0) {
+            <p class="text-muted-foreground text-sm">
+              There are no Targets to place it on.
+              <a routerLink="/setup/cluster">Record a Target</a>
+            </p>
+          }
+        </section>
+      </div>
+    </div>
   </div>
 }

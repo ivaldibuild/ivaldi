@@ -57,7 +57,12 @@ export const routes: Routes = [
     canActivate: [requireSignIn],
     loadComponent: () => import('./delivery/app-shell').then((m) => m.AppShell),
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'projects' },
+      { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+      {
+        path: 'dashboard',
+        title: 'Dashboard · Ivaldi',
+        loadComponent: () => import('./delivery/pages/dashboard-page').then((m) => m.DashboardPage),
+      },
       {
         path: 'inbox',
         title: 'Inbox · Ivaldi',
@@ -68,12 +73,8 @@ export const routes: Routes = [
         title: 'Approval · Ivaldi',
         loadComponent: () => import('./approvals/approval-page').then((m) => m.ApprovalPage),
       },
-      {
-        path: 'applications',
-        title: 'Applications · Ivaldi',
-        loadComponent: () =>
-          import('./delivery/pages/applications-page').then((m) => m.ApplicationsPage),
-      },
+      // Where the dashboard used to be.
+      { path: 'applications', pathMatch: 'full', redirectTo: 'dashboard' },
       {
         path: 'applications/new',
         title: 'New application · Ivaldi',

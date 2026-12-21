@@ -1,0 +1,139 @@
+<div class="flex flex-col gap-6">
+  <app-page-header
+    heading="Dashboard"
+    [crumbs]="[{ label: context.current()?.display_name ?? 'Workspace' }, { label: 'Dashboard' }]"
+  >
+    <ng-container pageActions>
+      <a hlmBtn size="lg" routerLink="/applications/new">
+        <ng-icon name="lucidePlus" aria-hidden="true" /> New application
+      </a>
+    </ng-container>
+  </app-page-header>
+
+  <p class="text-foreground max-w-205 text-base leading-relaxed">
+    What runs where: the version and Deployment status on each Target an Application is placed on,
+    by Environment. Select a version to open its Deployment.
+  </p>
+
+  @if (failure(); as message) {
+    <div hlmAlert variant="destructive" role="alert">
+      <h2 hlmAlertTitle>Applications didn't load</h2>
+      <p hlmAlertDescription>{{ message }}</p>
+    </div>
+  } @else if (overview.isLoading() && !overview.hasValue()) {
+    <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">
+      <hlm-spinner aria-hidden="true" /> Loading Applications…
+    </p>
+  } @else if (total() === 0) {
+    <section class="border-border flex flex-col items-start gap-3 border p-8">
+      <h2 class="text-heading text-lg font-semibold">No Applications yet</h2>
+      <p class="text-muted-foreground text-sm">
+        An Application is a deployable unit in a Project, such as an API or a web app.
+      </p>
+      <a hlmBtn routerLink="/applications/new">Create the first one</a>
+    </section>
+  } @else {
+    <div class="flex flex-wrap items-end gap-4" role="search" aria-label="Filter Applications">
+      <form class="flex items-end gap-2" (submit)="search($event)">
+        <div class="flex flex-col gap-1.5">
+          <label for="dashboard-search" class="text-muted-foreground text-xs"
+            >Application name or address</label
+          >
+          <input
+            hlmInput
+            id="dashboard-search"
+            name="q"
+            type="search"
+            class="h-9 w-56"
+            [value]="q() ?? ''"
+          />
+        </div>
+        <button hlmBtn variant="outline" type="submit" class="h-9">Search</button>
+      </form>
+
+      <div class="flex flex-col gap-1.5">
+        <label for="dashboard-team" class="text-muted-foreground text-xs">Owning Team</label>
+        <select
+          id="dashboard-team"
+          class="border-input bg-background text-foreground h-9 border px-2 text-sm"
+          (change)="choose('team', $event)"
+        >
+          <option value="" [selected]="!team()">All Teams</option>
+          @for (t of teams(); track t.id) {
+            <option [value]="t.id" [selected]="t.id === team()">{{ t.name }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="flex flex-col gap-1.5">
+        <label for="dashboard-env" class="text-muted-foreground text-xs">Environment</label>
+        <select
+          id="dashboard-env"
+          class="border-input bg-background text-foreground h-9 border px-2 text-sm"
+          (change)="choose('env', $event)"
+        >
+          <option value="" [selected]="!env()">All Environments</option>
+          @for (e of allEnvironments(); track e.id) {
+            <option [value]="e.id" [selected]="e.id === env()">{{ e.display_name }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="flex flex-col gap-1.5">
+        <label for="dashboard-status" class="text-muted-foreground text-xs">Status</label>
+        <select
+          id="dashboard-status"
+          class="border-input bg-background text-foreground h-9 border px-2 text-sm"
+          (change)="choose('status', $event)"
+        >
+          <option value="" [selected]="!status()">All statuses</option>
+          @for (f of statusFilters; track f.value) {
+            <option [value]="f.value" [selected]="f.value === status()">{{ f.label }}</option>
+          }
+        </select>
+      </div>
+
+      <label class="flex h-9 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          class="accent-primary size-4"
+          [checked]="deployedOnly()"
+          (change)="toggleDeployedOnly($event)"
+        />
+        Deployed only
+      </label>
+
+      @if (filtered()) {
+        <button hlmBtn variant="ghost" type="button" class="h-9" (click)="clearFilters()">
+          Clear filters
+        </button>
+      }
+    </div>
+
+    <p class="text-muted-foreground text-sm" role="status">
+      <span class="text-foreground font-semibold"
+        >{{ shownCount() }} of {{ total() }} applications</span
+      >
+      · {{ summary().healthy }} healthy
+      @if (summary().failing > 0) {
+        · <span class="text-destructive-text">{{ summary().failing }} failed or degraded</span>
+      }
+      · {{ summary().none }} with no Deployment recorded in Ivaldi
+    </p>
+
+    @if (groups().length === 0) {
+      <p class="text-muted-foreground border-border border border-dashed p-6 text-sm">
+        No Application matches.
+        @if (deployedOnly()) {
+          Turn off “Deployed only” to see the ones with nothing deployed.
+        }
+      </p>
+    } @else {
+      <app-application-grid
+        caption="Each Project's Applications, and the Targets each is placed on by Environment"
+        [environments]="environments()"
+        [groups]="groups()"
+      />
+    }
+  }
+</div>

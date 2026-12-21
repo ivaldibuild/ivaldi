@@ -18,7 +18,7 @@ import { PermissionsApi } from '../../api/permissions-api';
 import { RequestStatus } from '../../shared/request-status';
 import { DeliveryApi } from '../delivery-api';
 import { ChannelForm, maxChannelRules } from './channel-form';
-import { describeRule } from './channel-rules';
+import { channelOverlap, describeRule } from './channel-rules';
 import { RuleForm } from './rule-form';
 
 /**
@@ -119,17 +119,7 @@ export class ChannelList {
    * A warning when a Release created without naming a Channel may meet several Channels' rules,
    * which the control plane refuses: a Channel without rules admits every Release.
    */
-  protected readonly overlap = computed(() => {
-    const active = this.channels().filter((c) => !c.archived_at);
-    const open = active.filter((c) => c.rules.length === 0);
-    if (active.length < 2 || open.length === 0) {
-      return null;
-    }
-    if (open.length > 1) {
-      return `${open.map((c) => c.display_name).join(' and ')} have no rules, so every Release meets both. Each Release must name its Channel when it is created.`;
-    }
-    return `${open[0].display_name} has no rules, so it admits every Release. A Release that also meets another Channel's rules must name its Channel when it is created.`;
-  });
+  protected readonly overlap = computed(() => channelOverlap(this.channels())?.message ?? null);
 
   constructor() {
     effect(() => {

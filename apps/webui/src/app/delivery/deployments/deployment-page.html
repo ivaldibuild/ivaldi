@@ -238,7 +238,7 @@
             class="border-border flex flex-wrap justify-between gap-2 border-b px-4 py-3 text-sm"
           >
             <dt class="text-muted-foreground">Target</dt>
-            <dd class="text-heading text-right">
+            <dd class="text-heading min-w-0 text-right break-words">
               {{ targetName() }}
               @if (clusterId(); as cluster) {
                 <a class="block text-[13px] font-normal" [routerLink]="['/clusters', cluster]"
@@ -252,7 +252,7 @@
               class="border-border flex flex-wrap justify-between gap-2 border-b px-4 py-3 text-sm last:border-b-0"
             >
               <dt class="text-muted-foreground">{{ fact.label }}</dt>
-              <dd class="text-foreground text-right">{{ fact.value }}</dd>
+              <dd class="text-foreground min-w-0 text-right break-words">{{ fact.value }}</dd>
             </div>
           }
         </dl>

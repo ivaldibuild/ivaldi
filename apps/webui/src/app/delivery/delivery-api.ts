@@ -338,7 +338,14 @@ export class DeliveryApi {
   /** A page of an Application's Releases, newest first. */
   releases(
     applicationId: string,
-    options: { status?: ReleaseStatus; cursor?: string | null; limit?: number } = {},
+    options: {
+      status?: ReleaseStatus;
+      channelId?: string;
+      /** Keeps the Releases whose version contains this, ignoring case. */
+      version?: string;
+      cursor?: string | null;
+      limit?: number;
+    } = {},
   ): Promise<CursorPage<Release>> {
     const query = new URLSearchParams({
       limit: String(options.limit ?? 20),
@@ -347,6 +354,12 @@ export class DeliveryApi {
     });
     if (options.status) {
       query.set('status', options.status);
+    }
+    if (options.channelId) {
+      query.set('channel_id', options.channelId);
+    }
+    if (options.version) {
+      query.set('version', options.version);
     }
     if (options.cursor) {
       query.set('next_cursor', options.cursor);

@@ -71,14 +71,31 @@ describe('AppShell', () => {
     [...el.querySelectorAll('nav[aria-label="Primary"] a')]
       .map((a) => a.textContent?.trim())
       .filter((label) =>
-        ['Projects', 'Environments', 'Lifecycles', 'Applications', 'People & access'].includes(
-          label!,
-        ),
+        [
+          'Dashboard',
+          'Projects',
+          'Environments',
+          'Lifecycles',
+          'Applications',
+          'People & access',
+        ].includes(label!),
       );
 
-  it('reaches Applications through Projects rather than a menu of their own', async () => {
+  it('leads with the Dashboard and reaches Applications through Projects', async () => {
     const el = await renderAt('/projects');
-    expect(delivery(el)).toEqual(['Projects', 'Environments', 'Lifecycles']);
+    expect(delivery(el)).toEqual(['Dashboard', 'Projects', 'Environments', 'Lifecycles']);
+  });
+
+  it('groups the menu into Delivery, Infrastructure, Policies and Organisation', async () => {
+    const el = await renderAt('/projects');
+    const groups = [
+      ...el.querySelectorAll<HTMLButtonElement>('button[data-sidebar="group-label"]'),
+    ].map((b) => b.textContent?.trim());
+    expect(groups).toEqual(['Delivery', 'Infrastructure', 'Policies', 'Organisation']);
+    const settings = [...el.querySelectorAll('nav[aria-label="Primary"] a')].find(
+      (a) => a.textContent?.trim() === 'Settings',
+    );
+    expect(settings?.getAttribute('href')).toBe('/settings');
   });
 
   it("marks Projects as current on an Application's and a Release's pages", async () => {
@@ -111,7 +128,7 @@ describe('AppShell', () => {
     expect(links[0].getAttribute('aria-current')).toBeNull();
   });
 
-  it('keeps Organisation settings out of the sidebar', async () => {
+  it("keeps Organisation settings' own pages out of the sidebar", async () => {
     const el = await renderAt('/projects');
     expect(delivery(el)).not.toContain('People & access');
   });

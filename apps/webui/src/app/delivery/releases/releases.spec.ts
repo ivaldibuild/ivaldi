@@ -206,12 +206,37 @@ describe('releases', () => {
   });
 
   describe('creating a Release', () => {
-    async function renderForm() {
+    // Hotfix admits only hotfix branches, so a Release can be left to find its Channel.
+    const hotfixRule = {
+      id: 'chr_1',
+      kind: 'git_ref',
+      artifact_id: null,
+      config: { patterns: ['refs/heads/hotfix/**'] },
+    };
+    const lifecycles = [
+      {
+        id: 'lc_std',
+        display_name: 'Standard',
+        phases: [
+          { id: 'ph_1', name: 'Staging', position: 0, environment_ids: [] },
+          { id: 'ph_2', name: 'Production', position: 1, environment_ids: [] },
+        ],
+      },
+    ];
+
+    async function renderForm(
+      formChannels: unknown[] = [
+        { ...channels[0], lifecycle_id: 'lc_std' },
+        { ...channels[1], rules: [hotfixRule] },
+      ],
+    ) {
       const { fixture, el } = render(NewReleasePage, { id: 'app_1' });
       await settle(fixture);
       http.expectOne(`${v1}/applications/app_1`).flush(ok(application));
-      http.expectOne(`${v1}/applications/app_1/channels`).flush(ok(channels));
+      http.expectOne(`${v1}/applications/app_1/channels`).flush(ok(formChannels));
       http.expectOne(`${v1}/applications/app_1/artifacts`).flush(ok(artifacts));
+      await settle(fixture);
+      http.expectOne(`${v1}/workspaces/wsp_1/lifecycles`).flush(page(lifecycles));
       await settle(fixture);
       return { fixture, el };
     }
@@ -230,6 +255,11 @@ describe('releases', () => {
         l.textContent?.replace(/\s+/g, ' ').trim(),
       );
       expect(labels).toEqual(['api · required', 'migrate · optional']);
+      expect(
+        el.querySelector('#release-channel option')?.textContent?.trim(),
+        'a Release can be left to find its Channel',
+      ).toBe('The one whose rules it meets');
+      expect(button(el, 'Create and publish')).toBeDefined();
       type(el, '#release-version', '1.4.0');
       type(el, '#release-digest-0', digest);
       el.querySelector('#release-form')!.dispatchEvent(new Event('submit'));
@@ -257,6 +287,36 @@ describe('releases', () => {
       expect(el.textContent).toContain('Give the digest of the Build to release.');
       expect(el.textContent).toContain('Use sha256: followed by 64 hexadecimal characters.');
       http.expectNone(`${v1}/applications/app_1/releases`);
+    });
+
+    it('asks for the Channel when every Release meets several, and shows its Lifecycle', async () => {
+      const { fixture, el } = await renderForm([
+        { ...channels[0], lifecycle_id: 'lc_std' },
+        channels[1],
+      ]);
+
+      expect(el.querySelector('form [role="note"]')?.textContent).toContain(
+        'Mainline and Hotfix have no rules, so every Release meets both.',
+      );
+      const select = el.querySelector<HTMLSelectElement>('#release-channel')!;
+      expect(select.options[0].textContent?.trim()).toBe('Choose a Channel');
+      expect(select.options[0].disabled).toBe(true);
+      type(el, '#release-version', '1.4.0');
+      type(el, '#release-digest-0', digest);
+      el.querySelector('#release-form')!.dispatchEvent(new Event('submit'));
+      await settle(fixture);
+      expect(el.textContent).toContain('Choose the Channel this Release joins.');
+      http.expectNone(`${v1}/applications/app_1/releases`);
+
+      select.value = 'ch_main';
+      select.dispatchEvent(new Event('input'));
+      select.dispatchEvent(new Event('change'));
+      await settle(fixture);
+      expect(el.textContent).toContain('Deploys through Standard: Staging → Production.');
+      const publish = el.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+      publish.click();
+      await settle(fixture);
+      expect(button(el, 'Save draft')).toBeDefined();
     });
   });
 

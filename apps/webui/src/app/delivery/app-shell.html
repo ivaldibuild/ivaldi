@@ -42,7 +42,7 @@
     </div>
 
     <nav hlmSidebarContent aria-label="Primary">
-      @for (group of groups; track group.label) {
+      @for (group of groups(); track group.label) {
         <div
           hlmSidebarGroup
           hlmCollapsible
@@ -78,7 +78,15 @@
                     >
                       <ng-icon [name]="item.icon" aria-hidden="true" />
                       <span>{{ item.label }}</span>
+                      @if (item.count) {
+                        <span class="sr-only">, {{ item.count }} unread</span>
+                      }
                     </a>
+                    @if (item.count) {
+                      <div hlmSidebarMenuBadge aria-hidden="true">
+                        {{ item.count > 99 ? '99+' : item.count }}
+                      </div>
+                    }
                     @if (item.path === '/projects' && projects().length > 0) {
                       <ul hlmSidebarMenuSub aria-label="Projects in this Workspace">
                         @for (project of projects(); track project.id) {

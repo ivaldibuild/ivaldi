@@ -222,6 +222,8 @@ Execution never gets a ClusterRoleBinding, so the runtime agent can change only 
 
 The runtime agent reports in each heartbeat which of its Targets' namespaces it can observe and execute in, found with one `SelfSubjectRulesReview` per namespace at each Target refresh (a `SelfSubjectAccessReview` confirms any denial when the rules review is incomplete), so the control plane and the web app know before anyone requests a Deployment. Observing needs `get`, `list`, and `watch` on the observed kinds; executing is judged by a sample of what applying a chart needs, `get`, `list`, `create`, `update`, `patch`, and `delete` on Deployments, Services, ConfigMaps, and Secrets (where Helm keeps its release history), which `edit` and `admin` both grant. A capability that is false carries the first permission missing as its reason, such as `RBAC denies create on deployments.apps`.
 
+The sample cannot cover custom resources, since which ones a chart creates is known only once it is rendered. So before Helm applies anything, the post-renderer, which already maps each rendered object to its resource to refuse cluster-scoped ones, checks the same verbs on every resource the chart creates, custom or built-in, with one `SelfSubjectRulesReview` of the Target's namespace (and a `SelfSubjectAccessReview` per denial when it is incomplete). If any is denied, the apply fails without changing the cluster, its reason naming each denied resource with the first verb missing and the chart values that grant it, such as `RBAC denies the agent get on middlewares.traefik.io in namespace staging`.
+
 ## Configuration
 
 Flags, with environment variables of the same name prefixed `IVALDI_`, and chart values that set them:

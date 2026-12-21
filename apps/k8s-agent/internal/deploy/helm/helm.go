@@ -29,6 +29,7 @@ import (
 	"k8s.io/client-go/rest"
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/deploy"
+	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/rbac"
 )
 
 // Name is the deployer's name in assignments and heartbeats.
@@ -96,7 +97,7 @@ func New(cfg Config) (deploy.Deployer, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &deployer{cfg: cfg, mapper: mapper, now: time.Now, chartTransport: transport}
+	d := &deployer{cfg: cfg, mapper: mapper, rbac: rbac.NewReviewer(cfg.Kube), now: time.Now, chartTransport: transport}
 	d.configure = func(namespace string, restConfig *rest.Config, log *slog.Logger) (*action.Configuration, error) {
 		c := action.NewConfiguration(action.ConfigurationSetLogger(log.Handler()))
 		if err := c.Init(newRESTGetter(restConfig, disc, mapper, namespace), namespace, "secret"); err != nil {
@@ -111,7 +112,9 @@ func New(cfg Config) (deploy.Deployer, error) {
 type deployer struct {
 	cfg    Config
 	mapper meta.RESTMapper
-	now    func() time.Time
+	// rbac checks the agent may apply what a chart renders; nil skips it.
+	rbac rbac.Reviewer
+	now  func() time.Time
 	// configure builds the Helm configuration for one apply, whose
 	// Kubernetes requests go through restConfig and whose output goes to log.
 	configure func(namespace string, restConfig *rest.Config, log *slog.Logger) (*action.Configuration, error)
@@ -211,8 +214,9 @@ func (d *deployer) Apply(ctx context.Context, a deploy.Assignment, progress depl
 	}
 	progress(deploy.StepApplying, message)
 	renderer := &postRenderer{
+		ctx:           ctx,
 		applicationID: a.ApplicationID, deploymentID: a.DeploymentID, releaseID: a.ReleaseID,
-		namespace: a.Namespace, mapper: d.mapper,
+		namespace: a.Namespace, mapper: d.mapper, rbac: d.rbac,
 	}
 	labels := map[string]string{releaseLabel: a.DeploymentID}
 	var applied release.Releaser

@@ -20,6 +20,7 @@ import { formatDayAndTime } from '../../shared/dates';
 import { RequestStatus } from '../../shared/request-status';
 import { DeliveryApi } from '../delivery-api';
 import { PageHeader } from '../page-header';
+import { DeploymentLogPanel } from './deployment-log';
 import { ProjectsApi } from '../projects-api';
 import {
   cancellable,
@@ -34,7 +35,7 @@ export const refreshMs = 5000;
 
 /**
  * One Deployment: the Release and Target, its status and timeline as the runtime agent reports
- * it, and cancelling it before it starts applying. While it is still moving the page looks again
+ * it, the log it kept while applying, and cancelling it before it starts applying. While it is still moving the page looks again
  * every few seconds.
  */
 @Component({
@@ -44,6 +45,7 @@ export const refreshMs = 5000;
     RouterLink,
     PageHeader,
     DeploymentStatusBadge,
+    DeploymentLogPanel,
     HlmAlertImports,
     HlmButtonImports,
     HlmSpinnerImports,

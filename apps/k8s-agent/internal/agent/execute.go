@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
+	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/applylog"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/deploy"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/report"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/secrets"
@@ -23,6 +24,11 @@ const applyTimeout = 10 * time.Minute
 // finalReportTimeout bounds the report that ends an apply, which is sent even
 // while the agent is stopping.
 const finalReportTimeout = 30 * time.Second
+
+// logCloseTimeout bounds sending what is left of an apply's log, which is
+// sent before the report that ends the apply, so a finished Deployment's log
+// is whole.
+const logCloseTimeout = 10 * time.Second
 
 // executor applies the Deployments assigned to the agent: each one in
 // applying, once, at most max at a time.
@@ -188,9 +194,21 @@ func (e *executor) wait() { e.wg.Wait() }
 // mid-apply, because the agent lost its Lease or is stopping, it reports
 // nothing: the next agent finds the Deployment still applying and resumes.
 func (e *executor) apply(ctx context.Context, a deploy.Assignment) {
-	log := e.log.With("deployment_id", a.DeploymentID, "target_id", a.TargetID, "namespace", a.Namespace)
+	// Every line about the apply also goes to the Deployment's log, masked
+	// like any other, from Debug up whatever the agent's own level.
+	base := e.log.With("deployment_id", a.DeploymentID, "target_id", a.TargetID, "namespace", a.Namespace)
+	shipper := applylog.New(e.cp, a.DeploymentID, base)
+	log := slog.New(applylog.Tee(base.Handler(), secrets.NewMaskingHandler(shipper.Handler(), e.masker)))
 	applyCtx, cancel := context.WithTimeout(ctx, e.timeout)
 	defer cancel()
+	shipper.Start(applyCtx)
+	closeLog := sync.OnceFunc(func() {
+		c, done := context.WithTimeout(context.WithoutCancel(ctx), logCloseTimeout)
+		defer done()
+		shipper.Close(c)
+	})
+	defer closeLog()
+	applyCtx = deploy.WithLogger(applyCtx, log)
 	progress := func(step deploy.Step, message string) {
 		message = e.masker.Mask(message)
 		log.Info(message, "step", step)
@@ -232,6 +250,7 @@ func (e *executor) apply(ctx context.Context, a deploy.Assignment) {
 			failure = &deploy.Failure{Reason: "the apply did not finish within " + e.timeout.String(), Err: err}
 		}
 		log.Error("the apply failed", "reason", failure.Error())
+		closeLog()
 		detail := map[string]any{"reason": e.masker.Mask(failure.Error())}
 		for k, v := range failure.Detail {
 			detail[k] = e.masker.MaskAny(v)
@@ -242,6 +261,7 @@ func (e *executor) apply(ctx context.Context, a deploy.Assignment) {
 		return
 	}
 	log.Info("applied", "skipped", applied.Skipped, "ref", applied.Ref)
+	closeLog()
 	detail := map[string]any{"external_ref": applied.Ref, "already_applied": applied.Skipped}
 	if a.IsRollback() {
 		detail["restores"] = a.Restores

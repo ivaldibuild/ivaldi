@@ -82,6 +82,7 @@ type services struct {
 	applications    delivery.ApplicationService
 	releases        delivery.ReleaseService
 	deployments     delivery.DeploymentService
+	deploymentLogs  delivery.DeploymentLogService
 	variables       delivery.VariableService
 	secretStores    credentials.SecretStoreService
 	secretGrants    storegrants.Service
@@ -124,6 +125,7 @@ func (s services) routes(describe bool) []api.Routes {
 		applications.NewApplicationController(s.applications),
 		releases.NewReleaseController(s.releases),
 		deployments.NewController(s.deployments),
+		deployments.NewLogController(s.deploymentLogs),
 		variables.NewVariableController(s.variables),
 		secretstores.NewSecretStoreController(s.secretStores),
 		storegrants.NewController(s.secretGrants),

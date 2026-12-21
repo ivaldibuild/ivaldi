@@ -166,5 +166,11 @@
         </dl>
       </section>
     </div>
+
+    <app-deployment-log
+      [deploymentId]="deployment()!.id"
+      [status]="deployment()!.status"
+      [observed]="deployment()!.source === 'observed'"
+    />
   </div>
 }

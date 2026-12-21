@@ -323,6 +323,11 @@ func (a *app) wireDelivery(runners config.Runners, logger logging.Logger) error 
 	if err != nil {
 		return err
 	}
+	deploymentLogs, err := deployments.NewLogService(append(deploymentOpts,
+		deployments.WithDeploymentLogs(deliverypg.NewDeploymentLogRepository(a.db)))...)
+	if err != nil {
+		return err
+	}
 
 	runtimeAgentSvc, err := runtimeagentapi.NewService(
 		runtimeagentapi.WithClusters(clusterRepo),
@@ -347,6 +352,7 @@ func (a *app) wireDelivery(runners config.Runners, logger logging.Logger) error 
 	a.services.runtimeAgent = runtimeAgentSvc
 	a.services.applications, a.services.releases = apps, rels
 	a.services.deployments = deps
+	a.services.deploymentLogs = deploymentLogs
 
 	// Grants are credentials': it reads the Deployment's assignment from
 	// delivery, which never imports it.

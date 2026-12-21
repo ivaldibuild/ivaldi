@@ -16,6 +16,7 @@ output-options:
     - runtime-agent-observation
     - runtime-agent-secret-grants
     - report-deployment
+    - append-deployment-log
     - redeem-cluster-enrolment
     - renew-workload-credential
 compatibility:

@@ -17,6 +17,30 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AppendDeploymentLogLineLevel.
+const (
+	AppendDeploymentLogLineLevelDebug AppendDeploymentLogLineLevel = "debug"
+	AppendDeploymentLogLineLevelError AppendDeploymentLogLineLevel = "error"
+	AppendDeploymentLogLineLevelInfo  AppendDeploymentLogLineLevel = "info"
+	AppendDeploymentLogLineLevelWarn  AppendDeploymentLogLineLevel = "warn"
+)
+
+// Valid indicates whether the value is a known member of the AppendDeploymentLogLineLevel enum.
+func (e AppendDeploymentLogLineLevel) Valid() bool {
+	switch e {
+	case AppendDeploymentLogLineLevelDebug:
+		return true
+	case AppendDeploymentLogLineLevelError:
+		return true
+	case AppendDeploymentLogLineLevelInfo:
+		return true
+	case AppendDeploymentLogLineLevelWarn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApplicationViewCurrentDeploymentStatus.
 const (
 	ApplicationViewCurrentDeploymentStatusApplying         ApplicationViewCurrentDeploymentStatus = "applying"
@@ -608,6 +632,41 @@ func (e StoreSettingsKind) Valid() bool {
 // AWSStore defines model for AWSStore.
 type AWSStore struct {
 	Region string `json:"region"`
+}
+
+// AppendDeploymentLogLine defines model for AppendDeploymentLogLine.
+type AppendDeploymentLogLine struct {
+	// Attributes The line's structured fields, as a JSON object
+	Attributes interface{} `json:"attributes,omitempty"`
+
+	// Level How severe the line is
+	Level AppendDeploymentLogLineLevel `json:"level"`
+
+	// LoggedAt When it was logged, by the runtime agent's clock
+	LoggedAt time.Time `json:"logged_at"`
+
+	// Message What was logged, with secret values masked
+	Message string `json:"message"`
+
+	// Sequence The line's number in its attempt; a line sent again is stored once
+	Sequence int64 `json:"sequence"`
+}
+
+// AppendDeploymentLogLineLevel How severe the line is
+type AppendDeploymentLogLineLevel string
+
+// AppendDeploymentLogRequestBody defines model for AppendDeploymentLogRequestBody.
+type AppendDeploymentLogRequestBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/AppendDeploymentLogRequestBody.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// Attempt Names one run of the apply by one runtime agent process; its lines are numbered from zero
+	Attempt string `json:"attempt"`
+
+	// Lines The lines, in order
+	Lines []AppendDeploymentLogLine `json:"lines"`
 }
 
 // ApplicationView defines model for ApplicationView.
@@ -1344,6 +1403,9 @@ type VaultStore struct {
 // ReportDeploymentJSONRequestBody defines body for ReportDeployment for application/json ContentType.
 type ReportDeploymentJSONRequestBody = ReportDeploymentRequestBody
 
+// AppendDeploymentLogJSONRequestBody defines body for AppendDeploymentLog for application/json ContentType.
+type AppendDeploymentLogJSONRequestBody = AppendDeploymentLogRequestBody
+
 // RenewWorkloadCredentialJSONRequestBody defines body for RenewWorkloadCredential for application/json ContentType.
 type RenewWorkloadCredentialJSONRequestBody = RenewRequestBody
 
@@ -1444,6 +1506,20 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/deployments/{deployment_id}/events (the `ReportDeployment` operationId).
 	ReportDeployment(ctx context.Context, deploymentId string, body ReportDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AppendDeploymentLogWithBody Append lines to a Deployment's log as its Target's runtime agent
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/deployments/{deployment_id}/log (the `AppendDeploymentLog` operationId).
+	AppendDeploymentLogWithBody(ctx context.Context, deploymentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AppendDeploymentLog Append lines to a Deployment's log as its Target's runtime agent
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/deployments/{deployment_id}/log (the `AppendDeploymentLog` operationId).
+	AppendDeploymentLog(ctx context.Context, deploymentId string, body AppendDeploymentLogJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// RuntimeAgentAssignments List the in-flight Deployments on the caller's Cluster's Targets
 	//
 	// Corresponds with GET /v1/runtime-agent/assignments (the `RuntimeAgentAssignments` operationId).
@@ -1542,6 +1618,40 @@ func (c *Client) ReportDeploymentWithBody(ctx context.Context, deploymentId stri
 // Corresponds with POST /v1/deployments/{deployment_id}/events (the `ReportDeployment` operationId).
 func (c *Client) ReportDeployment(ctx context.Context, deploymentId string, body ReportDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReportDeploymentRequest(c.Server, deploymentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AppendDeploymentLogWithBody Append lines to a Deployment's log as its Target's runtime agent
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/deployments/{deployment_id}/log (the `AppendDeploymentLog` operationId).
+func (c *Client) AppendDeploymentLogWithBody(ctx context.Context, deploymentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAppendDeploymentLogRequestWithBody(c.Server, deploymentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AppendDeploymentLog Append lines to a Deployment's log as its Target's runtime agent
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/deployments/{deployment_id}/log (the `AppendDeploymentLog` operationId).
+func (c *Client) AppendDeploymentLog(ctx context.Context, deploymentId string, body AppendDeploymentLogJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAppendDeploymentLogRequest(c.Server, deploymentId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1763,6 +1873,53 @@ func NewReportDeploymentRequestWithBody(server string, deploymentId string, cont
 	}
 
 	operationPath := fmt.Sprintf("/v1/deployments/%s/events", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAppendDeploymentLogRequest calls the generic AppendDeploymentLog builder with application/json body
+func NewAppendDeploymentLogRequest(server string, deploymentId string, body AppendDeploymentLogJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAppendDeploymentLogRequestWithBody(server, deploymentId, "application/json", bodyReader)
+}
+
+// NewAppendDeploymentLogRequestWithBody constructs an http.Request for the AppendDeploymentLog method, with any body, and a specified content type
+func NewAppendDeploymentLogRequestWithBody(server string, deploymentId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "deployment_id", deploymentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/deployments/%s/log", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -2088,6 +2245,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/deployments/{deployment_id}/events (the `ReportDeployment` operationId).
 	ReportDeploymentWithResponse(ctx context.Context, deploymentId string, body ReportDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportDeploymentResponse, error)
 
+	// AppendDeploymentLogWithBodyWithResponse Append lines to a Deployment's log as its Target's runtime agent
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/deployments/{deployment_id}/log (the `AppendDeploymentLog` operationId).
+	AppendDeploymentLogWithBodyWithResponse(ctx context.Context, deploymentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AppendDeploymentLogResponse, error)
+
+	// AppendDeploymentLogWithResponse Append lines to a Deployment's log as its Target's runtime agent
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/deployments/{deployment_id}/log (the `AppendDeploymentLog` operationId).
+	AppendDeploymentLogWithResponse(ctx context.Context, deploymentId string, body AppendDeploymentLogJSONRequestBody, reqEditors ...RequestEditorFn) (*AppendDeploymentLogResponse, error)
+
 	// RuntimeAgentAssignmentsWithResponse List the in-flight Deployments on the caller's Cluster's Targets
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -2210,6 +2381,47 @@ func (r ReportDeploymentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReportDeploymentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AppendDeploymentLogResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AppendDeploymentLogResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AppendDeploymentLogResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AppendDeploymentLogResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AppendDeploymentLogResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AppendDeploymentLogResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -2571,6 +2783,32 @@ func (c *ClientWithResponses) ReportDeploymentWithResponse(ctx context.Context, 
 	return ParseReportDeploymentResponse(rsp)
 }
 
+// AppendDeploymentLogWithBodyWithResponse Append lines to a Deployment's log as its Target's runtime agent
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/deployments/{deployment_id}/log (the `AppendDeploymentLog` operationId).
+func (c *ClientWithResponses) AppendDeploymentLogWithBodyWithResponse(ctx context.Context, deploymentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AppendDeploymentLogResponse, error) {
+	rsp, err := c.AppendDeploymentLogWithBody(ctx, deploymentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAppendDeploymentLogResponse(rsp)
+}
+
+// AppendDeploymentLogWithResponse Append lines to a Deployment's log as its Target's runtime agent
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/deployments/{deployment_id}/log (the `AppendDeploymentLog` operationId).
+func (c *ClientWithResponses) AppendDeploymentLogWithResponse(ctx context.Context, deploymentId string, body AppendDeploymentLogJSONRequestBody, reqEditors ...RequestEditorFn) (*AppendDeploymentLogResponse, error) {
+	rsp, err := c.AppendDeploymentLog(ctx, deploymentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAppendDeploymentLogResponse(rsp)
+}
+
 // RuntimeAgentAssignmentsWithResponse List the in-flight Deployments on the caller's Cluster's Targets
 //
 // Returns a wrapper object for the known response body format(s).
@@ -2736,6 +2974,35 @@ func ParseReportDeploymentResponse(rsp *http.Response) (*ReportDeploymentRespons
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAppendDeploymentLogResponse parses an HTTP response from a AppendDeploymentLogWithResponse call
+func ParseAppendDeploymentLogResponse(rsp *http.Response) (*AppendDeploymentLogResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AppendDeploymentLogResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorModel

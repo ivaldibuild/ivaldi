@@ -95,6 +95,10 @@ func (f *fakeControlPlane) ReportDeployment(context.Context, string, apiclient.R
 	return nil
 }
 
+func (f *fakeControlPlane) AppendDeploymentLog(context.Context, string, apiclient.AppendDeploymentLogRequestBody) error {
+	return nil
+}
+
 func (f *fakeControlPlane) SecretGrants(context.Context, string) ([]apiclient.GrantView, error) {
 	return nil, nil
 }

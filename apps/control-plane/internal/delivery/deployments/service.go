@@ -38,6 +38,7 @@ type ServiceOption func(*options)
 
 type options struct {
 	deployments  delivery.DeploymentRepository
+	logs         delivery.DeploymentLogRepository
 	releases     Releases
 	builds       Builds
 	applications Applications
@@ -64,6 +65,12 @@ type options struct {
 
 func WithDeploymentRepo(r delivery.DeploymentRepository) ServiceOption {
 	return func(o *options) { o.deployments = r }
+}
+
+// WithDeploymentLogs stores the log runtime agents send while they apply.
+// Only NewLogService needs it.
+func WithDeploymentLogs(r delivery.DeploymentLogRepository) ServiceOption {
+	return func(o *options) { o.logs = r }
 }
 func WithReleaseRepo(r Releases) ServiceOption {
 	return func(o *options) { o.releases = r }

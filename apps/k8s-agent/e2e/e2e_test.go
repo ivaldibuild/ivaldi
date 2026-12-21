@@ -293,6 +293,21 @@ func TestDeployAndRollBack(t *testing.T) {
 		assert.Equal(t, "secret", recorded["Api.Token"]["delivered_as"])
 		assert.NotContains(t, fmt.Sprint(got), apiToken, "the control plane never holds the value")
 
+		// The runtime agent sent the log of the apply before reporting it
+		// applied: its own steps and Helm's, and never a secret's value.
+		applyLog := cp.call(http.MethodGet, "/v1/deployments/"+deployment+"/log?limit=1000", nil)
+		lines, _ := applyLog["lines"].([]any)
+		require.NotEmpty(t, lines, "deployment %s has a log", deployment)
+		var messages []string
+		levels := map[string]bool{}
+		for _, l := range lines {
+			messages = append(messages, l.(obj)["message"].(string))
+			levels[l.(obj)["level"].(string)] = true
+		}
+		assert.Contains(t, strings.Join(messages, "\n"), "pulling chart", "the runtime agent's own steps")
+		assert.True(t, levels["debug"], "Helm's own output, which it logs at debug: %v", messages)
+		assert.NotContains(t, fmt.Sprint(applyLog), apiToken, "the log never holds a secret's value")
+
 		if d := s.doppler; d != nil {
 			// The agent read the Doppler secret with the token minted for
 			// this Deployment, and the control plane revoked that token once

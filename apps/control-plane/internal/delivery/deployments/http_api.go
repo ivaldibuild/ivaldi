@@ -46,11 +46,15 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 		"Report a Deployment's progress or health as its Target's runtime agent", 0, c.ReportDeployment)
 }
 
-func register[I, O any](h huma.API, id, method, path, summary string, status int, handler func(context.Context, *I) (*O, error)) {
-	huma.Register(h, huma.Operation{
+func register[I, O any](h huma.API, id, method, path, summary string, status int, handler func(context.Context, *I) (*O, error), opts ...func(*huma.Operation)) {
+	op := huma.Operation{
 		OperationID: id, Method: method, Path: path, Summary: summary,
 		Tags: []string{"deployments"}, DefaultStatus: status, Security: bearer,
-	}, handler)
+	}
+	for _, opt := range opts {
+		opt(&op)
+	}
+	huma.Register(h, op, handler)
 }
 
 type RequestDeploymentsRequest struct {

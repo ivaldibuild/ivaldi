@@ -1077,6 +1077,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/deployments/{deployment_id}/log': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the log the runtime agent kept while applying a Deployment */
+    get: operations['get-deployment-log'];
+    put?: never;
+    /** Append lines to a Deployment's log as its Target's runtime agent */
+    post: operations['append-deployment-log'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/environments/{environment_id}': {
     parameters: {
       query?: never;
@@ -2878,6 +2896,39 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
     };
+    AppendDeploymentLogLine: {
+      /** @description The line's structured fields, as a JSON object */
+      attributes?: unknown;
+      /**
+       * @description How severe the line is
+       * @enum {string}
+       */
+      level: 'debug' | 'info' | 'warn' | 'error';
+      /**
+       * Format: date-time
+       * @description When it was logged, by the runtime agent's clock
+       */
+      logged_at: string;
+      /** @description What was logged, with secret values masked */
+      message: string;
+      /**
+       * Format: int64
+       * @description The line's number in its attempt; a line sent again is stored once
+       */
+      sequence: number;
+    };
+    AppendDeploymentLogRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/AppendDeploymentLogRequestBody.json
+       */
+      readonly $schema?: string;
+      /** @description Names one run of the apply by one runtime agent process; its lines are numbered from zero */
+      attempt: string;
+      /** @description The lines, in order */
+      lines: components['schemas']['AppendDeploymentLogLine'][];
+    };
     ApplicationSetupArtifactRequest: {
       /**
        * @description What kind of artifact it is
@@ -3817,6 +3868,28 @@ export interface components {
       report_id: string | null;
       reported_by_principal_id: string | null;
       status: string | null;
+    };
+    DeploymentLog: {
+      lines: components['schemas']['DeploymentLogLine'][];
+      /**
+       * Format: int64
+       * @description Pass as after to read the lines that follow
+       */
+      next: number;
+    };
+    DeploymentLogLine: {
+      attempt: string;
+      attributes?: unknown;
+      deployment_id: string;
+      /** @enum {string} */
+      level: 'debug' | 'info' | 'warn' | 'error';
+      /** Format: date-time */
+      logged_at: string;
+      message: string;
+      /** Format: int64 */
+      position: number;
+      /** Format: int64 */
+      sequence: number;
     };
     DeploymentSnapshot: {
       application_id: string;
@@ -4904,6 +4977,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['DeploymentDetail'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseDeploymentLog: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseDeploymentLog.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['DeploymentLog'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -9602,6 +9689,77 @@ export interface operations {
         content: {
           'application/json': components['schemas']['ResponseDeploymentDetail'];
         };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'get-deployment-log': {
+    parameters: {
+      query?: {
+        /** @description Only lines after this position: the next of a previous read. Zero reads from the start */
+        after?: number;
+        /** @description Most lines to return; 500 by default */
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        /** @description The Deployment */
+        deployment_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseDeploymentLog'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'append-deployment-log': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Deployment */
+        deployment_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AppendDeploymentLogRequestBody'];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Error */
       default: {

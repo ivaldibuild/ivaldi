@@ -4,7 +4,7 @@
     [crumbs]="[{ label: context.current()?.display_name ?? 'Workspace' }, { label: 'Projects' }]"
   >
     <ng-container pageActions>
-      <a hlmBtn size="lg" variant="outline" routerLink="/applications">
+      <a hlmBtn size="lg" variant="outline" routerLink="/dashboard">
         <ng-icon name="lucideLayoutGrid" aria-hidden="true" /> What's running where
       </a>
       <a hlmBtn size="lg" routerLink="/projects/new">
@@ -21,7 +21,7 @@
   <div class="flex flex-wrap items-end gap-4" role="search" aria-label="Filter Projects">
     <form class="flex items-end gap-2" (submit)="search($event)">
       <div class="flex flex-col gap-1.5">
-        <label for="project-search" class="text-muted-foreground text-xs">Name or slug</label>
+        <label for="project-search" class="text-muted-foreground text-xs">Name or address</label>
         <input
           hlmInput
           id="project-search"

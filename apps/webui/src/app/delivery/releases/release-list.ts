@@ -1,4 +1,13 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  model,
+  signal,
+  untracked,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
@@ -18,7 +27,10 @@ const filters: { value: ReleaseStatus | ''; label: string }[] = [
   { value: 'withdrawn', label: 'Withdrawn' },
 ];
 
-/** An Application's Releases, newest first, with a draft's Publish action. */
+/**
+ * An Application's Releases, newest first, with a draft's Publish action, filtered by status,
+ * Channel and version. The filters are models, so a page can keep them in its address.
+ */
 @Component({
   selector: 'app-release-list',
   imports: [RouterLink, HlmAlertImports, HlmBadgeImports, HlmButtonImports, HlmSpinnerImports],
@@ -32,7 +44,11 @@ export class ReleaseList {
   readonly artifacts = input.required<Artifact[]>();
 
   protected readonly filters = filters;
-  protected readonly status = signal<ReleaseStatus | ''>('');
+  readonly status = model<ReleaseStatus | ''>('');
+  /** A Channel's ID, or '' for every Channel. */
+  readonly channelId = model('');
+  /** Text the version must contain, or '' for any. */
+  readonly version = model('');
   protected readonly releases = signal<Release[]>([]);
   protected readonly total = signal(0);
   protected readonly loaded = signal(false);
@@ -55,6 +71,8 @@ export class ReleaseList {
     effect(() => {
       this.applicationId();
       this.status();
+      this.channelId();
+      this.version();
       untracked(() => void this.load(true));
     });
   }
@@ -75,6 +93,20 @@ export class ReleaseList {
     this.status.set((event.target as HTMLSelectElement).value as ReleaseStatus | '');
   }
 
+  protected filterByChannel(event: Event): void {
+    this.channelId.set((event.target as HTMLSelectElement).value);
+  }
+
+  protected search(event: Event): void {
+    event.preventDefault();
+    const field = (event.target as HTMLFormElement).elements.namedItem('version');
+    this.version.set((field as HTMLInputElement).value.trim());
+  }
+
+  protected readonly filtered = computed(
+    () => !!(this.status() || this.channelId() || this.version()),
+  );
+
   protected async publish(release: Release): Promise<void> {
     this.publishing.set(release.id);
     const done = await this.action.run(() => this.api.publishRelease(release.id));
@@ -94,6 +126,8 @@ export class ReleaseList {
     try {
       const page = await this.api.releases(this.applicationId(), {
         status: this.status() || undefined,
+        channelId: this.channelId() || undefined,
+        version: this.version() || undefined,
         cursor: reset ? null : this.cursor(),
       });
       this.releases.update((current) => (reset ? page.items : [...current, ...page.items]));

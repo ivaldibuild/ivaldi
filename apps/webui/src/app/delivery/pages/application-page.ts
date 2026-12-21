@@ -1,13 +1,14 @@
 import { Component, computed, inject, input, resource, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
+import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { ApiError } from '../../api/api-client';
-import { Placement } from '../../api/models';
+import { Placement, ReleaseStatus } from '../../api/models';
 import { RequestStatus } from '../../shared/request-status';
 import { DeliveryApi } from '../delivery-api';
 import { PageHeader } from '../page-header';
@@ -18,10 +19,17 @@ import { RegistriesApi } from '../registries/registries-api';
 import { ArtifactList } from '../artifacts/artifact-list';
 import { ChannelList } from '../channels/channel-list';
 import { artifactKindLabel } from '../artifacts/artifact-kinds';
+import { ApplicationOverview, OverviewCounts } from './application-overview';
+
+/** The page's tabs, by the value the `tab` query parameter takes. */
+export const applicationTabs = ['overview', 'deployments', 'releases', 'configuration'] as const;
+export type ApplicationTab = (typeof applicationTabs)[number];
 
 /**
- * One Application: its Channels and the Lifecycles they follow, its Releases, the artifacts it's
- * made of, and the Targets it's placed on.
+ * One Application, current state first: what runs in each Environment and its latest Deployments,
+ * then tabs for all its Deployments, its Releases, and its Configuration (Channels, variables,
+ * artifacts, and the Targets it's placed on). The tab and the Release filters live in the
+ * address, so Back and a shared link keep them.
  */
 @Component({
   selector: 'app-application-page',
@@ -34,6 +42,8 @@ import { artifactKindLabel } from '../artifacts/artifact-kinds';
     VariableList,
     ArtifactList,
     ChannelList,
+    ApplicationOverview,
+    HlmTabsImports,
     HlmAlertImports,
     HlmButtonImports,
     HlmFieldImports,
@@ -46,8 +56,52 @@ export class ApplicationPage {
   private readonly api = inject(DeliveryApi);
   private readonly registriesApi = inject(RegistriesApi);
 
+  private readonly router = inject(Router);
+
   /** The `:id` route parameter. */
   readonly id = input.required<string>();
+  // Query parameters.
+  readonly tab = input<string | undefined>();
+  readonly releaseStatus = input<string | undefined>(undefined, { alias: 'release_status' });
+  readonly channel = input<string | undefined>();
+  readonly version = input<string | undefined>();
+
+  protected readonly activeTab = computed<ApplicationTab>(() => {
+    const tab = this.tab();
+    return applicationTabs.includes(tab as ApplicationTab) ? (tab as ApplicationTab) : 'overview';
+  });
+
+  protected readonly counts = signal<OverviewCounts | null>(null);
+
+  protected readonly tabLabels = computed(() => {
+    const counts = this.counts();
+    return {
+      overview: 'Overview',
+      deployments: counts ? `Deployments (${counts.deployments})` : 'Deployments',
+      releases: counts ? `Releases (${counts.releases})` : 'Releases',
+      configuration: 'Configuration',
+    };
+  });
+  protected readonly tabs = applicationTabs;
+
+  /** Puts query parameters in the address without a new history entry; '' removes one. */
+  protected setQuery(params: Record<string, string>): void {
+    void this.router.navigate([], {
+      queryParams: Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v || null])),
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  protected showTab(tab: string): void {
+    if (tab !== this.activeTab()) {
+      this.setQuery({ tab: tab === 'overview' ? '' : tab });
+    }
+  }
+
+  protected releaseStatusFilter = computed(
+    () => (this.releaseStatus() ?? '') as ReleaseStatus | '',
+  );
 
   protected readonly details = resource({
     params: () => this.id(),

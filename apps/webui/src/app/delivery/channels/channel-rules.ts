@@ -1,4 +1,4 @@
-import { Artifact, ChannelRule, ChannelRuleBody, ChannelRuleKind } from '../../api/models';
+import { Artifact, Channel, ChannelRule, ChannelRuleBody, ChannelRuleKind } from '../../api/models';
 
 /**
  * A Channel rule as the rule form edits it. The control plane keeps a version rule as a range
@@ -460,4 +460,40 @@ function orList(items: string[]): string {
     return items[0] ?? '';
   }
   return `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`;
+}
+
+/**
+ * Whether a Release created without naming a Channel can meet several active Channels' rules,
+ * which the control plane refuses: a Channel without rules admits every Release. `every` says no
+ * Release can go without naming its Channel, as when two Channels have no rules; `some` that only
+ * one that also meets another Channel's rules must.
+ */
+export interface ChannelOverlap {
+  reach: 'every' | 'some';
+  /** The active Channels without rules. */
+  open: Channel[];
+  message: string;
+}
+
+/** The overlap among an Application's Channels, or null when every Release can find its own. */
+export function channelOverlap(channels: Channel[]): ChannelOverlap | null {
+  const active = channels.filter((c) => !c.archived_at);
+  const open = active.filter((c) => c.rules.length === 0);
+  if (active.length < 2 || open.length === 0) {
+    return null;
+  }
+  if (open.length > 1) {
+    const names = open.map((c) => c.display_name);
+    const list = `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return {
+      reach: 'every',
+      open,
+      message: `${list} have no rules, so every Release meets ${open.length === 2 ? 'both' : 'all of them'}. Each Release must name its Channel when it is created.`,
+    };
+  }
+  return {
+    reach: 'some',
+    open,
+    message: `${open[0].display_name} has no rules, so it admits every Release. A Release that also meets another Channel's rules must name its Channel when it is created.`,
+  };
 }

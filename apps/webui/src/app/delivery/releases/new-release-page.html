@@ -40,6 +40,11 @@
     </section>
   } @else {
     <form id="release-form" class="flex flex-col gap-6" novalidate (submit)="create($event)">
+      @if (overlap(); as o) {
+        <div hlmAlert role="note">
+          <p hlmAlertDescription>{{ o.message }}</p>
+        </div>
+      }
       <div class="grid gap-5 md:grid-cols-2">
         <div hlmField>
           <label hlmFieldLabel for="release-version">Version</label>
@@ -61,13 +66,30 @@
           <select
             id="release-channel"
             class="border-input bg-background text-foreground h-10 border px-2"
+            aria-describedby="release-channel-hint"
             [formField]="releaseForm.channel_id"
           >
-            <option [value]="anyChannel">The one whose rules it meets</option>
+            @if (mustChoose()) {
+              <option [value]="anyChannel" disabled>Choose a Channel</option>
+            } @else {
+              <option [value]="anyChannel">The one whose rules it meets</option>
+            }
             @for (channel of channels(); track channel.id) {
               <option [value]="channel.id">{{ channel.display_name }}</option>
             }
           </select>
+          <p id="release-channel-hint" class="text-muted-foreground text-[13px]">
+            @if (lifecycle(); as l) {
+              Deploys through {{ l.name }}: {{ l.phases }}.
+            } @else {
+              It deploys through the Lifecycle of the Channel it joins.
+            }
+          </p>
+          @if (releaseForm.channel_id().touched() && releaseForm.channel_id().invalid()) {
+            <hlm-field-error forceShow>{{
+              releaseForm.channel_id().errors()[0].message
+            }}</hlm-field-error>
+          }
         </div>
       </div>
 
@@ -121,7 +143,7 @@
           @if (status.saving()) {
             <hlm-spinner aria-hidden="true" /> Creating…
           } @else {
-            Create Release
+            {{ submitLabel() }}
           }
         </button>
         <a hlmBtn variant="outline" [routerLink]="['/applications', id()]">Cancel</a>

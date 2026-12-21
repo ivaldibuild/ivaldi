@@ -25,6 +25,10 @@
         <span
           >Address <code class="text-foreground">{{ project()!.slug }}</code></span
         >
+        <span class="flex gap-x-4">
+          <a routerLink="." fragment="sources">Sources</a>
+          <a routerLink="." fragment="variables">Variables</a>
+        </span>
       </p>
       <ng-container pageActions>
         <a hlmBtn variant="outline" size="lg" [routerLink]="['/projects', project()!.id, 'edit']">
@@ -80,13 +84,20 @@
       }
     </section>
 
+    <app-project-sources
+      id="sources"
+      class="scroll-mt-6"
+      [projectId]="project()!.id"
+      [archived]="archived()"
+    />
+
     <app-variable-list
+      id="variables"
+      class="scroll-mt-6"
       [projectId]="project()!.id"
       [workspaceId]="project()!.workspace_id"
       [applications]="applicationNames()"
       [archived]="archived()"
     />
-
-    <app-project-sources [projectId]="project()!.id" [archived]="archived()" />
   </div>
 }

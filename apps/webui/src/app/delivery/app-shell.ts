@@ -9,7 +9,9 @@ import {
   lucideChevronsUpDown,
   lucideFolder,
   lucideGitBranch,
+  lucideInbox,
   lucideKeyRound,
+  lucideLayoutDashboard,
   lucidePackage,
   lucideLayers,
   lucideLogOut,
@@ -23,6 +25,7 @@ import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmSidebarImports, HlmSidebarService } from '@spartan-ng/helm/sidebar';
 import { CurrentUser } from '../api/current-user';
+import { NotificationsApi } from '../api/notifications-api';
 import { Project } from '../api/models';
 import { Session } from '../auth/session';
 import { NotificationBell } from '../notifications/notification-bell';
@@ -36,6 +39,8 @@ interface NavItem {
   label: string;
   icon: string;
   within?: string[];
+  /** A count beside the item, such as unread notifications; 0 shows none. */
+  count?: number;
 }
 
 /**
@@ -62,7 +67,9 @@ interface NavItem {
       lucideChevronsUpDown,
       lucideFolder,
       lucideGitBranch,
+      lucideInbox,
       lucideKeyRound,
+      lucideLayoutDashboard,
       lucidePackage,
       lucideShieldCheck,
       lucideLayers,
@@ -93,26 +100,58 @@ export class AppShell {
     { initialValue: this.router.url },
   );
 
-  /** `within`: other pages that sit under the item, such as a Project's Applications. */
-  protected readonly groups: { label: string; items: NavItem[] }[] = [
+  private readonly notifications = inject(NotificationsApi);
+
+  /**
+   * Day-to-day delivery first, then what it runs on, then the rules it follows. The Inbox, with
+   * its unread count, and Organisation settings, for those who manage it, sit with them.
+   * `within`: other pages that sit under the item, such as a Project's Applications.
+   */
+  protected readonly groups = computed<{ label: string; items: NavItem[] }[]>(() => [
     {
       label: 'Delivery',
       items: [
+        { path: '/dashboard', label: 'Dashboard', icon: 'lucideLayoutDashboard' },
         {
           path: '/projects',
           label: 'Projects',
           icon: 'lucideFolder',
           within: ['/applications', '/releases', '/deployments'],
         },
+        {
+          path: '/inbox',
+          label: 'Inbox',
+          icon: 'lucideInbox',
+          within: ['/approvals'],
+          count: this.notifications.unread(),
+        },
+      ],
+    },
+    {
+      label: 'Infrastructure',
+      items: [
         { path: '/clusters', label: 'Clusters', icon: 'lucideServer' },
         { path: '/environments', label: 'Environments', icon: 'lucideLayers' },
-        { path: '/lifecycles', label: 'Lifecycles', icon: 'lucideGitBranch' },
         { path: '/registries', label: 'Registries', icon: 'lucidePackage' },
         { path: '/secret-stores', label: 'Secret Stores', icon: 'lucideKeyRound' },
+      ],
+    },
+    {
+      label: 'Policies',
+      items: [
+        { path: '/lifecycles', label: 'Lifecycles', icon: 'lucideGitBranch' },
         { path: '/approval-rules', label: 'Approval rules', icon: 'lucideShieldCheck' },
       ],
     },
-  ];
+    ...(this.user.canManageOrganization()
+      ? [
+          {
+            label: 'Organisation',
+            items: [{ path: '/settings', label: 'Settings', icon: 'lucideSettings' }],
+          },
+        ]
+      : []),
+  ]);
 
   /** The selected Workspace's active Projects, listed under Projects in the sidebar. */
   protected readonly projects = signal<Project[]>([]);
@@ -211,7 +250,7 @@ export class AppShell {
     }
     this.context.select(id);
     const url = this.url().split(/[?#]/)[0];
-    if (/^\/(projects|applications|releases)\/./.test(url)) {
+    if (/^\/(projects|applications|releases|deployments)\/./.test(url)) {
       void this.router.navigateByUrl('/projects');
     } else if (/^\/environments\/./.test(url)) {
       void this.router.navigateByUrl('/environments');

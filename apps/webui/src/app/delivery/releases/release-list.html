@@ -1,17 +1,44 @@
 <div class="flex flex-col gap-4">
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <label class="sr-only" for="release-status">Show Releases</label>
-    <select
-      id="release-status"
-      class="border-input bg-background text-foreground h-9 border px-2 text-sm"
-      (change)="filter($event)"
-    >
-      @for (option of filters; track option.value) {
-        <option [value]="option.value" [selected]="option.value === status()">
-          {{ option.label }}
-        </option>
+    <div class="flex flex-wrap items-center gap-2" role="search" aria-label="Filter Releases">
+      <label class="sr-only" for="release-status">Show Releases</label>
+      <select
+        id="release-status"
+        class="border-input bg-background text-foreground h-9 border px-2 text-sm"
+        (change)="filter($event)"
+      >
+        @for (option of filters; track option.value) {
+          <option [value]="option.value" [selected]="option.value === status()">
+            {{ option.label }}
+          </option>
+        }
+      </select>
+      @if (channels().length > 1) {
+        <label class="sr-only" for="release-channel">Channel</label>
+        <select
+          id="release-channel"
+          class="border-input bg-background text-foreground h-9 border px-2 text-sm"
+          (change)="filterByChannel($event)"
+        >
+          <option value="" [selected]="!channelId()">Every Channel</option>
+          @for (c of channels(); track c.id) {
+            <option [value]="c.id" [selected]="c.id === channelId()">{{ c.display_name }}</option>
+          }
+        </select>
       }
-    </select>
+      <form class="flex items-center gap-2" (submit)="search($event)">
+        <label class="sr-only" for="release-version">Version contains</label>
+        <input
+          id="release-version"
+          name="version"
+          type="search"
+          placeholder="Version contains…"
+          class="border-input bg-background text-foreground h-9 w-44 border px-2 text-sm"
+          [value]="version()"
+        />
+        <button hlmBtn variant="outline" size="sm" type="submit" class="h-9">Search</button>
+      </form>
+    </div>
     @if (loaded() && !loadError()) {
       <span class="text-muted-foreground text-sm" role="status">
         {{ total() === 1 ? '1 Release' : total() + ' Releases' }}

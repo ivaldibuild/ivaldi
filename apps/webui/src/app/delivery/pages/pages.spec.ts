@@ -7,8 +7,9 @@ import { API_BASE_URL } from '../../api-base-url';
 import { PermissionsApi } from '../../api/permissions-api';
 import { VariablesApi } from '../variables/variables-api';
 import { WorkspaceContext } from '../workspace-context';
+import { ApplicationOverview } from './application-overview';
 import { ApplicationPage } from './application-page';
-import { ApplicationsPage } from './applications-page';
+import { DashboardPage } from './dashboard-page';
 import { NewApplicationPage } from './new-application-page';
 
 const v1 = 'https://cp.test/v1';
@@ -169,7 +170,7 @@ describe('delivery pages', () => {
   afterEach(() => http.verify());
 
   it('shows the version and status on each Target the Application is placed on', async () => {
-    const { fixture, el } = render(ApplicationsPage);
+    const { fixture, el } = render(DashboardPage);
     await settle(fixture);
     http.expectOne(`${v1}/workspaces/wsp_1/runs-on?limit=100`).flush(
       ok({
@@ -212,6 +213,13 @@ describe('delivery pages', () => {
       td.textContent?.replace(/\s+/g, ' ').trim(),
     );
     expect(cells).toEqual(['1.4.0staging-eu-1Healthy', 'Not placed']);
+    expect(
+      el.querySelector('td a[href="/deployments/dep_1"]')?.getAttribute('aria-label'),
+      'a version links to its Deployment',
+    ).toBe('payments-api in Staging on staging-eu-1: 1.4.0');
+    expect(el.textContent).toContain('1 of 1 applications');
+    expect(el.textContent).toContain('1 healthy');
+    expect(el.textContent).toContain('1 with no Deployment recorded in Ivaldi');
     const group = el.querySelector('th[scope="rowgroup"]');
     expect(group?.querySelector('a')?.textContent?.trim()).toBe('Payments');
     expect(group?.querySelector('a')?.getAttribute('href')).toBe('/projects/prj_1');
@@ -223,8 +231,88 @@ describe('delivery pages', () => {
     expect(row?.textContent?.trim()).toBe('payments-api');
   });
 
+  it('filters to what is deployed, by search, Team, Environment and status', async () => {
+    const item = (
+      id: string,
+      name: string,
+      team: { id: string; display_name: string },
+      deployed: { env: string; status: string } | null,
+    ) => ({
+      application: { ...application, id, display_name: name, slug: name },
+      project: {
+        id: 'prj_1',
+        display_name: 'Payments',
+        owner_team: { id: 'team_1', display_name: 'Payments' },
+      },
+      owner_team: team,
+      targets: deployed
+        ? [
+            {
+              target_id: 'tgt_' + deployed.env,
+              target_display_name: deployed.env + '-eu-1',
+              environment_id: 'env_' + deployed.env,
+              environment_display_name: deployed.env,
+              release_id: 'rel_1',
+              release_version: '1.4.0',
+              deployment_id: 'dep_' + id,
+              deployment_status: deployed.status,
+            },
+          ]
+        : [],
+    });
+    const payments = { id: 'team_1', display_name: 'Payments' };
+    const growth = { id: 'team_2', display_name: 'Growth' };
+    const runsOn = ok({
+      items: [
+        item('app_1', 'payments-api', payments, { env: 'stg', status: 'healthy' }),
+        item('app_2', 'payments-worker', payments, { env: 'prd', status: 'failed' }),
+        item('app_3', 'checkout-web', growth, { env: 'stg', status: 'healthy' }),
+        item('app_4', 'ledger', payments, null),
+      ],
+      environments,
+      total_count: 4,
+      has_next: false,
+      has_previous: false,
+      next_cursor: null,
+      previous_cursor: null,
+    });
+    const rows = (el: HTMLElement) =>
+      [...el.querySelectorAll('th[scope="row"] > a')].map((a) => a.textContent?.trim());
+    const show = async (query: Record<string, string>) => {
+      TestBed.resetTestingModule();
+      const { fixture, el } = render(DashboardPage, query);
+      await settle(fixture);
+      http.expectOne(`${v1}/workspaces/wsp_1/runs-on?limit=100`).flush(runsOn);
+      await settle(fixture);
+      return el;
+    };
+
+    let el = await show({});
+    expect(rows(el), 'only what is deployed, by default').toEqual([
+      'payments-api',
+      'payments-worker',
+      'checkout-web',
+    ]);
+    expect(el.textContent).toContain('3 of 4 applications');
+    expect(el.textContent).toContain('1 failed or degraded');
+    el = await show({ show: 'all' });
+    expect(rows(el)).toContain('ledger');
+    el = await show({ q: 'PAYMENTS' });
+    expect(rows(el)).toEqual(['payments-api', 'payments-worker']);
+    el = await show({ team: 'team_2' });
+    expect(rows(el)).toEqual(['checkout-web']);
+    el = await show({ env: 'env_prd' });
+    expect(rows(el)).toEqual(['payments-worker']);
+    expect([...el.querySelectorAll('thead th')].map((th) => th.textContent?.trim())).toEqual([
+      'Application',
+      'Production',
+    ]);
+    el = await show({ status: 'failing' });
+    expect(rows(el)).toEqual(['payments-worker']);
+  });
+
   it('follows every page of where the Applications run', async () => {
-    const { fixture, el } = render(ApplicationsPage);
+    const { fixture, el } = render(DashboardPage);
     await settle(fixture);
     const item = (id: string, name: string) => ({
       application: { ...application, id, display_name: name, slug: name },
@@ -433,10 +521,113 @@ describe('delivery pages', () => {
     flushTargets();
     await settle(fixture);
     http.expectOne(`${v1}${releasesUrl}`).flush(page([]));
-    http.expectOne(`${v1}${deploymentsUrl}`).flush(page([]));
+    // The Overview and the Deployments tab both read the latest Deployments.
+    for (const req of http.match(`${v1}${deploymentsUrl}`)) {
+      req.flush(page([]));
+    }
+    http
+      .expectOne(`${v1}/applications/app_1/releases?limit=50&sort_by=created_at&sort_order=desc`)
+      .flush(page([]));
+    http.expectOne(`${v1}/workspaces/wsp_1/runs-on?limit=100&project_id=prj_1`).flush(
+      ok({
+        items: [],
+        environments,
+        total_count: 0,
+        has_next: false,
+        has_previous: false,
+        next_cursor: null,
+        previous_cursor: null,
+      }),
+    );
     await settle(fixture);
     return { fixture, el };
   }
+
+  it("puts what runs in each Environment first, and doesn't show an old failure as current", async () => {
+    const { fixture, el } = render(ApplicationOverview, { application });
+    await settle(fixture);
+    const dep = (id: string, status: string, environment_id: string, target_id: string) => ({
+      id,
+      application_id: 'app_1',
+      release_id: 'rel_2',
+      environment_id,
+      target_id,
+      status,
+      source: 'executed',
+      reason: 'rollout',
+      findings: [],
+      requested_at: '2026-12-21T17:04:00Z',
+    });
+    http.expectOne(`${v1}/workspaces/wsp_1/runs-on?limit=100&project_id=prj_1`).flush(
+      ok({
+        items: [
+          {
+            application,
+            project: { id: 'prj_1', display_name: 'Payments', owner_team: team },
+            owner_team: team,
+            targets: [
+              {
+                target_id: 'tgt_stg',
+                target_display_name: 'staging-eu-1',
+                environment_id: 'env_stg',
+                environment_display_name: 'Staging',
+                release_id: 'rel_2',
+                release_version: '2026.12.21-main.5168',
+                deployment_id: 'dep_2',
+                deployment_status: 'healthy',
+              },
+              {
+                target_id: 'tgt_prd',
+                target_display_name: 'prod-eu-1',
+                environment_id: 'env_prd',
+                environment_display_name: 'Production',
+                release_id: null,
+                release_version: null,
+                deployment_id: null,
+                deployment_status: null,
+              },
+            ],
+          },
+        ],
+        environments,
+        total_count: 1,
+        has_next: false,
+        has_previous: false,
+        next_cursor: null,
+        previous_cursor: null,
+      }),
+    );
+    http
+      .expectOne(`${v1}${deploymentsUrl}`)
+      .flush(
+        page([
+          dep('dep_2', 'healthy', 'env_stg', 'tgt_stg'),
+          dep('dep_1', 'failed', 'env_stg', 'tgt_stg'),
+        ]),
+      );
+    http
+      .expectOne(`${v1}/applications/app_1/releases?limit=50&sort_by=created_at&sort_order=desc`)
+      .flush(page([{ id: 'rel_2', version: '2026.12.21-main.5168', status: 'published' }]));
+    await settle(fixture);
+
+    const cards = [...el.querySelectorAll('ul[aria-label="What runs in each Environment"] > li')];
+    const staging = cards.find((c) => c.textContent?.includes('Staging'))!;
+    expect(staging.textContent).toContain('Healthy');
+    expect(staging.querySelector('a[href="/deployments/dep_2"]')?.textContent).toContain(
+      '2026.12.21-main.5168',
+    );
+    expect(staging.textContent).toContain('Deployed by Ivaldi');
+    const production = cards.find((c) => c.textContent?.includes('Production'))!;
+    expect(production.textContent).toContain('No deployment recorded');
+    expect(production.querySelector('a[href="/releases/rel_2/deploy"]')).not.toBeNull();
+
+    const activity = [...el.querySelectorAll('section[aria-labelledby="activity-heading"] li')].map(
+      (li) => li.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(activity[0]).toContain('Healthy');
+    expect(activity[1]).toContain('Earlier failure');
+    expect(activity[1]).not.toContain('Failed');
+  });
 
   it('shows the default Channel and the Lifecycle it follows', async () => {
     const { el } = await renderApplication();
@@ -560,14 +751,12 @@ describe('delivery pages', () => {
       ],
     });
     await openConfiguration(fixture, el);
-    http
-      .expectOne(`${v1}/deployments/dep_seen`)
-      .flush(
-        ok({
-          deployment: { id: 'dep_seen', external_ref: { type: 'helm', name: 'payments' } },
-          events: [],
-        }),
-      );
+    http.expectOne(`${v1}/deployments/dep_seen`).flush(
+      ok({
+        deployment: { id: 'dep_seen', external_ref: { type: 'helm', name: 'payments' } },
+        events: [],
+      }),
+    );
     await settle(fixture);
     expect(el.querySelector<HTMLInputElement>('#apply-release')!.value).toBe('payments');
 

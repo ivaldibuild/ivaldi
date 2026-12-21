@@ -567,6 +567,8 @@ type ListReleasesQuery struct {
 	ChannelID string
 	// Status keeps the Releases with that status.
 	Status release.Status
+	// Version keeps the Releases whose version contains it, ignoring case.
+	Version string
 	// Page sorts by "created_at" (the default) or "version", with the ID
 	// breaking ties. Versions sort as text.
 	Page pagination.Query

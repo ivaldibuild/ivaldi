@@ -1298,9 +1298,15 @@ func (s *service) preflight(ctx context.Context, organizationID string, rel *del
 	if err != nil {
 		return nil, err
 	}
-	p.checks = append(p.checks,
-		check("environment_in_lifecycle", position.inLifecycle, "the environment is not in the release channel's lifecycle"),
-		check("phase_open", position.open, position.reason))
+	p.checks = append(p.checks, check("environment_in_lifecycle", position.inLifecycle, "the environment is not in the release channel's lifecycle"))
+	// Outside the Lifecycle there is no phase to be open; environment_in_lifecycle already says why.
+	if position.inLifecycle {
+		phase := check("phase_open", position.open, position.reason)
+		if !position.open {
+			phase.EnvironmentIDs = position.waitingOn
+		}
+		p.checks = append(p.checks, phase)
+	}
 	return p, nil
 }
 
@@ -1503,9 +1509,11 @@ func (s *service) resolve(revision *delivery.ReleaseVariables, rel *delivery.Rel
 type lifecycle struct {
 	inLifecycle bool
 	// open says whether every earlier required phase has succeeded for the
-	// Release; reason says why not.
-	open   bool
-	reason string
+	// Release; reason says why not, and waitingOn names the Environments of
+	// the first phase that has not.
+	open      bool
+	reason    string
+	waitingOn []string
 }
 
 // lifecyclePosition checks an Environment against the Lifecycle of the
@@ -1528,8 +1536,29 @@ func (s *service) lifecyclePosition(ctx context.Context, rel *delivery.Release, 
 	if err != nil {
 		return lifecycle{}, err
 	}
-	open, reason := phaseOpen(l, phaseIndex, succeeded)
-	return lifecycle{inLifecycle: true, open: open, reason: reason}, nil
+	blocking, missing := phaseOpen(l, phaseIndex, succeeded)
+	if blocking == nil {
+		return lifecycle{inLifecycle: true, open: true}, nil
+	}
+	return lifecycle{inLifecycle: true, reason: s.phaseReason(ctx, rel.OrganizationID(), blocking, missing), waitingOn: missing}, nil
+}
+
+// phaseReason says which Environments a Release must succeed in before the
+// phase after blocking opens, by name where they can be read.
+func (s *service) phaseReason(ctx context.Context, organizationID string, blocking *delivery.LifecyclePhaseSnapshot, missing []string) string {
+	names := make([]string, 0, len(missing))
+	for _, id := range missing {
+		name := id
+		if env, err := s.environments.GetEnvironment(ctx, organizationID, id); err == nil {
+			name = env.DisplayName()
+		}
+		names = append(names, name)
+	}
+	where := strings.Join(names, ", ")
+	if need := phaseRequired(*blocking) - (len(blocking.EnvironmentIDs) - len(missing)); need < len(missing) {
+		where = fmt.Sprintf("%d more of %s", need, where)
+	}
+	return fmt.Sprintf("the release needs a successful deployment in %s first (phase %q)", where, blocking.Name)
 }
 
 // findings are the Lifecycle rules an observed Deployment broke.
@@ -1554,10 +1583,10 @@ func phaseOf(l *delivery.Lifecycle, environmentID string) (bool, int) {
 	return false, -1
 }
 
-func phaseOpen(l *delivery.Lifecycle, index int, succeeded []string) (bool, string) {
-	if index < 0 {
-		return false, "the environment is not in the release channel's lifecycle"
-	}
+// phaseOpen returns the first required phase before index the Release has
+// not succeeded in, with its Environments that have no success yet, or nil
+// when every one has.
+func phaseOpen(l *delivery.Lifecycle, index int, succeeded []string) (*delivery.LifecyclePhaseSnapshot, []string) {
 	done := map[string]bool{}
 	for _, id := range succeeded {
 		done[id] = true
@@ -1568,21 +1597,25 @@ func phaseOpen(l *delivery.Lifecycle, index int, succeeded []string) (bool, stri
 		if phase.Optional {
 			continue
 		}
-		required := len(phase.EnvironmentIDs)
-		if phase.MinEnvironments != nil {
-			required = *phase.MinEnvironments
-		}
-		count := 0
+		var missing []string
 		for _, id := range phase.EnvironmentIDs {
-			if done[id] {
-				count++
+			if !done[id] {
+				missing = append(missing, id)
 			}
 		}
-		if count < required {
-			return false, fmt.Sprintf("phase %q is not open for the release", phase.Name)
+		if len(phase.EnvironmentIDs)-len(missing) < phaseRequired(phase) {
+			return &phase, missing
 		}
 	}
-	return true, ""
+	return nil, nil
+}
+
+// phaseRequired is how many of a phase's Environments a Release must succeed in.
+func phaseRequired(phase delivery.LifecyclePhaseSnapshot) int {
+	if phase.MinEnvironments != nil {
+		return *phase.MinEnvironments
+	}
+	return len(phase.EnvironmentIDs)
 }
 
 func check(name string, ok bool, reason string) delivery.DeploymentCheck {

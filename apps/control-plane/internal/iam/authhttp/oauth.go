@@ -174,9 +174,30 @@ func (h *handlers) token(w http.ResponseWriter, r *http.Request) {
 		writeOAuthError(w, oe)
 		return
 	}
+	h.renewSignIn(w, r, f.Get("grant_type"), resp)
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// renewSignIn keeps the browser signed in to the authorization server while
+// its client keeps refreshing, so a reload or a new tab passes straight
+// through authorization. Only a browser that still holds a valid sign-in for
+// the same Account, allowed in the token's Organization, has it renewed: the
+// cookie is SameSite=Lax, so it never rides on another site's post, and a
+// client without a browser has none.
+func (h *handlers) renewSignIn(w http.ResponseWriter, r *http.Request, grantType string, resp *iam.TokenResponse) {
+	if grantType != "refresh_token" || resp.AccountID == "" {
+		return
+	}
+	s, ok := h.currentSignIn(r)
+	if !ok || s.AccountID != resp.AccountID || !s.allows(resp.OrganizationID) {
+		return
+	}
+	if err := h.sealCookie(w, signInCookie, s, h.settings.SessionTTL); err != nil {
+		// The tokens are still good; the next reload just signs in again.
+		h.logger.Warn("renewing the sign-in", logging.F("error", err))
+	}
 }
 
 // revoke is the revocation endpoint (RFC 7009).

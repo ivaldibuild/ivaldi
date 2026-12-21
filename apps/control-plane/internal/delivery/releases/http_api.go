@@ -119,7 +119,7 @@ func (c *ReleaseController) ListReleases(ctx context.Context, req *ListReleasesR
 	}
 	result, err := c.service.ListReleases(ctx, who.Actor, delivery.ListReleasesQuery{
 		OrganizationID: who.OrganizationID, ApplicationID: req.ApplicationIdentifier,
-		ChannelID: req.ChannelID, Status: release.Status(req.Status), Page: page,
+		ChannelID: req.ChannelID, Status: release.Status(req.Status), Version: req.Version, Page: page,
 	})
 	if err != nil {
 		return nil, httpError(ctx, err)

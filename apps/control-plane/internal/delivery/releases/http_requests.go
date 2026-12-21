@@ -29,6 +29,7 @@ type ListReleasesRequest struct {
 	ApplicationIdentifier string `path:"application" doc:"The Application's ID, or the slug of an active Application"`
 	ChannelID             string `query:"channel_id" doc:"Keep the Releases in this Channel"`
 	Status                string `query:"status" enum:"draft,published,withdrawn" doc:"Keep the Releases with this status"`
+	Version               string `query:"version" maxLength:"255" doc:"Keep the Releases whose version contains this text, ignoring case"`
 	Limit                 int    `query:"limit" minimum:"1" maximum:"100" doc:"Most items to return"`
 	SortBy                string `query:"sort_by" enum:"created_at,version" doc:"Field to sort by: created_at (the default) or version, as text"`
 	SortOrder             string `query:"sort_order" enum:"asc,desc" doc:"Sort direction"`

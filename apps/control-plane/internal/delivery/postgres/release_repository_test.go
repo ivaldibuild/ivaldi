@@ -186,6 +186,9 @@ func TestReleaseRepository(t *testing.T) {
 		assert.Equal(t, []string{r3.ID(), r1.ID()}, list(delivery.ListReleasesQuery{ChannelID: main.ID(), Page: desc}))
 		assert.Equal(t, []string{r3.ID()}, list(delivery.ListReleasesQuery{Status: release.StatusPublished}))
 		assert.Equal(t, []string{r1.ID(), r3.ID(), r2.ID()}, list(delivery.ListReleasesQuery{Page: pagination.Query{SortBy: "version"}}), "versions sort as text")
+		assert.Equal(t, []string{r3.ID(), r2.ID()}, list(delivery.ListReleasesQuery{Version: "1.1", Page: desc}), "by a part of the version")
+		assert.Equal(t, []string{r2.ID()}, list(delivery.ListReleasesQuery{Version: "BETA"}), "ignoring case")
+		assert.Empty(t, list(delivery.ListReleasesQuery{Version: "1_1"}), "with LIKE's wildcards taken literally")
 
 		pages, _ := walk(t, pagination.Query{Limit: 2}, func(q pagination.Query) (*pagination.Result[*delivery.Release], error) {
 			return releases.ListReleases(f.ctx, delivery.ListReleasesQuery{OrganizationID: orgA, ApplicationID: app.ID(), Page: q})

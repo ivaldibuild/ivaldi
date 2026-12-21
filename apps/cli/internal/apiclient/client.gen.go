@@ -1477,6 +1477,9 @@ type ListReleasesParams struct {
 	// Status Keep the Releases with this status
 	Status *ListReleasesParamsStatus `form:"status,omitempty" json:"status,omitempty"`
 
+	// Version Keep the Releases whose version contains this text, ignoring case
+	Version *string `form:"version,omitempty" json:"version,omitempty"`
+
 	// Limit Most items to return
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -3626,6 +3629,18 @@ func NewListReleasesRequest(server string, application string, params *ListRelea
 		if params.Status != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Version != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "version", *params.Version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

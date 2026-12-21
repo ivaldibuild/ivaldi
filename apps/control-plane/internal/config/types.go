@@ -211,9 +211,10 @@ type Auth struct {
 	// to be exchanged.
 	AuthorizationCodeTTL time.Duration `yaml:"authorization_code_ttl" env:"IVALDI_AUTH_AUTHORIZATION_CODE_TTL" envDefault:"1m"`
 	// SignInSessionTTL is how long a browser stays signed in to the
-	// authorization server, between signing in and being sent back to the
-	// client that asked. Clients keep people signed in with refresh tokens.
-	SignInSessionTTL time.Duration `yaml:"sign_in_session_ttl" env:"IVALDI_AUTH_SIGN_IN_SESSION_TTL" envDefault:"10m"`
+	// authorization server without using it, so a reload or a new tab of the
+	// web app passes through authorization without asking again. Each token
+	// refresh the browser makes renews it.
+	SignInSessionTTL time.Duration `yaml:"sign_in_session_ttl" env:"IVALDI_AUTH_SIGN_IN_SESSION_TTL" envDefault:"12h"`
 	// BuiltinAccounts turns on Ivaldi's own username and password accounts,
 	// for small self-hosted installations without an identity provider.
 	BuiltinAccounts bool `yaml:"builtin_accounts" env:"IVALDI_AUTH_BUILTIN_ACCOUNTS" envDefault:"false"`

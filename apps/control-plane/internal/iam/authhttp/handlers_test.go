@@ -618,6 +618,66 @@ func TestTokenEndpoint(t *testing.T) {
 	}
 }
 
+func TestTokenRefreshRenewsTheSignIn(t *testing.T) {
+	refreshed := func(accountID, organizationID string) func(iam.TokenRequest) (*iam.TokenResponse, error) {
+		return func(iam.TokenRequest) (*iam.TokenResponse, error) {
+			return &iam.TokenResponse{AccessToken: "at", RefreshToken: "ivr_y", AccountID: accountID, OrganizationID: organizationID}, nil
+		}
+	}
+	// signedIn returns a browser whose sign-in cookie was sealed for s.
+	signedIn := func(t *testing.T, s signIn) *rig {
+		r := newRig(t)
+		value, err := r.codec.Encode(signInCookie, s, time.Minute)
+		require.NoError(t, err)
+		r.jar["__Host-"+signInCookie] = &http.Cookie{Name: "__Host-" + signInCookie, Value: value}
+		return r
+	}
+	post := func(b *browser, grant string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, iam.OAuthTokenPath, strings.NewReader("grant_type="+grant+"&client_id=ivaldi-web&refresh_token=ivr_x"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		return b.do(req)
+	}
+	renewed := func(rec *httptest.ResponseRecorder) bool {
+		for _, c := range rec.Result().Cookies() {
+			if c.Name == "__Host-"+signInCookie && c.MaxAge == int((10*time.Minute)/time.Second) {
+				return true
+			}
+		}
+		return false
+	}
+
+	t.Run("a refresh by the signed-in Account renews it", func(t *testing.T) {
+		r := signedIn(t, signIn{AccountID: "acc_ada", Method: iam.SignInPassword})
+		r.server.exchange = refreshed("acc_ada", "org_acme")
+		rec := post(r.browser, "refresh_token")
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.True(t, renewed(rec))
+		assert.NotContains(t, rec.Body.String(), "acc_ada", "whose tokens they are stays out of the response")
+	})
+	t.Run("another Account's refresh leaves it", func(t *testing.T) {
+		r := signedIn(t, signIn{AccountID: "acc_ada", Method: iam.SignInPassword})
+		r.server.exchange = refreshed("acc_bob", "org_acme")
+		assert.False(t, renewed(post(r.browser, "refresh_token")))
+	})
+	t.Run("a sign-in restricted to another Organization is not renewed", func(t *testing.T) {
+		r := signedIn(t, signIn{AccountID: "acc_ada", Method: iam.SignInIdentityProvider, RestrictedTo: "org_other"})
+		r.server.exchange = refreshed("acc_ada", "org_acme")
+		assert.False(t, renewed(post(r.browser, "refresh_token")))
+	})
+	t.Run("without a sign-in there is nothing to renew", func(t *testing.T) {
+		r := newRig(t)
+		r.server.exchange = refreshed("acc_ada", "org_acme")
+		rec := post(r.browser, "refresh_token")
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.False(t, renewed(rec))
+	})
+	t.Run("redeeming a code does not renew it", func(t *testing.T) {
+		r := signedIn(t, signIn{AccountID: "acc_ada", Method: iam.SignInPassword})
+		r.server.exchange = refreshed("acc_ada", "org_acme")
+		assert.False(t, renewed(post(r.browser, "authorization_code")))
+	})
+}
+
 func TestMetadataEndpoint(t *testing.T) {
 	rec := newRig(t).get(iam.AuthorizationServerMetadataPath)
 	assert.Equal(t, http.StatusOK, rec.Code)

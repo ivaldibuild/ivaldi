@@ -137,6 +137,10 @@ type DeploymentCheck struct {
 	Name   string `json:"name"`
 	OK     bool   `json:"ok"`
 	Reason string `json:"reason"`
+	// EnvironmentIDs are, for a failed phase_open, the Environments of the
+	// earlier phase that have no successful Deployment of the Release yet:
+	// where to deploy, or look, first.
+	EnvironmentIDs []string `json:"environment_ids,omitempty"`
 }
 
 // ReleaseChanges is what a Release would change on a Target, with the
@@ -171,12 +175,15 @@ type ReleaseChanges struct {
 // requested: whether it would wait for approval, and if so the rule that
 // would make it wait and why. Exempt says a rule matched but lets it start
 // at once, since it rolls back to the previous Release; Rule then names
-// that rule. It is a preview, not a check.
+// that rule. It is a preview, not a check. Its schema is nullable, since
+// ReleaseChanges has none when the reader could not deploy; huma allows
+// nullable objects only through the struct itself.
 type DeploymentApproval struct {
-	Required bool   `json:"required"`
-	Exempt   bool   `json:"exempt"`
-	Rule     string `json:"rule"`
-	Reason   string `json:"reason"`
+	_        struct{} `nullable:"true"`
+	Required bool     `json:"required"`
+	Exempt   bool     `json:"exempt"`
+	Rule     string   `json:"rule"`
+	Reason   string   `json:"reason"`
 }
 
 // ReportDeploymentInput is one runtime agent report about a Deployment.

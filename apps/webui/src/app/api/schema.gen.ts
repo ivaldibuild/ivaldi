@@ -3823,7 +3823,7 @@ export interface components {
       reason: string;
       required: boolean;
       rule: string;
-    };
+    } | null;
     DeploymentApprovalSummary: {
       application_id: string;
       environment_id: string;
@@ -3846,6 +3846,7 @@ export interface components {
       target: components['schemas']['TargetSnapshot'];
     };
     DeploymentCheck: {
+      environment_ids?: string[];
       name: string;
       ok: boolean;
       reason: string;
@@ -7725,6 +7726,8 @@ export interface operations {
         channel_id?: string;
         /** @description Keep the Releases with this status */
         status?: 'draft' | 'published' | 'withdrawn';
+        /** @description Keep the Releases whose version contains this text, ignoring case */
+        version?: string;
         /** @description Most items to return */
         limit?: number;
         /** @description Field to sort by: created_at (the default) or version, as text */

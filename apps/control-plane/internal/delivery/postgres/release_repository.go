@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -198,6 +199,9 @@ func (r *releaseRepository) ListReleases(ctx context.Context, q delivery.ListRel
 		if q.Status != "" {
 			b = b.Where("status = ?", string(q.Status))
 		}
+		if q.Version != "" {
+			b = b.Where(`version ILIKE ? ESCAPE '\'`, "%"+escapeLike(q.Version)+"%")
+		}
 		return b
 	}
 	page, err := paginate(base, q.Page, releaseKeyset)
@@ -227,4 +231,10 @@ func (r *releaseRepository) UpdateRelease(ctx context.Context, rel *delivery.Rel
 			"withdrawn_at":        e.WithdrawnAt,
 			"updated_at":          e.UpdatedAt,
 		}))
+}
+
+// escapeLike makes s match itself in a LIKE pattern that uses '\' as its
+// escape character.
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }

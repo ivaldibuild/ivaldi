@@ -99,6 +99,10 @@ type TokenResponse struct {
 	ExpiresIn    int    `json:"expires_in"`
 	RefreshToken string `json:"refresh_token"`
 	Scope        string `json:"scope,omitempty"`
+	// AccountID and OrganizationID say whose tokens these are, for the
+	// authorization server's HTTP side; they are not part of the response.
+	AccountID      string `json:"-"`
+	OrganizationID string `json:"-"`
 }
 
 // AuthorizationServerMetadata is RFC 8414's document.

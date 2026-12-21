@@ -2840,6 +2840,7 @@
       },
       "DeploymentApproval": {
         "additionalProperties": false,
+        "nullable": true,
         "properties": {
           "exempt": {
             "type": "boolean"
@@ -2953,6 +2954,12 @@
       "DeploymentCheck": {
         "additionalProperties": false,
         "properties": {
+          "environment_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "name": {
             "type": "string"
           },
@@ -12722,6 +12729,17 @@
                 "published",
                 "withdrawn"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Keep the Releases whose version contains this text, ignoring case",
+            "explode": false,
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "description": "Keep the Releases whose version contains this text, ignoring case",
+              "maxLength": 255,
               "type": "string"
             }
           },

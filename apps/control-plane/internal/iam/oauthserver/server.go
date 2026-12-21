@@ -324,7 +324,8 @@ func (s *server) refresh(ctx context.Context, client *iam.OAuthClient, req iam.T
 		if err != nil {
 			return grantError(err)
 		}
-		if _, err := s.checkMembership(ctx, old.OrganizationID(), old.PrincipalID()); err != nil {
+		user, err := s.checkMembership(ctx, old.OrganizationID(), old.PrincipalID())
+		if err != nil {
 			return err
 		}
 		if err := s.refreshes.Write(ctx, next); err != nil {
@@ -340,7 +341,11 @@ func (s *server) refresh(ctx context.Context, client *iam.OAuthClient, req iam.T
 			return err
 		}
 		resp, err = s.respond(ctx, client, next, value)
-		return err
+		if err != nil {
+			return err
+		}
+		resp.AccountID, resp.OrganizationID = user.AccountID(), next.OrganizationID()
+		return nil
 	})
 	if errors.Is(err, errReplayed) {
 		// Revoked in its own transaction, so the revocation stands although

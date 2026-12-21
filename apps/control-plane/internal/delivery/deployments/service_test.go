@@ -1177,6 +1177,48 @@ func TestReleaseChanges(t *testing.T) {
 	assert.NotEmpty(t, changes.Checks)
 }
 
+// A Target whose Lifecycle phase is not open names the Environments the
+// Release must succeed in first, and one outside the Lifecycle is not told
+// twice.
+func TestReleaseChangesNamesTheEnvironmentsAPhaseWaitsOn(t *testing.T) {
+	staging := "env_01ARZ3NDEKTSV4RRFFQ69G5FAW"
+	withPhases := func(w *world, phases ...delivery.NewLifecyclePhaseProps) {
+		channel := w.channels[mustOneID(w.channels)]
+		id := channel.LifecycleID()
+		w.lifecycles[id] = must(delivery.NewLifecycle(delivery.NewLifecycleProps{
+			OrganizationID: org, WorkspaceID: "wsp_01ARZ3NDEKTSV4RRFFQ69G5FAV", DisplayName: "Mainline", Phases: phases,
+		}, &id))
+	}
+	checks := func(t *testing.T, w *world) map[string]delivery.DeploymentCheck {
+		changes, err := w.svc.ReleaseChanges(ctx, ada, delivery.ReleaseChangesQuery{OrganizationID: org, ReleaseID: w.rel.ID(), TargetID: targetID})
+		require.NoError(t, err)
+		out := map[string]delivery.DeploymentCheck{}
+		for _, c := range changes.Checks {
+			out[c.Name] = c
+		}
+		return out
+	}
+
+	w := newWorld(t)
+	env := must(delivery.NewEnvironment(delivery.NewEnvironmentProps{
+		OrganizationID: org, WorkspaceID: "wsp_01ARZ3NDEKTSV4RRFFQ69G5FAV", DisplayName: "Staging", Tier: delivery.TierStaging, ExecutionEnabled: true,
+	}, &staging))
+	w.envs[staging] = env
+	withPhases(w,
+		delivery.NewLifecyclePhaseProps{Name: "Testing", EnvironmentIDs: []string{staging}},
+		delivery.NewLifecyclePhaseProps{Name: "Production", EnvironmentIDs: []string{envID}})
+	phase := checks(t, w)["phase_open"]
+	assert.False(t, phase.OK)
+	assert.Equal(t, `the release needs a successful deployment in Staging first (phase "Testing")`, phase.Reason)
+	assert.Equal(t, []string{staging}, phase.EnvironmentIDs)
+
+	w = newWorld(t)
+	withPhases(w, delivery.NewLifecyclePhaseProps{Name: "Testing", EnvironmentIDs: []string{staging}})
+	got := checks(t, w)
+	assert.False(t, got["environment_in_lifecycle"].OK)
+	assert.NotContains(t, got, "phase_open", "outside the Lifecycle there is no phase to be open")
+}
+
 // The deploy sheet says whether a Deployment would wait, asking the
 // authorizer what a request would be answered and changing nothing.
 func TestReleaseChangesPreviewsApproval(t *testing.T) {

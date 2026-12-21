@@ -302,6 +302,8 @@ func TestRefreshRotatesAndReplayRevokesTheFamily(t *testing.T) {
 	second, err := f.refresh(first.RefreshToken)
 	require.NoError(t, err)
 	assert.NotEqual(t, first.RefreshToken, second.RefreshToken)
+	assert.Equal(t, f.user.AccountID(), second.AccountID, "says whose tokens they are, for renewing the sign-in")
+	assert.Equal(t, f.org.ID(), second.OrganizationID)
 	_, err = f.verify.Verify(f.ctx, second.AccessToken)
 	require.NoError(t, err)
 

@@ -9,6 +9,11 @@ import { codeChallenge, randomToken } from './pkce';
 export const WEB_CLIENT_ID = 'ivaldi-web';
 
 const pendingKey = 'ivaldi.sign-in';
+/**
+ * The Organisation last signed in to, sent as a hint so a person in several Organisations passes
+ * straight back to it on a reload or in a new tab rather than choosing again.
+ */
+const organizationKey = 'ivaldi.organization';
 /** Refresh this long before the access token expires. */
 const refreshMargin = 30_000;
 
@@ -36,8 +41,9 @@ interface Tokens {
  * The person's sign-in to the control plane, as the `ivaldi-web` OAuth client: the
  * authorization code flow with PKCE (docs/self-hosting/sign-in.md).
  *
- * Tokens live only in memory, so a reload starts a new authorization. The control plane
- * remembers who signed in, so that passes straight back without asking again.
+ * Tokens live only in memory, so a reload or a new tab starts a new authorization. The control
+ * plane remembers who signed in, renewing that each time the tokens refresh, so it passes straight
+ * back without asking again; the Organisation hint keeps it from asking which Organisation.
  */
 @Service()
 export class Session {
@@ -51,6 +57,9 @@ export class Session {
 
   readonly principalId = computed(() => this.tokens()?.principalId ?? null);
   readonly organizationId = computed(() => this.tokens()?.organizationId ?? null);
+
+  /** Where the sign-in this tab last tried to finish was going, for trying again. */
+  private lastReturnTo = '/';
 
   private get redirectUri(): string {
     return `${this.document.location.origin}/auth/callback`;
@@ -68,12 +77,18 @@ export class Session {
       code_challenge: await codeChallenge(pending.verifier),
       code_challenge_method: 'S256',
     });
+    const organization = this.local()?.getItem(organizationKey);
+    if (organization) {
+      query.set('organization', organization);
+    }
     this.location.assign(`${this.base}/oauth/authorize?${query}`);
   }
 
   /** Ends the sign-in at the control plane, which then shows the sign-in page's signed-out notice. */
   signOut(): void {
     this.tokens.set(null);
+    // Signing in again may be to another Organisation.
+    this.local()?.removeItem(organizationKey);
     this.location.assign(`${this.base}/auth/logout`);
   }
 
@@ -83,6 +98,7 @@ export class Session {
     const raw = storage?.getItem(pendingKey);
     storage?.removeItem(pendingKey);
     const pending = raw ? (JSON.parse(raw) as PendingSignIn) : null;
+    this.lastReturnTo = safeReturn(pending?.returnTo);
     if (!pending || pending.state !== state) {
       throw new Error('This sign-in was not started by this browser tab.');
     }
@@ -92,7 +108,19 @@ export class Session {
       redirect_uri: this.redirectUri,
       code_verifier: pending.verifier,
     });
-    return pending.returnTo.startsWith('/') ? pending.returnTo : '/';
+    return this.lastReturnTo;
+  }
+
+  /**
+   * Where a sign-in that failed was going: the page asked for, so trying again does not lose it.
+   * A callback that came back with an error never read its pending sign-in, so it is read here.
+   */
+  returnTo(): string {
+    const raw = this.storage()?.getItem(pendingKey);
+    if (raw) {
+      return safeReturn((JSON.parse(raw) as PendingSignIn).returnTo);
+    }
+    return this.lastReturnTo;
   }
 
   /** A current access token, refreshed if it is about to expire, or null when signed out. */
@@ -133,6 +161,9 @@ export class Session {
       principalId: claims.sub,
       organizationId: claims.org ?? null,
     });
+    if (claims.org) {
+      this.local()?.setItem(organizationKey, claims.org);
+    }
   }
 
   private storage(): Storage | null {
@@ -142,6 +173,19 @@ export class Session {
       return null;
     }
   }
+
+  private local(): Storage | null {
+    try {
+      return this.document.defaultView?.localStorage ?? null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+/** Only a path in the web app is somewhere to return to. */
+function safeReturn(returnTo: string | undefined): string {
+  return returnTo?.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/';
 }
 
 /** Reads an access token's claims. The control plane verifies the token; this only displays them. */

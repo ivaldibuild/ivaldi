@@ -2,12 +2,26 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, resource, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck, lucideRocket, lucideShieldCheck, lucideX } from '@ng-icons/lucide';
+import {
+  lucideBan,
+  lucideCheck,
+  lucideCircleHelp,
+  lucideRocket,
+  lucideShieldCheck,
+  lucideX,
+} from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { ApiError } from '../../api/api-client';
-import { Build, Deployment, ReleaseChanges, Target } from '../../api/models';
+import {
+  Build,
+  Deployment,
+  DeploymentCheck,
+  Environment,
+  ReleaseChanges,
+  Target,
+} from '../../api/models';
 import { RequestStatus } from '../../shared/request-status';
 import { DeliveryApi } from '../delivery-api';
 import { PageHeader } from '../page-header';
@@ -15,13 +29,38 @@ import { ProjectsApi } from '../projects-api';
 import { shortDigest } from '../releases/release-labels';
 import { ReleaseVariables } from '../variables/release-variables';
 import { VariableChangesList } from '../variables/variable-changes';
-import { checkLabel, DeploymentStatusBadge } from './deployment-status';
+import { checkLabel, deploymentStatusLabels, DeploymentStatusBadge } from './deployment-status';
 
 /** What a Target's checks and changes look like while they load and after. */
 type Preview =
   | { state: 'loading' }
   | { state: 'ready'; changes: ReleaseChanges; ready: boolean }
   | { state: 'error'; message: string };
+
+/** Whether a chosen Target's Deployment would start, wait, or not be allowed. */
+interface Outcome {
+  kind: 'starts' | 'approval' | 'blocked' | 'unknown';
+  text: string;
+}
+
+/** What a Deployment requested now would do on a Target, in a few words. */
+function actionLabel(changes: ReleaseChanges): string {
+  switch (changes.reason) {
+    case 'redeploy':
+      return 'Reapply the same version, reading current secrets';
+    case 'rollback':
+      return 'Roll back to this Release';
+    default:
+      return changes.current_release_id ? 'Roll out' : 'First deployment';
+  }
+}
+
+/** Names joined for a sentence: Staging, QA and Production. */
+function listOf(names: string[], last = 'and'): string {
+  return names.length <= 1
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`;
+}
 
 /**
  * Deploying a published Release: choose the Targets its Application is placed on, see what each
@@ -42,7 +81,16 @@ type Preview =
     HlmButtonImports,
     HlmSpinnerImports,
   ],
-  providers: [provideIcons({ lucideCheck, lucideRocket, lucideShieldCheck, lucideX })],
+  providers: [
+    provideIcons({
+      lucideBan,
+      lucideCheck,
+      lucideCircleHelp,
+      lucideRocket,
+      lucideShieldCheck,
+      lucideX,
+    }),
+  ],
   templateUrl: './deploy-page.html',
 })
 export class DeployPage {
@@ -58,16 +106,16 @@ export class DeployPage {
     loader: async ({ params: id }) => {
       const release = await this.api.release(id);
       const application = await this.api.application(release.application_id);
-      const [project, placements, environments, channels, lifecycles, releases] = await Promise.all(
-        [
+      const [project, placements, environments, channels, lifecycles, releases, attempts] =
+        await Promise.all([
           this.projects.project(application.project_id),
           this.api.placements(application.id),
           this.api.environments(application.workspace_id),
           this.api.channels(application.id),
           this.api.lifecycles(application.workspace_id),
           this.api.releases(application.id, { limit: 100 }),
-        ],
-      );
+          this.api.deployments(application.id, { releaseId: id, limit: 100 }),
+        ]);
       const targets = await this.api.targetsOf(environments);
       return {
         release,
@@ -79,6 +127,7 @@ export class DeployPage {
         lifecycles,
         targets,
         versions: new Map(releases.items.map((r) => [r.id, r.version])),
+        attempts: attempts.items,
       };
     },
   });
@@ -199,9 +248,132 @@ export class DeployPage {
     }));
   });
 
+  /** A Target can be deployed to only once its checks pass and policy would let the reader. */
   protected readonly blocked = computed(() =>
-    this.chosen().some((c) => c.preview.state !== 'ready' || !c.preview.ready),
+    this.chosen().some(
+      (c) => c.preview.state !== 'ready' || !c.preview.ready || c.preview.changes.approval === null,
+    ),
   );
+
+  private environmentOf(target: Target): Environment | undefined {
+    return this.details.value()?.environments.find((e) => e.id === target.environment_id);
+  }
+
+  protected environmentName(target: Target): string {
+    return this.environmentOf(target)?.display_name ?? 'Unknown Environment';
+  }
+
+  /**
+   * What deploying would do on each chosen Target and whether it starts at once, in one place
+   * beside the button: the ones that can't start, or wait, first.
+   */
+  protected readonly review = computed(() => {
+    const rows = this.chosen().map(({ target, preview }) => {
+      const row = {
+        target,
+        environment: this.environmentName(target),
+        action: '',
+        outcome: { kind: 'unknown', text: 'Approval not known yet' } as Outcome,
+      };
+      if (preview.state === 'error') {
+        row.outcome = { kind: 'unknown', text: 'Couldn’t check this Target' };
+      }
+      if (preview.state !== 'ready') {
+        return row;
+      }
+      const changes = preview.changes;
+      row.action = actionLabel(changes);
+      const failed = changes.checks.find((c) => !c.ok);
+      if (failed) {
+        row.outcome = { kind: 'blocked', text: `Blocked: ${checkLabel(failed).toLowerCase()}` };
+      } else if (changes.approval === null) {
+        row.outcome = { kind: 'blocked', text: 'You can’t deploy here' };
+      } else if (changes.approval.required) {
+        row.outcome = {
+          kind: 'approval',
+          text: changes.approval.reason
+            ? `Needs approval: ${changes.approval.reason}`
+            : 'Needs approval',
+        };
+      } else if (changes.approval.exempt) {
+        row.outcome = { kind: 'starts', text: 'Starts without approval: an exempt rollback' };
+      } else {
+        row.outcome = { kind: 'starts', text: 'Starts without approval' };
+      }
+      return row;
+    });
+    const rank: Record<Outcome['kind'], number> = {
+      blocked: 0,
+      unknown: 1,
+      approval: 2,
+      starts: 3,
+    };
+    return rows.sort((a, b) => rank[a.outcome.kind] - rank[b.outcome.kind]);
+  });
+
+  /** The deploy button names where it deploys: Deploy to Staging and Production. */
+  protected readonly deployLabel = computed(() => {
+    const chosen = this.chosen();
+    const version = this.release()?.version ?? '';
+    if (chosen.length <= 1) {
+      return `Deploy ${version}`;
+    }
+    const environments = [...new Set(chosen.map((c) => this.environmentName(c.target)))];
+    if (environments.length === 1) {
+      return `Deploy to ${chosen.length} Targets in ${environments[0]}`;
+    }
+    if (environments.length === chosen.length) {
+      return `Deploy to ${listOf(environments)}`;
+    }
+    return `Deploy to ${chosen.length} Targets in ${listOf(environments)}`;
+  });
+
+  /** Failed checks first and open, passing ones folded away. */
+  protected checksOf(changes: ReleaseChanges): {
+    failed: DeploymentCheck[];
+    passed: DeploymentCheck[];
+  } {
+    return {
+      failed: changes.checks.filter((c) => !c.ok),
+      passed: changes.checks.filter((c) => c.ok),
+    };
+  }
+
+  /**
+   * Why a Target can't be deployed to yet, in one line beside it, and the attempt to look at
+   * when it waits on an earlier Environment: its latest Deployment of this Release there.
+   */
+  protected blockOf(
+    target: Target,
+    changes: ReleaseChanges,
+  ): { text: string; attempt: Deployment | null } | null {
+    const failed = changes.checks.find((c) => !c.ok);
+    const environment = this.environmentName(target);
+    if (!failed) {
+      return changes.approval === null
+        ? { text: `${environment} blocked: you can’t deploy here.`, attempt: null }
+        : null;
+    }
+    const waitingOn = failed.environment_ids ?? [];
+    if (failed.name === 'phase_open' && waitingOn.length > 0) {
+      const d = this.details.value();
+      const names = waitingOn.map(
+        (id) => d?.environments.find((e) => e.id === id)?.display_name ?? 'an earlier Environment',
+      );
+      const attempt =
+        d?.attempts.find((a) => waitingOn.includes(a.environment_id) && a.source === 'executed') ??
+        d?.attempts.find((a) => waitingOn.includes(a.environment_id)) ??
+        null;
+      return {
+        text: `${environment} blocked: this Release needs a successful Deployment in ${listOf(names, 'or')} first.`,
+        attempt,
+      };
+    }
+    return {
+      text: `${environment} blocked: ${failed.reason || checkLabel(failed)}.`,
+      attempt: null,
+    };
+  }
 
   /** How many chosen Targets' Deployments would wait for a person's approval. */
   protected readonly waiting = computed(
@@ -234,6 +406,7 @@ export class DeployPage {
   }
 
   protected readonly checkLabel = checkLabel;
+  protected readonly statusLabels = deploymentStatusLabels;
 
   protected buildLabel(build: Build | null | undefined): string {
     if (!build) {

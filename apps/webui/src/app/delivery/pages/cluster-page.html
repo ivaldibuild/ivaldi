@@ -50,11 +50,11 @@
         </div>
         <div class="flex flex-col">
           <dt class="text-muted-foreground text-[13px]">Last seen</dt>
-          <dd>{{ a.last_seen_at ? (a.last_seen_at | date: 'medium') : 'Never' }}</dd>
+          <dd>{{ a.last_seen_at ? (a.last_seen_at | dayAndTime) : 'Never' }}</dd>
         </div>
         <div class="flex flex-col">
           <dt class="text-muted-foreground text-[13px]">Enrolled</dt>
-          <dd>{{ a.redeemed_at ? (a.redeemed_at | date: 'medium') : 'Not yet' }}</dd>
+          <dd>{{ a.redeemed_at ? (a.redeemed_at | dayAndTime) : 'Not yet' }}</dd>
         </div>
         @if (a.credential_kind) {
           <div class="flex flex-col">
@@ -62,7 +62,7 @@
             <dd>
               {{ a.credential_kind }}
               @if (a.credential_expires_at) {
-                · expires {{ a.credential_expires_at | date: 'medium' }}
+                · expires {{ a.credential_expires_at | dayAndTime }}
               }
             </dd>
           </div>
@@ -89,7 +89,7 @@
     @if (agent()?.last_failure; as failure) {
       <div hlmAlert variant="destructive" role="alert">
         <h2 hlmAlertTitle>Its last enrolment was refused</h2>
-        <p hlmAlertDescription>{{ failure.reason }} · {{ failure.at | date: 'medium' }}</p>
+        <p hlmAlertDescription>{{ failure.reason }} · {{ failure.at | dayAndTime }}</p>
       </div>
     }
   </section>

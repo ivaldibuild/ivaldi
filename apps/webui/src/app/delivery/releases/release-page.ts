@@ -1,4 +1,13 @@
-import { Component, computed, inject, input, resource, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  resource,
+  signal,
+  untracked,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideRocket } from '@ng-icons/lucide';
@@ -7,13 +16,32 @@ import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { ApiError } from '../../api/api-client';
-import { Build } from '../../api/models';
+import { Build, Deployment } from '../../api/models';
+import { Copyable } from '../../shared/copyable';
 import { formatDayAndTime } from '../../shared/dates';
 import { RequestStatus } from '../../shared/request-status';
 import { DeliveryApi } from '../delivery-api';
 import { PageHeader } from '../page-header';
 import { ReleaseVariables } from '../variables/release-variables';
-import { channelName } from './release-labels';
+import { DeploymentStatusBadge } from '../deployments/deployment-status';
+import { channelName, ciProviderLabel, shortDigest } from './release-labels';
+
+/** How many of a Build's reported tags show before the rest fold behind "+N". */
+const shownTags = 3;
+
+/** One line of a Release's history: something that happened to it, or one of its Deployments. */
+type HistoryEntry =
+  | { kind: 'release'; key: string; label: string; at: string; when: string }
+  | {
+      kind: 'deployment';
+      key: string;
+      deployment: Deployment;
+      environment: string;
+      target: string;
+      origin: string;
+      at: string;
+      when: string;
+    };
 
 /** One Release: its Channel, its Builds in full, and publishing or withdrawing it. */
 @Component({
@@ -22,6 +50,8 @@ import { channelName } from './release-labels';
     NgIcon,
     RouterLink,
     PageHeader,
+    Copyable,
+    DeploymentStatusBadge,
     ReleaseVariables,
     HlmAlertImports,
     HlmBadgeImports,
@@ -46,7 +76,9 @@ export class ReleasePage {
         this.api.channels(release.application_id),
         this.api.artifacts(release.application_id),
       ]);
-      return { release, application, channels, artifacts };
+      const environments = await this.api.environments(application.workspace_id, true);
+      const targets = await this.api.targetsOf(environments);
+      return { release, application, channels, artifacts, environments, targets };
     },
   });
 
@@ -69,25 +101,105 @@ export class ReleasePage {
     }));
   });
 
-  /** When it was created, published and withdrawn, oldest first. */
-  protected readonly history = computed(() => {
+  // The Release's Deployments, newest first, a page at a time. A failed attempt stays listed
+  // after a later success, so the history shows what was tried as well as what runs.
+  protected readonly attempts = signal<Deployment[]>([]);
+  private attemptsCursor: string | null = null;
+  protected readonly moreAttempts = signal(false);
+  protected readonly attemptsLoading = signal(false);
+  protected readonly attemptsFailure = signal<string | null>(null);
+
+  constructor() {
+    // Keyed by ID, so publishing or withdrawing, which reloads the Release, doesn't read them again.
+    const shown = computed(() => {
+      const r = this.release();
+      return r ? `${r.application_id} ${r.id}` : null;
+    });
+    effect(() => {
+      const key = shown();
+      if (key) {
+        const [applicationId, releaseId] = key.split(' ');
+        untracked(() => void this.loadAttempts(applicationId, releaseId, true));
+      }
+    });
+  }
+
+  private async loadAttempts(applicationId: string, releaseId: string, first: boolean) {
+    this.attemptsLoading.set(true);
+    this.attemptsFailure.set(null);
+    try {
+      const page = await this.api.deployments(applicationId, {
+        releaseId,
+        cursor: first ? null : this.attemptsCursor,
+      });
+      if (this.release()?.id !== releaseId) {
+        return;
+      }
+      this.attempts.update((all) => (first ? page.items : [...all, ...page.items]));
+      this.attemptsCursor = page.next_cursor;
+      this.moreAttempts.set(page.has_next);
+    } catch (e) {
+      this.attemptsFailure.set(e instanceof ApiError ? e.message : 'Something went wrong.');
+    } finally {
+      this.attemptsLoading.set(false);
+    }
+  }
+
+  protected showMoreAttempts(): void {
     const r = this.release();
-    if (!r) {
+    if (r) {
+      void this.loadAttempts(r.application_id, r.id, false);
+    }
+  }
+
+  /**
+   * What happened to the Release and each of its Deployments, newest first: where it went, how
+   * that ended, and whether Ivaldi deployed it or saw another tool's work.
+   */
+  protected readonly history = computed((): HistoryEntry[] => {
+    const d = this.details.value();
+    if (!d) {
       return [];
     }
-    return [
+    const r = d.release;
+    const own = [
       { label: 'Created', at: r.created_at },
       { label: 'Published', at: r.published_at },
       { label: 'Withdrawn', at: r.withdrawn_at },
     ]
       .filter((e): e is { label: string; at: string } => e.at !== null)
-      .map((e) => ({ label: e.label, at: formatDayAndTime(e.at) }));
+      .map((e): HistoryEntry => ({
+        kind: 'release',
+        key: e.label,
+        label: e.label,
+        at: e.at,
+        when: formatDayAndTime(e.at),
+      }));
+    const deployments = this.attempts().map((deployment): HistoryEntry => ({
+      kind: 'deployment',
+      key: deployment.id,
+      deployment,
+      environment:
+        d.environments.find((e) => e.id === deployment.environment_id)?.display_name ??
+        'Unknown Environment',
+      target:
+        d.targets.find((t) => t.id === deployment.target_id)?.display_name ?? 'Unknown Target',
+      origin:
+        deployment.source === 'observed' ? 'Observed from another tool' : 'Deployed by Ivaldi',
+      at: deployment.requested_at,
+      when: formatDayAndTime(deployment.requested_at),
+    }));
+    return [...own, ...deployments].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   });
 
   protected readonly failure = computed(() => {
     const error = this.details.error();
     return error ? (error instanceof ApiError ? error.message : 'Something went wrong.') : null;
   });
+
+  protected readonly shortDigest = shortDigest;
+  protected readonly ciProviderLabel = ciProviderLabel;
+  protected readonly shownTags = shownTags;
 
   protected shortCommit(build: Build): string {
     return build.commit_sha?.slice(0, 7) ?? '';

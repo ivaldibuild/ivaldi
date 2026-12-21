@@ -36,7 +36,10 @@ import { slugPattern } from './new-project-page';
 import {
   AgentChoices,
   agentValues,
+  CustomResourceAccess,
+  customResourceList,
   enrolmentSecretName,
+  invalidCustomResources,
   invalidRegistryHosts,
   namespaceList,
   registryCACommand,
@@ -167,6 +170,8 @@ export class ClusterGuide implements OnInit {
     observeNamespaces: '',
     executeNamespaces: '',
     allowRBAC: false,
+    customResources: 'none',
+    customResourceNames: '',
     agentNamespace: 'ivaldi-system',
     authentication: 'bearer',
     privateRegistries: false,
@@ -186,6 +191,12 @@ export class ClusterGuide implements OnInit {
   }
   protected setAllowRBAC(value: boolean): void {
     this.choices.update((c) => ({ ...c, allowRBAC: value }));
+  }
+  protected setCustomResources(value: CustomResourceAccess): void {
+    this.choices.update((c) => ({ ...c, customResources: value }));
+  }
+  protected setCustomResourceNames(value: string): void {
+    this.choices.update((c) => ({ ...c, customResourceNames: value }));
   }
   protected setAgentNamespace(value: string): void {
     this.choices.update((c) => ({ ...c, agentNamespace: value }));
@@ -227,6 +238,16 @@ export class ClusterGuide implements OnInit {
     const bad = named.filter((ns) => !dnsLabel.test(ns));
     if (bad.length > 0) {
       return `${bad.join(', ')} ${bad.length === 1 ? 'is not a' : 'are not'} Kubernetes namespace${bad.length === 1 ? '' : 's'}: use lower-case letters, digits and hyphens.`;
+    }
+    if (c.customResources === 'listed') {
+      const names = customResourceList(c.customResourceNames);
+      if (names.length === 0) {
+        return 'Name the custom resources charts may create, such as middlewares.traefik.io.';
+      }
+      const badNames = invalidCustomResources(names);
+      if (badNames.length > 0) {
+        return `${badNames.join(', ')} ${badNames.length === 1 ? 'is not a custom resource' : 'are not custom resources'}: give each as resource.group, such as middlewares.traefik.io.`;
+      }
     }
     if (c.privateRegistries) {
       const hosts = registryHostList(c.registryHosts);

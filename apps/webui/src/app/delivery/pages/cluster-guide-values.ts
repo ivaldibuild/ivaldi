@@ -11,6 +11,13 @@ export interface AgentChoices {
   observeNamespaces: string;
   executeNamespaces: string;
   allowRBAC: boolean;
+  /**
+   * Custom resources charts may create there, beyond what edit and admin
+   * grant: none, the ones in customResourceNames, or every resource type.
+   */
+  customResources: CustomResourceAccess;
+  /** For listed: resources as resource.group, comma- or space-separated. */
+  customResourceNames: string;
   agentNamespace: string;
   authentication: 'bearer' | 'kubernetes';
   /** Charts come from registries or chart repositories that need a login. */
@@ -20,6 +27,8 @@ export interface AgentChoices {
   /** Those registries' certificates are signed by a private CA. */
   privateCA: boolean;
 }
+
+export type CustomResourceAccess = 'none' | 'listed' | 'all';
 
 /** The Secrets and ConfigMap the guide's commands create and the chart reads. */
 export const enrolmentSecretName = 'ivaldi-enrolment';
@@ -44,6 +53,41 @@ export function namespaceList(value: string): string[] {
         .filter(Boolean),
     ),
   ];
+}
+
+/**
+ * A custom resource as resource.group, such as middlewares.traefik.io, the
+ * form kubectl and Kubernetes' errors use. The group has a dot, as every
+ * custom resource's does, which keeps out the core group and wildcards; the
+ * chart's values.schema.json checks the same.
+ */
+const customResourcePattern =
+  /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[-a-z0-9]*[a-z0-9])?){2,}$/;
+
+/** Splits a comma- or space-separated list of custom resources. */
+export function customResourceList(value: string): string[] {
+  return namespaceList(value.toLowerCase());
+}
+
+/** The names in customResourceList that are not resource.group. */
+export function invalidCustomResources(names: string[]): string[] {
+  return names.filter(
+    (name) => !customResourcePattern.test(name) || name.slice(name.indexOf('.') + 1).length > 253,
+  );
+}
+
+/**
+ * The chart's execute.customResources from names that passed
+ * invalidCustomResources: one entry per API group, in the order given.
+ */
+export function customResourceRules(names: string[]): { apiGroup: string; resources: string[] }[] {
+  const groups = new Map<string, string[]>();
+  for (const name of names) {
+    const dot = name.indexOf('.');
+    const apiGroup = name.slice(dot + 1);
+    groups.set(apiGroup, [...(groups.get(apiGroup) ?? []), name.slice(0, dot)]);
+  }
+  return [...groups].map(([apiGroup, resources]) => ({ apiGroup, resources }));
 }
 
 /**
@@ -131,9 +175,31 @@ export function agentValues(serverURL: string, c: AgentChoices): string {
     'execute:',
     namespaces('  ', execute),
     `  allowRBAC: ${c.allowRBAC}`,
+    ...customResources(c),
     ...registry(c),
   ];
   return `${lines.join('\n')}\n`;
+}
+
+/** What execute grants beyond edit or admin, only when asked for. */
+function customResources(c: AgentChoices): string[] {
+  if (c.customResources === 'all') {
+    return ['  allResources: true'];
+  }
+  const rules =
+    c.customResources === 'listed'
+      ? customResourceRules(customResourceList(c.customResourceNames))
+      : [];
+  if (rules.length === 0) {
+    return [];
+  }
+  return [
+    '  customResources:',
+    ...rules.flatMap((r) => [
+      `    - apiGroup: ${r.apiGroup}`,
+      `      resources: [${r.resources.join(', ')}]`,
+    ]),
+  ];
 }
 
 /** The registry block, only when the person asked for credentials or a CA. */

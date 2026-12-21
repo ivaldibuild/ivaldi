@@ -53,6 +53,20 @@ execute:
   # -- Bind admin instead of edit, so charts may create Roles and
   # RoleBindings in those namespaces.
   allowRBAC: false
+  # -- Custom resources charts may create in those namespaces. edit and
+  # admin cover a CRD only when its ClusterRoles aggregate into them, which
+  # many, such as Traefik's, don't. Each entry grants what edit grants on
+  # the listed resources of one API group, in the execute namespaces only.
+  # For example:
+  #   - apiGroup: traefik.io
+  #     resources: [middlewares, ingressroutes]
+  customResources: []
+  # -- Grant what edit grants on every namespaced resource type in those
+  # namespaces, custom resources included, so charts may use any CRD the
+  # cluster has now or later. Broader than allowRBAC: it covers Roles,
+  # RoleBindings, ResourceQuotas, and LimitRanges too. Never escalate, bind,
+  # or impersonate, and never anything outside the execute namespaces.
+  allResources: false
 
 secrets:
   # -- Namespaces whose Secrets the agent may read, for the kubernetes

@@ -87,6 +87,7 @@ func runServe(cmd *cobra.Command, version string) error {
 		api.WithRoutes(a.services.routes(false)...),
 		api.WithHandlers(a.handlers...),
 		api.WithVerifier(a.verifier),
+		api.WithRequestLog(),
 	}
 	if web != nil {
 		opts = append(opts, api.WithWebUI(web))

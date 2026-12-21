@@ -260,7 +260,7 @@ func get(t *testing.T, r *reader, d *directory, authz *authorizer, path, token s
 	svc := newService(t, r, d, authz)
 	port := 0
 	logger := logging.NewMockLogger()
-	logger.On("Error", "request failed", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Maybe()
+	logger.On("Error", "request failed", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Maybe()
 	s, err := api.New(&config.Config{Port: &port, ExternalURL: "https://ivaldi.example.com"}, "test", logger,
 		api.WithRoutes(NewController(svc)), api.WithVerifier(verifier{}))
 	require.NoError(t, err)

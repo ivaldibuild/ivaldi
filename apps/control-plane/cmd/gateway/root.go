@@ -16,6 +16,7 @@ import (
 
 	gatewayconfig "github.com/ivaldibuild/ivaldi-control-plane/internal/gateway/config"
 	"github.com/ivaldibuild/ivaldi/pkg/env"
+	"github.com/ivaldibuild/ivaldi/pkg/httplog"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
@@ -57,7 +58,7 @@ func run(cmd *cobra.Command) error {
 	defer stop()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	// Each enabled module adds its routes to the shared server. Validate has
@@ -75,8 +76,9 @@ func run(cmd *cobra.Command) error {
 	// timeout: modules such as MCP keep responses open for long streams, so
 	// each module bounds its own requests (the webhook handler does).
 	srv := &http.Server{
-		Addr:              net.JoinHostPort(cfg.Gateway.Host, strconv.Itoa(cfg.Gateway.Port)),
-		Handler:           mux,
+		Addr: net.JoinHostPort(cfg.Gateway.Host, strconv.Itoa(cfg.Gateway.Port)),
+		// Every request is logged once answered, but health probes.
+		Handler:           httplog.Middleware(logger, httplog.SkipPaths(healthPath))(mux),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
@@ -101,6 +103,9 @@ func run(cmd *cobra.Command) error {
 	}
 	return nil
 }
+
+// healthPath answers health probes, which the request log leaves out.
+const healthPath = "/healthz"
 
 // newLogger builds the gateway's logger from the shared logging settings and
 // the gateway's own file prefix.

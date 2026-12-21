@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/config"
+	"github.com/ivaldibuild/ivaldi/pkg/httplog"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
@@ -219,7 +220,7 @@ func TestServerMountsPlainHandlers(t *testing.T) {
 
 func TestServerRecoversPanics(t *testing.T) {
 	logger := logging.NewMockLogger()
-	logger.On("Error", logged("panic serving request", 4)...).Once()
+	logger.On("Error", logged("panic serving request", 5)...).Once()
 	s, err := New(testConfig(), "test", logger, WithRoutes(fakeRoutes{}))
 	require.NoError(t, err)
 
@@ -322,7 +323,7 @@ func (failingRoutes) RegisterRoutes(api huma.API) {
 
 func TestInternalErrorLogsAndHidesTheCause(t *testing.T) {
 	logger := logging.NewMockLogger()
-	logger.On("Error", logged("request failed", 4)...).Once()
+	logger.On("Error", logged("request failed", 5)...).Once()
 	s, err := New(testConfig(), "test", logger, WithRoutes(failingRoutes{}))
 	require.NoError(t, err)
 
@@ -403,4 +404,39 @@ func TestServerRefusesBearerTokensWithInternalCredentialPrefixes(t *testing.T) {
 			assert.Empty(t, v.credential, "the forged credential never reaches the verifier")
 		})
 	}
+}
+
+type telemetryRoutes struct{}
+
+func (telemetryRoutes) RegisterRoutes(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID: "heartbeat",
+		Method:      http.MethodPost,
+		Path:        "/heartbeat",
+		Metadata:    map[string]any{Public: true, Telemetry: true},
+	}, func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
+}
+
+// The request log names each operation, and leaves out health probes,
+// telemetry, and the web app's files.
+func TestServerLogsRequests(t *testing.T) {
+	logger := logging.NewMockLogger()
+	var lines [][]any
+	logger.On("Info", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) { lines = append(lines, args) })
+	web := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>")) })
+	s, err := New(testConfig(), "test", logger, WithRoutes(fakeRoutes{}, telemetryRoutes{}), WithWebUI(web), WithRequestLog())
+	require.NoError(t, err)
+
+	serve(s, http.MethodGet, "/healthz")
+	serve(s, http.MethodPost, "/v1/heartbeat")
+	serve(s, http.MethodGet, "/assets/main.js")
+	rec := serve(s, http.MethodGet, "/v1/ping?token=secret")
+
+	require.Len(t, lines, 1, "only the API operation is logged")
+	assert.Equal(t, "http request", lines[0][0])
+	assert.Contains(t, lines[0], logging.F("path", "/v1/ping"))
+	assert.Contains(t, lines[0], logging.F("operation_id", "get-v1-ping"))
+	assert.Contains(t, lines[0], logging.F("request_id", rec.Header().Get(httplog.RequestIDHeader)))
 }

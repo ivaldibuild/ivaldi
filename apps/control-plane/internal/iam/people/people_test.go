@@ -114,7 +114,7 @@ func get(t *testing.T, r *repo, authz *authorizer, path, token string) (*httptes
 	require.NoError(t, err)
 	port := 0
 	logger := logging.NewMockLogger()
-	logger.On("Error", "request failed", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Maybe()
+	logger.On("Error", "request failed", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Maybe()
 	s, err := api.New(&config.Config{Port: &port, ExternalURL: "https://ivaldi.example.com"}, "test", logger,
 		api.WithRoutes(NewPeopleController(svc)), api.WithVerifier(verifier{}))
 	require.NoError(t, err)

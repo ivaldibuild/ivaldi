@@ -1,4 +1,15 @@
-import { Component, computed, effect, inject, input, resource, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DOCUMENT,
+  effect,
+  inject,
+  Injector,
+  input,
+  resource,
+  signal,
+} from '@angular/core';
 import { form, FormField, minLength, required, submit } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
@@ -91,7 +102,10 @@ export class NewApplicationPage {
   protected readonly status = new RequestStatus();
   protected readonly step = signal(1);
   protected readonly stepError = signal<string | null>(null);
-  protected readonly projectNameError = signal<string | null>(null);
+  /** What's wrong with the pre-release tag, shown beside it. */
+  protected readonly tagError = signal<string | null>(null);
+  private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
   protected readonly artifacts = signal<DraftArtifact[]>([]);
   private nextArtifactKey = 1;
   private created: Project | null = null;
@@ -136,6 +150,11 @@ export class NewApplicationPage {
   });
   protected readonly applicationForm = form(this.model, (path) => {
     required(path.project_id, { message: 'Choose a Project.' });
+    required(path.project_name, {
+      message: 'Name the Project.',
+      when: ({ valueOf }) => valueOf(path.project_id) === newProject,
+    });
+    required(path.display_name, { message: 'Name the Application.' });
     minLength(path.display_name, 3, { message: 'Use at least 3 characters.' });
     required(path.owner_team_id, { message: 'Choose the Team that owns it.' });
     required(path.lifecycle_id, { message: 'Choose the Lifecycle its Releases follow.' });
@@ -176,6 +195,7 @@ export class NewApplicationPage {
   }
 
   protected setPrereleaseTag(value: string): void {
+    this.tagError.set(null);
     this.model.update((m) => ({ ...m, prerelease_tag: value }));
   }
 
@@ -287,8 +307,9 @@ export class NewApplicationPage {
 
   protected next(): void {
     const problem = this.currentStepProblem();
-    this.stepError.set(problem);
+    this.stepError.set(null);
     if (problem) {
+      this.focusFirstProblem();
       return;
     }
     if (this.step() === 2 && this.model().release_channels === 'stable_and_prerelease') {
@@ -298,42 +319,64 @@ export class NewApplicationPage {
       }));
     }
     this.step.update((s) => Math.min(s + 1, setupSteps.length));
+    this.focusStepHeading();
   }
 
   protected back(): void {
     this.stepError.set(null);
+    this.tagError.set(null);
     this.step.update((s) => Math.max(s - 1, 1));
+    this.focusStepHeading();
   }
 
+  /** Moves focus to the new step's heading, so a keyboard or screen reader user starts there. */
+  private focusStepHeading(): void {
+    afterNextRender(() => this.document.getElementById('step-heading')?.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  /** Moves focus to the first field that has a problem, which now shows it beside the field. */
+  private focusFirstProblem(): void {
+    afterNextRender(
+      () =>
+        this.document
+          .querySelector<HTMLElement>('#application-form [aria-invalid="true"]')
+          ?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  /**
+   * What stops the current step, if anything. A problem with a field marks the field, which then
+   * shows it beside itself; the returned text is for the page's own record.
+   */
   private currentStepProblem(): string | null {
     if (this.step() === 1) {
-      const m = this.model();
-      if (!m.project_id) {
-        return 'Choose a Project.';
+      const f = this.applicationForm;
+      const fields = [
+        f.project_id,
+        f.project_name,
+        f.display_name,
+        f.owner_team_id,
+        f.lifecycle_id,
+      ];
+      for (const field of fields) {
+        field().markAsTouched();
       }
-      if (this.creatingProject() && m.project_name.trim().length === 0) {
-        this.projectNameError.set('Name the Project.');
-        return 'Name the Project.';
-      }
-      this.projectNameError.set(null);
-      if (m.display_name.trim().length < 3) {
-        return 'Use at least 3 characters for the Application name.';
-      }
-      if (!m.owner_team_id) {
-        return 'Choose the Team that owns the Application.';
-      }
-      if (!m.lifecycle_id) {
-        return 'Choose the Lifecycle its default Channel follows.';
-      }
+      const invalid = fields.find((field) => field().invalid());
+      return invalid ? (invalid().errors()[0].message ?? 'Check this field.') : null;
     }
     if (this.step() === 2 && this.model().release_channels === 'stable_and_prerelease') {
       const tag = this.model().prerelease_tag.trim().toLowerCase() || 'beta';
+      let problem: string | null = null;
       if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(tag)) {
-        return 'Use lowercase letters, digits, and single hyphens for the pre-release tag.';
+        problem = 'Use lowercase letters, digits, and single hyphens for the pre-release tag.';
+      } else if (tag === 'default') {
+        problem = 'The pre-release tag cannot be "default".';
       }
-      if (tag === 'default') {
-        return 'The pre-release tag cannot be "default".';
-      }
+      this.tagError.set(problem);
+      return problem;
     }
     return null;
   }
@@ -398,8 +441,12 @@ export class NewApplicationPage {
     }
     const problem = this.currentStepProblem();
     const built = this.setup();
-    if (problem || built.problem) {
-      this.stepError.set(problem ?? built.problem ?? null);
+    if (problem) {
+      this.focusFirstProblem();
+      return;
+    }
+    if (built.problem) {
+      this.stepError.set(built.problem);
       return;
     }
     const workspace = this.context.current();

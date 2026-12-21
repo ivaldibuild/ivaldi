@@ -10,16 +10,25 @@
       changed later.
     </p>
     <div class="flex items-center gap-3">
-      <div hlmProgress [value]="progress()" [max]="100" class="flex-1">
+      <div
+        hlmProgress
+        aria-label="New application progress"
+        [value]="progress()"
+        [max]="100"
+        class="flex-1"
+      >
         <div hlmProgressIndicator></div>
       </div>
-      <span class="text-muted-foreground text-xs whitespace-nowrap"
-        >Step {{ step() }} of {{ steps.length }}</span
+      <span class="text-muted-foreground text-xs whitespace-nowrap" aria-live="polite"
+        >Step {{ step() }} of {{ steps.length }}: {{ steps[step() - 1].label }}</span
       >
     </div>
-    <ol class="text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 text-xs">
+    <ol class="text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 text-xs" aria-label="Steps">
       @for (item of steps; track item.label; let i = $index) {
-        <li [class]="i + 1 === step() ? 'text-foreground font-semibold' : ''">
+        <li
+          [class]="i + 1 === step() ? 'text-foreground font-semibold' : ''"
+          [attr.aria-current]="i + 1 === step() ? 'step' : null"
+        >
           {{ i + 1 }}. {{ item.label }}
         </li>
       }
@@ -55,7 +64,9 @@
       @if (step() === 1) {
         <section hlmCard>
           <div hlmCardHeader>
-            <h2 hlmCardTitle>Application basics</h2>
+            <h2 hlmCardTitle id="step-heading" tabindex="-1" class="outline-none">
+              Application basics
+            </h2>
             <p hlmCardDescription>What the Application is called and where it belongs.</p>
           </div>
           <div hlmCardContent class="grid gap-5 md:grid-cols-2">
@@ -68,6 +79,7 @@
                 placeholder="payments-api"
                 [formField]="applicationForm.display_name"
               />
+              <p hlmFieldDescription>At least 3 characters.</p>
               @if (
                 applicationForm.display_name().touched() && applicationForm.display_name().invalid()
               ) {
@@ -99,11 +111,15 @@
                   id="project-name"
                   class="h-10"
                   placeholder="Payments"
-                  [value]="applicationForm.project_name().value()"
-                  (input)="applicationForm.project_name().value.set($any($event.target).value)"
+                  [formField]="applicationForm.project_name"
                 />
-                @if (projectNameError(); as message) {
-                  <hlm-field-error forceShow>{{ message }}</hlm-field-error>
+                @if (
+                  applicationForm.project_name().touched() &&
+                  applicationForm.project_name().invalid()
+                ) {
+                  <hlm-field-error forceShow>{{
+                    applicationForm.project_name().errors()[0].message
+                  }}</hlm-field-error>
                 }
               </div>
             }
@@ -140,7 +156,9 @@
       @if (step() === 2) {
         <section hlmCard>
           <div hlmCardHeader>
-            <h2 hlmCardTitle>Release channels</h2>
+            <h2 hlmCardTitle id="step-heading" tabindex="-1" class="outline-none">
+              Release channels
+            </h2>
             <p hlmCardDescription>
               A default Channel always exists. Add a second Channel for pre-release versions so
               stable and beta Releases are routed automatically.
@@ -171,23 +189,33 @@
                   id="prerelease-tag"
                   autocomplete="off"
                   placeholder="beta"
+                  aria-describedby="prerelease-tag-hint"
+                  [attr.aria-invalid]="tagError() ? 'true' : null"
+                  [attr.aria-errormessage]="tagError() ? 'prerelease-tag-error' : null"
                   [value]="model().prerelease_tag"
                   (input)="setPrereleaseTag($any($event.target).value)"
                 />
-                <p class="text-muted-foreground text-sm">
+                @if (tagError(); as message) {
+                  <p id="prerelease-tag-error" class="text-destructive-text text-sm">
+                    {{ message }}
+                  </p>
+                }
+                <p id="prerelease-tag-hint" class="text-muted-foreground text-sm">
                   Versions without a pre-release tag join the default Channel. Versions whose tag
                   starts with this value (such as 1.2.0-{{ model().prerelease_tag || 'beta' }}.1)
-                  join a Channel with this slug. Channel rules use SemVer versions.
+                  join a Channel with this address. Channel rules use SemVer versions.
                 </p>
               </div>
             }
 
-            <div hlmAlert>
-              <p hlmAlertDescription>
-                Both Channels follow the same Lifecycle for now. Change either one later if they
-                need different paths.
-              </p>
-            </div>
+            @if (model().release_channels === 'stable_and_prerelease') {
+              <div hlmAlert>
+                <p hlmAlertDescription>
+                  Both Channels follow the same Lifecycle for now. Change either one later if they
+                  need different paths.
+                </p>
+              </div>
+            }
           </div>
         </section>
       }
@@ -195,7 +223,7 @@
       @if (step() === 3) {
         <section hlmCard>
           <div hlmCardHeader>
-            <h2 hlmCardTitle>Packaging</h2>
+            <h2 hlmCardTitle id="step-heading" tabindex="-1" class="outline-none">Packaging</h2>
             <p hlmCardDescription>
               Declare the artifacts Releases are made of, or start empty and let the runtime agent
               and CI fill them in.

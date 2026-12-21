@@ -3,7 +3,10 @@
     aria-label="Setup steps"
     class="border-border flex w-full flex-col gap-8 border-b px-6 py-8 md:min-h-dvh md:w-80 md:border-r md:border-b-0"
   >
-    <app-organisation-badge />
+    <div class="flex items-center justify-between gap-3">
+      <app-organisation-badge />
+      <a class="text-sm whitespace-nowrap" [routerLink]="exitTo">Exit setup</a>
+    </div>
 
     <div class="flex flex-col gap-2">
       <span class="text-eyebrow text-xs font-semibold tracking-[0.24em] uppercase">
@@ -41,23 +44,34 @@
               [class.text-primary-foreground]="step.state === 'current'"
               [class.border]="step.state !== 'current'"
               [class.border-input]="step.state !== 'current'"
-              [class.border-dashed]="step.state === 'next'"
-              [class.text-muted-foreground]="step.state === 'next'"
+              [class.border-dashed]="step.state === 'next' || step.state === 'unset'"
+              [class.text-muted-foreground]="step.state === 'next' || step.state === 'unset'"
             >
-              @if (step.state === 'done') {
-                <ng-icon name="lucideCheck" aria-label="Done" />
-              } @else {
-                {{ step.number }}
+              @switch (step.state) {
+                @case ('done') {
+                  <ng-icon name="lucideCheck" aria-label="Done" />
+                }
+                @case ('configured') {
+                  <ng-icon name="lucideCheck" aria-hidden="true" />
+                }
+                @default {
+                  {{ step.number }}
+                }
               }
             </span>
             <span class="flex flex-col gap-0.5">
               <span
                 class="text-sm font-semibold"
-                [class.text-heading]="step.state !== 'next'"
-                [class.text-muted-foreground]="step.state === 'next'"
+                [class.text-heading]="step.state !== 'next' && step.state !== 'unset'"
+                [class.text-muted-foreground]="step.state === 'next' || step.state === 'unset'"
               >
                 {{ step.title }}
               </span>
+              @if (step.state === 'configured') {
+                <span class="text-[12px] font-semibold">Configured</span>
+              } @else if (step.state === 'unset') {
+                <span class="text-muted-foreground text-[12px] font-semibold">Not set up</span>
+              }
               <span class="text-muted-foreground text-[13px] leading-5">{{
                 step.description
               }}</span>

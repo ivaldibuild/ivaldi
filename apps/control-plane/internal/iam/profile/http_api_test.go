@@ -113,7 +113,7 @@ func TestGetMeHidesUnexpectedErrors(t *testing.T) {
 	logged := mock.MatchedBy(func(f logging.Field) bool {
 		return f.Key == "error" && strings.Contains(fmt.Sprint(f.Value), "iam.grants")
 	})
-	h.logger.On("Error", "request failed", mock.Anything, mock.Anything, mock.Anything, logged).Once()
+	h.logger.On("Error", "request failed", mock.Anything, mock.Anything, mock.Anything, mock.Anything, logged).Once()
 
 	rec, _ := h.get(t, "ada")
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)

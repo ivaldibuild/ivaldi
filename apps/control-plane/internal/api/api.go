@@ -26,6 +26,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/config"
+	"github.com/ivaldibuild/ivaldi/pkg/httplog"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
@@ -42,6 +43,24 @@ const BearerAuth = "bearer"
 // that declares neither Security nor Public, so an operation cannot be left
 // open by forgetting to secure it.
 const Public = "ivaldi.public"
+
+// Telemetry is the Metadata key that leaves an operation's requests out of
+// the request log: Metadata: map[string]any{api.Telemetry: true}. It is for
+// reports a client sends every few seconds, such as a runtime agent's
+// heartbeat, which would drown out every other request.
+const Telemetry = "ivaldi.telemetry"
+
+// AsTelemetry marks an operation Telemetry, for capabilities that build
+// their operations with options.
+func AsTelemetry(op *huma.Operation) {
+	if op.Metadata == nil {
+		op.Metadata = map[string]any{}
+	}
+	op.Metadata[Telemetry] = true
+}
+
+// healthPath answers health probes, which the request log leaves out.
+const healthPath = "/healthz"
 
 // protectedResourcePath serves the API's protected resource metadata (RFC
 // 9728), which tells clients where to get a token.
@@ -64,10 +83,11 @@ type Handlers interface {
 type Option func(*options)
 
 type options struct {
-	routes   []Routes
-	handlers []Handlers
-	verifier identity.Verifier
-	webUI    http.Handler
+	routes     []Routes
+	handlers   []Handlers
+	verifier   identity.Verifier
+	webUI      http.Handler
+	requestLog bool
 }
 
 // WithRoutes adds capabilities' operations.
@@ -90,6 +110,13 @@ func WithVerifier(v identity.Verifier) Option {
 // no API handler claimed. Without it the control plane serves no web app.
 func WithWebUI(h http.Handler) Option {
 	return func(o *options) { o.webUI = h }
+}
+
+// WithRequestLog logs one line for each request answered, through the
+// server's logger, leaving out health probes, Telemetry operations, and the
+// web app's files.
+func WithRequestLog() Option {
+	return func(o *options) { o.requestLog = true }
 }
 
 // Server is the control plane's HTTP API.
@@ -130,7 +157,7 @@ func New(cfg *config.Config, version string, logger logging.Logger, opts ...Opti
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
@@ -160,7 +187,7 @@ func New(cfg *config.Config, version string, logger logging.Logger, opts ...Opti
 	// Registered last, so every API path wins: the mux prefers the more
 	// specific pattern, and the web app only gets what is left.
 	if o.webUI != nil {
-		mux.Handle("GET /", o.webUI)
+		mux.Handle("GET /", quiet(o.webUI))
 	}
 	hapi.UseMiddleware(withRequest(logger), authenticate(hapi, o.verifier, logger, resource+protectedResourcePath))
 	v1 := huma.NewGroup(hapi, BasePath)
@@ -179,10 +206,14 @@ func New(cfg *config.Config, version string, logger logging.Logger, opts ...Opti
 		return nil, fmt.Errorf("api: operations must require an access token or be marked api.Public: %s", strings.Join(open, ", "))
 	}
 
+	var handler http.Handler = recoverPanics(logger, withClientCertificate(mux))
+	if o.requestLog {
+		handler = httplog.Middleware(logger, httplog.SkipPaths(healthPath))(handler)
+	}
 	srv := &Server{
 		http: &http.Server{
 			Addr:              net.JoinHostPort(cfg.Host, strconv.Itoa(*cfg.Port)),
-			Handler:           recoverPanics(logger, withClientCertificate(mux)),
+			Handler:           handler,
 			ReadHeaderTimeout: 10 * time.Second,
 		},
 		openapi: hapi.OpenAPI(),
@@ -279,7 +310,11 @@ func authenticate(api huma.API, v identity.Verifier, logger logging.Logger, meta
 			_ = huma.WriteErr(api, ctx, http.StatusInternalServerError, "could not verify the access token")
 			return
 		}
-		next(huma.WithContext(ctx, identity.WithCaller(ctx.Context(), identity.CallerOf(claims))))
+		caller := identity.CallerOf(claims)
+		httplog.Annotate(ctx.Context(),
+			logging.F("principal_id", caller.Actor.PrincipalID),
+			logging.F("organization_id", caller.OrganizationID))
+		next(huma.WithContext(ctx, identity.WithCaller(ctx.Context(), caller)))
 	}
 }
 
@@ -380,6 +415,15 @@ func writeProblem(w http.ResponseWriter, status int, detail string) {
 	})
 }
 
+// quiet leaves the web app's files out of the request log: a page load asks
+// for dozens, and the API requests it then makes are what is worth reading.
+func quiet(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		httplog.Quiet(r.Context())
+		next.ServeHTTP(w, r)
+	})
+}
+
 // recoverPanics turns a panic in a handler into a 500 and logs it, rather than
 // dropping the connection.
 func recoverPanics(logger logging.Logger, next http.Handler) http.Handler {
@@ -395,6 +439,7 @@ func recoverPanics(logger logging.Logger, next http.Handler) http.Handler {
 			logger.Error("panic serving request",
 				logging.F("method", r.Method),
 				logging.F("path", r.URL.Path),
+				logging.F("request_id", httplog.RequestID(r.Context())),
 				logging.F("panic", v),
 				logging.F("stack", string(debug.Stack())),
 			)

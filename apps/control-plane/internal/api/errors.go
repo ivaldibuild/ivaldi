@@ -5,6 +5,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/ivaldibuild/ivaldi/pkg/httplog"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
@@ -25,6 +26,10 @@ func withRequest(logger logging.Logger) func(huma.Context, func(huma.Context)) {
 		r := request{logger: logger, method: ctx.Method(), path: ctx.URL().Path}
 		if op := ctx.Operation(); op != nil {
 			r.operationID = op.OperationID
+			httplog.Annotate(ctx.Context(), logging.F("operation_id", op.OperationID))
+			if op.Metadata[Telemetry] == true {
+				httplog.Quiet(ctx.Context())
+			}
 		}
 		next(huma.WithValue(ctx, requestKey{}, r))
 	}
@@ -40,6 +45,7 @@ func InternalError(ctx context.Context, err error) huma.StatusError {
 			logging.F("method", r.method),
 			logging.F("path", r.path),
 			logging.F("operation_id", r.operationID),
+			logging.F("request_id", httplog.RequestID(ctx)),
 			logging.F("error", err.Error()))
 	}
 	return huma.Error500InternalServerError("the request failed")

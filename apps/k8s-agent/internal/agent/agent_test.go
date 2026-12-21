@@ -226,6 +226,9 @@ type fakeControlPlane struct {
 	reportErr    error
 	assignments  []apiclient.DeploymentAssignment
 	reports      []apiclient.ReportDeploymentRequestBody
+	logs         []apiclient.AppendDeploymentLogRequestBody
+	// sent lists what was sent about Deployments, "report" or "log", in order.
+	sent         []string
 	observations []apiclient.ObservationRequestBody
 	// observedStatus is the status of the Deployment an observation is
 	// answered with; empty means one the observation recorded.
@@ -242,7 +245,16 @@ func (f *fakeControlPlane) ReportDeployment(_ context.Context, _ string, body ap
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reports = append(f.reports, body)
+	f.sent = append(f.sent, "report")
 	return f.reportErr
+}
+
+func (f *fakeControlPlane) AppendDeploymentLog(_ context.Context, _ string, body apiclient.AppendDeploymentLogRequestBody) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.logs = append(f.logs, body)
+	f.sent = append(f.sent, "log")
+	return nil
 }
 
 func (f *fakeControlPlane) SecretGrants(context.Context, string) ([]apiclient.GrantView, error) {
@@ -486,6 +498,8 @@ func (f *fakeDeployer) Committed(context.Context, deploy.Assignment) (deploy.App
 func (f *fakeDeployer) Apply(ctx context.Context, _ deploy.Assignment, progress deploy.Progress) (deploy.Applied, error) {
 	f.applies++
 	progress(deploy.StepFetching, "pulling")
+	// As Helm does, through the apply's logger.
+	deploy.Logger(ctx, slog.New(slog.DiscardHandler)).Debug("preparing upgrade", "token", "hunter2-secret")
 	if f.block {
 		<-ctx.Done()
 		return deploy.Applied{}, ctx.Err()
@@ -536,6 +550,35 @@ func TestExecutor(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The apply's log reaches the control plane, Debug lines included and secret
+// values masked, before the report that ends the apply.
+func TestExecutor_ShipsTheApplyLog(t *testing.T) {
+	cp := &fakeControlPlane{assignments: []apiclient.DeploymentAssignment{applyingAssignment("dep_1")}}
+	log := slog.New(slog.DiscardHandler)
+	exec := newExecutor(cp, map[string]deploy.Deployer{"helm": &fakeDeployer{}}, report.New(cp, log), log, 1)
+	exec.masker.Add("hunter2-secret")
+	_, err := exec.poll(t.Context(), "prod-eu")
+	require.NoError(t, err)
+	exec.wait()
+
+	var lines []apiclient.AppendDeploymentLogLine
+	for _, b := range cp.logs {
+		assert.Equal(t, cp.logs[0].Attempt, b.Attempt, "one apply is one attempt")
+		lines = append(lines, b.Lines...)
+	}
+	require.Len(t, lines, 3)
+	assert.Equal(t, "pulling", lines[0].Message)
+	assert.Equal(t, map[string]any{"step": "fetching"}, lines[0].Attributes)
+	assert.Equal(t, apiclient.AppendDeploymentLogLineLevelDebug, lines[1].Level)
+	assert.Equal(t, map[string]any{"token": "****"}, lines[1].Attributes)
+	assert.Equal(t, "applied", lines[2].Message)
+	for i, l := range lines {
+		assert.Equal(t, int64(i), l.Sequence)
+	}
+	assert.Equal(t, "report", cp.sent[len(cp.sent)-1], "the log is whole before the apply's last report")
+	assert.Equal(t, "log", cp.sent[len(cp.sent)-2])
 }
 
 // secretAssignment is an applying Deployment that resolves one secret.

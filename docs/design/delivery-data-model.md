@@ -71,6 +71,7 @@ erDiagram
     releases ||--o{ deployments : "deployed as"
     targets ||--o{ deployments : "receives"
     deployments ||--o{ deployment_events : "reports"
+    deployments ||--o{ deployment_log_lines : "logs"
     deployments ||--o| deployments : "replaces"
     application_targets |o--o| deployments : "currently running"
 ```
@@ -139,6 +140,7 @@ Creating an Application may include a `setup` in the same request: a starting se
   - `findings` lists the rules an observed Deployment broke: `outside_lifecycle` (its Environment is not in the Channel's Lifecycle), `phase_not_open` (an earlier phase was skipped), `would_require_approval`, or `would_deny` (the last two are not recorded until policy evaluates observed Deployments). It is empty when nothing was broken, and always empty for executed Deployments, which are refused instead.
   - Timing: `requested_at`, `started_at`, `finished_at` (when the rollout ended), and `status_changed_at`.
 - **deployment_events** — an append-only history of status changes, progress, and health reports. Each event records who reported it, the status it moved to (if any), runtime-specific `detail`, the time it happened (`occurred_at`), and the time it was stored (`recorded_at`). Runtime agents send a `report_id` with each event, and `(deployment_id, report_id)` is unique, so a retried report is stored once.
+- **deployment_log_lines** — the log the runtime agent keeps while it applies a Deployment: its own steps, its deployer's output (Helm's, which Helm writes at debug), and why an apply failed, with secret values masked before they leave the cluster. Each line has a `level` (`debug`, `info`, `warn`, `error`), a `message` of at most 8192 characters, structured `attributes`, and `logged_at` by the runtime agent's clock. An `attempt` names one run of the apply by one runtime agent process, and `sequence` numbers its lines from zero, so `(deployment_id, attempt, sequence)` is unique and a batch sent again is stored once. `position` is an identity column that orders every line and is the cursor a reader passes as `after`. Lines are a record, not domain state: they raise no event and no audit record, and observed Deployments have none.
 
 ### Deployment status
 
@@ -227,7 +229,7 @@ Creating an Application may include a `setup` in the same request: a starting se
 - **Per-Target selectors.** Is one `workload_selector` per Application enough, or do some Targets need an override?
 - **Build attestations.** Should Builds store signature or provenance attestations (for example SLSA or cosign), and should Channel rules or policy be able to require them?
 - **Workload detail.** Should the model store per-workload state (replica counts, individual workload names), or is the event history enough?
-- **Retention.** How long are `deployment_events`, old Releases, and unreferenced Builds kept, and should retention be set per Channel?
+- **Retention.** How long are `deployment_events`, `deployment_log_lines`, old Releases, and unreferenced Builds kept, and should retention be set per Channel?
 
 ## Appendix: planned schema
 

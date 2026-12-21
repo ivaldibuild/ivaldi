@@ -10,6 +10,7 @@ import {
   CursorPage,
   Deployment,
   DeploymentDetail,
+  DeploymentLog,
   DeploymentStatus,
   Environment,
   Lifecycle,
@@ -284,6 +285,11 @@ export class DeliveryApi {
 
   deployment(id: string): Promise<DeploymentDetail> {
     return this.api.get(`/deployments/${id}`);
+  }
+
+  /** The lines of a Deployment's log after a position, oldest first; 0 reads from the start. */
+  deploymentLog(id: string, after = 0): Promise<DeploymentLog> {
+    return this.api.get(`/deployments/${id}/log?after=${after}`);
   }
 
   /** Cancels a Deployment that hasn't started applying. */

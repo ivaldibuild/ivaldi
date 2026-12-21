@@ -61,6 +61,10 @@ type ControlPlane interface {
 	// ReportDeployment records one report about a Deployment. A report
 	// with a report ID already recorded is stored once.
 	ReportDeployment(ctx context.Context, deploymentID string, body ReportDeploymentRequestBody) error
+	// AppendDeploymentLog adds lines to the log of a Deployment being
+	// applied. A line whose attempt and sequence are already stored is
+	// stored once.
+	AppendDeploymentLog(ctx context.Context, deploymentID string, body AppendDeploymentLogRequestBody) error
 	// Observe reports the images an Application runs on a Target and
 	// returns the Deployment the control plane answered with. An
 	// observation with a report ID already recorded is stored once.
@@ -125,6 +129,17 @@ func (c *controlPlane) ReportDeployment(ctx context.Context, deploymentID string
 	}
 	if resp.JSON200 == nil {
 		return statusError("report deployment "+deploymentID, resp.StatusCode(), resp.ApplicationproblemJSONDefault)
+	}
+	return nil
+}
+
+func (c *controlPlane) AppendDeploymentLog(ctx context.Context, deploymentID string, body AppendDeploymentLogRequestBody) error {
+	resp, err := c.client.AppendDeploymentLogWithResponse(ctx, deploymentID, body)
+	if err != nil {
+		return fmt.Errorf("append deployment log %s: %w", deploymentID, err)
+	}
+	if resp.StatusCode() != http.StatusNoContent {
+		return statusError("append deployment log "+deploymentID, resp.StatusCode(), resp.ApplicationproblemJSONDefault)
 	}
 	return nil
 }

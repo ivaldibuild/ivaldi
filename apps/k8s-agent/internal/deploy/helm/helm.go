@@ -97,8 +97,8 @@ func New(cfg Config) (deploy.Deployer, error) {
 		return nil, err
 	}
 	d := &deployer{cfg: cfg, mapper: mapper, now: time.Now, chartTransport: transport}
-	d.configure = func(namespace string, restConfig *rest.Config) (*action.Configuration, error) {
-		c := action.NewConfiguration(action.ConfigurationSetLogger(cfg.Logger.Handler()))
+	d.configure = func(namespace string, restConfig *rest.Config, log *slog.Logger) (*action.Configuration, error) {
+		c := action.NewConfiguration(action.ConfigurationSetLogger(log.Handler()))
 		if err := c.Init(newRESTGetter(restConfig, disc, mapper, namespace), namespace, "secret"); err != nil {
 			return nil, err
 		}
@@ -113,8 +113,8 @@ type deployer struct {
 	mapper meta.RESTMapper
 	now    func() time.Time
 	// configure builds the Helm configuration for one apply, whose
-	// Kubernetes requests go through restConfig.
-	configure func(namespace string, restConfig *rest.Config) (*action.Configuration, error)
+	// Kubernetes requests go through restConfig and whose output goes to log.
+	configure func(namespace string, restConfig *rest.Config, log *slog.Logger) (*action.Configuration, error)
 	load      func(ctx context.Context, artifact deploy.Artifact) (*chart.Chart, error)
 	// chartTransport fetches charts from registries and chart
 	// repositories; nil means http.DefaultTransport.
@@ -129,14 +129,15 @@ func (d *deployer) Name() string { return Name }
 // configuration returns the Helm configuration for one apply. Every
 // Kubernetes request it makes, Helm's writes, hook waits, and release
 // storage, is cancelled when ctx ends, so nothing keeps changing the cluster
-// after the agent has given the apply up.
+// after the agent has given the apply up. Helm logs to the apply's logger in
+// ctx, so its output reaches the Deployment's log.
 func (d *deployer) configuration(ctx context.Context, a deploy.Assignment) (*action.Configuration, error) {
 	if a.HelmReleaseName == "" {
 		return nil, deploy.Failf("the assignment names no Helm release")
 	}
 	bound := rest.CopyConfig(d.cfg.RESTConfig)
 	bound.Wrap(func(rt http.RoundTripper) http.RoundTripper { return bind(ctx, rt) })
-	cfg, err := d.configure(a.Namespace, bound)
+	cfg, err := d.configure(a.Namespace, bound, deploy.Logger(ctx, d.cfg.Logger))
 	if err != nil {
 		return nil, fmt.Errorf("helm configuration: %w", err)
 	}
@@ -258,7 +259,7 @@ func (d *deployer) Apply(ctx context.Context, a deploy.Assignment, progress depl
 	rel, ok := applied.(*releasev1.Release)
 	if !ok {
 		if rel, err = latest(cfg.Releases, a.HelmReleaseName); err != nil {
-			d.cfg.Logger.Warn("could not read the applied revision", "deployment_id", a.DeploymentID, "error", err)
+			deploy.Logger(ctx, d.cfg.Logger).Warn("could not read the applied revision", "deployment_id", a.DeploymentID, "error", err)
 			return deploy.Applied{Ref: map[string]any{"type": Name, "name": a.HelmReleaseName}, SecretsInValues: built.SecretsInValues}, nil
 		}
 	}
@@ -306,7 +307,7 @@ func (d *deployer) keep(ctx context.Context, a deploy.Assignment, rel *releasev1
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), keepTimeout)
 	defer cancel()
 	if err := d.writeKept(ctx, a.Namespace, a.HelmReleaseName, rel.Version, k); err != nil {
-		d.cfg.Logger.Warn("could not keep the deployment's secret versions", "deployment_id", a.DeploymentID, "error", err)
+		deploy.Logger(ctx, d.cfg.Logger).Warn("could not keep the deployment's secret versions", "deployment_id", a.DeploymentID, "error", err)
 	}
 }
 

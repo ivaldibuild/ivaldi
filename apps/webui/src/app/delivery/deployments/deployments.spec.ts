@@ -7,6 +7,7 @@ import { API_BASE_URL } from '../../api-base-url';
 import { DeployPage } from './deploy-page';
 import { DeploymentList } from './deployment-list';
 import { DeploymentPage, refreshMs } from './deployment-page';
+import { DeploymentLogPanel, logRefreshMs } from './deployment-log';
 import { VariablesApi } from '../variables/variables-api';
 
 const v1 = 'https://cp.test/v1';
@@ -139,6 +140,36 @@ describe('deployments', () => {
 
   const button = (el: HTMLElement, text: string) =>
     [...el.querySelectorAll('button')].find((b) => b.textContent?.includes(text));
+
+  const logLine = (position: number, level: string, message: string, attributes?: unknown) => ({
+    position,
+    deployment_id: 'dep_1',
+    attempt: 'a1',
+    sequence: position - 1,
+    level,
+    message,
+    attributes,
+    logged_at: '2026-11-07T10:00:0' + position + 'Z',
+  });
+
+  /** Answers the log reads under way, with `lines` first and nothing new after. */
+  async function answerLog(
+    fixture: ComponentFixture<unknown>,
+    lines: ReturnType<typeof logLine>[] = [],
+  ) {
+    for (let i = 0; i < 5; i++) {
+      const reads = http.match((r) => r.url.startsWith(`${v1}/deployments/dep_1/log`));
+      if (reads.length === 0) {
+        return;
+      }
+      for (const read of reads) {
+        const after = Number(new URL(read.request.urlWithParams).searchParams.get('after'));
+        read.flush(ok({ lines, next: lines.length ? lines[lines.length - 1].position : after }));
+        lines = [];
+      }
+      await settle(fixture);
+    }
+  }
 
   afterEach(() => {
     vi.useRealTimers();
@@ -472,11 +503,12 @@ describe('deployments', () => {
       fixtureDeployment = deployment(),
       events: unknown[] = [],
       flushAll = true,
+      log: ReturnType<typeof logLine>[] = [],
     ) {
       const rendered = render(DeploymentPage, { id: 'dep_1' });
       await settle(rendered.fixture);
       if (flushAll) {
-        await answer(rendered.fixture, fixtureDeployment, events);
+        await answer(rendered.fixture, fixtureDeployment, events, log);
       }
       return rendered;
     }
@@ -485,6 +517,7 @@ describe('deployments', () => {
       fixture: ComponentFixture<unknown>,
       fixtureDeployment: ReturnType<typeof deployment>,
       events: unknown[] = [],
+      log: ReturnType<typeof logLine>[] = [],
     ) {
       http
         .expectOne(`${v1}/deployments/dep_1`)
@@ -499,6 +532,7 @@ describe('deployments', () => {
       await settle(fixture);
       http.expectOne(`${v1}/projects/prj_1`).flush(ok(project));
       await settle(fixture);
+      await answerLog(fixture, log);
     }
 
     it('shows the Release, Target, status and timeline, newest first', async () => {
@@ -546,6 +580,34 @@ describe('deployments', () => {
         'An earlier phase of the Lifecycle had not succeeded for this Release',
       );
       expect(findings?.textContent).not.toContain('phase_not_open');
+      expect(el.querySelector('section[aria-labelledby="log-heading"]')?.textContent).toContain(
+        'Another tool applied this Deployment',
+      );
+    });
+
+    it('shows the log the runtime agent kept, with debug lines on request', async () => {
+      const { fixture, el } = await renderDeployment(deployment({ status: 'failed' }), [], true, [
+        logLine(1, 'info', 'pulling chart oci://ghcr.io/acme/api', { step: 'fetching' }),
+        logLine(2, 'debug', 'preparing upgrade', { name: 'api' }),
+        logLine(3, 'error', 'the apply failed', { reason: 'image pull backoff' }),
+      ]);
+
+      const log = () =>
+        [...el.querySelectorAll('[role="log"] li')].map((li) =>
+          li.textContent?.replace(/\s+/g, ' ').trim(),
+        );
+      expect(log()).toEqual([
+        expect.stringContaining('INFO pulling chart oci://ghcr.io/acme/api step=fetching'),
+        expect.stringContaining('ERROR the apply failed reason=image pull backoff'),
+      ]);
+
+      const debug = el.querySelector<HTMLInputElement>(
+        'section[aria-labelledby="log-heading"] input[type="checkbox"]',
+      )!;
+      expect(debug.parentElement?.textContent).toContain('Show debug lines (1)');
+      debug.click();
+      await settle(fixture);
+      expect(log()[1]).toContain('DEBUG preparing upgrade name=api');
     });
 
     it('cancels a Deployment waiting for approval once confirmed', async () => {
@@ -584,6 +646,47 @@ describe('deployments', () => {
       await new Promise((resolve) => setTimeout(resolve, refreshMs + 50));
       http.expectNone(`${v1}/deployments/dep_1`);
     }, 15000);
+  });
+
+  describe('the Deployment log', () => {
+    it('reads new lines while applying, once more when it stops, then no more', async () => {
+      const { fixture, el } = render(DeploymentLogPanel, {
+        deploymentId: 'dep_1',
+        status: 'applying',
+      });
+      await settle(fixture);
+      http
+        .expectOne(`${v1}/deployments/dep_1/log?after=0`)
+        .flush(ok({ lines: [logLine(1, 'info', 'pulling chart')], next: 1 }));
+      await settle(fixture);
+      expect(el.querySelector('[role="log"]')?.getAttribute('aria-live')).toBe('polite');
+
+      await new Promise((resolve) => setTimeout(resolve, logRefreshMs + 50));
+      http
+        .expectOne(`${v1}/deployments/dep_1/log?after=1`)
+        .flush(ok({ lines: [logLine(2, 'info', 'applying release api')], next: 2 }));
+      await settle(fixture);
+
+      fixture.componentRef.setInput('status', 'progressing');
+      await settle(fixture);
+      http
+        .expectOne(`${v1}/deployments/dep_1/log?after=2`)
+        .flush(ok({ lines: [logLine(3, 'info', 'applied')], next: 3 }));
+      await settle(fixture);
+      expect(el.querySelectorAll('[role="log"] li').length).toBe(3);
+
+      await new Promise((resolve) => setTimeout(resolve, logRefreshMs + 50));
+      http.expectNone((r) => r.url.startsWith(`${v1}/deployments/dep_1/log`));
+    }, 10000);
+
+    it('waits for the apply to start before reading', async () => {
+      const { fixture, el } = render(DeploymentLogPanel, {
+        deploymentId: 'dep_1',
+        status: 'awaiting_approval',
+      });
+      await settle(fixture);
+      expect(el.textContent).toContain('The log starts when the runtime agent starts applying');
+    });
   });
 
   describe("the Application's Deployments", () => {

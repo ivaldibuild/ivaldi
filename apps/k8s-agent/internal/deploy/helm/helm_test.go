@@ -113,7 +113,7 @@ func newFixture(t *testing.T) *fixture {
 	f.deployer = &deployer{
 		cfg: Config{Timeout: 10 * time.Minute, RESTConfig: &rest.Config{}, Kube: f.kube, Logger: slog.New(slog.DiscardHandler)},
 		now: time.Now,
-		configure: func(namespace string, _ *rest.Config) (*action.Configuration, error) {
+		configure: func(namespace string, _ *rest.Config, _ *slog.Logger) (*action.Configuration, error) {
 			f.store = storage.Init(driver.NewSecrets(f.kube.CoreV1().Secrets(namespace)))
 			return &action.Configuration{
 				Releases:     f.store,

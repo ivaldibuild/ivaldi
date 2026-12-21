@@ -157,6 +157,14 @@ The runtime agent does not roll back on its own: a rollback is a new Deployment 
 
 Every report has a deterministic `report_id`, `<deployment ID>:<step>`, so a retry is stored once. On picking up an assignment, the runtime agent reads the Helm release's history; if the latest revision already carries this Deployment's ID and is deployed, it skips to tracking the rollout. It asks before it reads any secret, so a secret that rotated, or a store that is down, since the apply committed cannot fail it; it reports the secret versions that revision's apply kept, and which of them went into Helm's values. These are an annotation on the revision's Secret (`ivaldi.build/secrets`), written as soon as Helm commits, even if the apply's context has just ended; a revision that kept none, such as one an earlier runtime agent applied, fails the Deployment rather than recording versions the chart may not hold.
 
+### The apply log
+
+Every line the runtime agent logs about an apply also goes to the Deployment's log, which people read on the Deployment's page in the web app (`GET /v1/deployments/{id}/log?after=`, under `deployment.read` on the Project). Each apply gets its own logger (`internal/applylog`): one branch writes to stderr at the runtime agent's `--log-level`, and the other, behind the same masking handler as every log line, keeps everything from Debug up, because Helm reports most of what it does at Debug. The Helm deployer takes that logger from the apply's context, so Helm's output lands in the log too.
+
+The lines are queued in memory and sent in order (`POST /v1/deployments/{id}/log`) every two seconds, or sooner once 200 are waiting, at most 500 a batch. Each process's run of an apply is an `attempt` with its own random ID, and its lines are numbered from zero, so a batch sent again is stored once and a runtime agent that resumes an apply after a restart never collides with the lines of the one before. The rest of the log is sent, for up to ten seconds, before the report that ends the apply, so a Deployment's log is whole by the time it leaves `applying`. While the control plane cannot be reached, at most 5000 lines wait; later ones are counted and replaced by one line saying how many were dropped. A control plane that refuses the log (anything but 429 or 5xx) gets no more of it for that apply; the apply itself never waits on the log.
+
+The log holds what the runtime agent says, masked: never rendered values or manifests, which it does not log.
+
 ## Variables and secrets
 
 What an Application's variables are, how scopes pick a value, and how a Release snapshots them is in [deployment variables](deployment-variables.md). This section is the runtime agent's half: fetching secrets, filling in bindings, and giving the result to the chart.
@@ -262,6 +270,7 @@ apps/k8s-agent/
   internal/observe/        selector matching, image digests, observations
   internal/secrets/        binding resolution, masking, fingerprinting, the Kubernetes Secret
   internal/report/         report IDs, retries, dedupe
+  internal/applylog/       the apply's log: a slog handler, batching and shipping to the control plane
 pkg/secretstore/           the secret-store interface and its providers: Kubernetes, AWS Secrets Manager, Vault, Doppler
 ```
 
@@ -280,7 +289,7 @@ Implemented, and what the runtime agent is built against:
    - `GET /v1/runtime-agent/assignments`: in-flight Deployments across its Targets, with the `apply` block;
    - `POST /v1/runtime-agent/heartbeat`: the runtime agent's version, the Kubernetes version, the secret-store kinds and access modes it can use and the names of its credentials, and what it can do in each Target's namespace;
    - `POST /v1/runtime-agent/observations`: the observed-Deployment flow.
-   `POST /v1/deployments/{id}/events` stays per Deployment, with the runtime agent check moved to the Cluster.
+   `POST /v1/deployments/{id}/events` stays per Deployment, with the runtime agent check moved to the Cluster, and so does `POST /v1/deployments/{id}/log`, the apply's log.
 4. **Refuse what cannot run.** A Deployment request is refused when the Target's Cluster has no runtime agent, when the runtime agent last reported longer ago than three heartbeat intervals, or when it reported it cannot execute in the Target's namespace.
 5. **The web onboarding guide.** It names the Cluster, mints a token, shows the values and install commands from the `install` details, polls the runtime agent's status, and adds Targets.
 
@@ -297,7 +306,7 @@ The separate runner listener (`runners.port`, 8661) is configured but not served
 - **One active Target per Cluster namespace**, enforced by a unique index.
 - **A stale capability is not a capability.** A runtime agent that has not heartbeated recently cannot be assigned new work.
 - **A Deployment uses only Secret Stores allowed for its Environment.**
-- **Every report is idempotent** through its `report_id`.
+- **Every report is idempotent** through its `report_id`, and every log line through its attempt and sequence.
 - **Everything the runtime agent reports is a digest it saw running**, never a tag.
 
 ## Open questions

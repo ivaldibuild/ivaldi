@@ -357,6 +357,78 @@
         ],
         "type": "object"
       },
+      "AppendDeploymentLogLine": {
+        "additionalProperties": false,
+        "properties": {
+          "attributes": {
+            "description": "The line's structured fields, as a JSON object"
+          },
+          "level": {
+            "description": "How severe the line is",
+            "enum": [
+              "debug",
+              "info",
+              "warn",
+              "error"
+            ],
+            "type": "string"
+          },
+          "logged_at": {
+            "description": "When it was logged, by the runtime agent's clock",
+            "format": "date-time",
+            "type": "string"
+          },
+          "message": {
+            "description": "What was logged, with secret values masked",
+            "maxLength": 8192,
+            "type": "string"
+          },
+          "sequence": {
+            "description": "The line's number in its attempt; a line sent again is stored once",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sequence",
+          "level",
+          "message",
+          "logged_at"
+        ],
+        "type": "object"
+      },
+      "AppendDeploymentLogRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/AppendDeploymentLogRequestBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "attempt": {
+            "description": "Names one run of the apply by one runtime agent process; its lines are numbered from zero",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "lines": {
+            "description": "The lines, in order",
+            "items": {
+              "$ref": "#/components/schemas/AppendDeploymentLogLine"
+            },
+            "maxItems": 500,
+            "type": "array"
+          }
+        },
+        "required": [
+          "attempt",
+          "lines"
+        ],
+        "type": "object"
+      },
       "ApplicationSetupArtifactRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2970,6 +3042,73 @@
           "reported_by_principal_id",
           "occurred_at",
           "recorded_at"
+        ],
+        "type": "object"
+      },
+      "DeploymentLog": {
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/DeploymentLogLine"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Pass as after to read the lines that follow",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lines",
+          "next"
+        ],
+        "type": "object"
+      },
+      "DeploymentLogLine": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt": {
+            "type": "string"
+          },
+          "attributes": {},
+          "deployment_id": {
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "debug",
+              "info",
+              "warn",
+              "error"
+            ],
+            "type": "string"
+          },
+          "logged_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "position": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sequence": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position",
+          "deployment_id",
+          "attempt",
+          "sequence",
+          "level",
+          "message",
+          "logged_at"
         ],
         "type": "object"
       },
@@ -6122,6 +6261,35 @@
           },
           "data": {
             "$ref": "#/components/schemas/DeploymentDetail",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponseDeploymentLog": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseDeploymentLog.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DeploymentLog",
             "description": "Response payload, always present: an empty list is [], not omitted"
           },
           "message": {
@@ -15701,6 +15869,128 @@
           }
         ],
         "summary": "Report a Deployment's progress or health as its Target's runtime agent",
+        "tags": [
+          "deployments"
+        ]
+      }
+    },
+    "/v1/deployments/{deployment_id}/log": {
+      "get": {
+        "operationId": "get-deployment-log",
+        "parameters": [
+          {
+            "description": "The Deployment",
+            "in": "path",
+            "name": "deployment_id",
+            "required": true,
+            "schema": {
+              "description": "The Deployment",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only lines after this position: the next of a previous read. Zero reads from the start",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "Only lines after this position: the next of a previous read. Zero reads from the start",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Most lines to return; 500 by default",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "Most lines to return; 500 by default",
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseDeploymentLog"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read the log the runtime agent kept while applying a Deployment",
+        "tags": [
+          "deployments"
+        ]
+      },
+      "post": {
+        "operationId": "append-deployment-log",
+        "parameters": [
+          {
+            "description": "The Deployment",
+            "in": "path",
+            "name": "deployment_id",
+            "required": true,
+            "schema": {
+              "description": "The Deployment",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppendDeploymentLogRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Append lines to a Deployment's log as its Target's runtime agent",
         "tags": [
           "deployments"
         ]

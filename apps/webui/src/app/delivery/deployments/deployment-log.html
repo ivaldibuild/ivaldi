@@ -1,0 +1,75 @@
+<section aria-labelledby="log-heading" class="flex flex-col gap-4">
+  <div class="flex flex-wrap items-baseline justify-between gap-3">
+    <h2 id="log-heading" class="text-heading text-lg font-semibold">Log</h2>
+    @if (debugCount() > 0) {
+      <label class="text-muted-foreground flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          class="accent-primary size-4"
+          [checked]="showDebug()"
+          (change)="toggleDebug($event)"
+        />
+        Show debug lines ({{ debugCount() }})
+      </label>
+    }
+  </div>
+
+  @if (observed()) {
+    <p class="text-muted-foreground text-sm">
+      Another tool applied this Deployment, so Ivaldi's runtime agent kept no log of it.
+    </p>
+  } @else if (notStarted()) {
+    <p class="text-muted-foreground text-sm">
+      The log starts when the runtime agent starts applying this Deployment.
+    </p>
+  } @else {
+    @if (failure(); as message) {
+      <p class="text-destructive-text text-sm" role="alert">The log didn't load: {{ message }}</p>
+    }
+    @if (!loaded()) {
+      <p class="text-muted-foreground text-sm" role="status">Loading the log…</p>
+    } @else if (shown().length === 0) {
+      <p class="text-muted-foreground text-sm">
+        @if (applying()) {
+          Nothing logged yet.
+        } @else if (debugCount() > 0) {
+          Only debug lines were logged.
+        } @else {
+          The runtime agent sent no log for this Deployment.
+        }
+      </p>
+    } @else {
+      <div
+        #scroller
+        tabindex="0"
+        class="border-border bg-muted/40 max-h-[32rem] overflow-auto border"
+        role="log"
+        aria-labelledby="log-heading"
+        [attr.aria-live]="applying() ? 'polite' : 'off'"
+      >
+        <ol class="flex flex-col py-2 font-mono text-[13px] leading-relaxed">
+          @for (line of shown(); track line.position) {
+            <li
+              class="flex gap-3 px-4"
+              [class.text-destructive-text]="line.level === 'error'"
+              [class.text-muted-foreground]="line.level === 'debug'"
+            >
+              <span class="text-muted-foreground shrink-0 tabular-nums">{{ line.time }}&ngsp;</span>
+              <span
+                class="w-12 shrink-0"
+                [class.font-semibold]="line.level === 'warn' || line.level === 'error'"
+                >{{ line.label }}&ngsp;</span
+              >
+              <span class="min-w-0 break-words whitespace-pre-wrap"
+                >{{ line.message }}
+                @if (line.fields) {
+                  <span class="text-muted-foreground"> {{ line.fields }}</span>
+                }
+              </span>
+            </li>
+          }
+        </ol>
+      </div>
+    }
+  }
+</section>

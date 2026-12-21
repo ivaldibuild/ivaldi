@@ -153,6 +153,9 @@ export type DeploymentFinding = Deployment['findings'][number];
 export type DeploymentEvent = Schemas['DeploymentEventSnapshot'];
 /** A Deployment with its timeline, from `GET /v1/deployments/{id}`. */
 export type DeploymentDetail = Schemas['DeploymentDetail'];
+/** A page of the log the runtime agent kept while applying a Deployment. */
+export type DeploymentLog = Schemas['DeploymentLog'];
+export type DeploymentLogLine = Schemas['DeploymentLogLine'];
 /** What a Release would change on a Target, and the checks before it can deploy there. */
 export type ReleaseChanges = Omit<Schemas['ReleaseChanges'], 'variable_changes'> & {
   variable_changes: VariableChanges;

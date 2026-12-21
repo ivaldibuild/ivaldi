@@ -31,6 +31,7 @@ func TestControllersFitTogether(t *testing.T) {
 		applications.NewApplicationController(nil),
 		releases.NewReleaseController(nil),
 		deployments.NewController(nil),
+		deployments.NewLogController(nil),
 		runtimeagentapi.NewController(nil),
 		variables.NewVariableController(nil),
 	} {
@@ -53,5 +54,5 @@ func TestControllersFitTogether(t *testing.T) {
 			assert.NotEmpty(t, op.Security, "%s needs a token", where)
 		}
 	}
-	assert.Len(t, ids, 13+6+10+9+32+8+5+4+10)
+	assert.Len(t, ids, 13+6+10+9+32+8+2+5+4+10)
 }

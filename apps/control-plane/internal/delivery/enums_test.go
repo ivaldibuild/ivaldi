@@ -52,6 +52,8 @@ func TestSnapshotEnumTagsMatchTheDomain(t *testing.T) {
 		enumTag(t, VariableChanges{}, "Against"))
 	assert.ElementsMatch(t, []string{string(FindingOutsideLifecycle), string(FindingPhaseNotOpen), string(FindingWouldRequireApproval), string(FindingWouldDeny)},
 		enumTag(t, DeploymentSnapshot{}, "Findings"))
+	assert.ElementsMatch(t, []string{string(DeploymentLogDebug), string(DeploymentLogInfo), string(DeploymentLogWarn), string(DeploymentLogError)},
+		enumTag(t, DeploymentLogLine{}, "Level"))
 }
 
 // The assignment is the runtime agent's contract, frozen from slice 5 on: its enum

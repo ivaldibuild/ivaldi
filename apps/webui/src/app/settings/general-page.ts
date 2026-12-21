@@ -116,7 +116,12 @@ interface Fields {
             <p class="text-foreground text-sm">
               Walk through sign-in methods, a first Team, Environments and a cluster again.
             </p>
-            <a hlmBtn variant="outline" class="self-start" routerLink="/setup"
+            <a
+              hlmBtn
+              variant="outline"
+              class="self-start"
+              routerLink="/setup"
+              [queryParams]="{ from: 'settings' }"
               >Open the setup guide</a
             >
           </section>

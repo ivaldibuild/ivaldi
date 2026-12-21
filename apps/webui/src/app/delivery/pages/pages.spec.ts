@@ -363,6 +363,45 @@ describe('delivery pages', () => {
     expect(el.querySelector<HTMLSelectElement>('#application-team')!.value).toBe('team_2');
   });
 
+  it('shows a problem beside its field and moves focus there, and announces each step', async () => {
+    const { fixture, el } = render(NewApplicationPage);
+    await settle(fixture);
+    http.expectOne(projectList).flush(page([project]));
+    http.expectOne(`${v1}/teams`).flush(page([team]));
+    http.expectOne(`${v1}/workspaces/wsp_1/lifecycles`).flush(page([standard]));
+    http.expectOne(`${v1}/workspaces/wsp_1/registries`).flush(page([]));
+    await settle(fixture);
+    document.body.appendChild(el);
+
+    expect(el.querySelector('[role="progressbar"]')?.getAttribute('aria-label')).toBe(
+      'New application progress',
+    );
+    expect(el.querySelector('li[aria-current="step"]')?.textContent).toContain('Basics');
+    const next = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Next')!;
+    next.click();
+    await settle(fixture);
+
+    const name = el.querySelector<HTMLInputElement>('#application-name')!;
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    const describedBy = (name.getAttribute('aria-describedby') ?? '').split(' ');
+    const said = describedBy.map((id) => el.querySelector(`[id="${id}"]`)?.textContent?.trim());
+    expect(said).toContain('Name the Application.');
+    expect(said).toContain('At least 3 characters.');
+    expect(document.activeElement).toBe(name);
+    expect(el.querySelector('div[role="alert"]'), 'no page-wide alert for a field').toBeNull();
+
+    name.value = 'payments-api';
+    name.dispatchEvent(new Event('input'));
+    next.click();
+    await settle(fixture);
+    expect(el.querySelector('[aria-live="polite"]')?.textContent).toContain(
+      'Step 2 of 3: Release channels',
+    );
+    expect(document.activeElement?.id).toBe('step-heading');
+    expect(el.textContent, 'one Channel is not "both"').not.toContain('Both Channels');
+    el.remove();
+  });
+
   it('creates a Project and an Application on its Lifecycle', async () => {
     const { fixture, el } = render(NewApplicationPage);
     await settle(fixture);

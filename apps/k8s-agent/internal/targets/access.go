@@ -5,12 +5,10 @@ package targets
 
 import (
 	"context"
-	"fmt"
-	"slices"
 
-	authorizationv1 "k8s.io/api/authorization/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
+
+	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/rbac"
 )
 
 // Capabilities is what the agent can do in one namespace. Reason names the
@@ -30,20 +28,6 @@ type Access interface {
 	ClusterWide(ctx context.Context) (bool, error)
 }
 
-// permission is one verb on one resource.
-type permission struct {
-	verb     string
-	group    string
-	resource string
-}
-
-func (p permission) String() string {
-	if p.group == "" {
-		return p.verb + " on " + p.resource
-	}
-	return p.verb + " on " + p.resource + "." + p.group
-}
-
 // observed are the resources observation reads.
 var observed = []struct{ group, resource string }{
 	{"", "pods"},
@@ -55,11 +39,11 @@ var observed = []struct{ group, resource string }{
 }
 
 // observePermissions is what observing a namespace needs.
-var observePermissions = func() []permission {
-	var out []permission
+var observePermissions = func() []rbac.Permission {
+	var out []rbac.Permission
 	for _, r := range observed {
 		for _, verb := range []string{"get", "list", "watch"} {
-			out = append(out, permission{verb, r.group, r.resource})
+			out = append(out, rbac.Permission{Verb: verb, Group: r.group, Resource: r.resource})
 		}
 	}
 	return out
@@ -67,53 +51,40 @@ var observePermissions = func() []permission {
 
 // executePermissions is a sample of what applying a chart needs: the common
 // workload objects, and Secrets, where Helm keeps its release history. The
-// built-in edit and admin ClusterRoles grant all of it.
-var executePermissions = func() []permission {
-	var out []permission
+// built-in edit and admin ClusterRoles grant all of it. The custom resources
+// a chart creates are checked before each apply, once the chart is rendered.
+var executePermissions = func() []rbac.Permission {
+	var out []rbac.Permission
 	for _, r := range []struct{ group, resource string }{{"apps", "deployments"}, {"", "services"}, {"", "configmaps"}, {"", "secrets"}} {
-		for _, verb := range []string{"get", "list", "create", "update", "patch", "delete"} {
-			out = append(out, permission{verb, r.group, r.resource})
+		for _, verb := range rbac.ApplyVerbs {
+			out = append(out, rbac.Permission{Verb: verb, Group: r.group, Resource: r.resource})
 		}
 	}
 	return out
 }()
 
-// NewAccess returns Access checked with the Kubernetes authorization API:
-// one SelfSubjectRulesReview per namespace, with a SelfSubjectAccessReview
-// for any denial the rules review cannot be sure of.
+// NewAccess returns Access checked with the Kubernetes authorization API
+// through rbac.Reviewer.
 func NewAccess(kube kubernetes.Interface) Access {
-	return &access{kube: kube}
+	return &access{reviewer: rbac.NewReviewer(kube)}
 }
 
 type access struct {
-	kube kubernetes.Interface
+	reviewer rbac.Reviewer
 }
 
 func (a *access) Namespace(ctx context.Context, namespace string) (Capabilities, error) {
-	review, err := a.kube.AuthorizationV1().SelfSubjectRulesReviews().Create(ctx, &authorizationv1.SelfSubjectRulesReview{
-		Spec: authorizationv1.SelfSubjectRulesReviewSpec{Namespace: namespace},
-	}, metav1.CreateOptions{})
+	rules, err := a.reviewer.Review(ctx, namespace)
 	if err != nil {
-		return Capabilities{}, fmt.Errorf("review the agent's permissions in %s: %w", namespace, err)
+		return Capabilities{}, err
 	}
-	allowed := func(p permission) (bool, error) {
-		if rulesAllow(review.Status.ResourceRules, p) {
-			return true, nil
-		}
-		if !review.Status.Incomplete {
-			return false, nil
-		}
-		// Another authorizer may allow what RBAC's rules do not show.
-		return a.allowed(ctx, namespace, p)
-	}
-
 	out := Capabilities{Observe: true, Execute: true}
 	for _, set := range []struct {
-		permissions []permission
+		permissions []rbac.Permission
 		capability  *bool
 	}{{observePermissions, &out.Observe}, {executePermissions, &out.Execute}} {
 		for _, p := range set.permissions {
-			ok, err := allowed(p)
+			ok, err := rules.Allows(ctx, p)
 			if err != nil {
 				return Capabilities{}, err
 			}
@@ -130,40 +101,17 @@ func (a *access) Namespace(ctx context.Context, namespace string) (Capabilities,
 }
 
 func (a *access) ClusterWide(ctx context.Context) (bool, error) {
+	rules, err := a.reviewer.Review(ctx, "")
+	if err != nil {
+		return false, err
+	}
 	for _, r := range observed {
 		for _, verb := range []string{"list", "watch"} {
-			ok, err := a.allowed(ctx, "", permission{verb, r.group, r.resource})
+			ok, err := rules.Allows(ctx, rbac.Permission{Verb: verb, Group: r.group, Resource: r.resource})
 			if err != nil || !ok {
 				return false, err
 			}
 		}
 	}
 	return true, nil
-}
-
-// allowed asks the API server whether the agent holds p in namespace, or in
-// every namespace when namespace is empty.
-func (a *access) allowed(ctx context.Context, namespace string, p permission) (bool, error) {
-	review, err := a.kube.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, &authorizationv1.SelfSubjectAccessReview{
-		Spec: authorizationv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authorizationv1.ResourceAttributes{
-			Namespace: namespace, Verb: p.verb, Group: p.group, Resource: p.resource,
-		}},
-	}, metav1.CreateOptions{})
-	if err != nil {
-		return false, fmt.Errorf("check %s in %q: %w", p, namespace, err)
-	}
-	return review.Status.Allowed, nil
-}
-
-// rulesAllow reports whether rules grant p on every object of its resource.
-// A rule limited to named objects does not.
-func rulesAllow(rules []authorizationv1.ResourceRule, p permission) bool {
-	return slices.ContainsFunc(rules, func(r authorizationv1.ResourceRule) bool {
-		return len(r.ResourceNames) == 0 &&
-			matches(r.Verbs, p.verb) && matches(r.APIGroups, p.group) && matches(r.Resources, p.resource)
-	})
-}
-
-func matches(values []string, want string) bool {
-	return slices.Contains(values, "*") || slices.Contains(values, want)
 }

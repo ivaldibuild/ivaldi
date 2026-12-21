@@ -24,13 +24,17 @@ import (
 	releasev1 "helm.sh/helm/v4/pkg/release/v1"
 	"helm.sh/helm/v4/pkg/storage"
 	"helm.sh/helm/v4/pkg/storage/driver"
+	authorizationv1 "k8s.io/api/authorization/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8sfake "k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/deploy"
+	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/rbac"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/values"
 )
 
@@ -326,6 +330,74 @@ func TestPostRenderer_RefusesClusterScopedObjects(t *testing.T) {
 
 	_, err := p.Run(bytes.NewBufferString("apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: admin-ish\n"))
 	require.ErrorContains(t, err, "the chart creates ClusterRole admin-ish, which is cluster-scoped")
+}
+
+func TestPostRenderer_RefusesResourcesRBACDenies(t *testing.T) {
+	mapper := meta.NewDefaultRESTMapper(nil)
+	mapper.Add(schema.GroupVersionKind{Group: "apps", Version: "v1", Kind: "Deployment"}, meta.RESTScopeNamespace)
+	mapper.Add(schema.GroupVersionKind{Group: "traefik.io", Version: "v1alpha1", Kind: "Middleware"}, meta.RESTScopeNamespace)
+	mapper.Add(schema.GroupVersionKind{Group: "traefik.io", Version: "v1alpha1", Kind: "IngressRoute"}, meta.RESTScopeNamespace)
+	chart := deploymentTemplate + `---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: https-redirect
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: compress
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: web
+`
+	edit := authorizationv1.ResourceRule{Verbs: []string{"*"}, APIGroups: []string{"", "apps"}, Resources: []string{"*"}}
+	middlewares := authorizationv1.ResourceRule{
+		Verbs: []string{"get", "list", "create", "update", "patch", "delete"}, APIGroups: []string{"traefik.io"}, Resources: []string{"middlewares"},
+	}
+	tests := []struct {
+		name    string
+		rules   []authorizationv1.ResourceRule
+		wantErr string
+	}{
+		{name: "edit alone", rules: []authorizationv1.ResourceRule{edit},
+			wantErr: "RBAC denies the agent get on middlewares.traefik.io, get on ingressroutes.traefik.io in namespace payments-staging"},
+		{name: "one custom resource granted", rules: []authorizationv1.ResourceRule{edit, middlewares},
+			wantErr: "RBAC denies the agent get on ingressroutes.traefik.io in namespace payments-staging"},
+		{name: "every resource granted", rules: []authorizationv1.ResourceRule{
+			edit, {Verbs: rbac.ApplyVerbs, APIGroups: []string{"traefik.io"}, Resources: []string{"*"}},
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			kube := k8sfake.NewClientset()
+			reviews := 0
+			kube.PrependReactor("create", "selfsubjectrulesreviews", func(action k8stesting.Action) (bool, runtime.Object, error) {
+				reviews++
+				review := action.(k8stesting.CreateAction).GetObject().(*authorizationv1.SelfSubjectRulesReview)
+				require.Equal(t, "payments-staging", review.Spec.Namespace)
+				review.Status.ResourceRules = tt.rules
+				return true, review, nil
+			})
+			p := &postRenderer{
+				ctx: t.Context(), applicationID: "app_1", deploymentID: "dep_1", releaseID: "rel_1",
+				namespace: "payments-staging", mapper: mapper, rbac: rbac.NewReviewer(kube),
+			}
+
+			_, err := p.Run(bytes.NewBufferString(chart))
+			assert.Equal(t, 1, reviews, "one rules review for the whole chart")
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			var failure *deploy.Failure
+			require.ErrorAs(t, err, &failure)
+			assert.Contains(t, failure.Reason, tt.wantErr)
+			assert.Contains(t, failure.Reason, "execute.customResources")
+		})
+	}
 }
 
 // blockingKube is a Kubernetes client that blocks inside Helm's install

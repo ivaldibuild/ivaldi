@@ -5,6 +5,8 @@ import { parse } from 'yaml';
 import {
   AgentChoices,
   agentValues,
+  customResourceList,
+  invalidCustomResources,
   invalidRegistryHosts,
   registryHostList,
   registrySecretCommand,
@@ -28,7 +30,17 @@ function combinations(): AgentChoices[] {
       'payments-prod',
       'payments-staging, payments-prod payments-prod',
     ]) {
-      for (const allowRBAC of [false, true]) {
+      for (const [allowRBAC, customResources, customResourceNames] of [
+        [false, 'none', ''],
+        [true, 'none', ''],
+        [
+          false,
+          'listed',
+          'middlewares.traefik.io, ingressroutes.traefik.io certificates.cert-manager.io',
+        ],
+        [false, 'listed', ''],
+        [false, 'all', ''],
+      ] as const) {
         for (const authentication of ['bearer', 'kubernetes'] as const) {
           for (const [privateRegistries, privateCA] of [
             [false, false],
@@ -41,6 +53,8 @@ function combinations(): AgentChoices[] {
               observeNamespaces: observeAll ? '' : 'reporting, payments-prod',
               executeNamespaces,
               allowRBAC,
+              customResources,
+              customResourceNames,
               agentNamespace: 'ivaldi-system',
               authentication,
               privateRegistries,
@@ -87,6 +101,40 @@ describe('the guide writes valid ivaldi-k8s-agent values', () => {
       pullSecret: 'ivaldi-registry',
       caBundle: { configMap: 'ivaldi-registry-ca' },
     });
+  });
+});
+
+describe('custom resources', () => {
+  it('grants the listed ones grouped by API group', () => {
+    const choices = {
+      ...combinations()[0],
+      executeNamespaces: 'staging',
+      customResources: 'listed' as const,
+      customResourceNames:
+        'Middlewares.traefik.io, certificates.cert-manager.io ingressroutes.traefik.io',
+    };
+    const values = parse(agentValues('https://ivaldi.example.com', choices));
+    expect(values.execute.customResources).toEqual([
+      { apiGroup: 'traefik.io', resources: ['middlewares', 'ingressroutes'] },
+      { apiGroup: 'cert-manager.io', resources: ['certificates'] },
+    ]);
+    expect(values.execute.allResources).toBeUndefined();
+  });
+
+  it('writes neither unless asked for', () => {
+    const values = parse(agentValues('https://ivaldi.example.com', combinations()[0]));
+    expect(values.execute.customResources).toBeUndefined();
+    expect(values.execute.allResources).toBeUndefined();
+  });
+
+  it('refuses anything but resource.group', () => {
+    expect(
+      invalidCustomResources(
+        customResourceList(
+          'middlewares.traefik.io, pods, *.traefik.io, deployments.apps, a:b.example.com',
+        ),
+      ),
+    ).toEqual(['pods', '*.traefik.io', 'deployments.apps', 'a:b.example.com']);
   });
 });
 

@@ -154,6 +154,69 @@
             </span>
           </span>
         </label>
+        <fieldset class="flex flex-col gap-2">
+          <legend class="text-heading font-semibold">
+            What custom resources may charts create there?
+          </legend>
+          <p class="text-muted-foreground text-[13px]">
+            Edit and admin cover a CRD only when its ClusterRoles aggregate into them, which many,
+            such as Traefik's or cert-manager's, don't.
+          </p>
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="custom-resources"
+              class="accent-primary size-4"
+              [checked]="choices().customResources === 'none'"
+              (change)="setCustomResources('none')"
+            />
+            Only those edit or admin already covers
+          </label>
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="custom-resources"
+              class="accent-primary size-4"
+              [checked]="choices().customResources === 'listed'"
+              (change)="setCustomResources('listed')"
+            />
+            The ones listed below
+          </label>
+          @if (choices().customResources === 'listed') {
+            <div hlmField class="ms-6">
+              <label hlmFieldLabel for="guide-custom-resources">Custom resources</label>
+              <input
+                hlmInput
+                id="guide-custom-resources"
+                class="h-10"
+                placeholder="middlewares.traefik.io, certificates.cert-manager.io"
+                aria-describedby="guide-custom-resources-hint"
+                [value]="choices().customResourceNames"
+                (input)="setCustomResourceNames($any($event.target).value)"
+              />
+              <p id="guide-custom-resources-hint" class="text-muted-foreground text-[13px]">
+                Comma-separated, each as resource.group, as
+                <code>kubectl api-resources</code> and Kubernetes' errors name them.
+              </p>
+            </div>
+          }
+          <label class="flex items-start gap-2 text-sm">
+            <input
+              type="radio"
+              name="custom-resources"
+              class="accent-primary mt-0.5 size-4"
+              [checked]="choices().customResources === 'all'"
+              (change)="setCustomResources('all')"
+            />
+            <span>
+              Any resource type, custom ones included
+              <span class="text-muted-foreground block text-[13px]">
+                Every CRD the cluster has now or later. It also covers Roles, RoleBindings, and
+                quotas, but only in those namespaces.
+              </span>
+            </span>
+          </label>
+        </fieldset>
         <div class="grid gap-4 sm:grid-cols-2">
           <div hlmField>
             <label hlmFieldLabel for="guide-namespace">Runtime agent namespace</label>

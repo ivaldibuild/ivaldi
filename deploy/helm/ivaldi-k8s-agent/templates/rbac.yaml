@@ -121,6 +121,49 @@ subjects:
     name: {{ $sa }}
     namespace: {{ $.Release.Namespace }}
 {{- end }}
+{{- if or .Values.execute.allResources .Values.execute.customResources }}
+---
+# Resources edit and admin don't cover, such as custom resources whose
+# ClusterRoles don't aggregate into them. Granted only where a RoleBinding
+# below binds it: never cluster-wide.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname }}-execute-extra
+  labels:
+    {{- include "ivaldi-k8s-agent.labels" . | nindent 4 }}
+rules:
+  {{- if .Values.execute.allResources }}
+  # Every namespaced resource type, custom ones included, present or future.
+  - apiGroups: ["*"]
+    resources: ["*"]
+    verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+  {{- else }}
+  {{- range .Values.execute.customResources }}
+  - apiGroups: [{{ .apiGroup | quote }}]
+    resources: [{{ range $i, $r := .resources }}{{ if $i }}, {{ end }}{{ $r | quote }}{{ end }}]
+    verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+  {{- end }}
+  {{- end }}
+{{- range .Values.execute.namespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fullname }}-execute-extra
+  namespace: {{ . }}
+  labels:
+    {{- include "ivaldi-k8s-agent.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $fullname }}-execute-extra
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}
 {{- range .Values.secrets.kubernetesNamespaces }}
 ---
 # Reading Secrets for the kubernetes Secret Store.

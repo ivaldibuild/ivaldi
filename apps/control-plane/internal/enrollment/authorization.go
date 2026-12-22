@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 )
@@ -47,4 +48,23 @@ func (a *authorized) Redeem(ctx context.Context, in RedeemInput) (*Redeemed, err
 
 func (a *authorized) Renew(ctx context.Context, caller identity.Caller) (*Renewed, error) {
 	return a.next.Renew(ctx, caller)
+}
+
+func (a *authorized) CreateWorker(ctx context.Context, actor identity.Actor, organizationID, poolID string) (*IssuedWorkerEnrolment, error) {
+	d, err := authorization.Require(ctx, a.authz, authorization.Request{
+		Actor: actor, Permission: runner.PermissionWorkerPoolManage, OrganizationID: organizationID,
+		ResourceID: organizationID, Action: runner.ActionWorkerPoolCreateEnrolment, Proposal: poolID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return a.next.CreateWorker(authorization.WithDecision(ctx, "", d), actor, organizationID, poolID)
+}
+
+func (a *authorized) RedeemWorker(ctx context.Context, token string) (*WorkerRedeemed, error) {
+	return a.next.RedeemWorker(ctx, token)
+}
+
+func (a *authorized) RenewWorker(ctx context.Context, caller identity.Caller) (*Renewed, error) {
+	return a.next.RenewWorker(ctx, caller)
 }

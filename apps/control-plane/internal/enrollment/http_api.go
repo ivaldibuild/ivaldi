@@ -12,11 +12,12 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/api"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 )
 
-// Controller serves Target enrolment and workload credential renewal.
+// Controller serves Cluster and Worker Pool enrolment and workload credential renewal.
 type Controller struct {
 	service Service
 }
@@ -28,6 +29,16 @@ func NewController(service Service) *Controller { return &Controller{service: se
 var bearer = []map[string][]string{{api.BearerAuth: {}}}
 
 func (c *Controller) RegisterRoutes(h huma.API) {
+	register(h, "create-worker-pool-enrolment", http.MethodPost, "/worker-pools/{worker_pool_id}/enrolments",
+		"Create a single-use enrolment token for a worker", http.StatusCreated, c.CreateWorker)
+	register(h, "renew-worker-credential", http.MethodPost, "/worker/credentials/renew",
+		"Rotate a worker's bearer credential", 0, c.RenewWorker)
+	huma.Register(h, huma.Operation{
+		OperationID: "redeem-worker-enrolment", Method: http.MethodPost, Path: "/worker/enrolments/redeem",
+		Summary: "Redeem a Worker Pool enrolment token for a bearer credential", Tags: []string{"enrolment"},
+		DefaultStatus: http.StatusCreated, Metadata: map[string]any{api.Public: true},
+	}, c.RedeemWorker)
+
 	register(h, "create-cluster-enrolment", http.MethodPost, "/clusters/{cluster_id}/enrolments",
 		"Create a single-use enrolment token for a Cluster's runtime agent", http.StatusCreated, c.Create)
 	register(h, "get-cluster-runtime-agent", http.MethodGet, "/clusters/{cluster_id}/runtime-agent",
@@ -51,6 +62,24 @@ func register[I, O any](h huma.API, id, method, path, summary string, status int
 		OperationID: id, Method: method, Path: path, Summary: summary,
 		Tags: []string{"enrolment"}, DefaultStatus: status, Security: bearer,
 	}, handler)
+}
+
+type CreateWorkerEnrolmentRequest struct {
+	WorkerPoolID string `path:"worker_pool_id"`
+}
+
+type RedeemWorkerRequest struct {
+	Body struct {
+		Token string `json:"token" minLength:"1"`
+	}
+}
+
+type WorkerEnrolmentResponse struct {
+	Body api.Response[IssuedWorkerEnrolment]
+}
+
+type WorkerRedeemedResponse struct {
+	Body api.Response[WorkerRedeemed]
 }
 
 type CreateRequest struct {
@@ -104,6 +133,26 @@ func caller(ctx context.Context) (identity.Caller, error) {
 	return c, nil
 }
 
+func (c *Controller) CreateWorker(ctx context.Context, req *CreateWorkerEnrolmentRequest) (*WorkerEnrolmentResponse, error) {
+	who, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, err := c.service.CreateWorker(ctx, who.Actor, who.OrganizationID, req.WorkerPoolID)
+	if err != nil {
+		return nil, translateToHttpError(ctx, err)
+	}
+	return &WorkerEnrolmentResponse{Body: api.SuccessResponse(nil, *out)}, nil
+}
+
+func (c *Controller) RedeemWorker(ctx context.Context, req *RedeemWorkerRequest) (*WorkerRedeemedResponse, error) {
+	out, err := c.service.RedeemWorker(ctx, req.Body.Token)
+	if err != nil {
+		return nil, translateToHttpError(ctx, err)
+	}
+	return &WorkerRedeemedResponse{Body: api.SuccessResponse(nil, *out)}, nil
+}
+
 func (c *Controller) Create(ctx context.Context, req *CreateRequest) (*EnrolmentResponse, error) {
 	who, err := caller(ctx)
 	if err != nil {
@@ -146,11 +195,19 @@ func (c *Controller) Redeem(ctx context.Context, req *RedeemRequest) (*RedeemedR
 }
 
 func (c *Controller) Renew(ctx context.Context, _ *RenewRequest) (*RenewedResponse, error) {
+	return renew(ctx, c.service.Renew)
+}
+
+func (c *Controller) RenewWorker(ctx context.Context, _ *struct{}) (*RenewedResponse, error) {
+	return renew(ctx, c.service.RenewWorker)
+}
+
+func renew(ctx context.Context, rotate func(context.Context, identity.Caller) (*Renewed, error)) (*RenewedResponse, error) {
 	who, err := caller(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out, err := c.service.Renew(ctx, who)
+	out, err := rotate(ctx, who)
 	if err != nil {
 		return nil, translateToHttpError(ctx, err)
 	}
@@ -165,7 +222,7 @@ func translateToHttpError(ctx context.Context, err error) error {
 		return huma.Error422UnprocessableEntity(invalid.Message)
 	case errors.Is(err, delivery.ErrInvalid), errors.Is(err, iam.ErrInvalid):
 		return huma.Error422UnprocessableEntity("the request is invalid")
-	case errors.Is(err, delivery.ErrNotFound), errors.Is(err, iam.ErrNotFound):
+	case errors.Is(err, runner.ErrNotFound), errors.Is(err, delivery.ErrNotFound), errors.Is(err, iam.ErrNotFound):
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, iam.ErrAlreadyUsed):
 		return huma.Error409Conflict("the enrollment token was already used")
@@ -173,11 +230,11 @@ func translateToHttpError(ctx context.Context, err error) error {
 		return huma.Error409Conflict("that certificate or service account is already enrolled")
 	case errors.Is(err, iam.ErrExpired):
 		return huma.Error410Gone("the credential expired")
-	case errors.Is(err, delivery.ErrArchived), errors.Is(err, iam.ErrStatus):
+	case errors.Is(err, runner.ErrArchived), errors.Is(err, delivery.ErrArchived), errors.Is(err, iam.ErrStatus):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, delivery.ErrIdentityInUse):
 		return huma.Error409Conflict("this workload identity already serves another cluster")
-	case errors.Is(err, delivery.ErrNotRuntimeAgent):
+	case errors.Is(err, errNotWorker), errors.Is(err, delivery.ErrNotRuntimeAgent):
 		return huma.Error403Forbidden(err.Error())
 	case errors.Is(err, identity.ErrInvalidToken):
 		return huma.Error401Unauthorized("the credential is not valid")

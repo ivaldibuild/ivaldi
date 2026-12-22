@@ -14,6 +14,7 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/api"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/audit"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/change"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/config"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials/federation"
@@ -43,6 +44,8 @@ import (
 	outboxpg "github.com/ivaldibuild/ivaldi-control-plane/internal/outbox/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/provenance"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner/pools"
+	runnerpg "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/team"
 	teampg "github.com/ivaldibuild/ivaldi-control-plane/internal/team/postgres"
 	versioncontrolpg "github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol/postgres"
@@ -318,7 +321,17 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	if err := a.wireBrokering(cfg); err != nil {
 		return nil, nil, err
 	}
-	if err := a.wireDelivery(cfg.Runners, logger); err != nil {
+	revoker, err := enrollment.NewRevoker(
+		iampg.NewPrincipalRepository(a.db),
+		iampg.NewWorkloadRepository(a.db),
+		iampg.NewWorkloadCredentialRepository(a.db),
+		change.Writer{Outbox: a.outbox},
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if err := a.wireDelivery(cfg.Runners, logger, revoker); err != nil {
 		return nil, nil, err
 	}
 	if err := a.wireApprovals(); err != nil {
@@ -345,7 +358,7 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	if err := a.wireServiceAccounts(); err != nil {
 		return nil, nil, err
 	}
-	if err := a.wireEnrollment(cfg.Runners, cfg.ExternalURL, logger); err != nil {
+	if err := a.wireEnrollment(cfg.Runners, cfg.ExternalURL, logger, revoker); err != nil {
 		return nil, nil, err
 	}
 
@@ -575,9 +588,16 @@ func (a *app) wireServiceAccounts() error {
 	return nil
 }
 
-// wireEnrollment serves Cluster enrolment and workload credential renewal.
-func (a *app) wireEnrollment(runners config.Runners, externalURL string, logger logging.Logger) error {
+// wireEnrollment serves Worker Pools, workload enrolment and credential renewal.
+func (a *app) wireEnrollment(runners config.Runners, externalURL string, logger logging.Logger, revoker *enrollment.Revoker) error {
+	repo := runnerpg.NewWorkerPoolRepository(a.db)
+	poolService, err := pools.NewService(repo, revoker, a.authz, change.Writer{Tx: a.tx, Outbox: a.outbox, Audit: a.audit})
+	if err != nil {
+		return err
+	}
+	a.services.workerPools = poolService
 	svc, err := enrollment.NewService(
+		enrollment.WithWorkerPools(repo),
 		enrollment.WithWorkloadRepo(iampg.NewWorkloadRepository(a.db)),
 		enrollment.WithEnrollmentTokenRepo(iampg.NewWorkloadEnrollmentTokenRepository(a.db)),
 		enrollment.WithCredentialRepo(iampg.NewWorkloadCredentialRepository(a.db)),

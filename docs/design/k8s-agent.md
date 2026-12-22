@@ -298,7 +298,7 @@ Implemented, and what the runtime agent is built against:
 
 Secret Stores (`credentials.secret_stores`, `/v1/workspaces/{id}/secret-stores` and `/v1/secret-stores/{id}`, with `secret_store.read`/`secret_store.manage` on the Workspace) and deployment variables, with rollbacks that replay a Deployment's revision, secret versions, and fingerprints, are implemented; setting stores up is in [the self-hosting guide](../self-hosting/secret-stores.md).
 
-The separate runner listener (`runners.port`, 8661) is configured but not served; the runtime agent uses the API listener until it is.
+Runners use the API listener ([ADR 0020](../adr/0020-runner-channel.md)).
 
 ## Invariants
 

@@ -95,6 +95,7 @@ func TestAuthorizerAgentSessionRules(t *testing.T) {
 		{"an agent session cannot grant access", agent, "grant.manage", "grant.create", authorization.OutcomeDeny, RuleAgentSessionAdministration},
 		{"nor mint API tokens", agent, "service_account.manage", "api_token.create", authorization.OutcomeDeny, RuleAgentSessionAdministration},
 		{"nor enrol a Cluster's agent", agent, "cluster.manage", "cluster.create_enrolment", authorization.OutcomeDeny, RuleAgentSessionAdministration},
+		{"nor enrol a worker", agent, "worker_pool.manage", "worker_pool.create_enrolment", authorization.OutcomeDeny, RuleAgentSessionAdministration},
 		{"a person can", ada, "grant.manage", "grant.create", authorization.OutcomeAllow, ""},
 		{"an agent session cannot archive an approval rule", agent, PermissionPolicyManage, ActionApprovalRuleArchive, authorization.OutcomeDeny, RuleAgentSessionAdministration},
 		{"nor create one", agent, PermissionPolicyManage, ActionApprovalRuleCreate, authorization.OutcomeDeny, RuleAgentSessionAdministration},

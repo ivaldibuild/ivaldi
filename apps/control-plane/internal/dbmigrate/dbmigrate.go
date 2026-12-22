@@ -26,6 +26,7 @@ import (
 	outboxmigrations "github.com/ivaldibuild/ivaldi-control-plane/internal/outbox/migrations"
 	policymigrations "github.com/ivaldibuild/ivaldi-control-plane/internal/policy/migrations"
 	provenancemigrations "github.com/ivaldibuild/ivaldi-control-plane/internal/provenance/migrations"
+	runnermigrations "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/migrations"
 	teammigrations "github.com/ivaldibuild/ivaldi-control-plane/internal/team/migrations"
 	versioncontrolmigrations "github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol/migrations"
 	workitemmigrations "github.com/ivaldibuild/ivaldi-control-plane/internal/workitem/migrations"
@@ -58,6 +59,7 @@ func Capabilities() []Capability {
 		{Name: "credentials", FS: credentialsmigrations.FS},
 		{Name: "notifications", FS: notificationsmigrations.FS},
 		{Name: "workitem", FS: workitemmigrations.FS},
+		{Name: "runner", FS: runnermigrations.FS},
 	}
 }
 

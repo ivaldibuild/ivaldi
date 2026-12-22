@@ -4,11 +4,13 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery"
 	deliverypg "github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/postgres"
 	iampg "github.com/ivaldibuild/ivaldi-control-plane/internal/iam/postgres"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/approvalrules"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/approvals"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/locks"
 	policypg "github.com/ivaldibuild/ivaldi-control-plane/internal/policy/postgres"
+	runnerpg "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
 	workspacepg "github.com/ivaldibuild/ivaldi-control-plane/internal/workspace/postgres"
 )
@@ -24,6 +26,9 @@ func (a *app) wireSettings() error {
 		return err
 	}
 
+	if err := orchestration.RegisterSettings(a.settingDefs, runnerpg.NewWorkerPoolRepository(a.db)); err != nil {
+		return err
+	}
 	lockRepo := policypg.NewSettingLockRepository(a.db)
 	a.settingLocks = policy.NewLockSource(lockRepo)
 	workspaceRepo := workspacepg.NewRepository(a.db)

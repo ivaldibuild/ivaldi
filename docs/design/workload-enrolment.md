@@ -4,13 +4,13 @@
 - Date: 2026-11-07
 - Related: [ADR 0001](../adr/0001-deployment-topology.md), [ADR 0003](../adr/0003-identity-access-and-policy.md), [ADR 0006](../adr/0006-release-and-delivery-tracking.md), [ADR 0008](../adr/0008-reaching-customer-systems.md), [IAM data model](iam-data-model.md)
 
-> [ADR 0014](../adr/0014-agents-serve-clusters.md) moved runtime-agent enrolment from Targets to Clusters. This document describes the Cluster version as implemented.
+> [ADR 0014](../adr/0014-agents-serve-clusters.md) moved runtime-agent enrolment from Targets to Clusters. Workers enrol into Worker Pools on the same API listener ([ADR 0020](../adr/0020-runner-channel.md)).
 
 ## Decision
 
-A data-plane workload, such as a runtime agent, enrols for one Cluster and
-authenticates as a `workload` principal. One credential serves every Target in
-the Cluster. Three credential mechanisms are supported:
+An enrolled workload authenticates as a `workload` principal. A worker serves
+one Worker Pool and uses a bearer token. A runtime agent serves every Target
+in one Cluster and can use any of the three credential methods below.
 
 | Method | Enrolment evidence | Long-term credential | Renewal |
 |---|---|---|---|
@@ -30,7 +30,44 @@ credential expires or is revoked, a new single-use enrolment token is required.
 
 Neither raw token is stored by the control plane.
 
-## Enrolment
+## Worker Pools and enrolment
+
+A Worker Pool belongs to an Organization. Reading pools requires
+`worker_pool.read` on the Organization. Managing pools and issuing enrolment
+tokens require `worker_pool.manage` there.
+
+1. Create a pool with `POST /v1/worker-pools` and a body such as
+   `{"display_name":"West Coast","sandbox_provider":"exe.dev"}`.
+   The slug defaults to `west-coast`. List pools with `GET /v1/worker-pools`
+   or read one with `GET /v1/worker-pools/{worker_pool_id}`. A `PATCH` to
+   the same URL changes the display name. The slug and provider stay fixed.
+2. Set `orchestration.worker_pool` to the pool's `wpl_…` ID as a JSON string.
+   For a Project, use
+   `PUT /v1/settings/orchestration.worker_pool?workspace_id=…&project_id=…`
+   with `{"value":"wpl_…","expected_version":0}` for the first value.
+   A Workspace or Organization can supply the inherited default. The change
+   requires `worker_pool.manage` at that level and an active pool in the
+   same Organization.
+3. Issue one token per worker with
+   `POST /v1/worker-pools/{worker_pool_id}/enrolments` (no body).
+   Give the returned `token` to that worker once.
+4. The worker posts `{"token":"iwe_…"}` to `/v1/worker/enrolments/redeem`.
+   The token identifies the Organization and pool. Redemption creates a
+   distinct `worker` workload and returns its `worker_pool_id`, principal,
+   credential, expiry, and bearer `workload_token`. IAM stores the pool ID in
+   `pool` on both the token and the workload. Other workers keep their credentials.
+5. The worker sends its current bearer token to
+   `POST /v1/worker/credentials/renew` (no body). Rotation and the five-minute
+   grace period follow the same rules as for runtime agents. Each component
+   can redeem and renew only through its own endpoints.
+
+`POST /v1/worker-pools/{worker_pool_id}/archive` suspends the pool's workers
+and revokes their credentials in the same transaction. Archived pools appear
+in lists with `?include_archived=true` and cannot issue or redeem tokens.
+`POST /v1/worker-pools/{worker_pool_id}/restore` makes the pool available
+again. Workers must enrol again.
+
+## Runtime agent enrolment
 
 `POST /v1/clusters/{cluster_id}/enrolments` asks for an enrolment token with a
 chosen method and requires `cluster.manage` on the Organization. Its response
@@ -62,7 +99,7 @@ and leaving the first Cluster naming a credential that no longer works. The
 operator either archives the other Cluster or installs this runtime agent with another
 identity.
 
-## Renewal
+## Runtime agent renewal
 
 `POST /v1/runtime-agent/credentials/renew` is authenticated by the current workload
 credential. The workload must still be the Cluster's assigned runtime agent.
@@ -77,7 +114,7 @@ credential. The workload must still be the Cluster's assigned runtime agent.
 A client should start renewal at 50% of the TTL with ±5% jitter, and retry
 while the current credential remains valid.
 
-## Archiving
+## Archiving a Cluster
 
 Archiving a Cluster is refused while it has active Targets. Without them, it
 suspends the runtime agent workload and revokes its credentials in the archive's

@@ -48,7 +48,8 @@ func TestWorkItemConstraints(t *testing.T) {
 	err = db.Exec(update + "met = true WHERE id = 'a'").Error
 	constraint, _ = database.CheckViolation(err)
 	require.Equal(t, "chk_work_item_criteria_evidence", constraint)
-	require.NoError(t, db.Exec(update+`met = true, evidence_kind = 'note', evidence_reference = 'Verified',
+	// The domain can add evidence kinds without a schema migration.
+	require.NoError(t, db.Exec(update+`met = true, evidence_kind = 'url', evidence_reference = 'https://example.org/check',
 		met_by_principal_id = 'user', met_at = now() WHERE id = 'a'`).Error)
 	err = db.Exec(update + "met = false WHERE id = 'a'").Error
 	constraint, _ = database.CheckViolation(err)

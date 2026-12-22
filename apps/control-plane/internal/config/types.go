@@ -146,10 +146,6 @@ type TLS struct {
 
 // Runners configures workload enrolment and contact over the API listener (ADR 0020).
 type Runners struct {
-	// ClientCAFile verifies the workload certificates runners present after
-	// enrolling. Kubernetes runners that use projected service-account
-	// tokens instead are verified through IAM.
-	ClientCAFile string `yaml:"client_ca_file" env:"IVALDI_RUNNER_CLIENT_CA_FILE"`
 	// EnrollmentTokenTTL is how long a one-time enrollment token is valid.
 	EnrollmentTokenTTL time.Duration `yaml:"enrollment_token_ttl" env:"IVALDI_RUNNER_ENROLLMENT_TOKEN_TTL" envDefault:"1h"`
 	// WorkloadCredentialTTL is how long an issued workload credential is

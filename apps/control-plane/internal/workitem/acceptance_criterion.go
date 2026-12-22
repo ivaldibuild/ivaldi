@@ -26,6 +26,7 @@ func (AcceptanceCriterion) Prefix() string { return "wac" }
 
 // Evidence records what supports a criterion and who marked it met.
 type Evidence struct {
+	_                struct{}     `nullable:"true"` // An unmet criterion has no evidence.
 	Kind             EvidenceKind `json:"kind" enum:"check,commit,pull_request,note"`
 	Reference        string       `json:"reference"`
 	MetByPrincipalID string       `json:"met_by_principal_id"`

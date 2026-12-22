@@ -41,6 +41,8 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol/connections"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol/sources"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem/items"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace/projects"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace/settings"
@@ -73,6 +75,7 @@ type services struct {
 	notifications   notifications.InboxService
 	workspaces      workspace.WorkspaceService
 	projects        workspace.ProjectService
+	workItems       workitem.WorkItemService
 	settings        workspace.SettingService
 	environments    delivery.EnvironmentService
 	clusters        delivery.ClusterService
@@ -116,6 +119,7 @@ func (s services) routes(describe bool) []api.Routes {
 		inbox.NewController(s.notifications),
 		workspaces.NewWorkspaceController(s.workspaces),
 		projects.NewProjectController(s.projects),
+		items.NewController(s.workItems),
 		settings.NewSettingController(s.settings),
 		environments.NewEnvironmentController(s.environments),
 		clusters.NewController(s.clusters),

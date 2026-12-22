@@ -68,8 +68,7 @@ func (a *app) wireAccess(logger logging.Logger) error {
 // Directory other capabilities check owning Teams through.
 func (a *app) wireTeams() error {
 	repo := teampg.NewTeamRepository(a.db)
-	// Workspace and delivery record owning Teams, so a Team that still owns
-	// active Projects or Applications cannot be archived.
+	// Active Projects and Applications and open Work Items need an owning Team.
 	projectOwners, err := workspace.NewTeamOwnership(workspacepg.NewRepository(a.db))
 	if err != nil {
 		return err
@@ -80,7 +79,7 @@ func (a *app) wireTeams() error {
 	}
 	svc, err := teams.NewTeamService(
 		teams.WithTeamRepo(repo),
-		teams.WithOwners(projectOwners, applicationOwners),
+		teams.WithOwners(projectOwners, applicationOwners, a.workItems),
 		teams.WithPrincipals(iampg.NewPrincipalRepository(a.db)),
 		teams.WithAgents(iampg.NewAgentRepository(a.db)),
 		teams.WithTeamGroups(iampg.NewTeamGroups(a.db)),

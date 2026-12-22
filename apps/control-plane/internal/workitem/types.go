@@ -58,8 +58,10 @@ var (
 	evidenceKinds = []EvidenceKind{EvidenceCheck, EvidenceCommit, EvidencePullRequest, EvidenceNote}
 )
 
-func (s Status) working() bool  { return s == StatusInProgress || s == StatusInReview }
-func (s Status) terminal() bool { return s == StatusDone || s == StatusCancelled }
+func (s Status) working() bool { return s == StatusInProgress || s == StatusInReview }
+
+// Terminal reports whether work has finished or been cancelled.
+func (s Status) Terminal() bool { return s == StatusDone || s == StatusCancelled }
 
 func (s Status) validate(reason string) error {
 	if !slices.Contains(statuses, s) {

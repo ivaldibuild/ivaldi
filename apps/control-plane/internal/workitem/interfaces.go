@@ -3,6 +3,7 @@ package workitem
 import (
 	"context"
 
+	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/pagination"
 )
 
@@ -35,5 +36,42 @@ type WorkItemRepository interface {
 	// Call it inside a transaction before changing the item or its criteria.
 	GetWorkItemForUpdate(ctx context.Context, organizationID, workItemID string) (*WorkItem, error)
 	UpdateWorkItem(ctx context.Context, item *WorkItem) error
+	CountOpenWorkItemsOwnedBy(ctx context.Context, organizationID, teamID string) (int, error)
+	CountActiveWorkItems(ctx context.Context, organizationID, projectID string) (int, error)
 	ListWorkItems(ctx context.Context, query ListWorkItemsQuery) (*pagination.Result[*WorkItem], error)
+}
+
+// CreateWorkItemInput names the Project. The service derives the Workspace,
+// allocates the number and defaults ownership to the Project's Team.
+type CreateWorkItemInput struct {
+	OrganizationID      string
+	ProjectID           string
+	Title               string
+	Description         string
+	Kind                Kind
+	Priority            Priority
+	Labels              []string
+	OwnerTeamID         string
+	AssigneePrincipalID *string
+	AcceptanceCriteria  []string
+}
+
+// WorkItemService checks every operation on the Work Item's Project.
+type WorkItemService interface {
+	CreateWorkItem(ctx context.Context, actor identity.Actor, in CreateWorkItemInput) (*WorkItem, error)
+	GetWorkItem(ctx context.Context, actor identity.Actor, organizationID, itemID string) (*WorkItem, error)
+	GetWorkItemByNumber(ctx context.Context, actor identity.Actor, organizationID, projectID string, number int64) (*WorkItem, error)
+	ListWorkItems(ctx context.Context, actor identity.Actor, query ListWorkItemsQuery) (*pagination.Result[*WorkItem], error)
+	UpdateWorkItem(ctx context.Context, actor identity.Actor, organizationID, itemID string, props UpdateWorkItemProps) (*WorkItem, error)
+	ChangeStatus(ctx context.Context, actor identity.Actor, organizationID, itemID string, status Status, reason string) (*WorkItem, error)
+	// Assign clears the assignee when principalID is nil.
+	Assign(ctx context.Context, actor identity.Actor, organizationID, itemID string, principalID *string) (*WorkItem, error)
+	ArchiveWorkItem(ctx context.Context, actor identity.Actor, organizationID, itemID string) (*WorkItem, error)
+	RestoreWorkItem(ctx context.Context, actor identity.Actor, organizationID, itemID string) (*WorkItem, error)
+	AddCriterion(ctx context.Context, actor identity.Actor, organizationID, itemID, description string) (*WorkItem, error)
+	UpdateCriterion(ctx context.Context, actor identity.Actor, organizationID, itemID, criterionID, description string) (*WorkItem, error)
+	MoveCriterion(ctx context.Context, actor identity.Actor, organizationID, itemID, criterionID string, position int) (*WorkItem, error)
+	RemoveCriterion(ctx context.Context, actor identity.Actor, organizationID, itemID, criterionID string) (*WorkItem, error)
+	MarkCriterionMet(ctx context.Context, actor identity.Actor, organizationID, itemID, criterionID string, kind EvidenceKind, reference string) (*WorkItem, error)
+	MarkCriterionUnmet(ctx context.Context, actor identity.Actor, organizationID, itemID, criterionID string) (*WorkItem, error)
 }

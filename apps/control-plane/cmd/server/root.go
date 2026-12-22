@@ -14,6 +14,7 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/api"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/config"
+	runnerpg "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/webui"
 	"github.com/ivaldibuild/ivaldi/pkg/env"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
@@ -98,9 +99,14 @@ func runServe(cmd *cobra.Command, version string) error {
 		return err
 	}
 
-	// The relay and the API run until a signal cancels ctx. The relay must
-	// stop before the deferred close releases the database and Redis.
+	dsn, err := cfg.DatabaseURL()
+	if err != nil {
+		return err
+	}
+	// Stop background work before releasing the database and Redis.
 	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error { return a.services.runnerInbox.Run(gctx, logger) })
+	g.Go(func() error { return runnerpg.Listen(gctx, dsn, a.services.runnerInbox, logger) })
 	g.Go(func() error { return a.relay.Run(gctx) })
 	g.Go(func() error { return a.events.Run(gctx) })
 	g.Go(func() error { return a.notificationEvents.Run(gctx) })

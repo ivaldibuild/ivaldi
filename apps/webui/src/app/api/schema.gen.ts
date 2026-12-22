@@ -1859,6 +1859,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/runner/heartbeat': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Advertise a worker's supported message versions and get its polling intervals */
+    post: operations['runner-heartbeat'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/runner/inbox': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Acknowledge handled messages and wait for up to 100 messages for this worker */
+    get: operations['runner-inbox'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/runtime-agent/assignments': {
     parameters: {
       query?: never;
@@ -4438,6 +4472,19 @@ export interface components {
       source: string;
       team_id: string | null;
     } | null;
+    Heartbeat: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/Heartbeat.json
+       */
+      readonly $schema?: string;
+      /** @description Supported positive contract versions keyed by message type */
+      contracts: {
+        [key: string]: number[];
+      };
+      worker_version: string;
+    };
     HeartbeatRequestBody: {
       /**
        * Format: uri
@@ -4629,6 +4676,17 @@ export interface components {
       role: 'lead' | 'member';
       slug: string;
       team_id: string;
+    };
+    Message: {
+      body: unknown;
+      /** Format: int32 */
+      contract_version: number;
+      /** Format: date-time */
+      expires_at: string;
+      id: string;
+      /** Format: int64 */
+      sequence: number;
+      type: string;
     };
     MintingCredentialBody: {
       /**
@@ -5649,6 +5707,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseListMessage: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseListMessage.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['Message'][];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseListNamedPrincipal: {
       /**
        * Format: uri
@@ -6293,6 +6365,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseRunnerIntervals: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseRunnerIntervals.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['RunnerIntervals'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseRuntimeAgentStatus: {
       /**
        * Format: uri
@@ -6717,6 +6803,12 @@ export interface components {
        * @enum {string}
        */
       kind: 'version' | 'git_ref';
+    };
+    RunnerIntervals: {
+      /** Format: int64 */
+      heartbeat_interval_seconds: number;
+      /** Format: int64 */
+      inbox_wait_seconds: number;
     };
     RunsOnApplication: {
       application: components['schemas']['ApplicationSnapshot'];
@@ -12293,6 +12385,74 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseRelease'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'runner-heartbeat': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Heartbeat'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseRunnerIntervals'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'runner-inbox': {
+    parameters: {
+      query?: {
+        /** @description Last sequence handled. Acknowledges supported messages through this sequence. */
+        after?: number;
+        /** @description Maximum wait, clamped to 25s. Use 0s for an immediate read. */
+        wait?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          'Cache-Control'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseListMessage'];
         };
       };
       /** @description Error */

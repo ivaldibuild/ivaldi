@@ -57,12 +57,18 @@ func NewTransactor(db *gorm.DB) *Transactor {
 	return &Transactor{db: db}
 }
 
+// InTx reports whether ctx carries a transaction started by WithinTx.
+func InTx(ctx context.Context) bool {
+	_, ok := ctx.Value(txKey{}).(*gorm.DB)
+	return ok
+}
+
 // WithinTx runs fn in a transaction, passing a context that carries it. If ctx
 // already carries a transaction, fn joins it, so a capability can make its
 // writes atomic without knowing whether its caller started a transaction.
 // The transaction commits if fn returns nil and rolls back otherwise.
 func (t *Transactor) WithinTx(ctx context.Context, fn func(ctx context.Context) error) error {
-	if _, ok := ctx.Value(txKey{}).(*gorm.DB); ok {
+	if InTx(ctx) {
 		return fn(ctx)
 	}
 	return t.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -70,9 +76,8 @@ func (t *Transactor) WithinTx(ctx context.Context, fn func(ctx context.Context) 
 	})
 }
 
-// ErrNoTransaction means Locker.Lock was called outside a transaction, where
-// its lock would end as soon as it was taken.
-var ErrNoTransaction = errors.New("database: lock needs a transaction")
+// ErrNoTransaction means an operation needs a transaction in the context.
+var ErrNoTransaction = errors.New("database: transaction required")
 
 // Locker takes PostgreSQL advisory locks that end with the transaction. It
 // implements transaction.Locker.

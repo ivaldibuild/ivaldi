@@ -6,9 +6,9 @@ This page describes the platform-neutral deployment. For Railway, see [Deploying
 
 ## What you bring
 
-- **PostgreSQL**, with a database and a user that owns it. Platforms usually provide this as a managed service.
+- **PostgreSQL**, with a database and a user that owns it. Platforms usually provide this as a managed service. Each control-plane replica uses one extra connection for the runner inbox. Use a direct PostgreSQL connection or session pooling. PgBouncer in transaction-pooling mode cannot keep the `LISTEN` subscription.
 - **Redis or Valkey**, for the event streams, usually as a managed service with a `redis://` or `rediss://` connection URL.
-- **A public host name and TLS**, terminated by the platform. The control plane listens on plain HTTP and trusts the platform's proxy.
+- **A public host name and TLS**, terminated by the platform. The control plane listens on plain HTTP and trusts the platform's proxy. Allow at least 30 seconds per request through proxies and load balancers. A worker can hold a request to `GET /v1/runner/inbox` open for 25 seconds.
 - **Secrets**, stored in the platform's secret manager and injected as environment variables.
 
 The image needs no writable filesystem, no volumes, and no sidecar. All state is in PostgreSQL and Redis; the web app is embedded in the image.

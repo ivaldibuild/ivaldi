@@ -13,9 +13,9 @@ Both come from one release, `ivaldi/vX.Y.Z` (see [Releasing Ivaldi](../releases/
 
 ## What you bring
 
-- **PostgreSQL**, with a database and a user that owns it. The chart never runs one.
+- **PostgreSQL**, with a database and a user that owns it. The chart never runs one. Each control-plane replica uses one extra connection for the runner inbox. Use a direct PostgreSQL connection or session pooling. PgBouncer in transaction-pooling mode cannot keep the `LISTEN` subscription.
 - **Redis or Valkey**, for the event streams. The chart never runs one either.
-- **A host name**, such as `ivaldi.example.com`, and TLS for it, terminated by your ingress controller, Gateway, or load balancer.
+- **A host name**, such as `ivaldi.example.com`, and TLS for it, terminated by your ingress controller, Gateway, or load balancer. Allow at least 30 seconds per request through proxies and load balancers. A worker can hold a request to `GET /v1/runner/inbox` open for 25 seconds.
 - **Secrets**, created by you or by External Secrets or Sealed Secrets. The chart mounts them and never creates them, so it works the same with `helm template` and Argo CD.
 
 ## 1. Create the Secrets

@@ -67,6 +67,31 @@ in lists with `?include_archived=true` and cannot issue or redeem tokens.
 `POST /v1/worker-pools/{worker_pool_id}/restore` makes the pool available
 again. Workers must enrol again.
 
+### Worker heartbeat and inbox
+
+After enrolment, send the workload credential on both [runner channel](../adr/0020-runner-channel.md)
+requests. The principal on the credential selects the inbox.
+
+- `POST /v1/runner/heartbeat` takes `worker_version` and `contracts`, a map from
+  message type to the positive integer versions the worker can handle.
+  Each heartbeat replaces the previous map. An empty map advertises no handlers.
+  Use `data.heartbeat_interval_seconds` and `data.inbox_wait_seconds` from
+  the response to schedule heartbeats and polls.
+- `GET /v1/runner/inbox?after=0&wait=25s` returns up to 100 messages in
+  sequence order. The wait defaults to 25 seconds and is capped there.
+  Use `wait=0s` for an immediate read. Poll again after an empty response.
+
+Start at zero and save the last successfully handled sequence for this
+principal. Sending it as `after` acknowledges supported messages through that
+sequence. A cursor beyond the last issued sequence returns 422. Handle
+redelivery by message ID.
+
+A write requires an advertised type and version, a JSON body of at most
+64 KiB and a future expiry. If a downgrade removes support, polls and
+acknowledgements skip the affected messages so other commands can proceed.
+When support returns, each unexpired held message gets a new sequence at the
+tail of the inbox. Its ID and expiry stay the same.
+
 ## Runtime agent enrolment
 
 `POST /v1/clusters/{cluster_id}/enrolments` asks for an enrolment token with a

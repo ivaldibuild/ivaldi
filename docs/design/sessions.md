@@ -29,7 +29,7 @@ What is missing is the Session itself and everything that runs it. Nothing write
 - **OpenCode is the first harness.** It runs as a server inside the sandbox with an HTTP API, so the worker sends prompts, steers, and interrupts with requests and reads events from a stream, rather than writing to a process's input.
 - **Hosted VMs are the first sandboxes: boat and exe.dev.** A self-hosted operator gives the worker a provider's API token and runs nothing else for sandboxes. Running sandboxes on the operator's own Kubernetes cluster comes later (see [Sandboxes](#sandboxes)).
 - **The worker reaches each sandbox over SSH, and the sandbox reaches the worker back through the same connection.** The worker runs commands, copies files, and talks to the harness's server over SSH. It opens a reverse tunnel in that connection, so the sandbox reaches the worker's egress proxy at an address on its own loopback interface. The proxy needs no public address, and the provider only has to block other outbound traffic.
-- **Ivaldi's tools reach the harness through MCP.** The harness calls Ivaldi, to read the Work Item, update its plan, record a check, or open a pull request, through the gateway's MCP module ([ADR 0002](../adr/0002-gateway-integration-ingress.md)) with the Session's token. Every call is authorized by the single authorizer and audited.
+- **Ivaldi's tools reach the harness through MCP.** The harness calls Ivaldi, to read the Work Item, update its plan, record a check, or open a pull request, through the gateway's MCP module ([ADR 0002](../adr/0002-gateway-integration-ingress.md)) with the Session's token. The gateway never forwards that token. It trades it for a token of its own for the same Session (see [Authorization](#authorization)). Every call is authorized by the single authorizer and audited.
 - **The worker talks to the control plane over the runner channel** ([ADR 0020](../adr/0020-runner-channel.md)): plain requests up, a long-polled inbox down.
 
 ## Vocabulary
@@ -94,7 +94,7 @@ stateDiagram-v2
     provisioning --> running : the harness started
     running --> waiting : it asks a person, or its plan needs approval
     waiting --> running : a person answers
-    running --> succeeded : the harness finished its work
+    running --> succeeded : a turn ended with nothing left to do
     running --> failed
     provisioning --> failed
     waiting --> failed : no answer before the deadline
@@ -104,10 +104,11 @@ stateDiagram-v2
     waiting --> cancelled
 ```
 
-- `succeeded` means the harness finished and reported its result. It does not mean the Work Item is done: the Work Item's acceptance criteria and its review decide that.
+- `succeeded` means the harness finished its work. The worker decides that, not the harness. A server harness such as OpenCode waits for more input after every turn, so a Session in `direct` mode succeeds when a turn ends with no steer queued (see [OpenCode first](#opencode-first)). It does not mean the Work Item is done: the Work Item's acceptance criteria and its review decide that.
 - `failed` carries a reason:
-  - `harness_failed`: the harness exited with an error;
+  - `harness_failed`: the harness failed, or its process exited;
   - `sandbox_failed`: the sandbox could not be created or died;
+  - `sandbox_lost`: the worker could not reconnect to the sandbox for `sandbox.reconnect_timeout`, 10 minutes by default;
   - `runner_lost`: the worker stopped renewing its lease for three heartbeat intervals;
   - `timed_out`: the Session ran past its Sandbox Profile's maximum duration, 4 hours by default;
   - `unanswered`: it waited for a person past `waiting_timeout`, 24 hours by default.
@@ -159,7 +160,7 @@ Belongs to a Project, which names one as its default with the setting `orchestra
 - `egress`: hosts the Session may reach beyond the model, Git, and Ivaldi, such as a package registry. An empty list reaches nothing else.
 - `max_duration`: 4 hours by default, at most 24.
 
-Changing a Sandbox Profile needs `session.manage` on the Project. Widening `egress` is a policy decision ([ADR 0003](../adr/0003-identity-access-and-policy.md)), so an agent Session may not change Sandbox Profiles at all: they join `agentSessionAdministration`.
+Changing a Sandbox Profile needs `sandbox_profile.manage` on the Project, which members do not hold. Widening `egress` is a policy decision ([ADR 0003](../adr/0003-identity-access-and-policy.md)), so it has a permission of its own rather than one every member needs, and an agent Session may not change Sandbox Profiles at all: `sandbox_profile.manage` joins `agentSessionAdministration`.
 
 ### Worker Pool (`runner.worker_pools`, prefix `wpl`)
 
@@ -195,14 +196,14 @@ A Project names its pool with the setting `orchestration.worker_pool`, which the
    - the people watching read the events live, `GET /v1/sessions/{id}/events?stream=true`, as server-sent events from the control plane;
    - a person's `POST /v1/sessions/{id}/messages` writes a `steer` event and a `steer` message to the worker's inbox in one transaction, and the worker passes it to the harness;
    - `POST /v1/sessions/{id}/stop` does the same with `stop`.
-8. **It opens a pull request.** The harness calls the `open_pull_request` tool. The control plane checks that the branch is the Session's and that every commit on it is new to the base. It opens the pull request through the Source's Connection and records one Change for the Session's commits, with the Session, the Work Item, and the pull request as its `external_ref`. That is [#49](https://github.com/ivaldibuild/ivaldi/issues/49). The Session continues if the harness has more to do.
+8. **It opens a pull request.** The harness calls the `open_pull_request` tool. The control plane checks that the branch is the Session's and that every commit on it is new to the base. It opens the pull request through the Source's Connection and records one Change for the Session's commits, with the Session, the Work Item, and the pull request as its `external_ref`. That is [#49](https://github.com/ivaldibuild/ivaldi/issues/49). In the same transaction it moves the Work Item to `in_review`. The Session continues if the harness has more to do.
 9. **It ends.**
-   - The harness exits.
-   - The worker reports the result: `POST /v1/worker/sessions/{id}/finish` with the exit status and a summary.
+   - The worker decides the harness is done: a turn ended with no steer queued, a person stopped it, or a limit was reached.
+   - The worker reports the result: `POST /v1/worker/sessions/{id}/finish` with the status and a summary.
    - The control plane ends the Session and revokes its principal.
    - The worker destroys the sandbox.
 
-   If the worker is gone, the lease expires and the control plane fails the Session as `runner_lost`. Another worker in the pool deletes the sandbox when it next reaps, and boat's auto-stop stops it anyway.
+   If the worker is gone, the lease expires and the control plane fails the Session as `runner_lost`. Another worker in the pool deletes the sandbox when it next reaps, asking the control plane which of its tagged sandboxes' Sessions have ended (`POST /v1/worker/sessions/status`), and boat's auto-stop stops it anyway.
 
 ## Sandboxes
 
@@ -325,20 +326,24 @@ OpenCode runs as a server inside the sandbox, and the worker uses its HTTP API t
 
 1. **Configure.** The worker writes `opencode.json` into the sandbox:
    - the model provider's `settings.baseURL` at the tunnel's `/model/` path;
-   - Ivaldi's MCP server as a `remote` server at the tunnel's `/ivaldi/mcp` path, with `oauth: false` and no headers, because the proxy adds the token;
+   - Ivaldi's MCP server as a `remote` server at the tunnel's `/ivaldi/mcp` path, with `oauth: false` and no headers, because the proxy adds the token, and `codemode: false`. OpenCode's v2 API reaches MCP servers through its Code Mode by default, so without it Ivaldi's tools would not be offered to the model as tools;
    - `permissions` allowing every action, because the sandbox and the proxy are the boundary, and Ivaldi's tools are authorized on each call.
 2. **Start.** It runs `opencode serve` in the background, on localhost, with `OPENCODE_PASSWORD` set to a random password it keeps, and waits for `GET /api/info` to answer.
-3. **Run.** It creates a session, `POST /api/session`, and sends the first prompt, `POST /api/session/{id}/prompt`.
+3. **Run.** It creates a session, `POST /api/session`, and sends the first prompt, `POST /api/session/{id}/prompt`. Both take IDs the caller chooses and return what already exists for an ID they have seen, so the worker derives the IDs from the Session and a retry creates nothing twice.
 4. **Follow.** It reads `GET /api/event` and maps OpenCode's events to Session events:
-   - `session.text.*` to `message`;
-   - `session.tool.*` to `tool_call` and `tool_result`;
-   - `session.execution.*` to the end of a turn.
-5. **Steer and interrupt.** A person's steer is another prompt. Stopping a turn is `POST /api/session/{id}/interrupt`.
+   - `session.text.*` to `message`, sent whole when the text part ends;
+   - `session.tool.called` to `tool_call`, and `session.tool.success` and `.failed` to `tool_result`. The `session.tool.input.*` and `.progress` events are dropped;
+   - `session.usage.updated` to `usage`;
+   - `session.execution.failed` and `session.step.failed` to `error`;
+   - `session.execution.succeeded` and `.interrupted` to the end of a turn.
+5. **Steer and interrupt.** A person's steer is another prompt, which OpenCode queues until the running turn's next step. Stopping a turn is `POST /api/session/{id}/interrupt`.
+6. **End.** OpenCode has no event that says the work is done: after each turn it waits for more input. When a turn ends with no steer queued, the worker ends a `direct` Session as `succeeded`, and moves a `plan_first` Session that has reported its plan to `waiting`. If the `opencode serve` process exits, the Session fails as `harness_failed`.
 
-Two things in OpenCode shape the adapter:
+Three things in OpenCode shape the adapter:
 
 - **The event stream keeps nothing.** Events sent while the worker is disconnected, or while it reads too slowly, are lost. After reconnecting, the worker reads the session's messages, `GET /api/session/{id}/message`, and uploads what it has not yet seen. Messages and their parts have IDs, so an event is never uploaded twice.
 - **Its API is marked experimental, and v2 renamed its fields and paths.** The adapter is written against one OpenCode version, which Ivaldi's base image pins. The worker checks the version `GET /api/info` reports, and refuses a sandbox whose OpenCode it does not support.
+- **OpenCode can ask the person itself.** It raises `permission.asked` when an action needs permission, and `form.created` when the model asks a question. With every action allowed, `permission.asked` should not happen. `form.created` competes with Ivaldi's `question` tool. In the first version the adapter treats both as an `error` and interrupts the turn. Later, `form.created` can become a `question`, answered with `session.form.reply` when a person steers.
 
 ### Next: Claude Code and Codex
 
@@ -371,20 +376,28 @@ The proxy does not intercept TLS. Each credentialed destination has its own path
 ## Authorization
 
 - **Permissions on the Project:**
-  - `session.create` starts a Session. Members hold it already.
+  - `session.create` starts a Session, and lets the person who started it steer and stop it. Members hold it already.
   - `session.read` reads Sessions and their events.
-  - `session.manage` steers, stops, and manages Sandbox Profiles.
+  - `session.manage` steers and stops any Session in the Project. Members do not hold it.
+  - `sandbox_profile.manage` creates and changes Sandbox Profiles and sets the Project's default. Members do not hold it.
 
-  A person always holds `session.manage` on a Session they delegated.
+  Steering and stopping therefore ask the authorizer twice: `session.manage`, and failing that `session.create` when the caller is the Session's delegator. The second decision is the one recorded.
 - **The Agent too.** Starting a Session also needs the Agent's own access to the Project. The authorizer intersects the delegator's access, the Agent's access, and the Session's scope ([ADR 0007](../adr/0007-teams-and-agent-identity.md)). IAM needs two migrations:
   - `agent_sessions.agent_principal_id`;
   - `delegator_principal_id` made nullable, when autonomous Sessions come.
 
   The authorizer also gains the Agent's grants as its third input.
-- **The Session's token.** IAM issues an access token for the `agent_session` principal with the API's audience and the gateway's, valid for 15 minutes. The worker refreshes it. A token is refused once its Session has ended, because the authorizer checks that the Session is not revoked.
-- **Tools are authorized per call.** Each MCP tool names its permission and resource. For example, `open_pull_request` needs `change.record` on the Source and `session.manage` on the Session itself. Each call carries the Session's token and is audited ([ADR 0002](../adr/0002-gateway-integration-ingress.md)).
+- **The Session's token.** IAM issues an access token for the `agent_session` principal, naming its Session, with the API's audience and the gateway's MCP audience (`auth.session_token_audiences`), valid for 15 minutes. The worker refreshes it. A token is refused once its Session has ended, because the authorizer checks that the Session is not revoked.
+- **The gateway trades the token rather than forwarding it.** [ADR 0002](../adr/0002-gateway-integration-ingress.md) says the gateway never forwards a client's token to the control plane. The gateway's MCP module checks the Session's token against the control plane's published keys and accepts only `agent_session` tokens. For each call it exchanges that token at the control plane's token endpoint ([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693) token exchange), authenticating as the gateway's platform workload, which needs `iam.session_token.exchange`. The control plane checks that the Session is still usable, and returns a token for the same `agent_session` principal and Session, with the API's audience only, valid for 5 minutes. The gateway caches it until shortly before it expires. The control plane therefore authorizes every tool call as the Session, from a token it issued, and never trusts the gateway's word for who is calling.
+- **Tools are authorized per call.** Each tool is an operation under `/v1/sessions/{id}/…` that only the Session's own token may call. A token for another Session is refused, and so is a tool missing from the Agent's `tools`. Each names its permission and resource:
+  - reading the Work Item needs `work_item.read` on the Project;
+  - updating the plan needs `session.create` on the Project, the permission the delegator started the Session with;
+  - proposing an acceptance criterion as met needs `work_item.manage` on the Project. It records the proposal and its evidence on the Work Item, and never marks the criterion met: a person confirms it;
+  - `open_pull_request` needs `change.record` on the Source and `session.create` on the Project.
+
+  Each call is audited ([ADR 0002](../adr/0002-gateway-integration-ingress.md)).
 - **Workers.** A worker may claim only Sessions in its own pool, and read, report on, and get credentials only for Sessions it holds. This is checked the way delivery checks that a caller is its Cluster's runtime agent.
-- **Policy is unchanged.** Agent Sessions' Deployments already wait for a person's approval, and their administration is already denied. Sandbox Profiles join the administration list.
+- **Policy is unchanged.** Agent Sessions' Deployments already wait for a person's approval, and their administration is already denied. `sandbox_profile.manage` and `worker_pool.manage` join the administration list.
 
 ## What leaves the data plane
 
@@ -400,23 +413,31 @@ Event bodies hold the conversation: the model's messages, tool inputs and output
 | `GET /v1/work-items/{id}/sessions`, `GET /v1/projects/{id}/sessions` | `session.read` |
 | `GET /v1/sessions/{id}` | `session.read` |
 | `GET /v1/sessions/{id}/events` (`?stream=true` for server-sent events) | `session.read` |
-| `POST /v1/sessions/{id}/messages` | `session.manage` |
-| `POST /v1/sessions/{id}/stop` | `session.manage` |
-| `GET`/`POST /v1/projects/{id}/sandbox-profiles`, `GET`/`PATCH /v1/sandbox-profiles/{id}`, `/archive`, `/restore` | `session.read`, `session.manage` |
+| `POST /v1/sessions/{id}/messages` | `session.manage`, or `session.create` for the Session's delegator |
+| `POST /v1/sessions/{id}/stop` | `session.manage`, or `session.create` for the Session's delegator |
+| `GET`/`POST /v1/projects/{id}/sandbox-profiles`, `GET`/`PATCH /v1/sandbox-profiles/{id}`, `/archive`, `/restore` | `session.read`, `sandbox_profile.manage` |
 | `GET`/`POST /v1/worker-pools`, `GET`/`PATCH /v1/worker-pools/{id}`, `POST /v1/worker-pools/{id}/enrolments` | `worker_pool.read`, `worker_pool.manage` on the Organization |
+
+The gateway calls these for the tools, with the token it got for the Session in exchange for the Session's own (see [Authorization](#authorization)):
+
+- `GET /v1/sessions/{id}/work-item`;
+- `PUT /v1/sessions/{id}/plan`;
+- `POST /v1/sessions/{id}/criteria/{criterion_id}/proposals`;
+- `POST /v1/sessions/{id}/pull-requests`.
 
 Workers use, besides the inbox and heartbeat ([ADR 0020](../adr/0020-runner-channel.md)):
 
 - `POST /v1/worker/sessions/claim`;
 - `POST /v1/worker/sessions/{id}/credentials`;
 - `POST /v1/worker/sessions/{id}/events`;
-- `POST /v1/worker/sessions/{id}/finish`.
+- `POST /v1/worker/sessions/{id}/finish`;
+- `POST /v1/worker/sessions/status`, which says which of the given Sessions have ended, for the reaper.
 
 `ivaldictl session start|list|get|logs|steer|stop` follows the API. `logs` follows the event stream.
 
 ## Building it
 
-Each step is a pull request that leaves `main` working.
+Each step is a pull request that leaves `main` working. [#158](https://github.com/ivaldibuild/ivaldi/issues/158) tracks them, one issue per pull request.
 
 1. **Work Item core.** The trimmed Phase 1 of the intake and Work Item plan: Work Items with acceptance criteria, created, read, updated, assigned, and moved directly.
 2. **The runner channel and Worker Pools.** The `runner` package's inbox, `LISTEN`/`NOTIFY` wake-ups, Worker Pools, and worker enrolment. `ivaldi worker` enrols, heartbeats, and long-polls.
@@ -425,7 +446,7 @@ Each step is a pull request that leaves `main` working.
 5. **The exe.dev and boat providers.**
 6. **The OpenCode adapter**, steering, stopping, and the live event stream.
 7. **Ivaldi's MCP tools in the gateway**, `open_pull_request`, and recording the Change ([#49](https://github.com/ivaldibuild/ivaldi/issues/49)).
-8. **The web app:** start a Session from a Work Item, watch it, steer it, and approve its plan.
+8. **The web app:** start a Session from a Work Item, watch it, steer it, and approve its plan. Then edit an Agent's harness, model, and limits ([#179](https://github.com/ivaldibuild/ivaldi/issues/179)), and notify the person who started a Session when it waits for them ([#180](https://github.com/ivaldibuild/ivaldi/issues/180)).
 9. **End-to-end test.** A worker, the `local` SSH provider, a Git server, and a fake model API that replays a recorded OpenCode run, beside the control plane the runtime agent's end-to-end test already starts. A real model and a real provider run only when their keys are set, as the Doppler tests do.
 
 Later: autonomous Sessions and their triggers, Claude Code and Codex, the Kubernetes, E2B, and AgentCore sandbox providers, brokered model keys, and Session content under bring-your-own-compute.
@@ -434,7 +455,7 @@ Later: autonomous Sessions and their triggers, Claude Code and Codex, the Kubern
 
 - **Session content under bring-your-own-compute.** Keep it in the customer's object storage and have the web app read it from there, or not keep it at all?
 - **Git for Connections whose lookups run in the data plane** ([ADR 0008](../adr/0008-reaching-customer-systems.md)). The control plane cannot mint a token for a self-hosted Git server it cannot reach. The worker could mint it, with a credential configured on it.
-- **Checks as evidence.** A `check` event is what the harness says it ran. Stronger evidence is CI on the pull request, which needs the CI integration. Until then, an acceptance criterion marked met by a Session says which check it relied on, and a person decides.
+- **Checks as evidence.** A `check` event is what the harness says it ran. Stronger evidence is CI on the pull request, which needs the CI integration. Until then, a Session only proposes an acceptance criterion as met, naming the check it relied on, and a person decides.
 - **Cost limits across Sessions.** `max_cost` limits one Session. A budget per Project or Organization needs usage to be priced, which needs model prices Ivaldi does not keep.
 - **exe.dev with the internet blocked.** Its documentation does not say whether SSH into a VM, and a reverse tunnel, still work under `--egress=integrations`. Test it before the exe.dev provider is built. If they do not, exe.dev pools run with outbound traffic `open`.
 - **boat's network controls cost $500 a month.** Below that plan, boat pools run with outbound traffic `open`. Decide whether Ivaldi allows that by default, or only when the operator says so.

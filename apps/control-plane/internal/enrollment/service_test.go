@@ -13,6 +13,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/workloadauth"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/clock"
 	"github.com/ivaldibuild/ivaldi/pkg/events"
@@ -36,6 +37,7 @@ type store struct {
 	tokens      map[string]*iam.WorkloadEnrollmentToken
 	byHash      map[string]*iam.WorkloadEnrollmentToken
 	credentials map[string]*iam.WorkloadCredential
+	pools       map[string]*runner.WorkerPool
 	clusters    map[string]*delivery.Cluster
 	audit       []audit.Event
 	envelopes   []events.Envelope
@@ -52,6 +54,7 @@ func newStore(t *testing.T) *store {
 	return &store{
 		workloads: map[string]*iam.Workload{}, tokens: map[string]*iam.WorkloadEnrollmentToken{},
 		byHash: map[string]*iam.WorkloadEnrollmentToken{}, credentials: map[string]*iam.WorkloadCredential{},
+		pools: map[string]*runner.WorkerPool{},
 		clusters: map[string]*delivery.Cluster{
 			clusterID:      newCluster(clusterID, "cluster"),
 			otherClusterID: newCluster(otherClusterID, "other"),
@@ -83,6 +86,24 @@ func (f fakeWorkloads) GetPlatform(context.Context, string) (*iam.Workload, erro
 	return nil, iam.ErrNotFound
 }
 func (f fakeWorkloads) ListPlatform(context.Context) ([]*iam.Workload, error) { return nil, nil }
+
+func (f fakeWorkloads) ListWorkerIDs(_ context.Context, org, poolID string) ([]string, error) {
+	var ids []string
+	for _, w := range f.workloads {
+		if w.OrganizationID() == org && w.Component() == iam.ComponentWorker && w.Pool() == poolID {
+			ids = append(ids, w.ID())
+		}
+	}
+	return ids, nil
+}
+
+func (s *store) GetWorkerPoolForUpdate(_ context.Context, org, poolID string) (*runner.WorkerPool, error) {
+	p, ok := s.pools[poolID]
+	if !ok || p.OrganizationID() != org {
+		return nil, runner.ErrNotFound
+	}
+	return p, nil
+}
 
 type fakeTokens struct{ *store }
 
@@ -231,7 +252,7 @@ func newWorld(t *testing.T, opts ...ServiceOption) *world {
 	base := []ServiceOption{
 		WithWorkloadRepo(fakeWorkloads{s}), WithEnrollmentTokenRepo(fakeTokens{s}),
 		WithCredentialRepo(fakeCredentials{s}), WithPrincipalRepo(fakePrincipals{s}),
-		WithClusters(fakeClusters{s}),
+		WithClusters(fakeClusters{s}), WithWorkerPools(s),
 		WithKubernetesVerifier(fakeKubernetes{s}), WithAuthorizer(allow{}),
 		WithTransactor(s), WithOutboxRecorder(outboxLog{s}), WithAuditRecorder(auditLog{s}),
 		WithInstall(InstallDetails{

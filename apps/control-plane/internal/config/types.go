@@ -144,16 +144,8 @@ type TLS struct {
 	ClientCAFile string `yaml:"client_ca_file" env:"IVALDI_TLS_CLIENT_CA_FILE"`
 }
 
-// Runners configures the endpoint data-plane runners (workers, indexers,
-// gateways, and runtime agents) connect out to and receive work over
-// (ADR 0001). It is a separate listener from the API, because runners
-// authenticate with mutual TLS after they enroll.
+// Runners configures workload enrolment and contact over the API listener (ADR 0020).
 type Runners struct {
-	Host string `yaml:"host" env:"IVALDI_RUNNER_HOST"`
-	Port int    `yaml:"port" env:"IVALDI_RUNNER_PORT" envDefault:"8661"`
-	// CertFile and KeyFile are the listener's own certificate.
-	CertFile string `yaml:"cert_file" env:"IVALDI_RUNNER_TLS_CERT_FILE"`
-	KeyFile  string `yaml:"key_file" env:"IVALDI_RUNNER_TLS_KEY_FILE"`
 	// ClientCAFile verifies the workload certificates runners present after
 	// enrolling. Kubernetes runners that use projected service-account
 	// tokens instead are verified through IAM.

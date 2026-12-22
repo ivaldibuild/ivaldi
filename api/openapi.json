@@ -2949,6 +2949,40 @@
         ],
         "type": "object"
       },
+      "CreateWorkerPoolRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/CreateWorkerPoolRequestBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "display_name": {
+            "description": "The display name for the Worker Pool",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sandbox_provider": {
+            "description": "Sandbox provider name, such as boat or exe.dev",
+            "maxLength": 63,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$",
+            "type": "string"
+          },
+          "slug": {
+            "description": "Stable URL slug derived from the display name when omitted",
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name",
+          "sandbox_provider"
+        ],
+        "type": "object"
+      },
       "CreateWorkspaceRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -4002,6 +4036,31 @@
         "required": [
           "token",
           "secret"
+        ],
+        "type": "object"
+      },
+      "IssuedWorkerEnrolment": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "worker_pool_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "worker_pool_id",
+          "method",
+          "token",
+          "expires_at"
         ],
         "type": "object"
       },
@@ -5235,6 +5294,26 @@
         ],
         "type": "object"
       },
+      "RedeemWorkerRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/RedeemWorkerRequestBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "token": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
       "Redeemed": {
         "additionalProperties": false,
         "properties": {
@@ -5263,8 +5342,8 @@
           }
         },
         "required": [
-          "organization_id",
           "cluster_id",
+          "organization_id",
           "workload_principal_id",
           "credential_id",
           "credential_kind",
@@ -6770,6 +6849,35 @@
           },
           "data": {
             "$ref": "#/components/schemas/IssuedToken",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponseIssuedWorkerEnrolment": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseIssuedWorkerEnrolment.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/IssuedWorkerEnrolment",
             "description": "Response payload, always present: an empty list is [], not omitted"
           },
           "message": {
@@ -8349,6 +8457,35 @@
         ],
         "type": "object"
       },
+      "ResponseResultWorkerPoolSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseResultWorkerPoolSnapshot.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ResultWorkerPoolSnapshot",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ResponseRuntimeAgentStatus": {
         "additionalProperties": false,
         "properties": {
@@ -8680,6 +8817,64 @@
           },
           "data": {
             "$ref": "#/components/schemas/WorkItemSnapshot",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponseWorkerPoolSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseWorkerPoolSnapshot.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WorkerPoolSnapshot",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponseWorkerRedeemed": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseWorkerRedeemed.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WorkerRedeemed",
             "description": "Response payload, always present: an empty list is [], not omitted"
           },
           "message": {
@@ -9451,6 +9646,44 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/WorkItemSnapshot"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "nullable": true,
+            "type": "string"
+          },
+          "previous_cursor": {
+            "nullable": true,
+            "type": "string"
+          },
+          "total_count": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total_count",
+          "has_next",
+          "has_previous",
+          "next_cursor",
+          "previous_cursor"
+        ],
+        "type": "object"
+      },
+      "ResultWorkerPoolSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "has_next": {
+            "type": "boolean"
+          },
+          "has_previous": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkerPoolSnapshot"
             },
             "type": "array"
           },
@@ -11413,6 +11646,28 @@
         },
         "type": "object"
       },
+      "UpdateWorkerPoolRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/UpdateWorkerPoolRequestBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "display_name": {
+            "description": "New display name. The slug and sandbox provider do not change",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name"
+        ],
+        "type": "object"
+      },
       "UpdateWorkspaceRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -11892,6 +12147,87 @@
           "created_at",
           "updated_at",
           "archived_at"
+        ],
+        "type": "object"
+      },
+      "WorkerPoolSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "archived_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "sandbox_provider": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "slug",
+          "display_name",
+          "sandbox_provider",
+          "created_at",
+          "updated_at",
+          "archived_at"
+        ],
+        "type": "object"
+      },
+      "WorkerRedeemed": {
+        "additionalProperties": false,
+        "properties": {
+          "credential_id": {
+            "type": "string"
+          },
+          "credential_kind": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "worker_pool_id": {
+            "type": "string"
+          },
+          "workload_principal_id": {
+            "type": "string"
+          },
+          "workload_token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "worker_pool_id",
+          "organization_id",
+          "workload_principal_id",
+          "credential_id",
+          "credential_kind",
+          "expires_at"
         ],
         "type": "object"
       },
@@ -23392,6 +23728,483 @@
         "summary": "Set a Work Item's status",
         "tags": [
           "work-items"
+        ]
+      }
+    },
+    "/v1/worker-pools": {
+      "get": {
+        "operationId": "list-worker-pools",
+        "parameters": [
+          {
+            "description": "Include archived Worker Pools",
+            "explode": false,
+            "in": "query",
+            "name": "include_archived",
+            "schema": {
+              "description": "Include archived Worker Pools",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Most items to return",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "Most items to return",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Field to sort by",
+            "explode": false,
+            "in": "query",
+            "name": "sort_by",
+            "schema": {
+              "description": "Field to sort by",
+              "enum": [
+                "display_name",
+                "created_at",
+                "updated_at"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Sort direction",
+            "explode": false,
+            "in": "query",
+            "name": "sort_order",
+            "schema": {
+              "description": "Sort direction",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Cursor from a previous page's next_cursor",
+            "explode": false,
+            "in": "query",
+            "name": "next_cursor",
+            "schema": {
+              "description": "Cursor from a previous page's next_cursor",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Cursor from a previous page's previous_cursor",
+            "explode": false,
+            "in": "query",
+            "name": "previous_cursor",
+            "schema": {
+              "description": "Cursor from a previous page's previous_cursor",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseResultWorkerPoolSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the Organization's Worker Pools",
+        "tags": [
+          "worker-pools"
+        ]
+      },
+      "post": {
+        "operationId": "create-worker-pool",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkerPoolRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseWorkerPoolSnapshot"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a Worker Pool",
+        "tags": [
+          "worker-pools"
+        ]
+      }
+    },
+    "/v1/worker-pools/{worker_pool_id}": {
+      "get": {
+        "operationId": "get-worker-pool",
+        "parameters": [
+          {
+            "description": "The Worker Pool's ID",
+            "in": "path",
+            "name": "worker_pool_id",
+            "required": true,
+            "schema": {
+              "description": "The Worker Pool's ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseWorkerPoolSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a Worker Pool",
+        "tags": [
+          "worker-pools"
+        ]
+      },
+      "patch": {
+        "operationId": "update-worker-pool",
+        "parameters": [
+          {
+            "description": "The Worker Pool's ID",
+            "in": "path",
+            "name": "worker_pool_id",
+            "required": true,
+            "schema": {
+              "description": "The Worker Pool's ID",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkerPoolRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseWorkerPoolSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change a Worker Pool's display name",
+        "tags": [
+          "worker-pools"
+        ]
+      }
+    },
+    "/v1/worker-pools/{worker_pool_id}/archive": {
+      "post": {
+        "operationId": "archive-worker-pool",
+        "parameters": [
+          {
+            "description": "The Worker Pool's ID",
+            "in": "path",
+            "name": "worker_pool_id",
+            "required": true,
+            "schema": {
+              "description": "The Worker Pool's ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseWorkerPoolSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive a Worker Pool and revoke its workers",
+        "tags": [
+          "worker-pools"
+        ]
+      }
+    },
+    "/v1/worker-pools/{worker_pool_id}/enrolments": {
+      "post": {
+        "operationId": "create-worker-pool-enrolment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "worker_pool_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseIssuedWorkerEnrolment"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a single-use enrolment token for a worker",
+        "tags": [
+          "enrolment"
+        ]
+      }
+    },
+    "/v1/worker-pools/{worker_pool_id}/restore": {
+      "post": {
+        "operationId": "restore-worker-pool",
+        "parameters": [
+          {
+            "description": "The Worker Pool's ID",
+            "in": "path",
+            "name": "worker_pool_id",
+            "required": true,
+            "schema": {
+              "description": "The Worker Pool's ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseWorkerPoolSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Restore an archived Worker Pool",
+        "tags": [
+          "worker-pools"
+        ]
+      }
+    },
+    "/v1/worker/credentials/renew": {
+      "post": {
+        "operationId": "renew-worker-credential",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseRenewed"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rotate a worker's bearer credential",
+        "tags": [
+          "enrolment"
+        ]
+      }
+    },
+    "/v1/worker/enrolments/redeem": {
+      "post": {
+        "operationId": "redeem-worker-enrolment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedeemWorkerRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseWorkerRedeemed"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Redeem a Worker Pool enrolment token for a bearer credential",
+        "tags": [
+          "enrolment"
         ]
       }
     },

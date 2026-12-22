@@ -134,6 +134,14 @@ func (r *workloadRepository) GetPlatform(ctx context.Context, principalID string
 	return r.get(r.workloads(ctx).Where("p.organization_id IS NULL AND p.id = ?", principalID))
 }
 
+func (r *workloadRepository) ListWorkerIDs(ctx context.Context, organizationID, poolID string) ([]string, error) {
+	var ids []string
+	err := r.conn(ctx).Model(&workloadEntity{}).
+		Where("organization_id = ? AND component = ? AND pool = ?", organizationID, iam.ComponentWorker, poolID).
+		Pluck("principal_id", &ids).Error
+	return ids, translate(err)
+}
+
 func (r *workloadRepository) ListPlatform(ctx context.Context) ([]*iam.Workload, error) {
 	var rows []workloadRow
 	if err := r.workloads(ctx).Where("p.organization_id IS NULL").Order("p.display_name, p.id").Find(&rows).Error; err != nil {

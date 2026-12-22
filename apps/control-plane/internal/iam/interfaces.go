@@ -67,6 +67,8 @@ type WorkloadRepository interface {
 	// GetPlatform returns a platform workload, which belongs to no
 	// Organization (ADR 0015).
 	GetPlatform(ctx context.Context, principalID string) (*Workload, error)
+	// ListWorkerIDs returns the worker principals enrolled in one pool.
+	ListWorkerIDs(ctx context.Context, organizationID, poolID string) ([]string, error)
 	// ListPlatform returns every platform workload, by name.
 	ListPlatform(ctx context.Context) ([]*Workload, error)
 	// Write inserts the workload and its principal, or updates them when the

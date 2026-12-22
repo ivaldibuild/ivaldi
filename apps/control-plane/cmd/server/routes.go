@@ -36,6 +36,8 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/locks"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/provenance"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/provenance/changes"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner/pools"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/team"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/team/teams"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol"
@@ -89,6 +91,7 @@ type services struct {
 	variables       delivery.VariableService
 	secretStores    credentials.SecretStoreService
 	secretGrants    storegrants.Service
+	workerPools     runner.WorkerPoolService
 	enrollment      enrollment.Service
 	connections     versioncontrol.ConnectionService
 	sources         versioncontrol.SourceService
@@ -134,6 +137,7 @@ func (s services) routes(describe bool) []api.Routes {
 		secretstores.NewSecretStoreController(s.secretStores),
 		storegrants.NewController(s.secretGrants),
 		federation.NewController(s.federationIssuer),
+		pools.NewController(s.workerPools),
 		enrollment.NewController(s.enrollment),
 		connections.NewController(s.connections),
 		sources.NewController(s.sources),

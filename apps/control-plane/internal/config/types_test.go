@@ -27,7 +27,6 @@ func TestDefaults(t *testing.T) {
 
 	assert.Equal(t, "http://localhost:8660", c.ExternalURL)
 	assert.Equal(t, 30*time.Second, c.ShutdownTimeout)
-	assert.Equal(t, 8661, c.Runners.Port)
 	assert.Equal(t, time.Hour, c.Runners.EnrollmentTokenTTL)
 	assert.Equal(t, 24*time.Hour, c.Runners.WorkloadCredentialTTL)
 	assert.Equal(t, 15*time.Minute, c.Auth.AccessTokenTTL)

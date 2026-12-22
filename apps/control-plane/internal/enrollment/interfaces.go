@@ -1,7 +1,5 @@
-// Package enrollment creates and redeems Cluster enrolments for data-plane
-// workloads, and renews their credentials. It joins IAM's workload identity
-// with delivery's Clusters without making either capability depend on the
-// other.
+// Package enrollment issues and redeems single-use tokens for runtime agents
+// and workers, and renews their IAM workload credentials.
 package enrollment
 
 import (
@@ -10,6 +8,7 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 )
 
@@ -81,8 +80,24 @@ type RedeemInput struct {
 // Redeemed is the credential a workload got at enrolment. It names the
 // Cluster and Organization so the runtime agent can keep them in its state Secret.
 type Redeemed struct {
+	ClusterID string `json:"cluster_id"`
+	CredentialDetails
+}
+
+type IssuedWorkerEnrolment struct {
+	WorkerPoolID string           `json:"worker_pool_id"`
+	Method       CredentialMethod `json:"method"`
+	Token        string           `json:"token"`
+	ExpiresAt    time.Time        `json:"expires_at"`
+}
+
+type WorkerRedeemed struct {
+	WorkerPoolID string `json:"worker_pool_id"`
+	CredentialDetails
+}
+
+type CredentialDetails struct {
 	OrganizationID      string                     `json:"organization_id"`
-	ClusterID           string                     `json:"cluster_id"`
 	WorkloadPrincipalID string                     `json:"workload_principal_id"`
 	CredentialID        string                     `json:"credential_id"`
 	CredentialKind      iam.WorkloadCredentialKind `json:"credential_kind"`
@@ -125,8 +140,15 @@ type Clusters interface {
 	UpdateCluster(ctx context.Context, c *delivery.Cluster) error
 }
 
-// Service manages Cluster enrolment and workload credential renewal.
+type WorkerPools interface {
+	GetWorkerPoolForUpdate(ctx context.Context, organizationID, poolID string) (*runner.WorkerPool, error)
+}
+
+// Service manages workload enrolment and credential renewal.
 type Service interface {
+	CreateWorker(ctx context.Context, actor identity.Actor, organizationID, poolID string) (*IssuedWorkerEnrolment, error)
+	RedeemWorker(ctx context.Context, token string) (*WorkerRedeemed, error)
+	RenewWorker(ctx context.Context, caller identity.Caller) (*Renewed, error)
 	Create(ctx context.Context, actor identity.Actor, in CreateInput) (*IssuedEnrolment, error)
 	Redeem(ctx context.Context, in RedeemInput) (*Redeemed, error)
 	Renew(ctx context.Context, caller identity.Caller) (*Renewed, error)

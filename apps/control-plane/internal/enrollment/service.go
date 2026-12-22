@@ -13,12 +13,16 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/workloadauth"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/outbox"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/clock"
+	"github.com/ivaldibuild/ivaldi/pkg/id"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/transaction"
 )
+
+var errNotWorker = errors.New("a worker credential is required")
 
 type ServiceOption func(*options)
 
@@ -28,6 +32,7 @@ type options struct {
 	credentials   iam.WorkloadCredentialRepository
 	principals    iam.PrincipalRepository
 	clusters      Clusters
+	pools         WorkerPools
 	kubernetes    workloadauth.KubernetesVerifier
 	authz         authorization.Authorizer
 	writer        change.Writer
@@ -49,6 +54,9 @@ func WithCredentialRepo(r iam.WorkloadCredentialRepository) ServiceOption {
 }
 func WithPrincipalRepo(r iam.PrincipalRepository) ServiceOption {
 	return func(o *options) { o.principals = r }
+}
+func WithWorkerPools(r WorkerPools) ServiceOption {
+	return func(o *options) { o.pools = r }
 }
 func WithClusters(r Clusters) ServiceOption {
 	return func(o *options) { o.clusters = r }
@@ -107,6 +115,8 @@ func NewService(opts ...ServiceOption) (Service, error) {
 		return nil, errors.New("enrollment: PrincipalRepo is required")
 	case o.clusters == nil:
 		return nil, errors.New("enrollment: Clusters is required")
+	case o.pools == nil:
+		return nil, errors.New("enrollment: WorkerPools is required")
 	case o.authz == nil:
 		return nil, errors.New("enrollment: Authorizer is required")
 	}
@@ -140,27 +150,74 @@ func (s *service) Create(ctx context.Context, actor identity.Actor, in CreateInp
 	if in.Method == MethodKubernetes && !slices.Contains(s.install.CredentialKinds, string(MethodKubernetes)) {
 		return nil, delivery.NewErrInvalidInput("this control plane trusts no Kubernetes OIDC issuer, so the runtime agent must use a bearer token; set runners.kubernetes_issuers to enable projected tokens")
 	}
+	issued, err := s.issue(ctx, actor, iam.NewWorkloadEnrollmentTokenProps{
+		OrganizationID: in.OrganizationID, Pool: "cluster:" + in.ClusterID, ClusterID: &in.ClusterID, CredentialKind: in.Method.Kind(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &IssuedEnrolment{
+		ClusterID: in.ClusterID, Method: in.Method, Token: issued.secret,
+		Pool: issued.pool, ExpiresAt: issued.expires, Install: s.install,
+	}, nil
+}
+
+func (s *service) CreateWorker(ctx context.Context, actor identity.Actor, organizationID, poolID string) (*IssuedWorkerEnrolment, error) {
+	issued, err := s.issue(ctx, actor, iam.NewWorkloadEnrollmentTokenProps{
+		OrganizationID: organizationID, Pool: poolID, CredentialKind: iam.CredentialBearerToken,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &IssuedWorkerEnrolment{WorkerPoolID: poolID, Method: MethodBearer, Token: issued.secret, ExpiresAt: issued.expires}, nil
+}
+
+// The owner is locked through issue, redemption or worker renewal so an
+// archive cannot intervene between the active check and the credential write.
+func (s *service) activePool(ctx context.Context, org, poolID string) (*runner.WorkerPool, error) {
+	pool, err := s.pools.GetWorkerPoolForUpdate(ctx, org, poolID)
+	if err != nil {
+		return nil, err
+	}
+	if pool.Archived() {
+		return nil, runner.ErrArchived
+	}
+	return pool, nil
+}
+
+func (s *service) activeCluster(ctx context.Context, org, clusterID string) (*delivery.Cluster, error) {
+	cluster, err := s.clusters.GetClusterForUpdate(ctx, org, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	if cluster.Archived() {
+		return nil, fmt.Errorf("%w: cluster %s", delivery.ErrArchived, cluster.ID())
+	}
+	return cluster, nil
+}
+
+type issuedToken struct {
+	secret, pool string
+	expires      time.Time
+}
+
+func (s *service) issue(ctx context.Context, actor identity.Actor, props iam.NewWorkloadEnrollmentTokenProps) (*issuedToken, error) {
 	secret, err := iam.NewWorkloadEnrollmentTokenSecret()
 	if err != nil {
 		return nil, err
 	}
-	expires := clock.Now().Add(s.enrolTTL)
-	pool := "cluster:" + in.ClusterID
-	var out *IssuedEnrolment
+	props.TokenHash = secret.Hash
+	props.ExpiresAt = clock.Now().Add(s.enrolTTL)
+	props.CreatedByPrincipalID = actor.PrincipalID
 	err = s.writer.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		// Locked so the Cluster cannot be archived while its token is minted.
-		cluster, err := s.clusters.GetClusterForUpdate(ctx, in.OrganizationID, in.ClusterID)
-		if err != nil {
+		if props.ClusterID != nil {
+			if _, err := s.activeCluster(ctx, props.OrganizationID, *props.ClusterID); err != nil {
+				return err
+			}
+		} else if _, err := s.activePool(ctx, props.OrganizationID, props.Pool); err != nil {
 			return err
 		}
-		if cluster.Archived() {
-			return fmt.Errorf("%w: cluster %s", delivery.ErrArchived, cluster.ID())
-		}
-		token, err := iam.NewWorkloadEnrollmentToken(iam.NewWorkloadEnrollmentTokenProps{
-			OrganizationID: in.OrganizationID, TokenHash: secret.Hash, Pool: pool,
-			ClusterID: &in.ClusterID, CredentialKind: in.Method.Kind(),
-			CreatedByPrincipalID: actor.PrincipalID, ExpiresAt: expires,
-		}, nil)
+		token, err := iam.NewWorkloadEnrollmentToken(props, nil)
 		if err != nil {
 			return err
 		}
@@ -170,19 +227,39 @@ func (s *service) Create(ctx context.Context, actor identity.Actor, in CreateInp
 		if err := s.writer.Events(ctx, iam.AggregateWorkloadEnrollmentToken, token.ID(), token); err != nil {
 			return err
 		}
-		out = &IssuedEnrolment{ClusterID: cluster.ID(), Method: in.Method, Token: secret.Secret, Pool: pool, ExpiresAt: expires, Install: s.install}
 		return s.writer.AuditRecord(ctx, audit.Event{
-			Type: iam.EventWorkloadEnrollmentCreated, OrganizationID: in.OrganizationID,
+			Type: iam.EventWorkloadEnrollmentCreated, OrganizationID: props.OrganizationID,
 			ResourceID: token.ID(), Actor: actor, After: token.Snapshot(),
 		})
 	})
 	if err != nil {
 		return nil, err
 	}
-	return out, nil
+	return &issuedToken{secret: secret.Secret, pool: props.Pool, expires: props.ExpiresAt}, nil
 }
 
 func (s *service) Redeem(ctx context.Context, in RedeemInput) (*Redeemed, error) {
+	out, err := s.redeem(ctx, in, iam.ComponentRuntimeAgent)
+	if err != nil {
+		return nil, err
+	}
+	return &Redeemed{ClusterID: out.ownerID, CredentialDetails: out.CredentialDetails}, nil
+}
+
+func (s *service) RedeemWorker(ctx context.Context, token string) (*WorkerRedeemed, error) {
+	out, err := s.redeem(ctx, RedeemInput{Token: token, Method: MethodBearer}, iam.ComponentWorker)
+	if err != nil {
+		return nil, err
+	}
+	return &WorkerRedeemed{WorkerPoolID: out.ownerID, CredentialDetails: out.CredentialDetails}, nil
+}
+
+type redemption struct {
+	ownerID string
+	CredentialDetails
+}
+
+func (s *service) redeem(ctx context.Context, in RedeemInput, component iam.WorkloadComponent) (*redemption, error) {
 	if !in.Method.Valid() {
 		return nil, delivery.NewErrInvalidInput("credential method must be bearer, mtls, or kubernetes")
 	}
@@ -200,7 +277,7 @@ func (s *service) Redeem(ctx context.Context, in RedeemInput) (*Redeemed, error)
 	outer := ctx
 	var conflict *identityInUseError
 	var organizationID, clusterID, tokenID string
-	var out *Redeemed
+	var out redemption
 	err = s.writer.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		token, err := s.tokens.GetByHashForUpdate(ctx, iam.HashWorkloadEnrollmentToken(in.Token))
 		if err != nil {
@@ -211,23 +288,35 @@ func (s *service) Redeem(ctx context.Context, in RedeemInput) (*Redeemed, error)
 			return fmt.Errorf("%w: enrollment token %s", iam.ErrAlreadyUsed, token.ID())
 		case token.Expired():
 			return fmt.Errorf("%w: enrollment token %s", iam.ErrExpired, token.ID())
-		case token.ClusterID() == nil:
+		case component == iam.ComponentWorker && (token.ClusterID() != nil || !id.Valid(runner.WorkerPool{}.Prefix(), token.Pool())):
+			return delivery.NewErrInvalidInput("enrollment token is not bound to a worker pool")
+		case component == iam.ComponentRuntimeAgent && token.ClusterID() == nil:
 			return delivery.NewErrInvalidInput("enrollment token is not bound to a cluster")
 		case token.CredentialKind() != in.Method.Kind():
 			return delivery.NewErrInvalidInput("enrollment token is for another credential method")
 		}
-		organizationID, clusterID, tokenID = token.OrganizationID(), *token.ClusterID(), token.ID()
-		// Locked so an archive cannot land between the check and the write.
-		cluster, err := s.clusters.GetClusterForUpdate(ctx, organizationID, clusterID)
-		if err != nil {
-			return err
-		}
-		if cluster.Archived() {
-			return fmt.Errorf("%w: cluster %s", delivery.ErrArchived, cluster.ID())
+		organizationID, tokenID = token.OrganizationID(), token.ID()
+		var cluster *delivery.Cluster
+		var displayName string
+		if component == iam.ComponentWorker {
+			pool, err := s.activePool(ctx, organizationID, token.Pool())
+			if err != nil {
+				return err
+			}
+			out.ownerID = pool.ID()
+			displayName = "Worker for " + pool.Slug()
+		} else {
+			clusterID = *token.ClusterID()
+			cluster, err = s.activeCluster(ctx, organizationID, clusterID)
+			if err != nil {
+				return err
+			}
+			out.ownerID = clusterID
+			displayName = "Runtime agent for " + cluster.DisplayName()
 		}
 		workload, err := iam.NewWorkload(iam.NewWorkloadProps{
-			PrincipalProps: iam.PrincipalProps{OrganizationID: organizationID, DisplayName: "Runtime agent for " + cluster.DisplayName()},
-			Component:      iam.ComponentRuntimeAgent, Pool: token.Pool(),
+			PrincipalProps: iam.PrincipalProps{OrganizationID: organizationID, DisplayName: displayName},
+			Component:      component, Pool: token.Pool(),
 		}, nil)
 		if err != nil {
 			return err
@@ -236,12 +325,11 @@ func (s *service) Redeem(ctx context.Context, in RedeemInput) (*Redeemed, error)
 		if err != nil {
 			return err
 		}
-		if err := s.revokeSameIdentity(ctx, organizationID, cluster, credential); err != nil {
-			var inUse *identityInUseError
-			if errors.As(err, &inUse) {
-				conflict = inUse
+		if cluster != nil {
+			if err := s.revokeSameIdentity(ctx, organizationID, cluster, credential); err != nil {
+				errors.As(err, &conflict)
+				return err
 			}
-			return err
 		}
 		if err := s.workloads.Write(ctx, workload); err != nil {
 			return err
@@ -255,14 +343,17 @@ func (s *service) Redeem(ctx context.Context, in RedeemInput) (*Redeemed, error)
 		if err := s.tokens.Write(ctx, token); err != nil {
 			return err
 		}
-		if err := s.revokeOldRuntimeAgent(ctx, organizationID, cluster); err != nil {
-			return err
-		}
-		if err := cluster.AssignRuntimeAgent(workload.ID()); err != nil {
-			return err
-		}
-		if err := s.clusters.UpdateCluster(ctx, cluster); err != nil {
-			return err
+		// A Cluster replaces its sole runtime agent. Workers in a pool coexist.
+		if cluster != nil {
+			if err := s.revokeOldRuntimeAgent(ctx, organizationID, cluster); err != nil {
+				return err
+			}
+			if err := cluster.AssignRuntimeAgent(workload.ID()); err != nil {
+				return err
+			}
+			if err := s.clusters.UpdateCluster(ctx, cluster); err != nil {
+				return err
+			}
 		}
 		if err := s.events(ctx, workload, credential, token, cluster); err != nil {
 			return err
@@ -271,8 +362,8 @@ func (s *service) Redeem(ctx context.Context, in RedeemInput) (*Redeemed, error)
 			iam.EventWorkloadEnrollmentRedeemed, organizationID, token.ID(), credential.Snapshot()); err != nil {
 			return err
 		}
-		out = &Redeemed{
-			OrganizationID: organizationID, ClusterID: clusterID,
+		out.CredentialDetails = CredentialDetails{
+			OrganizationID:      organizationID,
 			WorkloadPrincipalID: workload.ID(), CredentialID: credential.ID(),
 			CredentialKind: credential.Kind(), ExpiresAt: credential.NotAfter(),
 		}
@@ -287,7 +378,7 @@ func (s *service) Redeem(ctx context.Context, in RedeemInput) (*Redeemed, error)
 		}
 		return nil, err
 	}
-	return out, nil
+	return &out, nil
 }
 
 // identityInUseError refuses a redeem whose workload identity already serves
@@ -405,11 +496,44 @@ func (s *service) newCredential(token *iam.WorkloadEnrollmentToken, workload *ia
 }
 
 func (s *service) Renew(ctx context.Context, caller identity.Caller) (*Renewed, error) {
+	return s.renew(ctx, caller, iam.ComponentRuntimeAgent)
+}
+
+func (s *service) RenewWorker(ctx context.Context, caller identity.Caller) (*Renewed, error) {
+	return s.renew(ctx, caller, iam.ComponentWorker)
+}
+
+func (s *service) renew(ctx context.Context, caller identity.Caller, component iam.WorkloadComponent) (*Renewed, error) {
 	if caller.Actor.Kind != identity.ActorWorkload || caller.CredentialID == "" {
 		return nil, fmt.Errorf("%w: a workload credential is required", identity.ErrInvalidToken)
 	}
 	var out *Renewed
 	err := s.writer.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		workload, err := s.workloads.Get(ctx, caller.OrganizationID, caller.Actor.PrincipalID)
+		if err != nil {
+			return err
+		}
+		if !workload.Active() {
+			return fmt.Errorf("%w: workload is %s", iam.ErrStatus, workload.Status())
+		}
+		if component == iam.ComponentWorker {
+			if workload.Component() != iam.ComponentWorker {
+				return errNotWorker
+			}
+			if _, err := s.activePool(ctx, caller.OrganizationID, workload.Pool()); err != nil {
+				return err
+			}
+		} else {
+			if workload.Component() != iam.ComponentRuntimeAgent {
+				return delivery.ErrNotRuntimeAgent
+			}
+			if _, err := s.clusters.GetClusterByRuntimeAgentPrincipalID(ctx, caller.OrganizationID, workload.ID()); err != nil {
+				if errors.Is(err, delivery.ErrNotFound) {
+					return fmt.Errorf("%w: workload is not a cluster's assigned runtime agent", delivery.ErrNotRuntimeAgent)
+				}
+				return err
+			}
+		}
 		credential, err := s.credentials.Get(ctx, caller.OrganizationID, caller.CredentialID)
 		if err != nil {
 			return err
@@ -425,18 +549,8 @@ func (s *service) Renew(ctx context.Context, caller identity.Caller) (*Renewed, 
 		if credential.ReplacedBy() != nil {
 			return fmt.Errorf("%w: workload credential %s was already renewed", iam.ErrStatus, credential.ID())
 		}
-		workload, err := s.workloads.Get(ctx, caller.OrganizationID, caller.Actor.PrincipalID)
-		if err != nil {
-			return err
-		}
-		if !workload.Active() {
-			return fmt.Errorf("%w: workload is %s", iam.ErrStatus, workload.Status())
-		}
-		if _, err := s.clusters.GetClusterByRuntimeAgentPrincipalID(ctx, caller.OrganizationID, workload.ID()); err != nil {
-			if errors.Is(err, delivery.ErrNotFound) {
-				return fmt.Errorf("%w: workload is not a cluster's assigned runtime agent", delivery.ErrNotRuntimeAgent)
-			}
-			return err
+		if component == iam.ComponentWorker && credential.Kind() != iam.CredentialBearerToken {
+			return identity.ErrInvalidToken
 		}
 		previous := credential.NotAfter()
 		now := clock.Now()
@@ -630,7 +744,10 @@ func (s *service) events(ctx context.Context, workload *iam.Workload, credential
 	if err := s.writer.Events(ctx, iam.AggregateWorkloadEnrollmentToken, token.ID(), token); err != nil {
 		return err
 	}
-	return s.writer.Events(ctx, delivery.AggregateCluster, cluster.ID(), cluster)
+	if cluster != nil {
+		return s.writer.Events(ctx, delivery.AggregateCluster, cluster.ID(), cluster)
+	}
+	return nil
 }
 
 func (s *service) auditRecord(ctx context.Context, actor identity.Actor, eventType, organizationID, resourceID string, after any) error {

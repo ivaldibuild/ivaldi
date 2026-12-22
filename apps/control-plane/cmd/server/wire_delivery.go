@@ -2,7 +2,6 @@ package server
 
 import (
 	auditpg "github.com/ivaldibuild/ivaldi-control-plane/internal/audit/postgres"
-	"github.com/ivaldibuild/ivaldi-control-plane/internal/change"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/config"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials"
 	storegrants "github.com/ivaldibuild/ivaldi-control-plane/internal/credentials/grants"
@@ -19,7 +18,6 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/releases"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/runtimeagentapi"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/variables"
-	"github.com/ivaldibuild/ivaldi-control-plane/internal/enrollment"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/authorizer"
 	iampg "github.com/ivaldibuild/ivaldi-control-plane/internal/iam/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
@@ -97,7 +95,7 @@ func (a *app) wireTeams() error {
 }
 
 // wireDelivery builds delivery's services and their HTTP APIs.
-func (a *app) wireDelivery(runners config.Runners, logger logging.Logger) error {
+func (a *app) wireDelivery(runners config.Runners, logger logging.Logger, revoker delivery.RuntimeAgentRevoker) error {
 	envRepo := deliverypg.NewEnvironmentRepository(a.db)
 	lifecycleRepo := deliverypg.NewLifecycleRepository(a.db)
 	applicationRepo := deliverypg.NewApplicationRepository(a.db)
@@ -184,16 +182,6 @@ func (a *app) wireDelivery(runners config.Runners, logger logging.Logger) error 
 		return err
 	}
 	if err := a.approvalSubjects.Register(policy.SubjectType{Type: delivery.SubjectDeployment, Handler: approvalHandler}); err != nil {
-		return err
-	}
-
-	revoker, err := enrollment.NewRuntimeAgentRevoker(
-		iampg.NewPrincipalRepository(a.db),
-		iampg.NewWorkloadRepository(a.db),
-		iampg.NewWorkloadCredentialRepository(a.db),
-		change.Writer{Outbox: a.outbox},
-	)
-	if err != nil {
 		return err
 	}
 

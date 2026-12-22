@@ -2712,6 +2712,127 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/worker-pools': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the Organization's Worker Pools */
+    get: operations['list-worker-pools'];
+    put?: never;
+    /** Create a Worker Pool */
+    post: operations['create-worker-pool'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/worker-pools/{worker_pool_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get a Worker Pool */
+    get: operations['get-worker-pool'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Change a Worker Pool's display name */
+    patch: operations['update-worker-pool'];
+    trace?: never;
+  };
+  '/v1/worker-pools/{worker_pool_id}/archive': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Archive a Worker Pool and revoke its workers */
+    post: operations['archive-worker-pool'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/worker-pools/{worker_pool_id}/enrolments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create a single-use enrolment token for a worker */
+    post: operations['create-worker-pool-enrolment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/worker-pools/{worker_pool_id}/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Restore an archived Worker Pool */
+    post: operations['restore-worker-pool'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/worker/credentials/renew': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Rotate a worker's bearer credential */
+    post: operations['renew-worker-credential'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/worker/enrolments/redeem': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Redeem a Worker Pool enrolment token for a bearer credential */
+    post: operations['redeem-worker-enrolment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/workspaces': {
     parameters: {
       query?: never;
@@ -4045,6 +4166,20 @@ export interface components {
       priority?: 'none' | 'low' | 'medium' | 'high' | 'urgent';
       title: string;
     };
+    CreateWorkerPoolRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/CreateWorkerPoolRequestBody.json
+       */
+      readonly $schema?: string;
+      /** @description The display name for the Worker Pool */
+      display_name: string;
+      /** @description Sandbox provider name, such as boat or exe.dev */
+      sandbox_provider: string;
+      /** @description Stable URL slug derived from the display name when omitted */
+      slug?: string;
+    };
     CreateWorkspaceRequestBody: {
       /**
        * Format: uri
@@ -4375,6 +4510,13 @@ export interface components {
       /** @description The token itself. Store it now: Ivaldi keeps only its hash. */
       secret: string;
       token: components['schemas']['APITokenSnapshot'];
+    };
+    IssuedWorkerEnrolment: {
+      /** Format: date-time */
+      expires_at: string;
+      method: string;
+      token: string;
+      worker_pool_id: string;
     };
     KubernetesStore: Record<string, never>;
     LifecyclePhaseSnapshot: {
@@ -4803,6 +4945,15 @@ export interface components {
        */
       method: 'bearer' | 'mtls' | 'kubernetes';
       /** @description The single-use enrolment token */
+      token: string;
+    };
+    RedeemWorkerRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/RedeemWorkerRequestBody.json
+       */
+      readonly $schema?: string;
       token: string;
     };
     Redeemed: {
@@ -5381,6 +5532,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['IssuedToken'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseIssuedWorkerEnrolment: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseIssuedWorkerEnrolment.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['IssuedWorkerEnrolment'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -6114,6 +6279,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseResultWorkerPoolSnapshot: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseResultWorkerPoolSnapshot.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['ResultWorkerPoolSnapshot'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseRuntimeAgentStatus: {
       /**
        * Format: uri
@@ -6277,6 +6456,34 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['WorkItemSnapshot'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseWorkerPoolSnapshot: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseWorkerPoolSnapshot.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['WorkerPoolSnapshot'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseWorkerRedeemed: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseWorkerRedeemed.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['WorkerRedeemed'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -6476,6 +6683,15 @@ export interface components {
       has_next: boolean;
       has_previous: boolean;
       items: components['schemas']['WorkItemSnapshot'][];
+      next_cursor: string | null;
+      previous_cursor: string | null;
+      /** Format: int64 */
+      total_count: number;
+    };
+    ResultWorkerPoolSnapshot: {
+      has_next: boolean;
+      has_previous: boolean;
+      items: components['schemas']['WorkerPoolSnapshot'][];
       next_cursor: string | null;
       previous_cursor: string | null;
       /** Format: int64 */
@@ -7190,6 +7406,16 @@ export interface components {
       priority?: 'none' | 'low' | 'medium' | 'high' | 'urgent';
       title?: string;
     };
+    UpdateWorkerPoolRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/UpdateWorkerPoolRequestBody.json
+       */
+      readonly $schema?: string;
+      /** @description New display name. The slug and sandbox provider do not change */
+      display_name: string;
+    };
     UpdateWorkspaceRequestBody: {
       /**
        * Format: uri
@@ -7339,6 +7565,29 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
       workspace_id: string;
+    };
+    WorkerPoolSnapshot: {
+      /** Format: date-time */
+      archived_at: string | null;
+      /** Format: date-time */
+      created_at: string;
+      display_name: string;
+      id: string;
+      organization_id: string;
+      sandbox_provider: string;
+      slug: string;
+      /** Format: date-time */
+      updated_at: string;
+    };
+    WorkerRedeemed: {
+      credential_id: string;
+      credential_kind: string;
+      /** Format: date-time */
+      expires_at: string | null;
+      organization_id: string;
+      worker_pool_id: string;
+      workload_principal_id: string;
+      workload_token?: string;
     };
     WorkspaceRunsOn: {
       environments: components['schemas']['EnvironmentSnapshot'][];
@@ -14271,6 +14520,306 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'list-worker-pools': {
+    parameters: {
+      query?: {
+        /** @description Include archived Worker Pools */
+        include_archived?: boolean;
+        /** @description Most items to return */
+        limit?: number;
+        /** @description Field to sort by */
+        sort_by?: 'display_name' | 'created_at' | 'updated_at';
+        /** @description Sort direction */
+        sort_order?: 'asc' | 'desc';
+        /** @description Cursor from a previous page's next_cursor */
+        next_cursor?: string;
+        /** @description Cursor from a previous page's previous_cursor */
+        previous_cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseResultWorkerPoolSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'create-worker-pool': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateWorkerPoolRequestBody'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkerPoolSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'get-worker-pool': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Worker Pool's ID */
+        worker_pool_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkerPoolSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'update-worker-pool': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Worker Pool's ID */
+        worker_pool_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateWorkerPoolRequestBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkerPoolSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'archive-worker-pool': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Worker Pool's ID */
+        worker_pool_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkerPoolSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'create-worker-pool-enrolment': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        worker_pool_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseIssuedWorkerEnrolment'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'restore-worker-pool': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Worker Pool's ID */
+        worker_pool_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkerPoolSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'renew-worker-credential': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseRenewed'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'redeem-worker-enrolment': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RedeemWorkerRequestBody'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkerRedeemed'];
         };
       };
       /** @description Error */

@@ -65,9 +65,9 @@ FROM gcr.io/distroless/static-debian12:nonroot AS release
 
 COPY --from=build /out/ivaldi /usr/local/bin/ivaldi
 
-# 8660 is the API and the web app, 8661 the runner endpoint, and 8662 health
+# 8660 serves the API, runners, and the web app. 8662 serves health
 # and metrics.
-EXPOSE 8660 8661 8662
+EXPOSE 8660 8662
 
 ENTRYPOINT ["/usr/local/bin/ivaldi"]
 

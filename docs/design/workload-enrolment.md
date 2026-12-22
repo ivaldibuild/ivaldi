@@ -142,9 +142,12 @@ issuer must be in `runners.kubernetes_issuers`; the audience must match
 bearer token with `X-Ivaldi-Credential: kubernetes`, so the verifier tells it
 apart from an Ivaldi access token.
 
-mTLS uses the main API TLS listener with `tls.client_ca_file`. When TLS is
-terminated by a proxy, mTLS needs the proxy to forward a verified client
-certificate; otherwise use bearer or Kubernetes identity.
+Configure the client CA on the API listener with `tls.client_ca_file` or
+`IVALDI_TLS_CLIENT_CA_FILE`. The removed `runners.client_ca_file` and
+`IVALDI_RUNNER_CLIENT_CA_FILE` settings never configured this listener.
+
+When a proxy terminates TLS, mTLS requires the proxy to forward a verified
+client certificate. Otherwise use bearer or Kubernetes identity.
 
 ## ADR 0008
 

@@ -28,6 +28,7 @@ import (
 	provenancemigrations "github.com/ivaldibuild/ivaldi-control-plane/internal/provenance/migrations"
 	teammigrations "github.com/ivaldibuild/ivaldi-control-plane/internal/team/migrations"
 	versioncontrolmigrations "github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol/migrations"
+	workitemmigrations "github.com/ivaldibuild/ivaldi-control-plane/internal/workitem/migrations"
 	workspacemigrations "github.com/ivaldibuild/ivaldi-control-plane/internal/workspace/migrations"
 )
 
@@ -56,16 +57,19 @@ func Capabilities() []Capability {
 		{Name: "orchestration", FS: orchestrationmigrations.FS},
 		{Name: "credentials", FS: credentialsmigrations.FS},
 		{Name: "notifications", FS: notificationsmigrations.FS},
+		{Name: "workitem", FS: workitemmigrations.FS},
 	}
 }
 
 // VersionTable is the table that tracks a capability's migration version.
 // Every capability numbers its migrations from 000001, so they cannot share
-// one. It matches the Makefile's migrations_table, including versioncontrol's
-// version_control_schema_migrations.
+// one. It matches the Makefile's migrations_table.
 func VersionTable(name string) string {
-	if name == "versioncontrol" {
-		return "version_control_schema_migrations"
+	switch name {
+	case "versioncontrol":
+		name = "version_control"
+	case "workitem":
+		name = "work_item"
 	}
 	return name + "_schema_migrations"
 }

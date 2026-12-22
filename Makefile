@@ -30,7 +30,7 @@ CLI_LDFLAGS := -ldflags "-X github.com/ivaldibuild/ivaldi-cli/internal/cli.VERSI
 
 # Control-plane capabilities with their own migrations, in the order they are applied.
 # There are no foreign keys between capabilities, so the order is for readability only.
-CAPABILITIES := outbox audit iam workspace versioncontrol delivery provenance team policy orchestration credentials notifications
+CAPABILITIES := outbox audit iam workspace versioncontrol delivery provenance team policy orchestration credentials notifications workitem
 
 MIGRATIONS_ROOT := apps/control-plane/internal
 
@@ -41,7 +41,9 @@ MIGRATE ?= migrate
 # because every capability numbers its migrations from 000001. See
 # docs/design/delivery-data-model.md, "Appendix: planned schema".
 migrations_dir = $(MIGRATIONS_ROOT)/$(1)/migrations
-migrations_table = $(if $(filter versioncontrol,$(1)),version_control,$(1))_schema_migrations
+schema_versioncontrol := version_control
+schema_workitem := work_item
+migrations_table = $(or $(schema_$(1)),$(1))_schema_migrations
 
 # Appends x-migrations-table to DATABASE_URL, whether or not it already has a query string.
 database_url = $$(case "$(DATABASE_URL)" in *\?*) printf '%s&' "$(DATABASE_URL)";; *) printf '%s?' "$(DATABASE_URL)";; esac)x-migrations-table=$(call migrations_table,$(1))

@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS work_item.work_item_acceptance_criteria (
   position INTEGER NOT NULL CHECK (position >= 0),
   description TEXT NOT NULL CHECK (btrim(description) <> ''),
   met BOOLEAN NOT NULL DEFAULT false,
-  evidence_kind VARCHAR(50) NULL CHECK (evidence_kind IN ('check', 'commit', 'pull_request', 'note')),
+  evidence_kind VARCHAR(50) NULL,
   evidence_reference TEXT NULL CHECK (btrim(evidence_reference) <> ''),
   met_by_principal_id VARCHAR(30) NULL CHECK (btrim(met_by_principal_id) <> ''),
   met_at TIMESTAMPTZ NULL,

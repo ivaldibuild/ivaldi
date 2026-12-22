@@ -1,7 +1,6 @@
 package workitem
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,12 +8,6 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 	"github.com/ivaldibuild/ivaldi/pkg/id"
-)
-
-var (
-	ErrInvalid  = errors.New("invalid input")
-	ErrArchived = errors.New("archived")
-	ErrNotFound = errors.New("not found")
 )
 
 type Kind string

@@ -1,0 +1,43 @@
+label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+input,
+textarea,
+select {
+  display: block;
+  width: 100%;
+  min-height: 2.5rem;
+  color: var(--foreground);
+  border: 1px solid var(--input);
+  background: var(--background);
+  padding: 0.55rem 0.75rem;
+  font: inherit;
+  font-weight: 400;
+}
+textarea {
+  resize: vertical;
+}
+input:focus,
+textarea:focus,
+select:focus {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted-foreground);
+}
+small {
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+[role='alert'] {
+  border-left: 3px solid var(--destructive);
+  padding-left: 0.75rem;
+}

@@ -1,0 +1,136 @@
+<dialog
+  #dialog
+  class="bg-background border-border text-foreground m-auto w-[min(30rem,92vw)] border p-6 shadow-xl"
+  aria-labelledby="action-title"
+  (cancel)="cancel($event)"
+>
+  <form (submit)="submit($event)" class="flex flex-col gap-5">
+    <h2 class="text-heading text-xl font-semibold" id="action-title">{{ title() }}</h2>
+    @if (criterion(); as c) {
+      @if (action().kind !== 'edit') {
+        <p class="border-primary border-l-2 pl-3 text-sm wrap-anywhere">{{ c.description }}</p>
+      }
+    }
+    <fieldset [disabled]="request.saving()" class="flex min-w-0 flex-col gap-4">
+      @switch (action().kind) {
+        @case ('status') {
+          <label
+            >Status<select [formField]="fields.status">
+              @for (s of statusKeys; track s) {
+                <option [value]="s">{{ statuses[s] }}</option>
+              }
+            </select></label
+          >
+          @if (fields.status().value() === 'blocked') {
+            <label
+              >Blocked reason<textarea
+                rows="3"
+                [formField]="fields.reason"
+                placeholder="What needs to happen before work can continue?"
+              ></textarea>
+            </label>
+          }
+        }
+        @case ('assign') {
+          <label
+            >Assignee<select [formField]="fields.assignee">
+              <option value="">Unassigned</option>
+              @if (item().assignee_principal_id; as current) {
+                @if (!names.byId().get(current)?.active) {
+                  <option [value]="current" disabled>{{ names.name(current) }}</option>
+                }
+              }
+              @for (p of names.assignees(); track p.id) {
+                @if (p.active) {
+                  <option [value]="p.id">{{ p.name }}{{ p.agent ? ' · Agent' : '' }}</option>
+                }
+              }
+            </select>
+            <small>Agents need read access to this Project’s Work Items.</small>
+          </label>
+          @if (names.partial()) {
+            <p role="status">Some people or Agents couldn’t be loaded.</p>
+          }
+        }
+        @case ('archive') {
+          <p>
+            Work Item #{{ item().number }} will be hidden from the active list. You can restore it
+            later.
+          </p>
+        }
+        @case ('restore') {
+          <p>Return Work Item #{{ item().number }} to the active list?</p>
+        }
+        @case ('add')
+        @case ('edit') {
+          <label
+            >Criterion description<textarea
+              rows="3"
+              [formField]="fields.description"
+              placeholder="Describe the outcome to verify."
+            ></textarea>
+          </label>
+          @if (criterion()?.met) {
+            <p>Changing the description clears the evidence and marks this criterion unmet.</p>
+          }
+        }
+        @case ('meet') {
+          <label
+            >Evidence type<select [formField]="fields.kind">
+              <option value="note">Note</option>
+              <option value="check">Check</option>
+              <option value="commit">Commit</option>
+              <option value="pull_request">Pull request</option>
+            </select></label
+          >
+          <label
+            >{{ fields.kind().value() === 'note' ? 'Evidence note' : 'Evidence reference' }}
+            <textarea
+              rows="3"
+              [formField]="fields.reference"
+              [placeholder]="
+                fields.kind().value() === 'note'
+                  ? 'How did you verify this?'
+                  : 'Paste an ID or a link'
+              "
+            ></textarea>
+          </label>
+        }
+        @case ('unmet') {
+          <p>This will clear the recorded evidence.</p>
+        }
+        @case ('remove') {
+          <p>This permanently removes the criterion and any recorded evidence.</p>
+        }
+      }
+    </fieldset>
+    @if (request.error(); as message) {
+      <p role="alert">{{ message }}</p>
+    }
+    <div class="flex flex-wrap justify-end gap-2">
+      <button
+        hlmBtn
+        variant="outline"
+        type="button"
+        [disabled]="request.saving()"
+        (click)="cancel($event)"
+      >
+        Cancel
+      </button>
+      <button
+        hlmBtn
+        [variant]="action().kind === 'remove' ? 'destructive' : 'default'"
+        type="submit"
+        [disabled]="!valid() || request.saving()"
+      >
+        {{
+          request.saving()
+            ? 'Saving…'
+            : action().kind === 'assign' || action().kind === 'status' || action().kind === 'edit'
+              ? 'Save changes'
+              : title()
+        }}
+      </button>
+    </div>
+  </form>
+</dialog>

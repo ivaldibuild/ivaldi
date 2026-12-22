@@ -27,6 +27,22 @@ output-options:
     - create-grant
     - remove-grant
     - record-change
+    - list-work-items
+    - create-work-item
+    - get-work-item-by-number
+    - get-work-item
+    - update-work-item
+    - archive-work-item
+    - unassign-work-item
+    - assign-work-item
+    - add-work-item-criterion
+    - remove-work-item-criterion
+    - update-work-item-criterion
+    - mark-work-item-criterion-unmet
+    - mark-work-item-criterion-met
+    - move-work-item-criterion
+    - restore-work-item
+    - change-work-item-status
     - create-project
     - list-projects
     - get-project

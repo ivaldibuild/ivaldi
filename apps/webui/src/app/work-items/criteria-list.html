@@ -1,0 +1,118 @@
+@let criteria = items();
+<section aria-labelledby="criteria-title" class="mt-10">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 id="criteria-title" class="text-heading text-xl font-semibold">Acceptance criteria</h2>
+    @if (editable()) {
+      <button hlmBtn size="sm" [disabled]="busy()" (click)="action.emit({ kind: 'add' })">
+        <ng-icon name="lucidePlus" aria-hidden="true" /> Add criterion
+      </button>
+    }
+  </div>
+  @if (criteria.length) {
+    <div class="my-5 flex items-center gap-3">
+      <div aria-hidden="true" class="bg-secondary h-1.5 flex-1">
+        <div class="bg-primary h-full" [style.width.%]="(100 * met()) / criteria.length"></div>
+      </div>
+      <span role="status" class="text-muted-foreground text-sm tabular-nums"
+        >{{ met() }} of {{ criteria.length }} met</span
+      >
+    </div>
+    @if (error(); as error) {
+      <p role="alert">{{ error }}</p>
+    }
+    <ol class="border-border divide-border divide-y border-y">
+      @for (c of criteria; track c.id; let first=$first,last=$last) {
+        <li class="flex items-start gap-3 py-5">
+          <ng-icon
+            class="mt-1 shrink-0"
+            [class.text-primary]="c.met"
+            [name]="c.met ? 'lucideCircleCheck' : 'lucideCircle'"
+            aria-hidden="true"
+            size="18"
+          />
+          <div class="min-w-0 flex-1">
+            <p class="font-medium wrap-anywhere">
+              <span class="sr-only">{{ c.met ? 'Met' : 'Unmet' }}. </span>{{ c.description }}
+            </p>
+            @if (c.evidence; as evidence) {
+              <div class="text-muted-foreground mt-2 text-sm wrap-anywhere">
+                <span class="font-medium">{{ evidenceLabels[evidence.kind] }}</span>
+                · <span class="whitespace-pre-wrap">{{ evidence.reference }}</span>
+                <p class="mt-1 text-xs">
+                  Verified by {{ directory.name(evidence.met_by_principal_id) }} ·
+                  {{ formatTime(evidence.met_at) }}
+                </p>
+              </div>
+            }
+            @if (editable()) {
+              <div
+                class="mt-3 flex flex-wrap items-center gap-1"
+                role="group"
+                [attr.aria-label]="c.description"
+              >
+                <button
+                  hlmBtn
+                  size="sm"
+                  [variant]="c.met ? 'ghost' : 'outline'"
+                  [disabled]="busy()"
+                  (click)="action.emit({ kind: c.met ? 'unmet' : 'meet', criterion: c })"
+                >
+                  <ng-icon [name]="c.met ? 'lucideUndo2' : 'lucideCheck'" aria-hidden="true" />{{
+                    c.met ? 'Mark unmet' : 'Mark met'
+                  }}
+                </button>
+                <button
+                  hlmBtn
+                  size="sm"
+                  variant="ghost"
+                  [disabled]="busy()"
+                  (click)="action.emit({ kind: 'edit', criterion: c })"
+                >
+                  Edit
+                </button>
+                @if (criteria.length > 1) {
+                  <button
+                    hlmBtn
+                    size="icon"
+                    variant="ghost"
+                    class="ms-auto"
+                    [disabled]="busy() || first"
+                    aria-label="Move up"
+                    title="Move up"
+                    (click)="reorder.emit({ criterion: c, delta: -1 })"
+                  >
+                    <ng-icon name="lucideArrowUp" aria-hidden="true" />
+                  </button>
+                  <button
+                    hlmBtn
+                    size="icon"
+                    variant="ghost"
+                    [disabled]="busy() || last"
+                    aria-label="Move down"
+                    title="Move down"
+                    (click)="reorder.emit({ criterion: c, delta: 1 })"
+                  >
+                    <ng-icon name="lucideArrowDown" aria-hidden="true" />
+                  </button>
+                }
+                <button
+                  hlmBtn
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Remove criterion"
+                  title="Remove criterion"
+                  [disabled]="busy()"
+                  (click)="action.emit({ kind: 'remove', criterion: c })"
+                >
+                  <ng-icon name="lucideTrash2" aria-hidden="true" />
+                </button>
+              </div>
+            }
+          </div>
+        </li>
+      }
+    </ol>
+  } @else {
+    <p class="text-muted-foreground mt-4 text-sm">No acceptance criteria yet.</p>
+  }
+</section>

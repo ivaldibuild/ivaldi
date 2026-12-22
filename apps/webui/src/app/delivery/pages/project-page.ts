@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, resource } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideArchive, lucidePencil, lucidePlus } from '@ng-icons/lucide';
+import { lucideArchive, lucideListChecks, lucidePencil, lucidePlus } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
@@ -31,7 +31,7 @@ import { VariableList } from '../variables/variable-list';
     HlmButtonImports,
     HlmSpinnerImports,
   ],
-  providers: [provideIcons({ lucideArchive, lucidePencil, lucidePlus })],
+  providers: [provideIcons({ lucideArchive, lucideListChecks, lucidePencil, lucidePlus })],
   templateUrl: './project-page.html',
 })
 export class ProjectPage {

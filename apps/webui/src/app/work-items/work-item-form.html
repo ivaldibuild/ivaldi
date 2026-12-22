@@ -1,0 +1,107 @@
+<form (submit)="save($event)" class="flex flex-col gap-6">
+  <fieldset
+    [disabled]="status.saving()"
+    class="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]"
+  >
+    <div class="flex min-w-0 flex-col gap-6">
+      <label
+        >Title
+        <input [formField]="fields.title" placeholder="What needs to change?" />
+        @if (fields.title().touched() && !valid()) {
+          <small role="alert">Enter a title of up to 512 characters.</small>
+        }
+      </label>
+      <label
+        >Description
+        <textarea
+          rows="6"
+          [formField]="fields.description"
+          placeholder="Describe the goal and any context that will help."
+        ></textarea>
+      </label>
+      @if (!item()) {
+        <label
+          >Acceptance criteria
+          <small>Enter one criterion per line. You can add evidence later.</small>
+          <textarea
+            rows="4"
+            [formField]="fields.criteria"
+            placeholder="What will you check before marking this done?"
+          ></textarea>
+        </label>
+      }
+    </div>
+    <div class="flex min-w-0 flex-col gap-5">
+      <div class="grid grid-cols-2 gap-4">
+        <label
+          >Kind<select [formField]="fields.kind">
+            @for (k of kinds; track k[0]) {
+              <option [value]="k[0]">{{ k[1] }}</option>
+            }
+          </select></label
+        >
+        <label
+          >Priority<select [formField]="fields.priority">
+            @for (p of priorities; track p[0]) {
+              <option [value]="p[0]">{{ p[1] }}</option>
+            }
+          </select></label
+        >
+      </div>
+      <label
+        >Owning Team
+        <select [formField]="fields.owner">
+          @if (!names.teamNames().has(fields.owner().value())) {
+            <option [value]="fields.owner().value()">{{ fields.owner().value() }}</option>
+          }
+          @for (t of names.teams(); track t.id) {
+            @if (!t.archived_at || t.id === item()?.owner_team_id) {
+              <option [disabled]="!!t.archived_at" [value]="t.id">
+                {{ t.display_name }}{{ t.archived_at ? ' (archived)' : '' }}
+              </option>
+            }
+          }
+        </select>
+      </label>
+      @if (!item()) {
+        <label
+          >Assignee
+          <select [formField]="fields.assignee">
+            <option value="">Unassigned</option>
+            @for (p of names.assignees(); track p.id) {
+              @if (p.active) {
+                <option [value]="p.id">{{ p.name }}{{ p.agent ? ' · Agent' : '' }}</option>
+              }
+            }
+          </select></label
+        >
+      }
+      @if (names.partial()) {
+        <small role="status">Some Teams or assignees couldn’t be loaded.</small>
+      }
+      <label
+        >Labels<input [formField]="fields.labels" placeholder="e.g. search, design" /><small
+          >Separate labels with commas.</small
+        ></label
+      >
+    </div>
+  </fieldset>
+  @if (status.error(); as message) {
+    <p role="alert">{{ message }}</p>
+  }
+  <div class="border-border flex flex-wrap gap-3 border-t pt-6">
+    <button hlmBtn type="submit" size="lg" [disabled]="!valid() || status.saving()">
+      {{ status.saving() ? 'Saving…' : item() ? 'Save changes' : 'Create Work Item' }}
+    </button>
+    <button
+      hlmBtn
+      type="button"
+      size="lg"
+      variant="outline"
+      [disabled]="status.saving()"
+      (click)="cancelled.emit()"
+    >
+      Cancel
+    </button>
+  </div>
+</form>

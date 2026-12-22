@@ -17,6 +17,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-cli/internal/release"
 	"github.com/ivaldibuild/ivaldi-cli/internal/serviceaccount"
 	"github.com/ivaldibuild/ivaldi-cli/internal/types"
+	"github.com/ivaldibuild/ivaldi-cli/internal/workitem"
 )
 
 // The build stamps these with -ldflags "-X
@@ -63,6 +64,7 @@ func New(a *app.App) *cobra.Command {
 	cmd.AddCommand(
 		auth.New(a),
 		project.New(a),
+		workitem.New(a),
 		application.New(a),
 		channel.New(a),
 		release.New(a),

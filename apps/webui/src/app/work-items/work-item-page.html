@@ -1,0 +1,171 @@
+@if (context.error() || item.error()) {
+  <p role="alert">
+    Couldn’t load this Work Item or its Project.
+    <button hlmBtn variant="outline" (click)="retry()">Retry</button>
+  </p>
+  <a [routerLink]="listUrl()" queryParamsHandling="preserve">Back to Work Items</a>
+} @else if (context.value(); as ctx) {
+  @let w = item.value();
+  <nav
+    class="text-muted-foreground mb-5 flex flex-wrap items-center gap-2 text-sm"
+    aria-label="Breadcrumb"
+  >
+    <a routerLink="/projects">Projects</a><span aria-hidden="true">/</span>
+    <a [routerLink]="['/projects', projectId()]">{{ ctx.project.display_name }}</a
+    ><span aria-hidden="true">/</span>
+    <a [routerLink]="listUrl()" queryParamsHandling="preserve">Work Items</a
+    ><span aria-hidden="true">/</span>
+    <span aria-current="page">{{ creating() ? 'New' : '#' + number() }}</span>
+  </nav>
+  @if (creating() || editing()) {
+    <h1 class="text-heading mb-8 text-4xl font-bold">
+      {{ creating() ? 'New Work Item' : 'Edit Work Item' }}
+    </h1>
+    @if (creating() ? ctx.create : editable()) {
+      <app-work-item-form
+        [project]="ctx.project"
+        [item]="w"
+        (saved)="saved($event)"
+        (cancelled)="cancel()"
+      />
+    } @else {
+      <p role="alert">This Project is read-only for you.</p>
+    }
+  } @else if (w) {
+    <header class="border-border flex flex-wrap items-start justify-between gap-4 border-b pb-5">
+      <div class="min-w-0 flex-1 basis-80">
+        <div class="mb-3 flex flex-wrap items-center gap-3 text-sm">
+          <span class="text-muted-foreground">{{ kinds[w.kind] }}</span>
+          @if (w.archived_at) {
+            <span class="bg-secondary px-2 py-1">Archived</span>
+          }
+          <app-copyable
+            [value]="w.id"
+            [display]="w.id.length > 16 ? w.id.slice(0, 8) + '…' + w.id.slice(-5) : w.id"
+            label="Work Item ID"
+          />
+        </div>
+        <h1 class="text-heading text-3xl leading-tight font-bold wrap-anywhere md:text-4xl">
+          {{ w.title }}
+        </h1>
+        @if (w.labels.length) {
+          <div class="mt-4 flex flex-wrap gap-2">
+            @for (l of w.labels; track l) {
+              <span class="bg-muted/60 px-2 py-1 text-xs wrap-anywhere">{{ l }}</span>
+            }
+          </div>
+        }
+      </div>
+      @if (editable()) {
+        <button hlmBtn variant="outline" [disabled]="moving.saving()" (click)="editing.set(true)">
+          <ng-icon name="lucidePencil" aria-hidden="true" />Edit Work Item
+        </button>
+      } @else if (ctx.manage && w.archived_at) {
+        <button hlmBtn (click)="action.set({ kind: 'restore' })">
+          <ng-icon name="lucideUndo2" aria-hidden="true" />Restore Work Item
+        </button>
+      }
+    </header>
+    @if (!ctx.grants) {
+      <p role="status">Permissions couldn’t be checked. This page is read-only.</p>
+    }
+    <div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-12">
+      <aside
+        class="border-border bg-muted/15 flex min-w-0 flex-col gap-3 border p-4 lg:gap-5 lg:p-5 lg:col-start-2 lg:row-start-1"
+        aria-label="Properties"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex min-w-0 flex-col gap-1.5">
+            <h2 class="text-muted-foreground text-xs font-medium">Status</h2>
+            <app-work-status [status]="w.status" />
+          </div>
+          @if (editable()) {
+            <button
+              hlmBtn
+              variant="outline"
+              size="sm"
+              [disabled]="moving.saving()"
+              (click)="action.set({ kind: 'status' })"
+            >
+              Change status
+            </button>
+          }
+        </div>
+
+        @if (w.blocked_reason) {
+          <p class="border-primary -mt-2 border-l-2 pl-3 text-sm wrap-anywhere">
+            {{ w.blocked_reason }}
+          </p>
+        }
+        <div class="border-border flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+          <div class="flex min-w-0 flex-col gap-1.5">
+            <h2 class="text-muted-foreground text-xs font-medium">Assignee</h2>
+            <span class="flex items-center gap-2 text-sm wrap-anywhere">
+              @let agent = directory.byId().get(w.assignee_principal_id ?? '')?.agent;
+              <ng-icon [name]="agent ? 'lucideBot' : 'lucideUserRound'" aria-hidden="true" />
+              {{ directory.name(w.assignee_principal_id) }}{{ agent ? ' · Agent' : '' }}</span
+            >
+          </div>
+          @if (editable()) {
+            <button
+              hlmBtn
+              variant="outline"
+              size="sm"
+              [disabled]="moving.saving()"
+              (click)="action.set({ kind: 'assign' })"
+            >
+              {{ w.assignee_principal_id ? 'Reassign' : 'Assign' }}
+            </button>
+          }
+        </div>
+        <dl class="border-border grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 border-t pt-3 text-sm">
+          <dt class="text-muted-foreground">Team</dt>
+          <dd class="text-right wrap-anywhere">
+            {{ directory.teamNames().get(w.owner_team_id) ?? w.owner_team_id }}
+          </dd>
+          <dt class="text-muted-foreground">Priority</dt>
+          <dd class="text-right">{{ priorities[w.priority] }}</dd>
+        </dl>
+        <p class="text-muted-foreground text-xs">Updated {{ formatTime(w.updated_at) }}</p>
+        @if (editable()) {
+          <button
+            hlmBtn
+            variant="ghost"
+            [disabled]="moving.saving()"
+            (click)="action.set({ kind: 'archive' })"
+          >
+            <ng-icon name="lucideArchive" aria-hidden="true" /> Archive Work Item
+          </button>
+        }
+      </aside>
+      <div class="min-w-0 lg:col-start-1 lg:row-start-1">
+        <h2 class="text-heading mb-3 text-xl font-semibold">Description</h2>
+        @if (w.description) {
+          <p class="leading-relaxed whitespace-pre-wrap wrap-anywhere">{{ w.description }}</p>
+        } @else {
+          <p class="text-muted-foreground text-sm">No description yet.</p>
+        }
+        <app-criteria-list
+          [items]="w.acceptance_criteria"
+          [editable]="!!editable()"
+          [busy]="moving.saving()"
+          [error]="moving.error()"
+          (action)="action.set($event)"
+          (reorder)="move(w, $event.criterion, $event.delta)"
+        />
+      </div>
+    </div>
+    @if (action(); as a) {
+      <app-work-item-dialog
+        [item]="w"
+        [action]="a"
+        (saved)="saved($event)"
+        (cancelled)="action.set(null)"
+      />
+    }
+  } @else {
+    <p role="status">Loading Work Item…</p>
+  }
+} @else {
+  <p role="status">Loading Project…</p>
+}

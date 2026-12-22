@@ -17,7 +17,6 @@
             align="start"
             [hlmDropdownMenuTrigger]="workspaceMenu"
             [tooltip]="workspaceLabel()"
-            [attr.aria-label]="'Workspace: ' + workspaceLabel() + '. Switch Workspace'"
           >
             <span
               aria-hidden="true"
@@ -31,6 +30,7 @@
               }}</span>
               <span class="text-muted-foreground truncate text-xs">{{ workspaceLabel() }}</span>
             </span>
+            <span class="sr-only">Switch Workspace</span>
             <ng-icon
               name="lucideChevronsUpDown"
               class="ms-auto group-data-[collapsible=icon]:hidden"
@@ -141,9 +141,9 @@
             align="end"
             [hlmDropdownMenuTrigger]="userMenu"
             [tooltip]="user.displayName()"
-            [attr.aria-label]="user.displayName() + ', account menu'"
           >
             <app-user-badge class="min-w-0 flex-1" />
+            <span class="sr-only">Account menu</span>
             <ng-icon
               name="lucideChevronsUpDown"
               class="ms-auto group-data-[collapsible=icon]:hidden"

@@ -200,9 +200,10 @@ func TestReleaseCreateTriggeredByFlagsWinOverCI(t *testing.T) {
 }
 
 func TestChangeRecordTakesTheCommitFromCI(t *testing.T) {
+	const workItemID = "wki_01MAETE6C79XXS9F0XGD1P0EF5"
 	cp := newControlPlane(t)
 	out, err := run(t, cp, githubTag(), memoryStore{}, "change", "record", "--source", "src_1", "--title", " Add checkout ",
-		"--work-item", "wki_1", "--external-ref", "https://github.com/acme/api/pull/42", "-o", "text")
+		"--work-item", workItemID, "--external-ref", "https://github.com/acme/api/pull/42", "-o", "text")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +214,7 @@ func TestChangeRecordTakesTheCommitFromCI(t *testing.T) {
 	if commits := body["commit_shas"].([]any); len(commits) != 1 || commits[0] != strings.Repeat("a", 40) {
 		t.Errorf("the commit comes from CI: %v", commits)
 	}
-	if body["title"] != "Add checkout" || body["work_item_id"] != "wki_1" || body["external_ref"] != "https://github.com/acme/api/pull/42" {
+	if body["title"] != "Add checkout" || body["work_item_id"] != workItemID || body["external_ref"] != "https://github.com/acme/api/pull/42" {
 		t.Errorf("body %v", body)
 	}
 	if _, ok := body["session_id"]; ok {

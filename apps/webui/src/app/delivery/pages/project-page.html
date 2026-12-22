@@ -31,6 +31,14 @@
         </span>
       </p>
       <ng-container pageActions>
+        <a
+          hlmBtn
+          variant="outline"
+          size="lg"
+          [routerLink]="['/projects', project()!.id, 'work-items']"
+        >
+          <ng-icon name="lucideListChecks" aria-hidden="true" /> Work Items
+        </a>
         <a hlmBtn variant="outline" size="lg" [routerLink]="['/projects', project()!.id, 'edit']">
           <ng-icon name="lucidePencil" aria-hidden="true" /> Edit project
         </a>

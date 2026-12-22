@@ -1,0 +1,223 @@
+@if (context.error()) {
+  <p role="alert">
+    Couldn’t load this Project. <button hlmBtn variant="outline" (click)="retry()">Retry</button>
+  </p>
+} @else if (context.value(); as ctx) {
+  <app-page-header
+    heading="Work Items"
+    [crumbs]="[
+      { label: 'Projects', link: '/projects' },
+      { label: ctx.project.display_name, link: ['/projects', projectId()] },
+      { label: 'Work Items' },
+    ]"
+  >
+    @if (ctx.create) {
+      <a pageActions hlmBtn size="lg" routerLink="new" queryParamsHandling="preserve"
+        ><ng-icon name="lucidePlus" aria-hidden="true" />New Work Item</a
+      >
+    }
+  </app-page-header>
+  @if (!ctx.grants) {
+    <p role="status">Permissions couldn’t be checked. This list is read-only.</p>
+  }
+  <div class="filters mt-8 mb-6" role="group" aria-label="Filter Work Items">
+    <label
+      >Status
+      <select #status (change)="change({ status: status.value })">
+        <option value="" [selected]="!filters().status">All statuses</option>
+        @for (s of statusKeys; track s) {
+          <option [selected]="filters().status === s" [value]="s">{{ statuses[s] }}</option>
+        }
+      </select></label
+    >
+    <label
+      >Team
+      <select #team (change)="change({ team: team.value })">
+        <option value="" [selected]="!filters().team">All teams</option>
+        @if (filters().team && !directory.teamNames().has(filters().team)) {
+          <option selected [value]="filters().team">{{ filters().team }}</option>
+        }
+        @for (t of directory.teams(); track t.id) {
+          <option [selected]="filters().team === t.id" [value]="t.id">
+            {{ t.display_name }}{{ t.archived_at ? ' (archived)' : '' }}
+          </option>
+        }
+      </select></label
+    >
+    <label
+      >Assignee
+      <select #assignee (change)="change({ assignee: assignee.value })">
+        <option value="" [selected]="!filters().assignee">All assignees</option>
+        @if (filters().assignee && !directory.byId().has(filters().assignee)) {
+          <option selected [value]="filters().assignee">{{ filters().assignee }}</option>
+        }
+        @for (p of directory.assignees(); track p.id) {
+          <option [selected]="filters().assignee === p.id" [value]="p.id">
+            {{ p.name }}{{ p.agent ? ' · Agent' : '' }}{{ p.active ? '' : ' (inactive)' }}
+          </option>
+        }
+      </select></label
+    >
+    <label class="flex h-10 items-center gap-2 text-sm"
+      ><input
+        type="checkbox"
+        class="accent-primary size-4"
+        #archived
+        [checked]="filters().archived"
+        (change)="change({ archived: archived.checked })"
+      />Include archived</label
+    >
+    @if (filtered()) {
+      <a hlmBtn variant="ghost" routerLink=".">Clear filters</a>
+    }
+  </div>
+  @if (directory.partial()) {
+    <p class="text-muted-foreground mb-4 text-sm" role="status">
+      Some names are unavailable. Filters show the Teams and assignees you can see.
+    </p>
+  }
+  @if (items.error()) {
+    <p role="alert">
+      Couldn’t load Work Items. <button hlmBtn variant="outline" (click)="retry()">Retry</button>
+    </p>
+  } @else if (items.value(); as page) {
+    <div class="text-muted-foreground flex items-center justify-between gap-3 py-3 text-sm">
+      <span role="status"
+        >{{ page.total_count }} {{ page.total_count === 1 ? 'Work Item' : 'Work Items' }}</span
+      >
+      <span>Recently updated first</span>
+    </div>
+    @if (page.items.length) {
+      <div class="border-border border-y">
+        <div
+          class="work-row headings bg-muted/30 text-muted-foreground text-xs font-medium"
+          aria-hidden="true"
+        >
+          <span>Work Item</span><span>Status</span><span>Priority</span><span>Criteria</span
+          ><span>Assignee</span>
+        </div>
+        <ul>
+          @for (row of rows(); track row.item.id) {
+            @let w = row.item;
+            <li class="border-border border-t">
+              <a
+                [routerLink]="[w.number]"
+                queryParamsHandling="preserve"
+                class="work-row hover:bg-muted/30 focus-visible:outline-ring text-foreground no-underline focus-visible:outline-2 focus-visible:-outline-offset-2"
+              >
+                <div class="subject min-w-0">
+                  <div class="flex items-baseline gap-3">
+                    <span class="text-muted-foreground font-mono text-xs">#{{ w.number }}</span>
+                    <span class="text-heading font-semibold wrap-anywhere">{{ w.title }}</span>
+                  </div>
+                  <div
+                    class="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-2 text-xs"
+                  >
+                    @if (w.archived_at) {
+                      <span class="bg-secondary px-1.5 py-0.5">Archived</span>
+                    }
+                    <span>{{ kinds[w.kind] }}</span
+                    >·<span class="truncate">{{
+                      directory.teamNames().get(w.owner_team_id) ?? w.owner_team_id
+                    }}</span>
+                    @for (label of w.labels.slice(0, 2); track label) {
+                      <span class="bg-muted/50 max-w-36 truncate px-1.5 py-0.5">{{ label }}</span>
+                    }
+                    @if (w.labels.length > 2) {
+                      <span>+{{ w.labels.length - 2 }}</span>
+                    }
+                  </div>
+                </div>
+                <app-work-status [status]="w.status" />
+                <span
+                  class="flex items-center gap-1.5 text-sm"
+                  [class.text-muted-foreground]="w.priority === 'none'"
+                >
+                  <ng-icon
+                    name="lucideFlag"
+                    aria-hidden="true"
+                    [class.text-primary]="w.priority === 'high'"
+                    [class.text-red-500]="w.priority === 'urgent'"
+                  />
+                  <span class="sr-only">Priority </span>{{ priorities[w.priority] }}</span
+                >
+                <span class="flex items-center gap-2 text-xs tabular-nums">
+                  @if (row.total) {
+                    <span class="bg-secondary h-1.5 w-12" aria-hidden="true"
+                      ><span
+                        class="bg-primary block h-full"
+                        [style.width.%]="(100 * row.met) / row.total"
+                      ></span
+                    ></span>
+                    <span
+                      >{{ row.met }}/{{ row.total }}<span class="sr-only"> criteria met</span></span
+                    >
+                  } @else {
+                    <span class="text-muted-foreground">No criteria</span>
+                  }
+                </span>
+                <span class="flex min-w-0 items-center gap-2 text-sm">
+                  <span
+                    class="bg-secondary text-secondary-foreground grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
+                    aria-hidden="true"
+                  >
+                    @if (row.agent || !row.initials) {
+                      <ng-icon [name]="row.agent ? 'lucideBot' : 'lucideUserRound'" size="15" />
+                    } @else {
+                      {{ row.initials }}
+                    }
+                  </span>
+                  <span class="truncate" [title]="directory.name(w.assignee_principal_id)"
+                    >{{ directory.name(w.assignee_principal_id) }}
+                    @if (row.agent) {
+                      <span class="sr-only">Agent</span>
+                    }
+                  </span>
+                </span>
+              </a>
+            </li>
+          }
+        </ul>
+      </div>
+      @if (page.has_next || page.has_previous) {
+        <nav aria-label="Work Item pages" class="mt-5 flex justify-end gap-3">
+          <button
+            hlmBtn
+            variant="outline"
+            [disabled]="!page.previous_cursor"
+            (click)="change({ previous: page.previous_cursor ?? '' })"
+          >
+            <ng-icon name="lucideChevronLeft" aria-hidden="true" />Previous
+          </button>
+          <button
+            hlmBtn
+            variant="outline"
+            [disabled]="!page.next_cursor"
+            (click)="change({ next: page.next_cursor ?? '' })"
+          >
+            Next<ng-icon name="lucideChevronRight" aria-hidden="true" />
+          </button>
+        </nav>
+      }
+    } @else {
+      <section class="border-border flex flex-col items-center gap-3 border-y py-16 text-center">
+        <ng-icon class="text-primary" name="lucideListChecks" size="32" aria-hidden="true" />
+        <h2 class="text-heading text-xl font-semibold">
+          {{ filtered() ? 'No matching Work Items' : 'No Work Items yet' }}
+        </h2>
+        @if (filtered()) {
+          <p>Try another status, Team or assignee.</p>
+          <a hlmBtn variant="outline" routerLink=".">Show all Work Items</a>
+        } @else if (ctx.create) {
+          <p class="text-muted-foreground">
+            Create a Work Item to track a task, its owner and acceptance criteria.
+          </p>
+        }
+      </section>
+    }
+  } @else {
+    <p role="status">Loading Work Items…</p>
+  }
+} @else {
+  <p role="status">Loading Project…</p>
+}

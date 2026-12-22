@@ -127,6 +127,16 @@ export const routes: Routes = [
           import('./delivery/pages/project-edit-page').then((m) => m.ProjectEditPage),
       },
       {
+        path: 'projects/:projectId/work-items',
+        title: 'Work Items · Ivaldi',
+        loadComponent: () => import('./work-items/work-items-page').then((m) => m.WorkItemsPage),
+      },
+      {
+        path: 'projects/:projectId/work-items/:number',
+        title: 'Work Item · Ivaldi',
+        loadComponent: () => import('./work-items/work-item-page').then((m) => m.WorkItemPage),
+      },
+      {
         path: 'projects/:id',
         title: 'Project · Ivaldi',
         loadComponent: () => import('./delivery/pages/project-page').then((m) => m.ProjectPage),

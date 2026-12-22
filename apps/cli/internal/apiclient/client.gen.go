@@ -143,6 +143,39 @@ func (e BuildSnapshotProvenance) Valid() bool {
 	}
 }
 
+// Defines values for ChangeWorkItemStatusRequestBodyStatus.
+const (
+	ChangeWorkItemStatusRequestBodyStatusBlocked    ChangeWorkItemStatusRequestBodyStatus = "blocked"
+	ChangeWorkItemStatusRequestBodyStatusCancelled  ChangeWorkItemStatusRequestBodyStatus = "cancelled"
+	ChangeWorkItemStatusRequestBodyStatusDone       ChangeWorkItemStatusRequestBodyStatus = "done"
+	ChangeWorkItemStatusRequestBodyStatusInProgress ChangeWorkItemStatusRequestBodyStatus = "in_progress"
+	ChangeWorkItemStatusRequestBodyStatusInReview   ChangeWorkItemStatusRequestBodyStatus = "in_review"
+	ChangeWorkItemStatusRequestBodyStatusOpen       ChangeWorkItemStatusRequestBodyStatus = "open"
+	ChangeWorkItemStatusRequestBodyStatusReady      ChangeWorkItemStatusRequestBodyStatus = "ready"
+)
+
+// Valid indicates whether the value is a known member of the ChangeWorkItemStatusRequestBodyStatus enum.
+func (e ChangeWorkItemStatusRequestBodyStatus) Valid() bool {
+	switch e {
+	case ChangeWorkItemStatusRequestBodyStatusBlocked:
+		return true
+	case ChangeWorkItemStatusRequestBodyStatusCancelled:
+		return true
+	case ChangeWorkItemStatusRequestBodyStatusDone:
+		return true
+	case ChangeWorkItemStatusRequestBodyStatusInProgress:
+		return true
+	case ChangeWorkItemStatusRequestBodyStatusInReview:
+		return true
+	case ChangeWorkItemStatusRequestBodyStatusOpen:
+		return true
+	case ChangeWorkItemStatusRequestBodyStatusReady:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChannelRuleSnapshotKind.
 const (
 	ChannelRuleSnapshotKindGitRef  ChannelRuleSnapshotKind = "git_ref"
@@ -209,6 +242,108 @@ func (e CreateGrantRequestBodyRole) Valid() bool {
 	}
 }
 
+// Defines values for CreateWorkItemRequestBodyKind.
+const (
+	CreateWorkItemRequestBodyKindBug      CreateWorkItemRequestBodyKind = "bug"
+	CreateWorkItemRequestBodyKindChore    CreateWorkItemRequestBodyKind = "chore"
+	CreateWorkItemRequestBodyKindFeature  CreateWorkItemRequestBodyKind = "feature"
+	CreateWorkItemRequestBodyKindIncident CreateWorkItemRequestBodyKind = "incident"
+	CreateWorkItemRequestBodyKindTask     CreateWorkItemRequestBodyKind = "task"
+)
+
+// Valid indicates whether the value is a known member of the CreateWorkItemRequestBodyKind enum.
+func (e CreateWorkItemRequestBodyKind) Valid() bool {
+	switch e {
+	case CreateWorkItemRequestBodyKindBug:
+		return true
+	case CreateWorkItemRequestBodyKindChore:
+		return true
+	case CreateWorkItemRequestBodyKindFeature:
+		return true
+	case CreateWorkItemRequestBodyKindIncident:
+		return true
+	case CreateWorkItemRequestBodyKindTask:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateWorkItemRequestBodyPriority.
+const (
+	CreateWorkItemRequestBodyPriorityHigh   CreateWorkItemRequestBodyPriority = "high"
+	CreateWorkItemRequestBodyPriorityLow    CreateWorkItemRequestBodyPriority = "low"
+	CreateWorkItemRequestBodyPriorityMedium CreateWorkItemRequestBodyPriority = "medium"
+	CreateWorkItemRequestBodyPriorityNone   CreateWorkItemRequestBodyPriority = "none"
+	CreateWorkItemRequestBodyPriorityUrgent CreateWorkItemRequestBodyPriority = "urgent"
+)
+
+// Valid indicates whether the value is a known member of the CreateWorkItemRequestBodyPriority enum.
+func (e CreateWorkItemRequestBodyPriority) Valid() bool {
+	switch e {
+	case CreateWorkItemRequestBodyPriorityHigh:
+		return true
+	case CreateWorkItemRequestBodyPriorityLow:
+		return true
+	case CreateWorkItemRequestBodyPriorityMedium:
+		return true
+	case CreateWorkItemRequestBodyPriorityNone:
+		return true
+	case CreateWorkItemRequestBodyPriorityUrgent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EvidenceKind.
+const (
+	EvidenceKindCheck       EvidenceKind = "check"
+	EvidenceKindCommit      EvidenceKind = "commit"
+	EvidenceKindNote        EvidenceKind = "note"
+	EvidenceKindPullRequest EvidenceKind = "pull_request"
+)
+
+// Valid indicates whether the value is a known member of the EvidenceKind enum.
+func (e EvidenceKind) Valid() bool {
+	switch e {
+	case EvidenceKindCheck:
+		return true
+	case EvidenceKindCommit:
+		return true
+	case EvidenceKindNote:
+		return true
+	case EvidenceKindPullRequest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MarkWorkItemCriterionMetRequestBodyKind.
+const (
+	MarkWorkItemCriterionMetRequestBodyKindCheck       MarkWorkItemCriterionMetRequestBodyKind = "check"
+	MarkWorkItemCriterionMetRequestBodyKindCommit      MarkWorkItemCriterionMetRequestBodyKind = "commit"
+	MarkWorkItemCriterionMetRequestBodyKindNote        MarkWorkItemCriterionMetRequestBodyKind = "note"
+	MarkWorkItemCriterionMetRequestBodyKindPullRequest MarkWorkItemCriterionMetRequestBodyKind = "pull_request"
+)
+
+// Valid indicates whether the value is a known member of the MarkWorkItemCriterionMetRequestBodyKind enum.
+func (e MarkWorkItemCriterionMetRequestBodyKind) Valid() bool {
+	switch e {
+	case MarkWorkItemCriterionMetRequestBodyKindCheck:
+		return true
+	case MarkWorkItemCriterionMetRequestBodyKindCommit:
+		return true
+	case MarkWorkItemCriterionMetRequestBodyKindNote:
+		return true
+	case MarkWorkItemCriterionMetRequestBodyKindPullRequest:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReleaseSource.
 const (
 	ReleaseSourceCreated  ReleaseSource = "created"
@@ -260,6 +395,147 @@ func (e RuleBodyKind) Valid() bool {
 	case RuleBodyKindGitRef:
 		return true
 	case RuleBodyKindVersion:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateWorkItemRequestBodyKind.
+const (
+	UpdateWorkItemRequestBodyKindBug      UpdateWorkItemRequestBodyKind = "bug"
+	UpdateWorkItemRequestBodyKindChore    UpdateWorkItemRequestBodyKind = "chore"
+	UpdateWorkItemRequestBodyKindFeature  UpdateWorkItemRequestBodyKind = "feature"
+	UpdateWorkItemRequestBodyKindIncident UpdateWorkItemRequestBodyKind = "incident"
+	UpdateWorkItemRequestBodyKindTask     UpdateWorkItemRequestBodyKind = "task"
+)
+
+// Valid indicates whether the value is a known member of the UpdateWorkItemRequestBodyKind enum.
+func (e UpdateWorkItemRequestBodyKind) Valid() bool {
+	switch e {
+	case UpdateWorkItemRequestBodyKindBug:
+		return true
+	case UpdateWorkItemRequestBodyKindChore:
+		return true
+	case UpdateWorkItemRequestBodyKindFeature:
+		return true
+	case UpdateWorkItemRequestBodyKindIncident:
+		return true
+	case UpdateWorkItemRequestBodyKindTask:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateWorkItemRequestBodyPriority.
+const (
+	UpdateWorkItemRequestBodyPriorityHigh   UpdateWorkItemRequestBodyPriority = "high"
+	UpdateWorkItemRequestBodyPriorityLow    UpdateWorkItemRequestBodyPriority = "low"
+	UpdateWorkItemRequestBodyPriorityMedium UpdateWorkItemRequestBodyPriority = "medium"
+	UpdateWorkItemRequestBodyPriorityNone   UpdateWorkItemRequestBodyPriority = "none"
+	UpdateWorkItemRequestBodyPriorityUrgent UpdateWorkItemRequestBodyPriority = "urgent"
+)
+
+// Valid indicates whether the value is a known member of the UpdateWorkItemRequestBodyPriority enum.
+func (e UpdateWorkItemRequestBodyPriority) Valid() bool {
+	switch e {
+	case UpdateWorkItemRequestBodyPriorityHigh:
+		return true
+	case UpdateWorkItemRequestBodyPriorityLow:
+		return true
+	case UpdateWorkItemRequestBodyPriorityMedium:
+		return true
+	case UpdateWorkItemRequestBodyPriorityNone:
+		return true
+	case UpdateWorkItemRequestBodyPriorityUrgent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkItemSnapshotKind.
+const (
+	WorkItemSnapshotKindBug      WorkItemSnapshotKind = "bug"
+	WorkItemSnapshotKindChore    WorkItemSnapshotKind = "chore"
+	WorkItemSnapshotKindFeature  WorkItemSnapshotKind = "feature"
+	WorkItemSnapshotKindIncident WorkItemSnapshotKind = "incident"
+	WorkItemSnapshotKindTask     WorkItemSnapshotKind = "task"
+)
+
+// Valid indicates whether the value is a known member of the WorkItemSnapshotKind enum.
+func (e WorkItemSnapshotKind) Valid() bool {
+	switch e {
+	case WorkItemSnapshotKindBug:
+		return true
+	case WorkItemSnapshotKindChore:
+		return true
+	case WorkItemSnapshotKindFeature:
+		return true
+	case WorkItemSnapshotKindIncident:
+		return true
+	case WorkItemSnapshotKindTask:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkItemSnapshotPriority.
+const (
+	WorkItemSnapshotPriorityHigh   WorkItemSnapshotPriority = "high"
+	WorkItemSnapshotPriorityLow    WorkItemSnapshotPriority = "low"
+	WorkItemSnapshotPriorityMedium WorkItemSnapshotPriority = "medium"
+	WorkItemSnapshotPriorityNone   WorkItemSnapshotPriority = "none"
+	WorkItemSnapshotPriorityUrgent WorkItemSnapshotPriority = "urgent"
+)
+
+// Valid indicates whether the value is a known member of the WorkItemSnapshotPriority enum.
+func (e WorkItemSnapshotPriority) Valid() bool {
+	switch e {
+	case WorkItemSnapshotPriorityHigh:
+		return true
+	case WorkItemSnapshotPriorityLow:
+		return true
+	case WorkItemSnapshotPriorityMedium:
+		return true
+	case WorkItemSnapshotPriorityNone:
+		return true
+	case WorkItemSnapshotPriorityUrgent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkItemSnapshotStatus.
+const (
+	WorkItemSnapshotStatusBlocked    WorkItemSnapshotStatus = "blocked"
+	WorkItemSnapshotStatusCancelled  WorkItemSnapshotStatus = "cancelled"
+	WorkItemSnapshotStatusDone       WorkItemSnapshotStatus = "done"
+	WorkItemSnapshotStatusInProgress WorkItemSnapshotStatus = "in_progress"
+	WorkItemSnapshotStatusInReview   WorkItemSnapshotStatus = "in_review"
+	WorkItemSnapshotStatusOpen       WorkItemSnapshotStatus = "open"
+	WorkItemSnapshotStatusReady      WorkItemSnapshotStatus = "ready"
+)
+
+// Valid indicates whether the value is a known member of the WorkItemSnapshotStatus enum.
+func (e WorkItemSnapshotStatus) Valid() bool {
+	switch e {
+	case WorkItemSnapshotStatusBlocked:
+		return true
+	case WorkItemSnapshotStatusCancelled:
+		return true
+	case WorkItemSnapshotStatusDone:
+		return true
+	case WorkItemSnapshotStatusInProgress:
+		return true
+	case WorkItemSnapshotStatusInReview:
+		return true
+	case WorkItemSnapshotStatusOpen:
+		return true
+	case WorkItemSnapshotStatusReady:
 		return true
 	default:
 		return false
@@ -359,6 +635,78 @@ func (e ListApplicationsParamsSortOrder) Valid() bool {
 	}
 }
 
+// Defines values for ListWorkItemsParamsStatus.
+const (
+	ListWorkItemsParamsStatusBlocked    ListWorkItemsParamsStatus = "blocked"
+	ListWorkItemsParamsStatusCancelled  ListWorkItemsParamsStatus = "cancelled"
+	ListWorkItemsParamsStatusDone       ListWorkItemsParamsStatus = "done"
+	ListWorkItemsParamsStatusInProgress ListWorkItemsParamsStatus = "in_progress"
+	ListWorkItemsParamsStatusInReview   ListWorkItemsParamsStatus = "in_review"
+	ListWorkItemsParamsStatusOpen       ListWorkItemsParamsStatus = "open"
+	ListWorkItemsParamsStatusReady      ListWorkItemsParamsStatus = "ready"
+)
+
+// Valid indicates whether the value is a known member of the ListWorkItemsParamsStatus enum.
+func (e ListWorkItemsParamsStatus) Valid() bool {
+	switch e {
+	case ListWorkItemsParamsStatusBlocked:
+		return true
+	case ListWorkItemsParamsStatusCancelled:
+		return true
+	case ListWorkItemsParamsStatusDone:
+		return true
+	case ListWorkItemsParamsStatusInProgress:
+		return true
+	case ListWorkItemsParamsStatusInReview:
+		return true
+	case ListWorkItemsParamsStatusOpen:
+		return true
+	case ListWorkItemsParamsStatusReady:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListWorkItemsParamsSortBy.
+const (
+	ListWorkItemsParamsSortByCreatedAt ListWorkItemsParamsSortBy = "created_at"
+	ListWorkItemsParamsSortByTitle     ListWorkItemsParamsSortBy = "title"
+	ListWorkItemsParamsSortByUpdatedAt ListWorkItemsParamsSortBy = "updated_at"
+)
+
+// Valid indicates whether the value is a known member of the ListWorkItemsParamsSortBy enum.
+func (e ListWorkItemsParamsSortBy) Valid() bool {
+	switch e {
+	case ListWorkItemsParamsSortByCreatedAt:
+		return true
+	case ListWorkItemsParamsSortByTitle:
+		return true
+	case ListWorkItemsParamsSortByUpdatedAt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListWorkItemsParamsSortOrder.
+const (
+	ListWorkItemsParamsSortOrderAsc  ListWorkItemsParamsSortOrder = "asc"
+	ListWorkItemsParamsSortOrderDesc ListWorkItemsParamsSortOrder = "desc"
+)
+
+// Valid indicates whether the value is a known member of the ListWorkItemsParamsSortOrder enum.
+func (e ListWorkItemsParamsSortOrder) Valid() bool {
+	switch e {
+	case ListWorkItemsParamsSortOrderAsc:
+		return true
+	case ListWorkItemsParamsSortOrderDesc:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListWorkspaceApplicationsParamsSortOrder.
 const (
 	ListWorkspaceApplicationsParamsSortOrderAsc  ListWorkspaceApplicationsParamsSortOrder = "asc"
@@ -427,6 +775,17 @@ type APITokenSnapshot struct {
 	PrincipalId    string     `json:"principal_id"`
 	RevokedAt      *time.Time `json:"revoked_at"`
 	TokenPrefix    string     `json:"token_prefix"`
+}
+
+// AcceptanceCriterionSnapshot defines model for AcceptanceCriterionSnapshot.
+type AcceptanceCriterionSnapshot struct {
+	CreatedAt   time.Time `json:"created_at"`
+	Description string    `json:"description"`
+	Evidence    *Evidence `json:"evidence"`
+	Id          string    `json:"id"`
+	Met         bool      `json:"met"`
+	Position    int64     `json:"position"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // ApplicationSetupArtifactRequest defines model for ApplicationSetupArtifactRequest.
@@ -502,6 +861,15 @@ type ArtifactSnapshotArtifactKind string
 
 // ArtifactSnapshotSource defines model for ArtifactSnapshot.Source.
 type ArtifactSnapshotSource string
+
+// AssignWorkItemRequestBody defines model for AssignWorkItemRequestBody.
+type AssignWorkItemRequestBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/AssignWorkItemRequestBody.json
+	Schema              *string `json:"$schema,omitempty"`
+	AssigneePrincipalId string  `json:"assignee_principal_id"`
+}
 
 // BuildBody defines model for BuildBody.
 type BuildBody struct {
@@ -584,6 +952,21 @@ type ChangeSnapshot struct {
 	UpdatedAt            time.Time `json:"updated_at"`
 	WorkItemId           *string   `json:"work_item_id"`
 }
+
+// ChangeWorkItemStatusRequestBody defines model for ChangeWorkItemStatusRequestBody.
+type ChangeWorkItemStatusRequestBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/ChangeWorkItemStatusRequestBody.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// BlockedReason Required only when blocked
+	BlockedReason *string                               `json:"blocked_reason,omitempty"`
+	Status        ChangeWorkItemStatusRequestBodyStatus `json:"status"`
+}
+
+// ChangeWorkItemStatusRequestBodyStatus defines model for ChangeWorkItemStatusRequestBody.Status.
+type ChangeWorkItemStatusRequestBodyStatus string
 
 // ChannelRuleSnapshot defines model for ChannelRuleSnapshot.
 type ChannelRuleSnapshot struct {
@@ -793,6 +1176,32 @@ type CreateTokenRequestBody struct {
 	Name string `json:"name"`
 }
 
+// CreateWorkItemRequestBody defines model for CreateWorkItemRequestBody.
+type CreateWorkItemRequestBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/CreateWorkItemRequestBody.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// AcceptanceCriteria Criterion descriptions in order
+	AcceptanceCriteria  *[]string                      `json:"acceptance_criteria,omitempty"`
+	AssigneePrincipalId *string                        `json:"assignee_principal_id,omitempty"`
+	Description         *string                        `json:"description,omitempty"`
+	Kind                *CreateWorkItemRequestBodyKind `json:"kind,omitempty"`
+	Labels              *[]string                      `json:"labels,omitempty"`
+
+	// OwnerTeamId Defaults to the Project's owning Team
+	OwnerTeamId *string                            `json:"owner_team_id,omitempty"`
+	Priority    *CreateWorkItemRequestBodyPriority `json:"priority,omitempty"`
+	Title       string                             `json:"title"`
+}
+
+// CreateWorkItemRequestBodyKind defines model for CreateWorkItemRequestBody.Kind.
+type CreateWorkItemRequestBodyKind string
+
+// CreateWorkItemRequestBodyPriority defines model for CreateWorkItemRequestBody.Priority.
+type CreateWorkItemRequestBodyPriority string
+
 // CreatedApplication defines model for CreatedApplication.
 type CreatedApplication struct {
 	Application    ApplicationSnapshot `json:"application"`
@@ -847,6 +1256,17 @@ type ErrorModel struct {
 	Type *string `json:"type,omitempty"`
 }
 
+// Evidence defines model for Evidence.
+type Evidence struct {
+	Kind             EvidenceKind `json:"kind"`
+	MetAt            time.Time    `json:"met_at"`
+	MetByPrincipalId string       `json:"met_by_principal_id"`
+	Reference        string       `json:"reference"`
+}
+
+// EvidenceKind defines model for Evidence.Kind.
+type EvidenceKind string
+
 // Grant defines model for Grant.
 type Grant struct {
 	CreatedAt            time.Time  `json:"created_at"`
@@ -886,6 +1306,19 @@ type LinkApplicationSourceRequestBody struct {
 	SourceId string `json:"source_id"`
 }
 
+// MarkWorkItemCriterionMetRequestBody defines model for MarkWorkItemCriterionMetRequestBody.
+type MarkWorkItemCriterionMetRequestBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/MarkWorkItemCriterionMetRequestBody.json
+	Schema    *string                                 `json:"$schema,omitempty"`
+	Kind      MarkWorkItemCriterionMetRequestBodyKind `json:"kind"`
+	Reference string                                  `json:"reference"`
+}
+
+// MarkWorkItemCriterionMetRequestBodyKind defines model for MarkWorkItemCriterionMetRequestBody.Kind.
+type MarkWorkItemCriterionMetRequestBodyKind string
+
 // Me defines model for Me.
 type Me struct {
 	Organization MeOrganization `json:"organization"`
@@ -914,6 +1347,17 @@ type MeRole struct {
 	ResourceId string `json:"resource_id"`
 	Role       string `json:"role"`
 	RoleId     string `json:"role_id"`
+}
+
+// MoveWorkItemCriterionRequestBody defines model for MoveWorkItemCriterionRequestBody.
+type MoveWorkItemCriterionRequestBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/MoveWorkItemCriterionRequestBody.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// Position Zero-based position
+	Position int64 `json:"position"`
 }
 
 // Principal defines model for Principal.
@@ -1287,6 +1731,21 @@ type ResponseResultRelease struct {
 	Status string `json:"status"`
 }
 
+// ResponseResultWorkItemSnapshot defines model for ResponseResultWorkItemSnapshot.
+type ResponseResultWorkItemSnapshot struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/ResponseResultWorkItemSnapshot.json
+	Schema *string                `json:"$schema,omitempty"`
+	Data   ResultWorkItemSnapshot `json:"data"`
+
+	// Message Human-readable message
+	Message *string `json:"message,omitempty"`
+
+	// Status Request status
+	Status string `json:"status"`
+}
+
 // ResponseServiceAccount defines model for ResponseServiceAccount.
 type ResponseServiceAccount struct {
 	// Schema A URL to the JSON Schema for this object.
@@ -1294,6 +1753,21 @@ type ResponseServiceAccount struct {
 	// Example: https://example.com/schemas/ResponseServiceAccount.json
 	Schema *string        `json:"$schema,omitempty"`
 	Data   ServiceAccount `json:"data"`
+
+	// Message Human-readable message
+	Message *string `json:"message,omitempty"`
+
+	// Status Request status
+	Status string `json:"status"`
+}
+
+// ResponseWorkItemSnapshot defines model for ResponseWorkItemSnapshot.
+type ResponseWorkItemSnapshot struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/ResponseWorkItemSnapshot.json
+	Schema *string          `json:"$schema,omitempty"`
+	Data   WorkItemSnapshot `json:"data"`
 
 	// Message Human-readable message
 	Message *string `json:"message,omitempty"`
@@ -1340,6 +1814,16 @@ type ResultRelease struct {
 	NextCursor     *string   `json:"next_cursor"`
 	PreviousCursor *string   `json:"previous_cursor"`
 	TotalCount     int64     `json:"total_count"`
+}
+
+// ResultWorkItemSnapshot defines model for ResultWorkItemSnapshot.
+type ResultWorkItemSnapshot struct {
+	HasNext        bool               `json:"has_next"`
+	HasPrevious    bool               `json:"has_previous"`
+	Items          []WorkItemSnapshot `json:"items"`
+	NextCursor     *string            `json:"next_cursor"`
+	PreviousCursor *string            `json:"previous_cursor"`
+	TotalCount     int64              `json:"total_count"`
 }
 
 // RuleBody defines model for RuleBody.
@@ -1457,6 +1941,70 @@ type UpdateProjectRequestBody struct {
 	Slug *string `json:"slug,omitempty"`
 }
 
+// UpdateWorkItemRequestBody defines model for UpdateWorkItemRequestBody.
+type UpdateWorkItemRequestBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/UpdateWorkItemRequestBody.json
+	Schema      *string                        `json:"$schema,omitempty"`
+	Description *string                        `json:"description,omitempty"`
+	Kind        *UpdateWorkItemRequestBodyKind `json:"kind,omitempty"`
+
+	// Labels Replace the labels. An empty list clears them.
+	Labels      *[]string                          `json:"labels,omitempty"`
+	OwnerTeamId *string                            `json:"owner_team_id,omitempty"`
+	Priority    *UpdateWorkItemRequestBodyPriority `json:"priority,omitempty"`
+	Title       *string                            `json:"title,omitempty"`
+}
+
+// UpdateWorkItemRequestBodyKind defines model for UpdateWorkItemRequestBody.Kind.
+type UpdateWorkItemRequestBodyKind string
+
+// UpdateWorkItemRequestBodyPriority defines model for UpdateWorkItemRequestBody.Priority.
+type UpdateWorkItemRequestBodyPriority string
+
+// WorkItemCriterionBody defines model for WorkItemCriterionBody.
+type WorkItemCriterionBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/WorkItemCriterionBody.json
+	Schema      *string `json:"$schema,omitempty"`
+	Description string  `json:"description"`
+}
+
+// WorkItemSnapshot defines model for WorkItemSnapshot.
+type WorkItemSnapshot struct {
+	AcceptanceCriteria  []AcceptanceCriterionSnapshot `json:"acceptance_criteria"`
+	ArchivedAt          *time.Time                    `json:"archived_at"`
+	AssigneePrincipalId *string                       `json:"assignee_principal_id"`
+	BlockedReason       *string                       `json:"blocked_reason"`
+	CompletedAt         *time.Time                    `json:"completed_at"`
+	CreatedAt           time.Time                     `json:"created_at"`
+	Description         string                        `json:"description"`
+	Id                  string                        `json:"id"`
+	Kind                WorkItemSnapshotKind          `json:"kind"`
+	Labels              []string                      `json:"labels"`
+	Number              int64                         `json:"number"`
+	OrganizationId      string                        `json:"organization_id"`
+	OwnerTeamId         string                        `json:"owner_team_id"`
+	Priority            WorkItemSnapshotPriority      `json:"priority"`
+	ProjectId           string                        `json:"project_id"`
+	StartedAt           *time.Time                    `json:"started_at"`
+	Status              WorkItemSnapshotStatus        `json:"status"`
+	Title               string                        `json:"title"`
+	UpdatedAt           time.Time                     `json:"updated_at"`
+	WorkspaceId         string                        `json:"workspace_id"`
+}
+
+// WorkItemSnapshotKind defines model for WorkItemSnapshot.Kind.
+type WorkItemSnapshotKind string
+
+// WorkItemSnapshotPriority defines model for WorkItemSnapshot.Priority.
+type WorkItemSnapshotPriority string
+
+// WorkItemSnapshotStatus defines model for WorkItemSnapshot.Status.
+type WorkItemSnapshotStatus string
+
 // ListArtifactsParams defines parameters for ListArtifacts.
 type ListArtifactsParams struct {
 	// IncludeArchived Include archived artifacts
@@ -1558,6 +2106,28 @@ type ListApplicationsParams struct {
 
 // ListApplicationsParamsSortOrder defines parameters for ListApplications.
 type ListApplicationsParamsSortOrder string
+
+// ListWorkItemsParams defines parameters for ListWorkItems.
+type ListWorkItemsParams struct {
+	OwnerTeamId         *string                       `form:"owner_team_id,omitempty" json:"owner_team_id,omitempty"`
+	AssigneePrincipalId *string                       `form:"assignee_principal_id,omitempty" json:"assignee_principal_id,omitempty"`
+	Status              *ListWorkItemsParamsStatus    `form:"status,omitempty" json:"status,omitempty"`
+	IncludeArchived     *bool                         `form:"include_archived,omitempty" json:"include_archived,omitempty"`
+	Limit               *int64                        `form:"limit,omitempty" json:"limit,omitempty"`
+	SortBy              *ListWorkItemsParamsSortBy    `form:"sort_by,omitempty" json:"sort_by,omitempty"`
+	SortOrder           *ListWorkItemsParamsSortOrder `form:"sort_order,omitempty" json:"sort_order,omitempty"`
+	NextCursor          *string                       `form:"next_cursor,omitempty" json:"next_cursor,omitempty"`
+	PreviousCursor      *string                       `form:"previous_cursor,omitempty" json:"previous_cursor,omitempty"`
+}
+
+// ListWorkItemsParamsStatus defines parameters for ListWorkItems.
+type ListWorkItemsParamsStatus string
+
+// ListWorkItemsParamsSortBy defines parameters for ListWorkItems.
+type ListWorkItemsParamsSortBy string
+
+// ListWorkItemsParamsSortOrder defines parameters for ListWorkItems.
+type ListWorkItemsParamsSortOrder string
 
 // ListServiceAccountsParams defines parameters for ListServiceAccounts.
 type ListServiceAccountsParams struct {
@@ -1667,6 +2237,9 @@ type CreateApplicationJSONRequestBody = CreateApplicationRequestBody
 // TransferProjectJSONRequestBody defines body for TransferProject for application/json ContentType.
 type TransferProjectJSONRequestBody = TransferProjectRequestBody
 
+// CreateWorkItemJSONRequestBody defines body for CreateWorkItem for application/json ContentType.
+type CreateWorkItemJSONRequestBody = CreateWorkItemRequestBody
+
 // CreateServiceAccountJSONRequestBody defines body for CreateServiceAccount for application/json ContentType.
 type CreateServiceAccountJSONRequestBody = CreateRequestBody
 
@@ -1675,6 +2248,27 @@ type CreateApiTokenJSONRequestBody = CreateTokenRequestBody
 
 // RecordChangeJSONRequestBody defines body for RecordChange for application/json ContentType.
 type RecordChangeJSONRequestBody = RecordChangeRequestBody
+
+// UpdateWorkItemJSONRequestBody defines body for UpdateWorkItem for application/json ContentType.
+type UpdateWorkItemJSONRequestBody = UpdateWorkItemRequestBody
+
+// AssignWorkItemJSONRequestBody defines body for AssignWorkItem for application/json ContentType.
+type AssignWorkItemJSONRequestBody = AssignWorkItemRequestBody
+
+// AddWorkItemCriterionJSONRequestBody defines body for AddWorkItemCriterion for application/json ContentType.
+type AddWorkItemCriterionJSONRequestBody = WorkItemCriterionBody
+
+// UpdateWorkItemCriterionJSONRequestBody defines body for UpdateWorkItemCriterion for application/json ContentType.
+type UpdateWorkItemCriterionJSONRequestBody = WorkItemCriterionBody
+
+// MarkWorkItemCriterionMetJSONRequestBody defines body for MarkWorkItemCriterionMet for application/json ContentType.
+type MarkWorkItemCriterionMetJSONRequestBody = MarkWorkItemCriterionMetRequestBody
+
+// MoveWorkItemCriterionJSONRequestBody defines body for MoveWorkItemCriterion for application/json ContentType.
+type MoveWorkItemCriterionJSONRequestBody = MoveWorkItemCriterionRequestBody
+
+// ChangeWorkItemStatusJSONRequestBody defines body for ChangeWorkItemStatus for application/json ContentType.
+type ChangeWorkItemStatusJSONRequestBody = ChangeWorkItemStatusRequestBody
 
 // CreateProjectJSONRequestBody defines body for CreateProject for application/json ContentType.
 type CreateProjectJSONRequestBody = CreateProjectRequestBody
@@ -2052,6 +2646,30 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/projects/{project_id}/transfer (the `TransferProject` operationId).
 	TransferProject(ctx context.Context, projectId string, body TransferProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListWorkItems List a Project's Work Items
+	//
+	// Corresponds with GET /v1/projects/{project_id}/work-items (the `ListWorkItems` operationId).
+	ListWorkItems(ctx context.Context, projectId string, params *ListWorkItemsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWorkItemWithBody Create a Work Item in a Project
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/projects/{project_id}/work-items (the `CreateWorkItem` operationId).
+	CreateWorkItemWithBody(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWorkItem Create a Work Item in a Project
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/projects/{project_id}/work-items (the `CreateWorkItem` operationId).
+	CreateWorkItem(ctx context.Context, projectId string, body CreateWorkItemJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkItemByNumber Get a Work Item by Project and number
+	//
+	// Corresponds with GET /v1/projects/{project_id}/work-items/{number} (the `GetWorkItemByNumber` operationId).
+	GetWorkItemByNumber(ctx context.Context, projectId string, number int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetRelease Get a Release with its Builds
 	//
 	// Corresponds with GET /v1/releases/{release_id} (the `GetRelease` operationId).
@@ -2133,6 +2751,134 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/sources/{source_id}/changes (the `RecordChange` operationId).
 	RecordChange(ctx context.Context, sourceId string, body RecordChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkItem Get a Work Item by ID
+	//
+	// Corresponds with GET /v1/work-items/{work_item_id} (the `GetWorkItem` operationId).
+	GetWorkItem(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateWorkItemWithBody Update a Work Item
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /v1/work-items/{work_item_id} (the `UpdateWorkItem` operationId).
+	UpdateWorkItemWithBody(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateWorkItem Update a Work Item
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /v1/work-items/{work_item_id} (the `UpdateWorkItem` operationId).
+	UpdateWorkItem(ctx context.Context, workItemId string, body UpdateWorkItemJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArchiveWorkItem Archive a Work Item
+	//
+	// Corresponds with POST /v1/work-items/{work_item_id}/archive (the `ArchiveWorkItem` operationId).
+	ArchiveWorkItem(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnassignWorkItem Clear a Work Item's assignee
+	//
+	// Corresponds with DELETE /v1/work-items/{work_item_id}/assignee (the `UnassignWorkItem` operationId).
+	UnassignWorkItem(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AssignWorkItemWithBody Assign a Work Item to a user or Agent
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/assignee (the `AssignWorkItem` operationId).
+	AssignWorkItemWithBody(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AssignWorkItem Assign a Work Item to a user or Agent
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/assignee (the `AssignWorkItem` operationId).
+	AssignWorkItem(ctx context.Context, workItemId string, body AssignWorkItemJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddWorkItemCriterionWithBody Append an acceptance criterion
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/work-items/{work_item_id}/criteria (the `AddWorkItemCriterion` operationId).
+	AddWorkItemCriterionWithBody(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddWorkItemCriterion Append an acceptance criterion
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/work-items/{work_item_id}/criteria (the `AddWorkItemCriterion` operationId).
+	AddWorkItemCriterion(ctx context.Context, workItemId string, body AddWorkItemCriterionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveWorkItemCriterion Remove an acceptance criterion
+	//
+	// Corresponds with DELETE /v1/work-items/{work_item_id}/criteria/{criterion_id} (the `RemoveWorkItemCriterion` operationId).
+	RemoveWorkItemCriterion(ctx context.Context, workItemId string, criterionId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateWorkItemCriterionWithBody Change an acceptance criterion
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id} (the `UpdateWorkItemCriterion` operationId).
+	UpdateWorkItemCriterionWithBody(ctx context.Context, workItemId string, criterionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateWorkItemCriterion Change an acceptance criterion
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id} (the `UpdateWorkItemCriterion` operationId).
+	UpdateWorkItemCriterion(ctx context.Context, workItemId string, criterionId string, body UpdateWorkItemCriterionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkWorkItemCriterionUnmet Mark an acceptance criterion unmet and clear its evidence
+	//
+	// Corresponds with DELETE /v1/work-items/{work_item_id}/criteria/{criterion_id}/met (the `MarkWorkItemCriterionUnmet` operationId).
+	MarkWorkItemCriterionUnmet(ctx context.Context, workItemId string, criterionId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkWorkItemCriterionMetWithBody Mark an acceptance criterion met with evidence
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/met (the `MarkWorkItemCriterionMet` operationId).
+	MarkWorkItemCriterionMetWithBody(ctx context.Context, workItemId string, criterionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkWorkItemCriterionMet Mark an acceptance criterion met with evidence
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/met (the `MarkWorkItemCriterionMet` operationId).
+	MarkWorkItemCriterionMet(ctx context.Context, workItemId string, criterionId string, body MarkWorkItemCriterionMetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MoveWorkItemCriterionWithBody Move an acceptance criterion
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/position (the `MoveWorkItemCriterion` operationId).
+	MoveWorkItemCriterionWithBody(ctx context.Context, workItemId string, criterionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MoveWorkItemCriterion Move an acceptance criterion
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/position (the `MoveWorkItemCriterion` operationId).
+	MoveWorkItemCriterion(ctx context.Context, workItemId string, criterionId string, body MoveWorkItemCriterionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RestoreWorkItem Restore an archived Work Item
+	//
+	// Corresponds with POST /v1/work-items/{work_item_id}/restore (the `RestoreWorkItem` operationId).
+	RestoreWorkItem(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ChangeWorkItemStatusWithBody Set a Work Item's status
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/status (the `ChangeWorkItemStatus` operationId).
+	ChangeWorkItemStatusWithBody(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ChangeWorkItemStatus Set a Work Item's status
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/status (the `ChangeWorkItemStatus` operationId).
+	ChangeWorkItemStatus(ctx context.Context, workItemId string, body ChangeWorkItemStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListWorkspaceApplications List a Workspace's Applications
 	//
@@ -2928,6 +3674,70 @@ func (c *Client) TransferProject(ctx context.Context, projectId string, body Tra
 	return c.Client.Do(req)
 }
 
+// ListWorkItems List a Project's Work Items
+//
+// Corresponds with GET /v1/projects/{project_id}/work-items (the `ListWorkItems` operationId).
+func (c *Client) ListWorkItems(ctx context.Context, projectId string, params *ListWorkItemsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWorkItemsRequest(c.Server, projectId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWorkItemWithBody Create a Work Item in a Project
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/projects/{project_id}/work-items (the `CreateWorkItem` operationId).
+func (c *Client) CreateWorkItemWithBody(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkItemRequestWithBody(c.Server, projectId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWorkItem Create a Work Item in a Project
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/projects/{project_id}/work-items (the `CreateWorkItem` operationId).
+func (c *Client) CreateWorkItem(ctx context.Context, projectId string, body CreateWorkItemJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkItemRequest(c.Server, projectId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkItemByNumber Get a Work Item by Project and number
+//
+// Corresponds with GET /v1/projects/{project_id}/work-items/{number} (the `GetWorkItemByNumber` operationId).
+func (c *Client) GetWorkItemByNumber(ctx context.Context, projectId string, number int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkItemByNumberRequest(c.Server, projectId, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetRelease Get a Release with its Builds
 //
 // Corresponds with GET /v1/releases/{release_id} (the `GetRelease` operationId).
@@ -3140,6 +3950,334 @@ func (c *Client) RecordChangeWithBody(ctx context.Context, sourceId string, cont
 // Corresponds with POST /v1/sources/{source_id}/changes (the `RecordChange` operationId).
 func (c *Client) RecordChange(ctx context.Context, sourceId string, body RecordChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRecordChangeRequest(c.Server, sourceId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkItem Get a Work Item by ID
+//
+// Corresponds with GET /v1/work-items/{work_item_id} (the `GetWorkItem` operationId).
+func (c *Client) GetWorkItem(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkItemRequest(c.Server, workItemId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateWorkItemWithBody Update a Work Item
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /v1/work-items/{work_item_id} (the `UpdateWorkItem` operationId).
+func (c *Client) UpdateWorkItemWithBody(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWorkItemRequestWithBody(c.Server, workItemId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateWorkItem Update a Work Item
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /v1/work-items/{work_item_id} (the `UpdateWorkItem` operationId).
+func (c *Client) UpdateWorkItem(ctx context.Context, workItemId string, body UpdateWorkItemJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWorkItemRequest(c.Server, workItemId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArchiveWorkItem Archive a Work Item
+//
+// Corresponds with POST /v1/work-items/{work_item_id}/archive (the `ArchiveWorkItem` operationId).
+func (c *Client) ArchiveWorkItem(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArchiveWorkItemRequest(c.Server, workItemId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnassignWorkItem Clear a Work Item's assignee
+//
+// Corresponds with DELETE /v1/work-items/{work_item_id}/assignee (the `UnassignWorkItem` operationId).
+func (c *Client) UnassignWorkItem(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnassignWorkItemRequest(c.Server, workItemId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AssignWorkItemWithBody Assign a Work Item to a user or Agent
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/assignee (the `AssignWorkItem` operationId).
+func (c *Client) AssignWorkItemWithBody(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAssignWorkItemRequestWithBody(c.Server, workItemId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AssignWorkItem Assign a Work Item to a user or Agent
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/assignee (the `AssignWorkItem` operationId).
+func (c *Client) AssignWorkItem(ctx context.Context, workItemId string, body AssignWorkItemJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAssignWorkItemRequest(c.Server, workItemId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddWorkItemCriterionWithBody Append an acceptance criterion
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/work-items/{work_item_id}/criteria (the `AddWorkItemCriterion` operationId).
+func (c *Client) AddWorkItemCriterionWithBody(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddWorkItemCriterionRequestWithBody(c.Server, workItemId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddWorkItemCriterion Append an acceptance criterion
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/work-items/{work_item_id}/criteria (the `AddWorkItemCriterion` operationId).
+func (c *Client) AddWorkItemCriterion(ctx context.Context, workItemId string, body AddWorkItemCriterionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddWorkItemCriterionRequest(c.Server, workItemId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveWorkItemCriterion Remove an acceptance criterion
+//
+// Corresponds with DELETE /v1/work-items/{work_item_id}/criteria/{criterion_id} (the `RemoveWorkItemCriterion` operationId).
+func (c *Client) RemoveWorkItemCriterion(ctx context.Context, workItemId string, criterionId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveWorkItemCriterionRequest(c.Server, workItemId, criterionId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateWorkItemCriterionWithBody Change an acceptance criterion
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id} (the `UpdateWorkItemCriterion` operationId).
+func (c *Client) UpdateWorkItemCriterionWithBody(ctx context.Context, workItemId string, criterionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWorkItemCriterionRequestWithBody(c.Server, workItemId, criterionId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateWorkItemCriterion Change an acceptance criterion
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id} (the `UpdateWorkItemCriterion` operationId).
+func (c *Client) UpdateWorkItemCriterion(ctx context.Context, workItemId string, criterionId string, body UpdateWorkItemCriterionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWorkItemCriterionRequest(c.Server, workItemId, criterionId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkWorkItemCriterionUnmet Mark an acceptance criterion unmet and clear its evidence
+//
+// Corresponds with DELETE /v1/work-items/{work_item_id}/criteria/{criterion_id}/met (the `MarkWorkItemCriterionUnmet` operationId).
+func (c *Client) MarkWorkItemCriterionUnmet(ctx context.Context, workItemId string, criterionId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkWorkItemCriterionUnmetRequest(c.Server, workItemId, criterionId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkWorkItemCriterionMetWithBody Mark an acceptance criterion met with evidence
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/met (the `MarkWorkItemCriterionMet` operationId).
+func (c *Client) MarkWorkItemCriterionMetWithBody(ctx context.Context, workItemId string, criterionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkWorkItemCriterionMetRequestWithBody(c.Server, workItemId, criterionId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkWorkItemCriterionMet Mark an acceptance criterion met with evidence
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/met (the `MarkWorkItemCriterionMet` operationId).
+func (c *Client) MarkWorkItemCriterionMet(ctx context.Context, workItemId string, criterionId string, body MarkWorkItemCriterionMetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkWorkItemCriterionMetRequest(c.Server, workItemId, criterionId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MoveWorkItemCriterionWithBody Move an acceptance criterion
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/position (the `MoveWorkItemCriterion` operationId).
+func (c *Client) MoveWorkItemCriterionWithBody(ctx context.Context, workItemId string, criterionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMoveWorkItemCriterionRequestWithBody(c.Server, workItemId, criterionId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MoveWorkItemCriterion Move an acceptance criterion
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/position (the `MoveWorkItemCriterion` operationId).
+func (c *Client) MoveWorkItemCriterion(ctx context.Context, workItemId string, criterionId string, body MoveWorkItemCriterionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMoveWorkItemCriterionRequest(c.Server, workItemId, criterionId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RestoreWorkItem Restore an archived Work Item
+//
+// Corresponds with POST /v1/work-items/{work_item_id}/restore (the `RestoreWorkItem` operationId).
+func (c *Client) RestoreWorkItem(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRestoreWorkItemRequest(c.Server, workItemId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ChangeWorkItemStatusWithBody Set a Work Item's status
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/status (the `ChangeWorkItemStatus` operationId).
+func (c *Client) ChangeWorkItemStatusWithBody(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewChangeWorkItemStatusRequestWithBody(c.Server, workItemId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ChangeWorkItemStatus Set a Work Item's status
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/status (the `ChangeWorkItemStatus` operationId).
+func (c *Client) ChangeWorkItemStatus(ctx context.Context, workItemId string, body ChangeWorkItemStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewChangeWorkItemStatusRequest(c.Server, workItemId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -4870,6 +6008,251 @@ func NewTransferProjectRequestWithBody(server string, projectId string, contentT
 	return req, nil
 }
 
+// NewListWorkItemsRequest constructs an http.Request for the ListWorkItems method
+func NewListWorkItemsRequest(server string, projectId string, params *ListWorkItemsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/projects/%s/work-items", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.OwnerTeamId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "owner_team_id", *params.OwnerTeamId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.AssigneePrincipalId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "assignee_principal_id", *params.AssigneePrincipalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IncludeArchived != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "include_archived", *params.IncludeArchived, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.SortBy != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "sort_by", *params.SortBy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.SortOrder != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "sort_order", *params.SortOrder, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.NextCursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "next_cursor", *params.NextCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.PreviousCursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "previous_cursor", *params.PreviousCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateWorkItemRequest calls the generic CreateWorkItem builder with application/json body
+func NewCreateWorkItemRequest(server string, projectId string, body CreateWorkItemJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateWorkItemRequestWithBody(server, projectId, "application/json", bodyReader)
+}
+
+// NewCreateWorkItemRequestWithBody constructs an http.Request for the CreateWorkItem method, with any body, and a specified content type
+func NewCreateWorkItemRequestWithBody(server string, projectId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/projects/%s/work-items", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetWorkItemByNumberRequest constructs an http.Request for the GetWorkItemByNumber method
+func NewGetWorkItemByNumberRequest(server string, projectId string, number int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project_id", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/projects/%s/work-items/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetReleaseRequest constructs an http.Request for the GetRelease method
 func NewGetReleaseRequest(server string, releaseId string) (*http.Request, error) {
 	var err error
@@ -5287,6 +6670,574 @@ func NewRecordChangeRequestWithBody(server string, sourceId string, contentType 
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetWorkItemRequest constructs an http.Request for the GetWorkItem method
+func NewGetWorkItemRequest(server string, workItemId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "work_item_id", workItemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/work-items/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateWorkItemRequest calls the generic UpdateWorkItem builder with application/json body
+func NewUpdateWorkItemRequest(server string, workItemId string, body UpdateWorkItemJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateWorkItemRequestWithBody(server, workItemId, "application/json", bodyReader)
+}
+
+// NewUpdateWorkItemRequestWithBody constructs an http.Request for the UpdateWorkItem method, with any body, and a specified content type
+func NewUpdateWorkItemRequestWithBody(server string, workItemId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "work_item_id", workItemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/work-items/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewArchiveWorkItemRequest constructs an http.Request for the ArchiveWorkItem method
+func NewArchiveWorkItemRequest(server string, workItemId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "work_item_id", workItemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/work-items/%s/archive", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUnassignWorkItemRequest constructs an http.Request for the UnassignWorkItem method
+func NewUnassignWorkItemRequest(server string, workItemId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "work_item_id", workItemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/work-items/%s/assignee", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAssignWorkItemRequest calls the generic AssignWorkItem builder with application/json body
+func NewAssignWorkItemRequest(server string, workItemId string, body AssignWorkItemJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAssignWorkItemRequestWithBody(server, workItemId, "application/json", bodyReader)
+}
+
+// NewAssignWorkItemRequestWithBody constructs an http.Request for the AssignWorkItem method, with any body, and a specified content type
+func NewAssignWorkItemRequestWithBody(server string, workItemId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "work_item_id", workItemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/work-items/%s/assignee", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAddWorkItemCriterionRequest calls the generic AddWorkItemCriterion builder with application/json body
+func NewAddWorkItemCriterionRequest(server string, workItemId string, body AddWorkItemCriterionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddWorkItemCriterionRequestWithBody(server, workItemId, "application/json", bodyReader)
+}
+
+// NewAddWorkItemCriterionRequestWithBody constructs an http.Request for the AddWorkItemCriterion method, with any body, and a specified content type
+func NewAddWorkItemCriterionRequestWithBody(server string, workItemId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "work_item_id", workItemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/work-items/%s/criteria", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRemoveWorkItemCriterionRequest constructs an http.Request for the RemoveWorkItemCriterion method
+func NewRemoveWorkItemCriterionRequest(server string, workItemId string, criterionId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "work_item_id", workItemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "criterion_id", criterionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/work-items/%s/criteria/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateWorkItemCriterionRequest calls the generic UpdateWorkItemCriterion builder with application/json body
+func NewUpdateWorkItemCriterionRequest(server string, workItemId string, criterionId string, body UpdateWorkItemCriterionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateWorkItemCriterionRequestWithBody(server, workItemId, criterionId, "application/json", bodyReader)
+}
+
+// NewUpdateWorkItemCriterionRequestWithBody constructs an http.Request for the UpdateWorkItemCriterion method, with any body, and a specified content type
+func NewUpdateWorkItemCriterionRequestWithBody(server string, workItemId string, criterionId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "work_item_id", workItemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "criterion_id", criterionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/work-items/%s/criteria/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewMarkWorkItemCriterionUnmetRequest constructs an http.Request for the MarkWorkItemCriterionUnmet method
+func NewMarkWorkItemCriterionUnmetRequest(server string, workItemId string, criterionId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "work_item_id", workItemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "criterion_id", criterionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/work-items/%s/criteria/%s/met", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMarkWorkItemCriterionMetRequest calls the generic MarkWorkItemCriterionMet builder with application/json body
+func NewMarkWorkItemCriterionMetRequest(server string, workItemId string, criterionId string, body MarkWorkItemCriterionMetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMarkWorkItemCriterionMetRequestWithBody(server, workItemId, criterionId, "application/json", bodyReader)
+}
+
+// NewMarkWorkItemCriterionMetRequestWithBody constructs an http.Request for the MarkWorkItemCriterionMet method, with any body, and a specified content type
+func NewMarkWorkItemCriterionMetRequestWithBody(server string, workItemId string, criterionId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "work_item_id", workItemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "criterion_id", criterionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/work-items/%s/criteria/%s/met", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewMoveWorkItemCriterionRequest calls the generic MoveWorkItemCriterion builder with application/json body
+func NewMoveWorkItemCriterionRequest(server string, workItemId string, criterionId string, body MoveWorkItemCriterionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMoveWorkItemCriterionRequestWithBody(server, workItemId, criterionId, "application/json", bodyReader)
+}
+
+// NewMoveWorkItemCriterionRequestWithBody constructs an http.Request for the MoveWorkItemCriterion method, with any body, and a specified content type
+func NewMoveWorkItemCriterionRequestWithBody(server string, workItemId string, criterionId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "work_item_id", workItemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "criterion_id", criterionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/work-items/%s/criteria/%s/position", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRestoreWorkItemRequest constructs an http.Request for the RestoreWorkItem method
+func NewRestoreWorkItemRequest(server string, workItemId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "work_item_id", workItemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/work-items/%s/restore", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewChangeWorkItemStatusRequest calls the generic ChangeWorkItemStatus builder with application/json body
+func NewChangeWorkItemStatusRequest(server string, workItemId string, body ChangeWorkItemStatusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewChangeWorkItemStatusRequestWithBody(server, workItemId, "application/json", bodyReader)
+}
+
+// NewChangeWorkItemStatusRequestWithBody constructs an http.Request for the ChangeWorkItemStatus method, with any body, and a specified content type
+func NewChangeWorkItemStatusRequestWithBody(server string, workItemId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "work_item_id", workItemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/work-items/%s/status", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -6002,6 +7953,34 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/projects/{project_id}/transfer (the `TransferProject` operationId).
 	TransferProjectWithResponse(ctx context.Context, projectId string, body TransferProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*TransferProjectResponse, error)
 
+	// ListWorkItemsWithResponse List a Project's Work Items
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/projects/{project_id}/work-items (the `ListWorkItems` operationId).
+	ListWorkItemsWithResponse(ctx context.Context, projectId string, params *ListWorkItemsParams, reqEditors ...RequestEditorFn) (*ListWorkItemsResponse, error)
+
+	// CreateWorkItemWithBodyWithResponse Create a Work Item in a Project
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/projects/{project_id}/work-items (the `CreateWorkItem` operationId).
+	CreateWorkItemWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkItemResponse, error)
+
+	// CreateWorkItemWithResponse Create a Work Item in a Project
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/projects/{project_id}/work-items (the `CreateWorkItem` operationId).
+	CreateWorkItemWithResponse(ctx context.Context, projectId string, body CreateWorkItemJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkItemResponse, error)
+
+	// GetWorkItemByNumberWithResponse Get a Work Item by Project and number
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/projects/{project_id}/work-items/{number} (the `GetWorkItemByNumber` operationId).
+	GetWorkItemByNumberWithResponse(ctx context.Context, projectId string, number int64, reqEditors ...RequestEditorFn) (*GetWorkItemByNumberResponse, error)
+
 	// GetReleaseWithResponse Get a Release with its Builds
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -6099,6 +8078,146 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/sources/{source_id}/changes (the `RecordChange` operationId).
 	RecordChangeWithResponse(ctx context.Context, sourceId string, body RecordChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*RecordChangeResponse, error)
+
+	// GetWorkItemWithResponse Get a Work Item by ID
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/work-items/{work_item_id} (the `GetWorkItem` operationId).
+	GetWorkItemWithResponse(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*GetWorkItemResponse, error)
+
+	// UpdateWorkItemWithBodyWithResponse Update a Work Item
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v1/work-items/{work_item_id} (the `UpdateWorkItem` operationId).
+	UpdateWorkItemWithBodyWithResponse(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWorkItemResponse, error)
+
+	// UpdateWorkItemWithResponse Update a Work Item
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v1/work-items/{work_item_id} (the `UpdateWorkItem` operationId).
+	UpdateWorkItemWithResponse(ctx context.Context, workItemId string, body UpdateWorkItemJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkItemResponse, error)
+
+	// ArchiveWorkItemWithResponse Archive a Work Item
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/work-items/{work_item_id}/archive (the `ArchiveWorkItem` operationId).
+	ArchiveWorkItemWithResponse(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*ArchiveWorkItemResponse, error)
+
+	// UnassignWorkItemWithResponse Clear a Work Item's assignee
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/work-items/{work_item_id}/assignee (the `UnassignWorkItem` operationId).
+	UnassignWorkItemWithResponse(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*UnassignWorkItemResponse, error)
+
+	// AssignWorkItemWithBodyWithResponse Assign a Work Item to a user or Agent
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/assignee (the `AssignWorkItem` operationId).
+	AssignWorkItemWithBodyWithResponse(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AssignWorkItemResponse, error)
+
+	// AssignWorkItemWithResponse Assign a Work Item to a user or Agent
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/assignee (the `AssignWorkItem` operationId).
+	AssignWorkItemWithResponse(ctx context.Context, workItemId string, body AssignWorkItemJSONRequestBody, reqEditors ...RequestEditorFn) (*AssignWorkItemResponse, error)
+
+	// AddWorkItemCriterionWithBodyWithResponse Append an acceptance criterion
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/work-items/{work_item_id}/criteria (the `AddWorkItemCriterion` operationId).
+	AddWorkItemCriterionWithBodyWithResponse(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddWorkItemCriterionResponse, error)
+
+	// AddWorkItemCriterionWithResponse Append an acceptance criterion
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/work-items/{work_item_id}/criteria (the `AddWorkItemCriterion` operationId).
+	AddWorkItemCriterionWithResponse(ctx context.Context, workItemId string, body AddWorkItemCriterionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddWorkItemCriterionResponse, error)
+
+	// RemoveWorkItemCriterionWithResponse Remove an acceptance criterion
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/work-items/{work_item_id}/criteria/{criterion_id} (the `RemoveWorkItemCriterion` operationId).
+	RemoveWorkItemCriterionWithResponse(ctx context.Context, workItemId string, criterionId string, reqEditors ...RequestEditorFn) (*RemoveWorkItemCriterionResponse, error)
+
+	// UpdateWorkItemCriterionWithBodyWithResponse Change an acceptance criterion
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id} (the `UpdateWorkItemCriterion` operationId).
+	UpdateWorkItemCriterionWithBodyWithResponse(ctx context.Context, workItemId string, criterionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWorkItemCriterionResponse, error)
+
+	// UpdateWorkItemCriterionWithResponse Change an acceptance criterion
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id} (the `UpdateWorkItemCriterion` operationId).
+	UpdateWorkItemCriterionWithResponse(ctx context.Context, workItemId string, criterionId string, body UpdateWorkItemCriterionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkItemCriterionResponse, error)
+
+	// MarkWorkItemCriterionUnmetWithResponse Mark an acceptance criterion unmet and clear its evidence
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/work-items/{work_item_id}/criteria/{criterion_id}/met (the `MarkWorkItemCriterionUnmet` operationId).
+	MarkWorkItemCriterionUnmetWithResponse(ctx context.Context, workItemId string, criterionId string, reqEditors ...RequestEditorFn) (*MarkWorkItemCriterionUnmetResponse, error)
+
+	// MarkWorkItemCriterionMetWithBodyWithResponse Mark an acceptance criterion met with evidence
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/met (the `MarkWorkItemCriterionMet` operationId).
+	MarkWorkItemCriterionMetWithBodyWithResponse(ctx context.Context, workItemId string, criterionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkWorkItemCriterionMetResponse, error)
+
+	// MarkWorkItemCriterionMetWithResponse Mark an acceptance criterion met with evidence
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/met (the `MarkWorkItemCriterionMet` operationId).
+	MarkWorkItemCriterionMetWithResponse(ctx context.Context, workItemId string, criterionId string, body MarkWorkItemCriterionMetJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkWorkItemCriterionMetResponse, error)
+
+	// MoveWorkItemCriterionWithBodyWithResponse Move an acceptance criterion
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/position (the `MoveWorkItemCriterion` operationId).
+	MoveWorkItemCriterionWithBodyWithResponse(ctx context.Context, workItemId string, criterionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MoveWorkItemCriterionResponse, error)
+
+	// MoveWorkItemCriterionWithResponse Move an acceptance criterion
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/position (the `MoveWorkItemCriterion` operationId).
+	MoveWorkItemCriterionWithResponse(ctx context.Context, workItemId string, criterionId string, body MoveWorkItemCriterionJSONRequestBody, reqEditors ...RequestEditorFn) (*MoveWorkItemCriterionResponse, error)
+
+	// RestoreWorkItemWithResponse Restore an archived Work Item
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/work-items/{work_item_id}/restore (the `RestoreWorkItem` operationId).
+	RestoreWorkItemWithResponse(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*RestoreWorkItemResponse, error)
+
+	// ChangeWorkItemStatusWithBodyWithResponse Set a Work Item's status
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/status (the `ChangeWorkItemStatus` operationId).
+	ChangeWorkItemStatusWithBodyWithResponse(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ChangeWorkItemStatusResponse, error)
+
+	// ChangeWorkItemStatusWithResponse Set a Work Item's status
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/work-items/{work_item_id}/status (the `ChangeWorkItemStatus` operationId).
+	ChangeWorkItemStatusWithResponse(ctx context.Context, workItemId string, body ChangeWorkItemStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*ChangeWorkItemStatusResponse, error)
 
 	// ListWorkspaceApplicationsWithResponse List a Workspace's Applications
 	//
@@ -7706,6 +9825,150 @@ func (r TransferProjectResponse) ContentType() string {
 	return ""
 }
 
+type ListWorkItemsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseResultWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWorkItemsResponse) GetJSON200() *ResponseResultWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListWorkItemsResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWorkItemsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWorkItemsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWorkItemsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWorkItemsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateWorkItemResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateWorkItemResponse) GetJSON201() *ResponseWorkItemSnapshot {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateWorkItemResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateWorkItemResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateWorkItemResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateWorkItemResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateWorkItemResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWorkItemByNumberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkItemByNumberResponse) GetJSON200() *ResponseWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetWorkItemByNumberResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkItemByNumberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkItemByNumberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkItemByNumberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkItemByNumberResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetReleaseResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -8228,6 +10491,630 @@ func (r RecordChangeResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RecordChangeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWorkItemResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkItemResponse) GetJSON200() *ResponseWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetWorkItemResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkItemResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkItemResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkItemResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkItemResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateWorkItemResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateWorkItemResponse) GetJSON200() *ResponseWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateWorkItemResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateWorkItemResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateWorkItemResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateWorkItemResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateWorkItemResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ArchiveWorkItemResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ArchiveWorkItemResponse) GetJSON200() *ResponseWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ArchiveWorkItemResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ArchiveWorkItemResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ArchiveWorkItemResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ArchiveWorkItemResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ArchiveWorkItemResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnassignWorkItemResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UnassignWorkItemResponse) GetJSON200() *ResponseWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnassignWorkItemResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnassignWorkItemResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnassignWorkItemResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnassignWorkItemResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnassignWorkItemResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AssignWorkItemResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AssignWorkItemResponse) GetJSON200() *ResponseWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AssignWorkItemResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AssignWorkItemResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AssignWorkItemResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AssignWorkItemResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AssignWorkItemResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddWorkItemCriterionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AddWorkItemCriterionResponse) GetJSON200() *ResponseWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddWorkItemCriterionResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddWorkItemCriterionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddWorkItemCriterionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddWorkItemCriterionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddWorkItemCriterionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveWorkItemCriterionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemoveWorkItemCriterionResponse) GetJSON200() *ResponseWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveWorkItemCriterionResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveWorkItemCriterionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveWorkItemCriterionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveWorkItemCriterionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveWorkItemCriterionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateWorkItemCriterionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateWorkItemCriterionResponse) GetJSON200() *ResponseWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateWorkItemCriterionResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateWorkItemCriterionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateWorkItemCriterionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateWorkItemCriterionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateWorkItemCriterionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MarkWorkItemCriterionUnmetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MarkWorkItemCriterionUnmetResponse) GetJSON200() *ResponseWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r MarkWorkItemCriterionUnmetResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MarkWorkItemCriterionUnmetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkWorkItemCriterionUnmetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkWorkItemCriterionUnmetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkWorkItemCriterionUnmetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MarkWorkItemCriterionMetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MarkWorkItemCriterionMetResponse) GetJSON200() *ResponseWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r MarkWorkItemCriterionMetResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MarkWorkItemCriterionMetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkWorkItemCriterionMetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkWorkItemCriterionMetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkWorkItemCriterionMetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MoveWorkItemCriterionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MoveWorkItemCriterionResponse) GetJSON200() *ResponseWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r MoveWorkItemCriterionResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MoveWorkItemCriterionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MoveWorkItemCriterionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MoveWorkItemCriterionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MoveWorkItemCriterionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RestoreWorkItemResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RestoreWorkItemResponse) GetJSON200() *ResponseWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RestoreWorkItemResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RestoreWorkItemResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RestoreWorkItemResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RestoreWorkItemResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RestoreWorkItemResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ChangeWorkItemStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseWorkItemSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ChangeWorkItemStatusResponse) GetJSON200() *ResponseWorkItemSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ChangeWorkItemStatusResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ChangeWorkItemStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ChangeWorkItemStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ChangeWorkItemStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ChangeWorkItemStatusResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8997,6 +11884,58 @@ func (c *ClientWithResponses) TransferProjectWithResponse(ctx context.Context, p
 	return ParseTransferProjectResponse(rsp)
 }
 
+// ListWorkItemsWithResponse List a Project's Work Items
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/projects/{project_id}/work-items (the `ListWorkItems` operationId).
+func (c *ClientWithResponses) ListWorkItemsWithResponse(ctx context.Context, projectId string, params *ListWorkItemsParams, reqEditors ...RequestEditorFn) (*ListWorkItemsResponse, error) {
+	rsp, err := c.ListWorkItems(ctx, projectId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWorkItemsResponse(rsp)
+}
+
+// CreateWorkItemWithBodyWithResponse Create a Work Item in a Project
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/projects/{project_id}/work-items (the `CreateWorkItem` operationId).
+func (c *ClientWithResponses) CreateWorkItemWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkItemResponse, error) {
+	rsp, err := c.CreateWorkItemWithBody(ctx, projectId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkItemResponse(rsp)
+}
+
+// CreateWorkItemWithResponse Create a Work Item in a Project
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/projects/{project_id}/work-items (the `CreateWorkItem` operationId).
+func (c *ClientWithResponses) CreateWorkItemWithResponse(ctx context.Context, projectId string, body CreateWorkItemJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkItemResponse, error) {
+	rsp, err := c.CreateWorkItem(ctx, projectId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkItemResponse(rsp)
+}
+
+// GetWorkItemByNumberWithResponse Get a Work Item by Project and number
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/projects/{project_id}/work-items/{number} (the `GetWorkItemByNumber` operationId).
+func (c *ClientWithResponses) GetWorkItemByNumberWithResponse(ctx context.Context, projectId string, number int64, reqEditors ...RequestEditorFn) (*GetWorkItemByNumberResponse, error) {
+	rsp, err := c.GetWorkItemByNumber(ctx, projectId, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkItemByNumberResponse(rsp)
+}
+
 // GetReleaseWithResponse Get a Release with its Builds
 //
 // Returns a wrapper object for the known response body format(s).
@@ -9177,6 +12116,266 @@ func (c *ClientWithResponses) RecordChangeWithResponse(ctx context.Context, sour
 		return nil, err
 	}
 	return ParseRecordChangeResponse(rsp)
+}
+
+// GetWorkItemWithResponse Get a Work Item by ID
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/work-items/{work_item_id} (the `GetWorkItem` operationId).
+func (c *ClientWithResponses) GetWorkItemWithResponse(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*GetWorkItemResponse, error) {
+	rsp, err := c.GetWorkItem(ctx, workItemId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkItemResponse(rsp)
+}
+
+// UpdateWorkItemWithBodyWithResponse Update a Work Item
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v1/work-items/{work_item_id} (the `UpdateWorkItem` operationId).
+func (c *ClientWithResponses) UpdateWorkItemWithBodyWithResponse(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWorkItemResponse, error) {
+	rsp, err := c.UpdateWorkItemWithBody(ctx, workItemId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateWorkItemResponse(rsp)
+}
+
+// UpdateWorkItemWithResponse Update a Work Item
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v1/work-items/{work_item_id} (the `UpdateWorkItem` operationId).
+func (c *ClientWithResponses) UpdateWorkItemWithResponse(ctx context.Context, workItemId string, body UpdateWorkItemJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkItemResponse, error) {
+	rsp, err := c.UpdateWorkItem(ctx, workItemId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateWorkItemResponse(rsp)
+}
+
+// ArchiveWorkItemWithResponse Archive a Work Item
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/work-items/{work_item_id}/archive (the `ArchiveWorkItem` operationId).
+func (c *ClientWithResponses) ArchiveWorkItemWithResponse(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*ArchiveWorkItemResponse, error) {
+	rsp, err := c.ArchiveWorkItem(ctx, workItemId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArchiveWorkItemResponse(rsp)
+}
+
+// UnassignWorkItemWithResponse Clear a Work Item's assignee
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/work-items/{work_item_id}/assignee (the `UnassignWorkItem` operationId).
+func (c *ClientWithResponses) UnassignWorkItemWithResponse(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*UnassignWorkItemResponse, error) {
+	rsp, err := c.UnassignWorkItem(ctx, workItemId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnassignWorkItemResponse(rsp)
+}
+
+// AssignWorkItemWithBodyWithResponse Assign a Work Item to a user or Agent
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/assignee (the `AssignWorkItem` operationId).
+func (c *ClientWithResponses) AssignWorkItemWithBodyWithResponse(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AssignWorkItemResponse, error) {
+	rsp, err := c.AssignWorkItemWithBody(ctx, workItemId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAssignWorkItemResponse(rsp)
+}
+
+// AssignWorkItemWithResponse Assign a Work Item to a user or Agent
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/assignee (the `AssignWorkItem` operationId).
+func (c *ClientWithResponses) AssignWorkItemWithResponse(ctx context.Context, workItemId string, body AssignWorkItemJSONRequestBody, reqEditors ...RequestEditorFn) (*AssignWorkItemResponse, error) {
+	rsp, err := c.AssignWorkItem(ctx, workItemId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAssignWorkItemResponse(rsp)
+}
+
+// AddWorkItemCriterionWithBodyWithResponse Append an acceptance criterion
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/work-items/{work_item_id}/criteria (the `AddWorkItemCriterion` operationId).
+func (c *ClientWithResponses) AddWorkItemCriterionWithBodyWithResponse(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddWorkItemCriterionResponse, error) {
+	rsp, err := c.AddWorkItemCriterionWithBody(ctx, workItemId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddWorkItemCriterionResponse(rsp)
+}
+
+// AddWorkItemCriterionWithResponse Append an acceptance criterion
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/work-items/{work_item_id}/criteria (the `AddWorkItemCriterion` operationId).
+func (c *ClientWithResponses) AddWorkItemCriterionWithResponse(ctx context.Context, workItemId string, body AddWorkItemCriterionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddWorkItemCriterionResponse, error) {
+	rsp, err := c.AddWorkItemCriterion(ctx, workItemId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddWorkItemCriterionResponse(rsp)
+}
+
+// RemoveWorkItemCriterionWithResponse Remove an acceptance criterion
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/work-items/{work_item_id}/criteria/{criterion_id} (the `RemoveWorkItemCriterion` operationId).
+func (c *ClientWithResponses) RemoveWorkItemCriterionWithResponse(ctx context.Context, workItemId string, criterionId string, reqEditors ...RequestEditorFn) (*RemoveWorkItemCriterionResponse, error) {
+	rsp, err := c.RemoveWorkItemCriterion(ctx, workItemId, criterionId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveWorkItemCriterionResponse(rsp)
+}
+
+// UpdateWorkItemCriterionWithBodyWithResponse Change an acceptance criterion
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id} (the `UpdateWorkItemCriterion` operationId).
+func (c *ClientWithResponses) UpdateWorkItemCriterionWithBodyWithResponse(ctx context.Context, workItemId string, criterionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWorkItemCriterionResponse, error) {
+	rsp, err := c.UpdateWorkItemCriterionWithBody(ctx, workItemId, criterionId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateWorkItemCriterionResponse(rsp)
+}
+
+// UpdateWorkItemCriterionWithResponse Change an acceptance criterion
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id} (the `UpdateWorkItemCriterion` operationId).
+func (c *ClientWithResponses) UpdateWorkItemCriterionWithResponse(ctx context.Context, workItemId string, criterionId string, body UpdateWorkItemCriterionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkItemCriterionResponse, error) {
+	rsp, err := c.UpdateWorkItemCriterion(ctx, workItemId, criterionId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateWorkItemCriterionResponse(rsp)
+}
+
+// MarkWorkItemCriterionUnmetWithResponse Mark an acceptance criterion unmet and clear its evidence
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/work-items/{work_item_id}/criteria/{criterion_id}/met (the `MarkWorkItemCriterionUnmet` operationId).
+func (c *ClientWithResponses) MarkWorkItemCriterionUnmetWithResponse(ctx context.Context, workItemId string, criterionId string, reqEditors ...RequestEditorFn) (*MarkWorkItemCriterionUnmetResponse, error) {
+	rsp, err := c.MarkWorkItemCriterionUnmet(ctx, workItemId, criterionId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkWorkItemCriterionUnmetResponse(rsp)
+}
+
+// MarkWorkItemCriterionMetWithBodyWithResponse Mark an acceptance criterion met with evidence
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/met (the `MarkWorkItemCriterionMet` operationId).
+func (c *ClientWithResponses) MarkWorkItemCriterionMetWithBodyWithResponse(ctx context.Context, workItemId string, criterionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkWorkItemCriterionMetResponse, error) {
+	rsp, err := c.MarkWorkItemCriterionMetWithBody(ctx, workItemId, criterionId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkWorkItemCriterionMetResponse(rsp)
+}
+
+// MarkWorkItemCriterionMetWithResponse Mark an acceptance criterion met with evidence
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/met (the `MarkWorkItemCriterionMet` operationId).
+func (c *ClientWithResponses) MarkWorkItemCriterionMetWithResponse(ctx context.Context, workItemId string, criterionId string, body MarkWorkItemCriterionMetJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkWorkItemCriterionMetResponse, error) {
+	rsp, err := c.MarkWorkItemCriterionMet(ctx, workItemId, criterionId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkWorkItemCriterionMetResponse(rsp)
+}
+
+// MoveWorkItemCriterionWithBodyWithResponse Move an acceptance criterion
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/position (the `MoveWorkItemCriterion` operationId).
+func (c *ClientWithResponses) MoveWorkItemCriterionWithBodyWithResponse(ctx context.Context, workItemId string, criterionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MoveWorkItemCriterionResponse, error) {
+	rsp, err := c.MoveWorkItemCriterionWithBody(ctx, workItemId, criterionId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMoveWorkItemCriterionResponse(rsp)
+}
+
+// MoveWorkItemCriterionWithResponse Move an acceptance criterion
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id}/position (the `MoveWorkItemCriterion` operationId).
+func (c *ClientWithResponses) MoveWorkItemCriterionWithResponse(ctx context.Context, workItemId string, criterionId string, body MoveWorkItemCriterionJSONRequestBody, reqEditors ...RequestEditorFn) (*MoveWorkItemCriterionResponse, error) {
+	rsp, err := c.MoveWorkItemCriterion(ctx, workItemId, criterionId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMoveWorkItemCriterionResponse(rsp)
+}
+
+// RestoreWorkItemWithResponse Restore an archived Work Item
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/work-items/{work_item_id}/restore (the `RestoreWorkItem` operationId).
+func (c *ClientWithResponses) RestoreWorkItemWithResponse(ctx context.Context, workItemId string, reqEditors ...RequestEditorFn) (*RestoreWorkItemResponse, error) {
+	rsp, err := c.RestoreWorkItem(ctx, workItemId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRestoreWorkItemResponse(rsp)
+}
+
+// ChangeWorkItemStatusWithBodyWithResponse Set a Work Item's status
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/status (the `ChangeWorkItemStatus` operationId).
+func (c *ClientWithResponses) ChangeWorkItemStatusWithBodyWithResponse(ctx context.Context, workItemId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ChangeWorkItemStatusResponse, error) {
+	rsp, err := c.ChangeWorkItemStatusWithBody(ctx, workItemId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseChangeWorkItemStatusResponse(rsp)
+}
+
+// ChangeWorkItemStatusWithResponse Set a Work Item's status
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/work-items/{work_item_id}/status (the `ChangeWorkItemStatus` operationId).
+func (c *ClientWithResponses) ChangeWorkItemStatusWithResponse(ctx context.Context, workItemId string, body ChangeWorkItemStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*ChangeWorkItemStatusResponse, error) {
+	rsp, err := c.ChangeWorkItemStatus(ctx, workItemId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseChangeWorkItemStatusResponse(rsp)
 }
 
 // ListWorkspaceApplicationsWithResponse List a Workspace's Applications
@@ -10316,6 +13515,105 @@ func ParseTransferProjectResponse(rsp *http.Response) (*TransferProjectResponse,
 	return response, nil
 }
 
+// ParseListWorkItemsResponse parses an HTTP response from a ListWorkItemsWithResponse call
+func ParseListWorkItemsResponse(rsp *http.Response) (*ListWorkItemsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWorkItemsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseResultWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateWorkItemResponse parses an HTTP response from a CreateWorkItemWithResponse call
+func ParseCreateWorkItemResponse(rsp *http.Response) (*CreateWorkItemResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateWorkItemResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkItemByNumberResponse parses an HTTP response from a GetWorkItemByNumberWithResponse call
+func ParseGetWorkItemByNumberResponse(rsp *http.Response) (*GetWorkItemByNumberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkItemByNumberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetReleaseResponse parses an HTTP response from a GetReleaseWithResponse call
 func ParseGetReleaseResponse(rsp *http.Response) (*GetReleaseResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -10666,6 +13964,435 @@ func ParseRecordChangeResponse(rsp *http.Response) (*RecordChangeResponse, error
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkItemResponse parses an HTTP response from a GetWorkItemWithResponse call
+func ParseGetWorkItemResponse(rsp *http.Response) (*GetWorkItemResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkItemResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateWorkItemResponse parses an HTTP response from a UpdateWorkItemWithResponse call
+func ParseUpdateWorkItemResponse(rsp *http.Response) (*UpdateWorkItemResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateWorkItemResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseArchiveWorkItemResponse parses an HTTP response from a ArchiveWorkItemWithResponse call
+func ParseArchiveWorkItemResponse(rsp *http.Response) (*ArchiveWorkItemResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ArchiveWorkItemResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnassignWorkItemResponse parses an HTTP response from a UnassignWorkItemWithResponse call
+func ParseUnassignWorkItemResponse(rsp *http.Response) (*UnassignWorkItemResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnassignWorkItemResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAssignWorkItemResponse parses an HTTP response from a AssignWorkItemWithResponse call
+func ParseAssignWorkItemResponse(rsp *http.Response) (*AssignWorkItemResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AssignWorkItemResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddWorkItemCriterionResponse parses an HTTP response from a AddWorkItemCriterionWithResponse call
+func ParseAddWorkItemCriterionResponse(rsp *http.Response) (*AddWorkItemCriterionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddWorkItemCriterionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveWorkItemCriterionResponse parses an HTTP response from a RemoveWorkItemCriterionWithResponse call
+func ParseRemoveWorkItemCriterionResponse(rsp *http.Response) (*RemoveWorkItemCriterionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveWorkItemCriterionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateWorkItemCriterionResponse parses an HTTP response from a UpdateWorkItemCriterionWithResponse call
+func ParseUpdateWorkItemCriterionResponse(rsp *http.Response) (*UpdateWorkItemCriterionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateWorkItemCriterionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMarkWorkItemCriterionUnmetResponse parses an HTTP response from a MarkWorkItemCriterionUnmetWithResponse call
+func ParseMarkWorkItemCriterionUnmetResponse(rsp *http.Response) (*MarkWorkItemCriterionUnmetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkWorkItemCriterionUnmetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMarkWorkItemCriterionMetResponse parses an HTTP response from a MarkWorkItemCriterionMetWithResponse call
+func ParseMarkWorkItemCriterionMetResponse(rsp *http.Response) (*MarkWorkItemCriterionMetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkWorkItemCriterionMetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMoveWorkItemCriterionResponse parses an HTTP response from a MoveWorkItemCriterionWithResponse call
+func ParseMoveWorkItemCriterionResponse(rsp *http.Response) (*MoveWorkItemCriterionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MoveWorkItemCriterionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRestoreWorkItemResponse parses an HTTP response from a RestoreWorkItemWithResponse call
+func ParseRestoreWorkItemResponse(rsp *http.Response) (*RestoreWorkItemResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RestoreWorkItemResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseChangeWorkItemStatusResponse parses an HTTP response from a ChangeWorkItemStatusWithResponse call
+func ParseChangeWorkItemStatusResponse(rsp *http.Response) (*ChangeWorkItemStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ChangeWorkItemStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseWorkItemSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorModel

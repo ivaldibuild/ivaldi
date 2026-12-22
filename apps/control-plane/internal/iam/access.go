@@ -40,3 +40,14 @@ type HeldResourcesQuery struct {
 	// At is the time grants must not have expired by.
 	At time.Time
 }
+
+// RolesAllow reports whether one of the effective grants includes permission.
+// The caller checks the principal, Organization and resource separately.
+func (a Access) RolesAllow(permission string) bool {
+	for _, roleID := range a.RoleIDs {
+		if key, ok := BuiltInRoleKey(roleID); ok && BuiltInRoleAllows(key, permission) {
+			return true
+		}
+	}
+	return false
+}

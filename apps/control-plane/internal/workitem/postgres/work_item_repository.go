@@ -210,3 +210,22 @@ func replaceCriteria(tx *gorm.DB, rows workItemRows) error {
 	}
 	return nil
 }
+
+// CountOpenWorkItemsOwnedBy counts unfinished, unarchived work for Team ownership.
+func (r *workItemRepository) CountOpenWorkItemsOwnedBy(ctx context.Context, organizationID, teamID string) (int, error) {
+	var n int64
+	err := r.conn(ctx).Model(&workItemEntity{}).
+		Where("organization_id = ? AND owner_team_id = ? AND archived_at IS NULL", organizationID, teamID).
+		Where("status NOT IN ?", []workitem.Status{workitem.StatusDone, workitem.StatusCancelled}).
+		Count(&n).Error
+	return int(n), translate(err)
+}
+
+// CountActiveWorkItems includes completed work until it is archived.
+func (r *workItemRepository) CountActiveWorkItems(ctx context.Context, organizationID, projectID string) (int, error) {
+	var n int64
+	err := r.conn(ctx).Model(&workItemEntity{}).
+		Where("organization_id = ? AND project_id = ? AND archived_at IS NULL", organizationID, projectID).
+		Count(&n).Error
+	return int(n), translate(err)
+}

@@ -55,7 +55,7 @@ func (a *app) wireWorkspace() error {
 		projects.WithTransactor(a.tx),
 		projects.WithOutboxRecorder(a.outbox),
 		projects.WithAuditRecorder(a.audit),
-		projects.WithDependents(dependents),
+		projects.WithDependents(dependents, a.workItems),
 	)
 	if err != nil {
 		return err

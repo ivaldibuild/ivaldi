@@ -1619,6 +1619,41 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/projects/{project_id}/work-items': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List a Project's Work Items */
+    get: operations['list-work-items'];
+    put?: never;
+    /** Create a Work Item in a Project */
+    post: operations['create-work-item'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/projects/{project_id}/work-items/{number}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get a Work Item by Project and number */
+    get: operations['get-work-item-by-number'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/registries/{registry_id}': {
     parameters: {
       query?: never;
@@ -2520,6 +2555,163 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/work-items/{work_item_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get a Work Item by ID */
+    get: operations['get-work-item'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update a Work Item */
+    patch: operations['update-work-item'];
+    trace?: never;
+  };
+  '/v1/work-items/{work_item_id}/archive': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Archive a Work Item */
+    post: operations['archive-work-item'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/work-items/{work_item_id}/assignee': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Assign a Work Item to a user or Agent */
+    put: operations['assign-work-item'];
+    post?: never;
+    /** Clear a Work Item's assignee */
+    delete: operations['unassign-work-item'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/work-items/{work_item_id}/criteria': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Append an acceptance criterion */
+    post: operations['add-work-item-criterion'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/work-items/{work_item_id}/criteria/{criterion_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Change an acceptance criterion */
+    put: operations['update-work-item-criterion'];
+    post?: never;
+    /** Remove an acceptance criterion */
+    delete: operations['remove-work-item-criterion'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/work-items/{work_item_id}/criteria/{criterion_id}/met': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Mark an acceptance criterion met with evidence */
+    put: operations['mark-work-item-criterion-met'];
+    post?: never;
+    /** Mark an acceptance criterion unmet and clear its evidence */
+    delete: operations['mark-work-item-criterion-unmet'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/work-items/{work_item_id}/criteria/{criterion_id}/position': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Move an acceptance criterion */
+    put: operations['move-work-item-criterion'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/work-items/{work_item_id}/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Restore an archived Work Item */
+    post: operations['restore-work-item'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/work-items/{work_item_id}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Set a Work Item's status */
+    put: operations['change-work-item-status'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/workspaces': {
     parameters: {
       query?: never;
@@ -2806,6 +2998,18 @@ export interface components {
     };
     AWSStore: {
       region: string;
+    };
+    AcceptanceCriterionSnapshot: {
+      /** Format: date-time */
+      created_at: string;
+      description: string;
+      evidence: components['schemas']['Evidence'];
+      id: string;
+      met: boolean;
+      /** Format: int64 */
+      position: number;
+      /** Format: date-time */
+      updated_at: string;
     };
     Access: {
       auth_mount?: string;
@@ -3122,6 +3326,15 @@ export interface components {
       artifact_name: string;
       name: string;
     };
+    AssignWorkItemRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/AssignWorkItemRequestBody.json
+       */
+      readonly $schema?: string;
+      assignee_principal_id: string;
+    };
     AssignmentArtifact: {
       artifact_id: string;
       artifact_name: string;
@@ -3273,6 +3486,18 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
       work_item_id: string | null;
+    };
+    ChangeWorkItemStatusRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ChangeWorkItemStatusRequestBody.json
+       */
+      readonly $schema?: string;
+      /** @description Required only when blocked */
+      blocked_reason?: string;
+      /** @enum {string} */
+      status: 'open' | 'ready' | 'in_progress' | 'in_review' | 'blocked' | 'done' | 'cancelled';
     };
     ChannelRuleSnapshot: {
       artifact_id: string | null;
@@ -3800,6 +4025,26 @@ export interface components {
       /** @description What the token is for, such as github-actions */
       name: string;
     };
+    CreateWorkItemRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/CreateWorkItemRequestBody.json
+       */
+      readonly $schema?: string;
+      /** @description Criterion descriptions in order */
+      acceptance_criteria?: string[];
+      assignee_principal_id?: string;
+      description?: string;
+      /** @enum {string} */
+      kind?: 'task' | 'bug' | 'feature' | 'chore' | 'incident';
+      labels?: string[];
+      /** @description Defaults to the Project's owning Team */
+      owner_team_id?: string;
+      /** @enum {string} */
+      priority?: 'none' | 'low' | 'medium' | 'high' | 'urgent';
+      title: string;
+    };
     CreateWorkspaceRequestBody: {
       /**
        * Format: uri
@@ -4015,6 +4260,14 @@ export interface components {
        */
       type: string;
     };
+    Evidence: {
+      /** @enum {string} */
+      kind: 'check' | 'commit' | 'pull_request' | 'note';
+      /** Format: date-time */
+      met_at: string;
+      met_by_principal_id: string;
+      reference: string;
+    } | null;
     Federation: {
       /** @description The issuer federated stores trust, from the control plane's external URL; null when the installation has no federation signing keys, and no store can be federated */
       issuer: string | null;
@@ -4193,6 +4446,17 @@ export interface components {
       /** @description Send the browser here to finish signing in */
       redirect_to?: string;
     };
+    MarkWorkItemCriterionMetRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/MarkWorkItemCriterionMetRequestBody.json
+       */
+      readonly $schema?: string;
+      /** @enum {string} */
+      kind: 'check' | 'commit' | 'pull_request' | 'note';
+      reference: string;
+    };
     Me: {
       organization: components['schemas']['MeOrganization'];
       principal: components['schemas']['MePrincipal'];
@@ -4252,6 +4516,19 @@ export interface components {
       /**
        * Format: int64
        * @description The phase's new zero-based position
+       */
+      position: number;
+    };
+    MoveWorkItemCriterionRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/MoveWorkItemCriterionRequestBody.json
+       */
+      readonly $schema?: string;
+      /**
+       * Format: int64
+       * @description Zero-based position
        */
       position: number;
     };
@@ -5823,6 +6100,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseResultWorkItemSnapshot: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseResultWorkItemSnapshot.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['ResultWorkItemSnapshot'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseRuntimeAgentStatus: {
       /**
        * Format: uri
@@ -5972,6 +6263,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['VariableSnapshot'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseWorkItemSnapshot: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseWorkItemSnapshot.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['WorkItemSnapshot'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -6162,6 +6467,15 @@ export interface components {
       has_next: boolean;
       has_previous: boolean;
       items: components['schemas']['TeamSnapshot'][];
+      next_cursor: string | null;
+      previous_cursor: string | null;
+      /** Format: int64 */
+      total_count: number;
+    };
+    ResultWorkItemSnapshot: {
+      has_next: boolean;
+      has_previous: boolean;
+      items: components['schemas']['WorkItemSnapshot'][];
       next_cursor: string | null;
       previous_cursor: string | null;
       /** Format: int64 */
@@ -6859,6 +7173,23 @@ export interface components {
       /** @description New values path; empty clears it */
       values_path?: string;
     };
+    UpdateWorkItemRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/UpdateWorkItemRequestBody.json
+       */
+      readonly $schema?: string;
+      description?: string;
+      /** @enum {string} */
+      kind?: 'task' | 'bug' | 'feature' | 'chore' | 'incident';
+      /** @description Replace the labels. An empty list clears them. */
+      labels?: string[];
+      owner_team_id?: string;
+      /** @enum {string} */
+      priority?: 'none' | 'low' | 'medium' | 'high' | 'urgent';
+      title?: string;
+    };
     UpdateWorkspaceRequestBody: {
       /**
        * Format: uri
@@ -6968,6 +7299,46 @@ export interface components {
       address: string;
       mount: string;
       namespace?: string;
+    };
+    WorkItemCriterionBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/WorkItemCriterionBody.json
+       */
+      readonly $schema?: string;
+      description: string;
+    };
+    WorkItemSnapshot: {
+      acceptance_criteria: components['schemas']['AcceptanceCriterionSnapshot'][];
+      /** Format: date-time */
+      archived_at: string | null;
+      assignee_principal_id: string | null;
+      blocked_reason: string | null;
+      /** Format: date-time */
+      completed_at: string | null;
+      /** Format: date-time */
+      created_at: string;
+      description: string;
+      id: string;
+      /** @enum {string} */
+      kind: 'task' | 'bug' | 'feature' | 'chore' | 'incident';
+      labels: string[];
+      /** Format: int64 */
+      number: number;
+      organization_id: string;
+      owner_team_id: string;
+      /** @enum {string} */
+      priority: 'none' | 'low' | 'medium' | 'high' | 'urgent';
+      project_id: string;
+      /** Format: date-time */
+      started_at: string | null;
+      /** @enum {string} */
+      status: 'open' | 'ready' | 'in_progress' | 'in_review' | 'blocked' | 'done' | 'cancelled';
+      title: string;
+      /** Format: date-time */
+      updated_at: string;
+      workspace_id: string;
     };
     WorkspaceRunsOn: {
       environments: components['schemas']['EnvironmentSnapshot'][];
@@ -11133,6 +11504,114 @@ export interface operations {
       };
     };
   };
+  'list-work-items': {
+    parameters: {
+      query?: {
+        owner_team_id?: string;
+        assignee_principal_id?: string;
+        status?: 'open' | 'ready' | 'in_progress' | 'in_review' | 'blocked' | 'done' | 'cancelled';
+        include_archived?: boolean;
+        limit?: number;
+        sort_by?: 'created_at' | 'updated_at' | 'title';
+        sort_order?: 'asc' | 'desc';
+        next_cursor?: string;
+        previous_cursor?: string;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseResultWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'create-work-item': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateWorkItemRequestBody'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'get-work-item-by-number': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
   'get-registry': {
     parameters: {
       query?: never;
@@ -13356,6 +13835,442 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseVariableSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'get-work-item': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'update-work-item': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateWorkItemRequestBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'archive-work-item': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'assign-work-item': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AssignWorkItemRequestBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'unassign-work-item': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'add-work-item-criterion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkItemCriterionBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'update-work-item-criterion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_item_id: string;
+        criterion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkItemCriterionBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'remove-work-item-criterion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_item_id: string;
+        criterion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'mark-work-item-criterion-met': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_item_id: string;
+        criterion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MarkWorkItemCriterionMetRequestBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'mark-work-item-criterion-unmet': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_item_id: string;
+        criterion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'move-work-item-criterion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_item_id: string;
+        criterion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MoveWorkItemCriterionRequestBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'restore-work-item': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'change-work-item-status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangeWorkItemStatusRequestBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
         };
       };
       /** @description Error */

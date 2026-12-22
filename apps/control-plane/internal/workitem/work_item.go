@@ -135,11 +135,11 @@ func NewWorkItem(p NewWorkItemProps, workItemID *string) (*WorkItem, error) {
 		if p.Status.working() {
 			p.StartedAt = &now
 		}
-		if p.Status.terminal() {
+		if p.Status.Terminal() {
 			p.CompletedAt = &now
 		}
 	}
-	if (p.Status.working() && p.StartedAt == nil) || p.Status.terminal() != (p.CompletedAt != nil) {
+	if (p.Status.working() && p.StartedAt == nil) || p.Status.Terminal() != (p.CompletedAt != nil) {
 		return nil, fmt.Errorf("%w: timestamps do not match status %q", ErrInvalid, p.Status)
 	}
 	w := &WorkItem{
@@ -295,7 +295,7 @@ func (w *WorkItem) ChangeStatus(status Status, reason string) error {
 		w.startedAt = &now
 	}
 	w.completedAt = nil
-	if status.terminal() {
+	if status.Terminal() {
 		w.completedAt = &now
 	}
 	w.updatedAt = now

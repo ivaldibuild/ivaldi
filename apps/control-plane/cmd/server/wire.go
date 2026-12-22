@@ -48,6 +48,8 @@ import (
 	versioncontrolpg "github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol/webhookroutes"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol/webhooks"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
+	workitempg "github.com/ivaldibuild/ivaldi-control-plane/internal/workitem/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/database"
@@ -83,6 +85,7 @@ type app struct {
 	approvals        policy.Approvals
 	approvalSubjects *policy.Subjects
 	teams            team.Directory
+	workItems        *workitem.Lookup
 	// settingDefs, settingLocks, and settingResolver are shared by the
 	// capabilities that define, lock, and read settings.
 	settingDefs     *workspace.Definitions
@@ -292,7 +295,12 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	if err := a.wireApprovalRules(); err != nil {
 		return nil, nil, err
 	}
+	workItems := workitempg.NewWorkItemRepository(a.db)
+	a.workItems = workitem.NewLookup(workItems)
 	if err := a.wireTeams(); err != nil {
+		return nil, nil, err
+	}
+	if err := a.wireWorkItems(workItems); err != nil {
 		return nil, nil, err
 	}
 	if err := a.wireVersionControl(cfg); err != nil {

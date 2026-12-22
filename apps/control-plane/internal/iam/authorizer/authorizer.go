@@ -186,10 +186,8 @@ func (a *authorizer) grantRefusal(ctx context.Context, req authorization.Request
 	case !access.ResourceFound:
 		return "the resource does not exist in the organization", nil
 	}
-	for _, roleID := range access.RoleIDs {
-		if key, ok := iam.BuiltInRoleKey(roleID); ok && iam.BuiltInRoleAllows(key, req.Permission) {
-			return "", nil
-		}
+	if access.RolesAllow(req.Permission) {
+		return "", nil
 	}
 	return fmt.Sprintf("no role granted to %s on the resource or above it includes %s", holderName, req.Permission), nil
 }

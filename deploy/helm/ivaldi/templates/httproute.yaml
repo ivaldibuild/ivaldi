@@ -26,6 +26,8 @@ spec:
         - path:
             type: PathPrefix
             value: {{ .Values.gateway.ingressPath }}
+      timeouts:
+        request: 30s
       backendRefs:
         - name: {{ include "ivaldi.gatewayFullname" . }}
           port: {{ .Values.gateway.service.port }}
@@ -34,6 +36,8 @@ spec:
         - path:
             type: PathPrefix
             value: /
+      timeouts:
+        request: 30s
       backendRefs:
         - name: {{ include "ivaldi.fullname" . }}
           port: {{ .Values.controlPlane.service.port }}

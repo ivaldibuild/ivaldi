@@ -44,6 +44,8 @@ import (
 	outboxpg "github.com/ivaldibuild/ivaldi-control-plane/internal/outbox/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/provenance"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
+	runnerinbox "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/inbox"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner/pools"
 	runnerpg "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/team"
@@ -68,12 +70,13 @@ import (
 // concrete implementations are chosen; everything else depends on
 // interfaces.
 type app struct {
-	db     *gorm.DB
-	tx     transaction.Transactor
-	outbox outbox.Store
-	redis  *redis.Client
-	relay  *outbox.Relay
-	events events.Consumer
+	db       *gorm.DB
+	tx       transaction.Transactor
+	outbox   outbox.Store
+	messages runner.MessageWriter
+	redis    *redis.Client
+	relay    *outbox.Relay
+	events   events.Consumer
 	// notificationEvents reads the outbox stream for notifications.
 	notificationEvents events.Consumer
 	iam                iamRepositories
@@ -596,9 +599,13 @@ func (a *app) wireEnrollment(runners config.Runners, externalURL string, logger 
 		return err
 	}
 	a.services.workerPools = poolService
+	workloads := iampg.NewWorkloadRepository(a.db)
+	store := runnerpg.NewInboxStore(a.db)
+	a.messages = store
+	a.services.runnerInbox = runnerinbox.NewService(store, workloads, runners.HeartbeatInterval)
 	svc, err := enrollment.NewService(
 		enrollment.WithWorkerPools(repo),
-		enrollment.WithWorkloadRepo(iampg.NewWorkloadRepository(a.db)),
+		enrollment.WithWorkloadRepo(workloads),
 		enrollment.WithEnrollmentTokenRepo(iampg.NewWorkloadEnrollmentTokenRepository(a.db)),
 		enrollment.WithCredentialRepo(iampg.NewWorkloadCredentialRepository(a.db)),
 		enrollment.WithPrincipalRepo(iampg.NewPrincipalRepository(a.db)),

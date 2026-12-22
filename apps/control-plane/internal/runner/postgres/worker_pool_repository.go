@@ -45,6 +45,10 @@ func (r *repository) GetWorkerPool(ctx context.Context, org, poolID string) (*ru
 	return get(database.Conn(ctx, r.db), org, poolID)
 }
 
+func (r *repository) GetWorkerPoolForShare(ctx context.Context, org, poolID string) (*runner.WorkerPool, error) {
+	return get(database.Conn(ctx, r.db).Clauses(clause.Locking{Strength: clause.LockingStrengthShare}), org, poolID)
+}
+
 func (r *repository) GetWorkerPoolForUpdate(ctx context.Context, org, poolID string) (*runner.WorkerPool, error) {
 	return get(database.Conn(ctx, r.db).Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}), org, poolID)
 }

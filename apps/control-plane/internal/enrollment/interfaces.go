@@ -141,7 +141,7 @@ type Clusters interface {
 }
 
 type WorkerPools interface {
-	GetWorkerPoolForUpdate(ctx context.Context, organizationID, poolID string) (*runner.WorkerPool, error)
+	GetWorkerPoolForShare(ctx context.Context, organizationID, poolID string) (*runner.WorkerPool, error)
 }
 
 // Service manages workload enrolment and credential renewal.

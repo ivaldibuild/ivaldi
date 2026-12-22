@@ -90,7 +90,8 @@ type WorkloadEnrollmentTokenRepository interface {
 // WorkloadCredentialRepository stores how enrolled workloads authenticate.
 type WorkloadCredentialRepository interface {
 	Write(ctx context.Context, c *WorkloadCredential) error
-	Get(ctx context.Context, organizationID, credentialID string) (*WorkloadCredential, error)
+	// GetForUpdate locks the credential until the renewal transaction ends.
+	GetForUpdate(ctx context.Context, organizationID, credentialID string) (*WorkloadCredential, error)
 	// GetBySecretHash finds a bearer credential by the hash of its token, in
 	// any Organization: authenticating a request is how the Organization is
 	// learned.

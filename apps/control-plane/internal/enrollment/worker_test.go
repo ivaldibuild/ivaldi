@@ -135,8 +135,7 @@ func TestWorkerPoolOverHTTP(t *testing.T) {
 	verifier := must(workloadauth.NewVerifier(credentials, workloads, nil, testVerifier{&world{store: store}}))
 	server := must(api.New(&config.Config{Port: ptr(0), ExternalURL: "https://example.com"}, "test", logging.NewMockLogger(),
 		api.WithRoutes(pools.NewController(service), NewController(enrolments)), api.WithVerifier(verifier)))
-	call := func(method, path, token, body string, status int) map[string]any {
-		t.Helper()
+	request := func(method, path, token, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, api.BasePath+path, strings.NewReader(body))
 		if body != "" {
 			req.Header.Set("Content-Type", "application/json")
@@ -146,6 +145,11 @@ func TestWorkerPoolOverHTTP(t *testing.T) {
 		}
 		rec := httptest.NewRecorder()
 		server.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	call := func(method, path, token, body string, status int) map[string]any {
+		t.Helper()
+		rec := request(method, path, token, body)
 		require.Equal(t, status, rec.Code, "%s %s: %s", method, path, rec.Body)
 		if status >= 400 {
 			return nil
@@ -182,8 +186,26 @@ func TestWorkerPoolOverHTTP(t *testing.T) {
 	}
 	first, second := enrol(), enrol()
 	const renew = "/worker/credentials/renew"
-	rotated := call("POST", renew, first, "", 200)["workload_token"].(string)
-	call("POST", renew, first, "", 409)
+	// Simultaneous retries must produce only one successor.
+	responses := make(chan *httptest.ResponseRecorder, 2)
+	start := make(chan struct{})
+	for range 2 {
+		go func() {
+			<-start
+			responses <- request("POST", renew, first, "")
+		}()
+	}
+	close(start)
+	winner, retry := <-responses, <-responses
+	if winner.Code == 409 {
+		winner, retry = retry, winner
+	}
+	require.Equal(t, 200, winner.Code)
+	require.Equal(t, 409, retry.Code)
+	var result api.Response[Renewed]
+	require.NoError(t, json.Unmarshal(winner.Body.Bytes(), &result))
+	require.NotNil(t, result.Data.WorkloadToken)
+	rotated := *result.Data.WorkloadToken
 	call("POST", path+"/archive", "ada", "", 200)
 	call("POST", path+"/enrolments", "ada", "", 409)
 	assert.Empty(t, call("GET", "/worker-pools", "ada", "", 200)["items"])

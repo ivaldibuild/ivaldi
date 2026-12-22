@@ -264,8 +264,9 @@ func (r *workloadCredentialRepository) Write(ctx context.Context, c *iam.Workloa
 	}).Create(e).Error)
 }
 
-func (r *workloadCredentialRepository) Get(ctx context.Context, organizationID, credentialID string) (*iam.WorkloadCredential, error) {
-	return r.get(r.conn(ctx).Where("organization_id = ? AND id = ?", organizationID, credentialID))
+func (r *workloadCredentialRepository) GetForUpdate(ctx context.Context, organizationID, credentialID string) (*iam.WorkloadCredential, error) {
+	return r.get(r.conn(ctx).Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
+		Where("organization_id = ? AND id = ?", organizationID, credentialID))
 }
 
 func (r *workloadCredentialRepository) GetBySecretHash(ctx context.Context, hash []byte) (*iam.WorkloadCredential, error) {

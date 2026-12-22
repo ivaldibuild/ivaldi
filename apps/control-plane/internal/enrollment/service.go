@@ -172,10 +172,10 @@ func (s *service) CreateWorker(ctx context.Context, actor identity.Actor, organi
 	return &IssuedWorkerEnrolment{WorkerPoolID: poolID, Method: MethodBearer, Token: issued.secret, ExpiresAt: issued.expires}, nil
 }
 
-// The owner is locked through issue, redemption or worker renewal so an
-// archive cannot intervene between the active check and the credential write.
+// A shared lock keeps the pool active through the transaction while
+// allowing different workers in the pool to enrol or renew together.
 func (s *service) activePool(ctx context.Context, org, poolID string) (*runner.WorkerPool, error) {
-	pool, err := s.pools.GetWorkerPoolForUpdate(ctx, org, poolID)
+	pool, err := s.pools.GetWorkerPoolForShare(ctx, org, poolID)
 	if err != nil {
 		return nil, err
 	}
@@ -534,7 +534,9 @@ func (s *service) renew(ctx context.Context, caller identity.Caller, component i
 				return err
 			}
 		}
-		credential, err := s.credentials.Get(ctx, caller.OrganizationID, caller.CredentialID)
+		// Serialize rotation on this credential. A second renewal must see
+		// the first successor in ReplacedBy, even during the grace period.
+		credential, err := s.credentials.GetForUpdate(ctx, caller.OrganizationID, caller.CredentialID)
 		if err != nil {
 			return err
 		}

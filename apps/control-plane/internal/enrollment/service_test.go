@@ -97,7 +97,7 @@ func (f fakeWorkloads) ListWorkerIDs(_ context.Context, org, poolID string) ([]s
 	return ids, nil
 }
 
-func (s *store) GetWorkerPoolForUpdate(_ context.Context, org, poolID string) (*runner.WorkerPool, error) {
+func (s *store) GetWorkerPoolForShare(_ context.Context, org, poolID string) (*runner.WorkerPool, error) {
 	p, ok := s.pools[poolID]
 	if !ok || p.OrganizationID() != org {
 		return nil, runner.ErrNotFound
@@ -126,7 +126,7 @@ func (f fakeCredentials) Write(_ context.Context, c *iam.WorkloadCredential) err
 	f.credentials[c.ID()] = c
 	return nil
 }
-func (f fakeCredentials) Get(_ context.Context, organizationID, credentialID string) (*iam.WorkloadCredential, error) {
+func (f fakeCredentials) GetForUpdate(_ context.Context, organizationID, credentialID string) (*iam.WorkloadCredential, error) {
 	c, ok := f.credentials[credentialID]
 	if !ok || c.OrganizationID() != organizationID {
 		return nil, iam.ErrNotFound

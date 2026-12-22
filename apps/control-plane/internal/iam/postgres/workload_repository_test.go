@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 	"github.com/ivaldibuild/ivaldi/pkg/clock"
+	"github.com/ivaldibuild/ivaldi/pkg/database"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 )
 
@@ -95,9 +97,15 @@ func TestWorkloadCredentialRepository(t *testing.T) {
 	}, nil))
 	require.NoError(t, credentials.Write(f.ctx, cred))
 
-	got, err := credentials.Get(f.ctx, org.ID(), cred.ID())
-	require.NoError(t, err)
-	assert.Equal(t, cred.Snapshot(), got.Snapshot())
+	require.NoError(t, database.NewTransactor(f.db).WithinTx(f.ctx, func(ctx context.Context) error {
+		got, err := credentials.GetForUpdate(ctx, org.ID(), cred.ID())
+		require.NoError(t, err)
+		assert.Equal(t, cred.Snapshot(), got.Snapshot())
+		// A concurrent renewal on another connection must wait for this one.
+		err = f.db.Exec("SELECT 1 FROM iam.workload_credentials WHERE id = ? FOR UPDATE NOWAIT", cred.ID()).Error
+		require.ErrorContains(t, err, "55P03")
+		return nil
+	}))
 	byHash, err := credentials.GetBySecretHash(f.ctx, secret.Hash)
 	require.NoError(t, err)
 	assert.Equal(t, cred.ID(), byHash.ID())
@@ -116,7 +124,7 @@ func TestWorkloadCredentialRepository(t *testing.T) {
 	require.NoError(t, credentials.Write(f.ctx, next))
 	require.NoError(t, cred.Supersede(next.ID(), t0.Add(5*time.Minute)))
 	require.NoError(t, credentials.Write(f.ctx, cred))
-	got, err = credentials.Get(f.ctx, org.ID(), cred.ID())
+	got, err := credentials.GetForUpdate(f.ctx, org.ID(), cred.ID())
 	require.NoError(t, err)
 	assert.Equal(t, next.ID(), *got.ReplacedBy())
 	assert.Equal(t, t0.Add(5*time.Minute), *got.NotAfter())

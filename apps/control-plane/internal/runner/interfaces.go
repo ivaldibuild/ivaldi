@@ -28,6 +28,7 @@ type ListWorkerPoolsQuery struct {
 type WorkerPoolRepository interface {
 	CreateWorkerPool(ctx context.Context, p *WorkerPool) error
 	GetWorkerPool(ctx context.Context, organizationID, poolID string) (*WorkerPool, error)
+	GetWorkerPoolForShare(ctx context.Context, organizationID, poolID string) (*WorkerPool, error)
 	GetWorkerPoolForUpdate(ctx context.Context, organizationID, poolID string) (*WorkerPool, error)
 	ListWorkerPools(ctx context.Context, query ListWorkerPoolsQuery) (*pagination.Result[*WorkerPool], error)
 	UpdateWorkerPool(ctx context.Context, p *WorkerPool) error

@@ -30,6 +30,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/notifications/inbox"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/agents"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/sessions"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/approvalrules"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/approvals"
@@ -71,6 +72,7 @@ type services struct {
 	grants          iam.GrantService
 	serviceAccounts iam.ServiceAccountService
 	teams           team.TeamService
+	sessions        *sessions.Service
 	agents          orchestration.AgentService
 	settingLocks    policy.SettingLockService
 	approvalRules   policy.ApprovalRuleService
@@ -116,6 +118,7 @@ func (s services) routes(describe bool) []api.Routes {
 		serviceaccounts.NewController(s.serviceAccounts),
 		teams.NewTeamController(s.teams),
 		agents.NewController(s.agents),
+		sessions.NewController(s.sessions),
 		locks.NewSettingLockController(s.settingLocks),
 		approvalrules.NewApprovalRuleController(s.approvalRules),
 		// Each capability whose subjects wait for approval lists its

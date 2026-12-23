@@ -1,0 +1,67 @@
+package orchestration
+
+import (
+	"math"
+	"slices"
+	"strings"
+)
+
+// RunConfig is copied into the Session. ModelCredential names a worker-side
+// credential. It never holds the credential itself.
+type RunConfig struct {
+	Harness         string   `json:"harness" enum:"opencode"`
+	Model           string   `json:"model"`
+	ModelCredential string   `json:"model_credential"`
+	Tools           []string `json:"tools" gorm:"serializer:json"`
+	MaxTurns        int32    `json:"max_turns"`
+	MaxCost         float64  `json:"max_cost"`
+}
+
+// RunOptions distinguishes an omitted limit or tool list from an explicit
+// zero or empty list on PATCH.
+type RunOptions struct {
+	Harness         *string   `json:"harness,omitempty" enum:"opencode"`
+	Model           *string   `json:"model,omitempty" maxLength:"255"`
+	ModelCredential *string   `json:"model_credential,omitempty" maxLength:"255" doc:"Credential name on the worker"`
+	Tools           *[]string `json:"tools,omitempty" maxItems:"128"`
+	MaxTurns        *int32    `json:"max_turns,omitempty" minimum:"0" doc:"Turn limit, zero for no limit"`
+	MaxCost         *float64  `json:"max_cost,omitempty" minimum:"0" doc:"Cost limit in USD, zero for no limit"`
+}
+
+func (r RunConfig) With(p RunOptions) RunConfig {
+	if p.Harness != nil {
+		r.Harness = *p.Harness
+	}
+	if p.Model != nil {
+		r.Model = *p.Model
+	}
+	if p.ModelCredential != nil {
+		r.ModelCredential = *p.ModelCredential
+	}
+	if p.Tools != nil {
+		r.Tools = slices.Clone(*p.Tools)
+	}
+	if p.MaxTurns != nil {
+		r.MaxTurns = *p.MaxTurns
+	}
+	if p.MaxCost != nil {
+		r.MaxCost = *p.MaxCost
+	}
+	return r
+}
+
+func (r RunConfig) validate() error {
+	if r.Harness != "opencode" || len(r.Model) > 255 || len(r.ModelCredential) > 255 ||
+		r.MaxTurns < 0 || r.MaxCost < 0 || math.IsNaN(r.MaxCost) || math.IsInf(r.MaxCost, 0) {
+		return NewErrInvalidInput("invalid harness, model, credential name or run limit")
+	}
+	if len(r.Tools) > 128 {
+		return NewErrInvalidInput("too many tools")
+	}
+	for i, t := range r.Tools {
+		if strings.TrimSpace(t) == "" || len(t) > 255 || slices.Contains(r.Tools[:i], t) {
+			return NewErrInvalidInput("tools need distinct, nonempty names")
+		}
+	}
+	return nil
+}

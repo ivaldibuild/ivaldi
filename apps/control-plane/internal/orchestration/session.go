@@ -1,0 +1,164 @@
+package orchestration
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ivaldibuild/ivaldi/pkg/clock"
+	"github.com/ivaldibuild/ivaldi/pkg/id"
+	"github.com/ivaldibuild/ivaldi/pkg/slug"
+)
+
+const (
+	PermissionSessionCreate = "session.create"
+	PermissionSessionRead   = "session.read"
+	PermissionSessionManage = "session.manage"
+	WorkAvailable           = "work_available"
+)
+
+var ErrNoWorker = errors.New("no available worker in this pool supports work_available v1")
+
+func init() {
+	id.MustRegister(Session{}.Prefix(), "orchestration.Session")
+	id.MustRegister(SandboxProfile{}.Prefix(), "orchestration.SandboxProfile")
+}
+
+type SessionStatus string
+
+const (
+	Queued       SessionStatus = "queued"
+	Provisioning SessionStatus = "provisioning"
+	Running      SessionStatus = "running"
+	Waiting      SessionStatus = "waiting"
+	Succeeded    SessionStatus = "succeeded"
+	Failed       SessionStatus = "failed"
+	Cancelled    SessionStatus = "cancelled"
+)
+
+func (s SessionStatus) Terminal() bool { return s == Succeeded || s == Failed || s == Cancelled }
+
+type StartSessionInput struct {
+	AgentID      string   `json:"agent_id" minLength:"1"`
+	Instructions string   `json:"instructions,omitempty" maxLength:"16384"`
+	Sources      []string `json:"sources,omitempty" maxItems:"100"`
+	BaseRef      string   `json:"base_ref,omitempty" maxLength:"255"`
+	Mode         string   `json:"mode,omitempty" enum:"direct,plan_first"`
+}
+
+type Session struct {
+	ID                   string   `json:"id"`
+	OrganizationID       string   `json:"organization_id"`
+	WorkspaceID          string   `json:"workspace_id"`
+	ProjectID            string   `json:"project_id"`
+	WorkItemID           string   `json:"work_item_id"`
+	AgentID              string   `json:"agent_id"`
+	PrincipalID          string   `json:"principal_id"`
+	DelegatorPrincipalID string   `json:"delegator_principal_id"`
+	Trigger              string   `json:"trigger"`
+	Sources              []string `json:"sources" gorm:"serializer:json"`
+	BaseRef              string   `json:"base_ref"`
+	Branch               string   `json:"branch"`
+	Instructions         string   `json:"instructions"`
+	Mode                 string   `json:"mode"`
+	WorkerPoolID         string   `json:"worker_pool_id"`
+	SandboxProfileID     string   `json:"sandbox_profile_id"`
+	// Frozen when queued. The worker gets these through its claim.
+	AgentConfig    AgentConfigSnapshot `json:"-" gorm:"serializer:json"`
+	SandboxProfile SandboxProfile      `json:"-" gorm:"serializer:json"`
+	Harness        string              `json:"harness" gorm:"-"`
+	Model          string              `json:"model" gorm:"-"`
+	Status         SessionStatus       `json:"status" enum:"queued,provisioning,running,waiting,succeeded,failed,cancelled"`
+	StatusReason   string              `json:"status_reason,omitempty"`
+	CreatedAt      time.Time           `json:"created_at" gorm:"autoCreateTime:false"`
+	StartedAt      *time.Time          `json:"started_at,omitempty"`
+	EndedAt        *time.Time          `json:"ended_at,omitempty"`
+}
+
+func (Session) Prefix() string { return "ses" }
+
+type SessionSpec struct {
+	OrganizationID, WorkspaceID, ProjectID, WorkItemID, Title string
+	DelegatorPrincipalID, WorkerPoolID                        string
+	Config                                                    AgentConfigSnapshot
+	Profile                                                   SandboxProfile
+}
+
+func NewSession(spec SessionSpec, in StartSessionInput) (*Session, error) {
+	mode := cmp.Or(in.Mode, "direct")
+	if mode != "direct" && mode != "plan_first" {
+		return nil, NewErrInvalidInput("invalid Session mode")
+	}
+	if len(in.Instructions) > 16384 || len(in.BaseRef) > 255 || strings.HasPrefix(in.BaseRef, "-") || strings.ContainsAny(in.BaseRef, " \n\r\t") {
+		return nil, NewErrInvalidInput("invalid instructions or base ref")
+	}
+	if len(in.Sources) > 100 {
+		return nil, NewErrInvalidInput("too many Sources")
+	}
+	for i, source := range in.Sources {
+		if source == "" || slices.Contains(in.Sources[:i], source) {
+			return nil, NewErrInvalidInput("Sources must be distinct")
+		}
+	}
+	if spec.OrganizationID == "" || spec.WorkspaceID == "" || spec.ProjectID == "" || spec.WorkItemID == "" ||
+		spec.WorkerPoolID == "" || spec.DelegatorPrincipalID == "" || spec.Config.AgentID != in.AgentID ||
+		spec.Config.OrganizationID != spec.OrganizationID || in.AgentID == "" || spec.Profile.ID == "" ||
+		spec.Profile.ProjectID != spec.ProjectID || spec.Profile.OrganizationID != spec.OrganizationID || spec.Profile.ArchivedAt != nil {
+		return nil, NewErrInvalidInput("a Session needs a Work Item, Agent, delegator, pool and active Project profile")
+	}
+	sid := id.New("ses")
+	return &Session{
+		ID: sid, OrganizationID: spec.OrganizationID, WorkspaceID: spec.WorkspaceID, ProjectID: spec.ProjectID, WorkItemID: spec.WorkItemID,
+		AgentID: in.AgentID, DelegatorPrincipalID: spec.DelegatorPrincipalID, Trigger: "person",
+		Sources: append([]string{}, in.Sources...), BaseRef: cmp.Or(in.BaseRef, "HEAD"), Branch: "ivaldi/" + sid + "/" + cmp.Or(slug.Create(spec.Title), "work"),
+		Instructions: in.Instructions, Mode: mode, WorkerPoolID: spec.WorkerPoolID, SandboxProfileID: spec.Profile.ID,
+		SandboxProfile: spec.Profile, AgentConfig: spec.Config, Harness: spec.Config.Harness, Model: spec.Config.Model,
+		Status: Queued, CreatedAt: clock.Now(),
+	}, nil
+}
+
+func (s *Session) Transition(next SessionStatus, reason string) error {
+	allowed := next == Cancelled && !s.Status.Terminal() ||
+		s.Status == Queued && next == Provisioning ||
+		s.Status == Provisioning && (next == Running || next == Failed) ||
+		s.Status == Running && (next == Waiting || next == Failed || next == Succeeded) ||
+		s.Status == Waiting && (next == Running || next == Failed)
+	if !allowed {
+		return ErrConflict
+	}
+	if next == Failed && strings.TrimSpace(reason) == "" {
+		return NewErrInvalidInput("a failed Session requires a reason")
+	}
+	now := clock.Now()
+	if next == Provisioning {
+		s.StartedAt = &now
+	}
+	if next.Terminal() {
+		s.EndedAt = &now
+	}
+	s.Status = next
+	s.StatusReason = reason
+	return nil
+}
+
+type SessionEvent struct {
+	OrganizationID string          `json:"-"`
+	SessionID      string          `json:"session_id"`
+	Sequence       int64           `json:"sequence"`
+	Kind           string          `json:"kind"`
+	OccurredAt     time.Time       `json:"occurred_at"`
+	Body           json.RawMessage `json:"body" gorm:"type:jsonb"`
+}
+
+// SessionStatusChanged also goes to the outbox. Conversation bodies never do.
+type SessionStatusChanged struct {
+	SessionID  string        `json:"session_id"`
+	WorkItemID string        `json:"work_item_id"`
+	Status     SessionStatus `json:"status"`
+	Reason     string        `json:"reason,omitempty"`
+}
+
+func (SessionStatusChanged) EventName() string { return "orchestration.v1.session.status_changed" }

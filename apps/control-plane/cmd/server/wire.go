@@ -74,7 +74,7 @@ type app struct {
 	db       *gorm.DB
 	tx       transaction.Transactor
 	outbox   outbox.Store
-	messages runner.MessageWriter
+	messages runner.InboxStore
 	redis    *redis.Client
 	relay    *outbox.Relay
 	events   events.Consumer
@@ -375,6 +375,9 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 		return nil, nil, err
 	}
 	if err := a.wireEnrollment(cfg.Runners, cfg.ExternalURL, logger, revoker); err != nil {
+		return nil, nil, err
+	}
+	if err := a.wireSessions(workItems, cfg.Runners.HeartbeatInterval); err != nil {
 		return nil, nil, err
 	}
 

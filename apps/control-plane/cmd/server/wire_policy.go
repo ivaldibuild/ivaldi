@@ -5,6 +5,7 @@ import (
 	deliverypg "github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/postgres"
 	iampg "github.com/ivaldibuild/ivaldi-control-plane/internal/iam/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
+	orchestrationpg "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/approvalrules"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/approvals"
@@ -27,6 +28,9 @@ func (a *app) wireSettings() error {
 	}
 
 	if err := orchestration.RegisterSettings(a.settingDefs, runnerpg.NewWorkerPoolRepository(a.db)); err != nil {
+		return err
+	}
+	if err := orchestration.RegisterProfileSetting(a.settingDefs, orchestrationpg.NewSessionStore(a.db)); err != nil {
 		return err
 	}
 	lockRepo := policypg.NewSettingLockRepository(a.db)

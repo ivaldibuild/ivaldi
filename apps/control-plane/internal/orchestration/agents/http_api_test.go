@@ -57,11 +57,17 @@ func TestOverHTTP(t *testing.T) {
 	}
 
 	code, out := call(http.MethodPost, "/agents", "ada",
-		`{"display_name":"Release helper","team_id":"`+teamID+`","system_prompt":"Ship carefully."}`)
+		`{"display_name":"Release helper","team_id":"`+teamID+`","system_prompt":"Ship carefully.","model":"m1","model_credential":"model-key","tools":["read"],"max_turns":4,"max_cost":1.5}`)
 	require.Equal(t, http.StatusCreated, code, out)
 	created := out["data"].(map[string]any)
 	id := created["id"].(string)
 	assert.Equal(t, "Ship carefully.", created["system_prompt"])
+	assert.Equal(t, "opencode", created["harness"])
+	assert.Equal(t, "m1", created["model"])
+	assert.Equal(t, "model-key", created["model_credential"])
+	assert.Equal(t, []any{"read"}, created["tools"])
+	assert.Equal(t, 4.0, created["max_turns"])
+	assert.Equal(t, 1.5, created["max_cost"])
 
 	code, out = call(http.MethodGet, "/agents", "ada", "")
 	require.Equal(t, http.StatusOK, code, out)
@@ -76,6 +82,17 @@ func TestOverHTTP(t *testing.T) {
 	code, out = call(http.MethodPatch, "/agents/"+id, "ada", `{"system_prompt":"Prefer the graph."}`)
 	require.Equal(t, http.StatusOK, code, out)
 	assert.Equal(t, "Prefer the graph.", out["data"].(map[string]any)["system_prompt"])
+
+	code, out = call(http.MethodPatch, "/agents/"+id, "ada", `{"tools":[],"max_turns":0,"model":"m2"}`)
+	require.Equal(t, http.StatusOK, code, out)
+	changed := out["data"].(map[string]any)
+	assert.Equal(t, "m2", changed["model"])
+	assert.Equal(t, []any{}, changed["tools"])
+	assert.Equal(t, 0.0, changed["max_turns"])
+	assert.Equal(t, 1.5, changed["max_cost"])
+	assert.Equal(t, "Prefer the graph.", changed["system_prompt"])
+	code, _ = call(http.MethodPatch, "/agents/"+id, "ada", `{"harness":"invalid"}`)
+	assert.Equal(t, http.StatusUnprocessableEntity, code)
 
 	code, out = call(http.MethodPost, "/agents/"+id+"/suspend", "ada", "")
 	require.Equal(t, http.StatusOK, code, out)

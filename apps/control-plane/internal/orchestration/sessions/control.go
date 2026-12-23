@@ -1,0 +1,100 @@
+package sessions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/audit"
+	o "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
+	"github.com/ivaldibuild/ivaldi/pkg/authorization"
+	"github.com/ivaldibuild/ivaldi/pkg/clock"
+	"github.com/ivaldibuild/ivaldi/pkg/events"
+	"github.com/ivaldibuild/ivaldi/pkg/identity"
+)
+
+func (s *Service) recordStatus(ctx context.Context, who identity.Caller, run *o.Session, before *o.Session) error {
+	status := o.SessionStatusChanged{SessionID: run.ID, WorkItemID: run.WorkItemID, Status: run.Status, Reason: run.StatusReason}
+	body, err := json.Marshal(status)
+	if err != nil {
+		return err
+	}
+	if err := s.d.Store.AppendEvent(ctx, run, "status_changed", body, clock.Now()); err != nil {
+		return err
+	}
+	envelopes, err := events.Wrap(ctx, events.Source{OrganizationID: run.OrganizationID, AggregateType: "orchestration.Session", AggregateID: run.ID}, status)
+	if err != nil {
+		return err
+	}
+	if err := s.d.Writer.Outbox.Record(ctx, envelopes...); err != nil {
+		return err
+	}
+	e := audit.Event{Type: "session.created", Actor: who.Actor, OrganizationID: run.OrganizationID, ResourceID: run.ID, After: run}
+	if before != nil {
+		e.Type = "session.cancelled"
+		e.Before = before
+	}
+	return s.d.Writer.AuditRecord(ctx, e)
+}
+
+func (s *Service) control(ctx context.Context, who identity.Caller, id, action string, apply func(context.Context, *o.Session) error) (*o.Session, error) {
+	var run *o.Session
+	err := s.d.Writer.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		run, err = s.d.Store.Session(ctx, who.OrganizationID, id, true)
+		if err != nil {
+			return err
+		}
+		authorized, err := s.allow(ctx, who, run.ProjectID, o.PermissionSessionManage, action)
+		if errors.Is(err, authorization.ErrDenied) && who.Actor.PrincipalID == run.DelegatorPrincipalID {
+			authorized, err = s.allow(ctx, who, run.ProjectID, o.PermissionSessionCreate, action)
+		}
+		if err != nil {
+			return err
+		}
+		return apply(authorized, run)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return run, nil
+}
+
+func (s *Service) Cancel(ctx context.Context, who identity.Caller, id string) (*o.Session, error) {
+	return s.control(ctx, who, id, "session.cancel", func(ctx context.Context, run *o.Session) error {
+		if run.Status == o.Cancelled {
+			return nil
+		}
+		before := *run
+		if err := run.Transition(o.Cancelled, ""); err != nil {
+			return err
+		}
+		if err := s.d.Store.UpdateStatus(ctx, run); err != nil {
+			return err
+		}
+		if err := s.d.Identities.Revoke(ctx, who.Actor, run.OrganizationID, run.PrincipalID); err != nil {
+			return err
+		}
+		return s.recordStatus(ctx, who, run, &before)
+	})
+}
+
+func (s *Service) Steer(ctx context.Context, who identity.Caller, id, message string) (*o.Session, error) {
+	if strings.TrimSpace(message) == "" {
+		return nil, o.NewErrInvalidInput("a message is required")
+	}
+	return s.control(ctx, who, id, "session.steer", func(ctx context.Context, run *o.Session) error {
+		if run.Status.Terminal() {
+			return o.ErrConflict
+		}
+		body, err := json.Marshal(map[string]string{"message": message, "principal_id": who.Actor.PrincipalID})
+		if err != nil {
+			return err
+		}
+		if err := s.d.Store.AppendEvent(ctx, run, "steer", body, clock.Now()); err != nil {
+			return err
+		}
+		return s.d.Writer.AuditRecord(ctx, audit.Event{Type: "session.steered", Actor: who.Actor, OrganizationID: run.OrganizationID, ResourceID: run.ID})
+	})
+}

@@ -11,6 +11,32 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/id"
 )
 
+const SettingDefaultSandboxProfile = "orchestration.default_sandbox_profile"
+
+type SettingProfiles interface {
+	Profile(ctx context.Context, org, id string, lock bool) (*SandboxProfile, error)
+}
+
+func RegisterProfileSetting(defs *workspace.Definitions, profiles SettingProfiles) error {
+	return defs.Register(workspace.Definition{
+		Key: SettingDefaultSandboxProfile, Description: "Default Sandbox Profile for new Sessions", Levels: []workspace.Level{workspace.LevelProject}, Permission: PermissionSandboxProfileManage,
+		Validate: func(ctx context.Context, scope workspace.Scope, value json.RawMessage) error {
+			var profileID string
+			if json.Unmarshal(value, &profileID) != nil || !id.Valid(SandboxProfile{}.Prefix(), profileID) {
+				return fmt.Errorf("%w: expected a Sandbox Profile ID", workspace.ErrInvalid)
+			}
+			p, err := profiles.Profile(ctx, scope.OrganizationID, profileID, false)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return err
+			}
+			if p == nil || p.ProjectID != scope.ProjectID || p.ArchivedAt != nil {
+				return fmt.Errorf("%w: expected an active Sandbox Profile in this Project", workspace.ErrInvalid)
+			}
+			return nil
+		},
+	})
+}
+
 const SettingWorkerPool = "orchestration.worker_pool"
 
 type SettingWorkerPools interface {

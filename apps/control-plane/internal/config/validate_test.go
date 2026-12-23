@@ -34,6 +34,11 @@ func writeFile(t *testing.T, contents string) string {
 }
 
 func TestValidateAcceptsAValidConfig(t *testing.T) {
+	t.Run("one-second Session credential lifetime", func(t *testing.T) {
+		c := validConfig(t)
+		c.Auth.SessionCredentialTTL = time.Second
+		require.NoError(t, c.Validate())
+	})
 	t.Run("self-hosted with every provider and bootstrap", func(t *testing.T) {
 		c := validConfig(t)
 		c.ExternalURL = "https://ivaldi.example.com/"
@@ -107,7 +112,8 @@ func TestValidateRefuses(t *testing.T) {
 		}, "must not share a key with auth.signing_key_files"},
 		{"no login page", func(_ *testing.T, c *Config) { c.Auth.LoginURL = "" }, "auth.login_url is required"},
 		{"login page over plain http", func(_ *testing.T, c *Config) { c.Auth.LoginURL = "http://app.example.com/login" }, "auth.login_url"},
-		{"zero Session credential lifetime", func(_ *testing.T, c *Config) { c.Auth.SessionCredentialTTL = 0 }, "auth.session_credential_ttl must be positive"},
+		{"zero Session credential lifetime", func(_ *testing.T, c *Config) { c.Auth.SessionCredentialTTL = 0 }, "auth.session_credential_ttl must be at least one second"},
+		{"sub-second Session credential lifetime", func(_ *testing.T, c *Config) { c.Auth.SessionCredentialTTL = time.Second - time.Nanosecond }, "auth.session_credential_ttl must be at least one second"},
 		{"blank Session audience", func(_ *testing.T, c *Config) { c.Auth.SessionTokenAudiences = []string{" "} }, "auth.session_token_audiences"},
 		{"zero token lifetime", func(_ *testing.T, c *Config) { c.Auth.AccessTokenTTL = 0 }, "auth.access_token_ttl must be positive"},
 		{"zero agent poll interval", func(_ *testing.T, c *Config) { c.Runners.AgentPollInterval = 0 }, "runners.agent_poll_interval must be positive"},

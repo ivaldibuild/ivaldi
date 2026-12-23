@@ -34,7 +34,7 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 	register(h, "create-agent", http.MethodPost, "/agents", "Create an Agent as a member of a Team", http.StatusCreated, c.CreateAgent)
 	register(h, "list-agents", http.MethodGet, "/agents", "List the Organization's Agents", 0, c.ListAgents)
 	register(h, "get-agent", http.MethodGet, "/agents/{agent_id}", "Get an Agent with its Team memberships and system prompt", 0, c.GetAgent)
-	register(h, "update-agent", http.MethodPatch, "/agents/{agent_id}", "Change an Agent's name or system prompt", 0, c.UpdateAgent)
+	register(h, "update-agent", http.MethodPatch, "/agents/{agent_id}", "Change an Agent's name or run configuration", 0, c.UpdateAgent)
 	register(h, "suspend-agent", http.MethodPost, "/agents/{agent_id}/suspend", "Suspend an Agent", 0, c.SuspendAgent)
 	register(h, "reactivate-agent", http.MethodPost, "/agents/{agent_id}/reactivate", "Reactivate an Agent", 0, c.ReactivateAgent)
 }
@@ -72,6 +72,7 @@ func (r *ListAgentsRequest) query(organizationID string) orchestration.ListAgent
 
 type CreateAgentAPIRequest struct {
 	Body struct {
+		orchestration.RunOptions
 		DisplayName  string  `json:"display_name" required:"true" minLength:"1" maxLength:"255" doc:"The display name for the Agent"`
 		Slug         *string `json:"slug,omitempty" required:"false" doc:"Slug for the Agent, unique among the Organization's Agents; derived from the display name when omitted"`
 		TeamID       string  `json:"team_id" required:"true" doc:"The active Team the Agent joins first"`
@@ -81,7 +82,7 @@ type CreateAgentAPIRequest struct {
 }
 
 func (r *CreateAgentAPIRequest) input(organizationID string) orchestration.CreateAgentInput {
-	in := orchestration.CreateAgentInput{
+	in := orchestration.CreateAgentInput{RunOptions: r.Body.RunOptions,
 		OrganizationID: organizationID, TeamID: r.Body.TeamID, DisplayName: r.Body.DisplayName,
 	}
 	if r.Body.Slug != nil {
@@ -103,13 +104,14 @@ type AgentRequest struct {
 type UpdateAgentRequest struct {
 	AgentID string `path:"agent_id" doc:"The Agent's principal ID"`
 	Body    struct {
+		orchestration.RunOptions
 		DisplayName  *string `json:"display_name,omitempty" required:"false" minLength:"1" maxLength:"255" doc:"New display name"`
 		SystemPrompt *string `json:"system_prompt,omitempty" required:"false" maxLength:"65536" doc:"New system prompt; an empty string clears it"`
 	}
 }
 
 func (r *UpdateAgentRequest) props() orchestration.UpdateAgentProps {
-	return orchestration.UpdateAgentProps{DisplayName: r.Body.DisplayName, SystemPrompt: r.Body.SystemPrompt}
+	return orchestration.UpdateAgentProps{RunOptions: r.Body.RunOptions, DisplayName: r.Body.DisplayName, SystemPrompt: r.Body.SystemPrompt}
 }
 
 type AgentResponse struct {

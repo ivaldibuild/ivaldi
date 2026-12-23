@@ -1,0 +1,134 @@
+// Package sessions authorizes the human-facing Session and Sandbox Profile API.
+package sessions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/change"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
+	o "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
+	"github.com/ivaldibuild/ivaldi/pkg/authorization"
+	"github.com/ivaldibuild/ivaldi/pkg/identity"
+	"github.com/ivaldibuild/ivaldi/pkg/pagination"
+)
+
+type Store interface {
+	o.SettingProfiles
+	InsertProfile(context.Context, *o.SandboxProfile) error
+	UpdateProfile(context.Context, *o.SandboxProfile) error
+	Profiles(context.Context, string, string, bool, pagination.Query) (*pagination.Result[o.SandboxProfile], error)
+	InsertSession(context.Context, *o.Session) error
+	Session(context.Context, string, string, bool) (*o.Session, error)
+	Sessions(context.Context, string, string, string, pagination.Query) (*pagination.Result[o.Session], error)
+	UpdateStatus(context.Context, *o.Session) error
+	AppendEvent(context.Context, *o.Session, string, json.RawMessage, time.Time) error
+	Events(context.Context, string, string, int64, int) ([]o.SessionEvent, error)
+}
+
+type Identities interface {
+	Create(context.Context, identity.Actor, iam.NewAgentSessionProps) (*iam.AgentSession, error)
+	Revoke(context.Context, identity.Actor, string, string) error
+}
+type Projects interface {
+	LookupProject(context.Context, string, string) (*workspace.Project, error)
+}
+type Sources interface {
+	GetSource(context.Context, string, string) (*versioncontrol.Source, error)
+}
+type Workers interface {
+	ListWorkerIDs(context.Context, string, string) ([]string, error)
+}
+
+type Dependencies struct {
+	Store             Store
+	Items             workitem.WorkItemRepository
+	Projects          Projects
+	Sources           Sources
+	Settings          workspace.SettingResolver
+	Configs           o.AgentConfigRepository
+	Access            iam.AccessRepository
+	Identities        Identities
+	Pools             runner.WorkerPoolRepository
+	Workers           Workers
+	Principals        iam.PrincipalReader
+	Inbox             runner.InboxStore
+	HeartbeatInterval time.Duration
+	Authorizer        authorization.Authorizer
+	Writer            change.Writer
+}
+
+type Service struct{ d Dependencies }
+
+func NewService(d Dependencies) (*Service, error) {
+	if d.Store == nil || d.Items == nil || d.Projects == nil || d.Sources == nil || d.Settings == nil || d.Configs == nil ||
+		d.Access == nil || d.Identities == nil || d.Pools == nil || d.Workers == nil || d.Principals == nil || d.Inbox == nil || d.HeartbeatInterval <= 0 || d.Authorizer == nil {
+		return nil, errors.New("sessions: missing service dependency or invalid heartbeat interval")
+	}
+	if err := d.Writer.Check(); err != nil {
+		return nil, err
+	}
+	return &Service{d}, nil
+}
+
+func (s *Service) allow(ctx context.Context, who identity.Caller, project, perm, action string) (context.Context, error) {
+	d, err := authorization.Require(ctx, s.d.Authorizer, authorization.Request{OrganizationID: who.OrganizationID, Actor: who.Actor, ResourceID: project, Permission: perm, Action: action})
+	if err != nil {
+		return nil, err
+	}
+	return authorization.WithDecision(ctx, "", d), nil
+}
+
+func (s *Service) activeProject(ctx context.Context, org, project string) error {
+	p, err := s.d.Projects.LookupProject(ctx, org, project)
+	if err != nil {
+		return err
+	}
+	if p.Archived() {
+		return o.ErrConflict
+	}
+	return nil
+}
+
+func (s *Service) Get(ctx context.Context, who identity.Caller, id string) (*o.Session, error) {
+	run, err := s.d.Store.Session(ctx, who.OrganizationID, id, false)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = s.allow(ctx, who, run.ProjectID, o.PermissionSessionRead, "session.read"); err != nil {
+		return nil, err
+	}
+	return run, nil
+}
+
+func (s *Service) List(ctx context.Context, who identity.Caller, project, item string, page pagination.Query) (*pagination.Result[o.Session], error) {
+	if item != "" {
+		w, err := s.d.Items.GetWorkItem(ctx, who.OrganizationID, item)
+		if err != nil {
+			return nil, err
+		}
+		project = w.ProjectID()
+	}
+	if _, err := s.allow(ctx, who, project, o.PermissionSessionRead, "session.list"); err != nil {
+		return nil, err
+	}
+	return s.d.Store.Sessions(ctx, who.OrganizationID, project, item, page)
+}
+
+func (s *Service) Events(ctx context.Context, who identity.Caller, id string, after int64, limit int) ([]o.SessionEvent, bool, error) {
+	run, err := s.Get(ctx, who, id)
+	if err != nil {
+		return nil, false, err
+	}
+	if after < 0 || limit < 1 || limit > 100 {
+		return nil, false, o.ErrInvalid
+	}
+	rows, err := s.d.Store.Events(ctx, who.OrganizationID, id, after, limit)
+	return rows, run.Status.Terminal() && len(rows) < limit, err
+}

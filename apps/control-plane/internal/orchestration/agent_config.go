@@ -2,6 +2,7 @@ package orchestration
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
@@ -10,13 +11,13 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/id"
 )
 
-// AgentConfig is how an Agent runs: its system prompt today, and later any
-// harness, model, or tool configuration. It is keyed by the IAM Agent it
-// configures; identity stays in IAM (ADR 0007).
+// AgentConfig is how an Agent runs: its prompt, harness, model, tools and limits.
+// The IAM Agent ID keys the configuration (ADR 0007).
 type AgentConfig struct {
 	aggregate.Events
 	organizationID string
 	agentID        string
+	run            RunConfig
 	systemPrompt   string
 	createdAt      time.Time
 	updatedAt      time.Time
@@ -26,6 +27,7 @@ type AgentConfig struct {
 // records, and events. Its JSON form is part of the AgentConfig events'
 // contract.
 type AgentConfigSnapshot struct {
+	RunConfig
 	OrganizationID string    `json:"organization_id"`
 	AgentID        string    `json:"agent_id"`
 	SystemPrompt   string    `json:"system_prompt"`
@@ -36,6 +38,7 @@ type AgentConfigSnapshot struct {
 // NewAgentConfigProps describes an AgentConfig. A new one leaves the
 // timestamps nil; a repository loading a stored one sets them.
 type NewAgentConfigProps struct {
+	RunConfig
 	OrganizationID string
 	AgentID        string
 	SystemPrompt   string
@@ -54,10 +57,18 @@ func NewAgentConfig(props NewAgentConfigProps) (*AgentConfig, error) {
 	if err := validateSystemPrompt(props.SystemPrompt); err != nil {
 		return nil, err
 	}
+	if props.Harness == "" {
+		props.Harness = "opencode"
+	}
+	if err := props.RunConfig.validate(); err != nil {
+		return nil, err
+	}
+	props.Tools = append([]string{}, props.Tools...)
 	now := clock.Now()
 	c := &AgentConfig{
 		organizationID: props.OrganizationID,
 		agentID:        props.AgentID,
+		run:            props.RunConfig,
 		systemPrompt:   props.SystemPrompt,
 		createdAt:      timeOr(props.CreatedAt, now),
 		updatedAt:      timeOr(props.UpdatedAt, now),
@@ -91,20 +102,34 @@ func (c *AgentConfig) UpdatedAt() time.Time   { return c.updatedAt }
 
 // SetSystemPrompt replaces the Agent's instructions; "" clears them.
 func (c *AgentConfig) SetSystemPrompt(prompt string) error {
-	if err := validateSystemPrompt(prompt); err != nil {
-		return err
+	_, err := c.Update(prompt, c.run)
+	return err
+}
+
+func (c *AgentConfig) Update(prompt string, run RunConfig) (bool, error) {
+	if err := run.validate(); err != nil {
+		return false, err
 	}
-	changed := prompt != c.systemPrompt
+	if err := validateSystemPrompt(prompt); err != nil {
+		return false, err
+	}
+	if prompt == c.systemPrompt && c.run.Harness == run.Harness && c.run.Model == run.Model &&
+		c.run.ModelCredential == run.ModelCredential && slices.Equal(c.run.Tools, run.Tools) &&
+		c.run.MaxTurns == run.MaxTurns && c.run.MaxCost == run.MaxCost {
+		return false, nil
+	}
+	run.Tools = append([]string{}, run.Tools...)
+	c.run = run
 	c.systemPrompt = prompt
 	c.updatedAt = clock.Now()
-	if changed {
-		c.RecordEvent(AgentConfigUpdated{c.Snapshot()})
-	}
-	return nil
+	c.RecordEvent(AgentConfigUpdated{c.Snapshot()})
+	return true, nil
 }
 
 func (c *AgentConfig) Snapshot() AgentConfigSnapshot {
-	return AgentConfigSnapshot{
+	run := c.run
+	run.Tools = slices.Clone(run.Tools)
+	return AgentConfigSnapshot{RunConfig: run,
 		OrganizationID: c.organizationID,
 		AgentID:        c.agentID,
 		SystemPrompt:   c.systemPrompt,

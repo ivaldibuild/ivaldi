@@ -22,6 +22,7 @@ type ListAgentsQuery struct {
 // CreateAgentInput describes an Agent, its first Team, and its
 // configuration. SystemPrompt may be empty.
 type CreateAgentInput struct {
+	RunOptions
 	OrganizationID string
 	TeamID         string
 	Slug           string
@@ -33,6 +34,7 @@ type CreateAgentInput struct {
 // UpdateAgentProps changes the fields that are set. An empty SystemPrompt
 // clears the prompt.
 type UpdateAgentProps struct {
+	RunOptions
 	DisplayName  *string
 	SystemPrompt *string
 }
@@ -55,6 +57,7 @@ type AgentSummary struct {
 
 // AgentDetail is one Agent with its configuration and Teams.
 type AgentDetail struct {
+	RunConfig
 	ID             string              `json:"id"`
 	OrganizationID string              `json:"organization_id"`
 	Kind           iam.PrincipalKind   `json:"kind"`

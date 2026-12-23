@@ -36,7 +36,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Change an Agent's name or system prompt */
+    /** Change an Agent's name or run configuration */
     patch: operations['update-agent'];
     trace?: never;
   };
@@ -1566,6 +1566,41 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/projects/{project_id}/sandbox-profiles': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Sandbox Profiles */
+    get: operations['list-sandbox-profiles'];
+    put?: never;
+    /** Create a Sandbox Profile */
+    post: operations['create-sandbox-profile'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/projects/{project_id}/sessions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List a Project's Sessions */
+    get: operations['list-project-sessions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/projects/{project_id}/sources': {
     parameters: {
       query?: never;
@@ -2015,6 +2050,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/sandbox-profiles/{profile_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get a Sandbox Profile */
+    get: operations['get-sandbox-profile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update a Sandbox Profile */
+    patch: operations['update-sandbox-profile'];
+    trace?: never;
+  };
+  '/v1/sandbox-profiles/{profile_id}/archive': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Archive a Sandbox Profile */
+    post: operations['archive-sandbox-profile'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/sandbox-profiles/{profile_id}/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Restore a Sandbox Profile */
+    post: operations['restore-sandbox-profile'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/secret-stores/federation': {
     parameters: {
       query?: never;
@@ -2166,6 +2253,74 @@ export interface paths {
     put?: never;
     /** Issue an API token for a service account; its secret is shown once */
     post: operations['create-api-token'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/sessions/{session_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get a Session */
+    get: operations['get-session'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/sessions/{session_id}/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read or stream a Session's events in sequence order */
+    get: operations['list-session-events'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/sessions/{session_id}/messages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send instructions to a Session */
+    post: operations['steer-session'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/sessions/{session_id}/stop': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel a Session */
+    post: operations['cancel-session'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2729,6 +2884,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/work-items/{work_item_id}/sessions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List a Work Item's Sessions */
+    get: operations['list-work-item-sessions'];
+    put?: never;
+    /** Queue a Session on a Work Item */
+    post: operations['start-session'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/work-items/{work_item_id}/status': {
     parameters: {
       query?: never;
@@ -3206,16 +3379,25 @@ export interface components {
       /** Format: date-time */
       created_at: string;
       display_name: string;
+      /** @enum {string} */
+      harness: 'opencode';
       id: string;
       kind: string;
+      /** Format: double */
+      max_cost: number;
+      /** Format: int32 */
+      max_turns: number;
       metadata: {
         [key: string]: string;
       };
+      model: string;
+      model_credential: string;
       organization_id: string;
       slug: string;
       status: string;
       system_prompt: string;
       teams: components['schemas']['Membership'][];
+      tools: string[];
       /** Format: date-time */
       updated_at: string;
     };
@@ -3770,6 +3952,21 @@ export interface components {
       readonly $schema?: string;
       /** @description The display name for the Agent */
       display_name: string;
+      /** @enum {string} */
+      harness?: 'opencode';
+      /**
+       * Format: double
+       * @description Cost limit in USD, zero for no limit
+       */
+      max_cost?: number;
+      /**
+       * Format: int32
+       * @description Turn limit, zero for no limit
+       */
+      max_turns?: number;
+      model?: string;
+      /** @description Credential name on the worker */
+      model_credential?: string;
       /**
        * @description The Agent's role on the Team; member when omitted
        * @enum {string}
@@ -3781,6 +3978,7 @@ export interface components {
       system_prompt?: string;
       /** @description The active Team the Agent joins first */
       team_id: string;
+      tools?: string[];
     };
     CreateAgentRequestBody: {
       /**
@@ -4483,6 +4681,11 @@ export interface components {
       contracts: {
         [key: string]: number[];
       };
+      /**
+       * Format: int32
+       * @description Available Session slots. Zero means busy.
+       */
+      free_slots?: number;
       worker_version: string;
     };
     HeartbeatRequestBody: {
@@ -4945,6 +5148,35 @@ export interface components {
       environment_id: string;
       target_id: string;
       variables: string[];
+    };
+    ProfileInput: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ProfileInput.json
+       */
+      readonly $schema?: string;
+      base: string;
+      egress?: string[];
+      /** @description Go duration, defaults to 4h and cannot exceed 24h */
+      max_duration?: string;
+      name: string;
+      resources?: components['schemas']['SandboxResources'];
+      setup?: string[];
+    };
+    ProfilePatch: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ProfilePatch.json
+       */
+      readonly $schema?: string;
+      base?: string;
+      egress?: string[];
+      max_duration?: string;
+      name?: string;
+      resources?: components['schemas']['SandboxResources'];
+      setup?: string[];
     };
     ProjectSnapshot: {
       /** Format: date-time */
@@ -5819,6 +6051,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseListSessionEvent: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseListSessionEvent.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['SessionEvent'][];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseListSettingLockSnapshot: {
       /**
        * Format: uri
@@ -6295,6 +6541,34 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseResultSandboxProfile: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseResultSandboxProfile.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['ResultSandboxProfile'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseResultSession: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseResultSession.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['ResultSession'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseResultSourceSnapshot: {
       /**
        * Format: uri
@@ -6393,6 +6667,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseSandboxProfile: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseSandboxProfile.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['SandboxProfile'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseSecretStoreSnapshot: {
       /**
        * Format: uri
@@ -6416,6 +6704,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['ServiceAccount'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseSession: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseSession.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['Session'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -6738,6 +7040,24 @@ export interface components {
       /** Format: int64 */
       total_count: number;
     };
+    ResultSandboxProfile: {
+      has_next: boolean;
+      has_previous: boolean;
+      items: components['schemas']['SandboxProfile'][];
+      next_cursor: string | null;
+      previous_cursor: string | null;
+      /** Format: int64 */
+      total_count: number;
+    };
+    ResultSession: {
+      has_next: boolean;
+      has_previous: boolean;
+      items: components['schemas']['Session'][];
+      next_cursor: string | null;
+      previous_cursor: string | null;
+      /** Format: int64 */
+      total_count: number;
+    };
     ResultSourceSnapshot: {
       has_next: boolean;
       has_previous: boolean;
@@ -6898,6 +7218,31 @@ export interface components {
       runtime_agent_version?: string;
       status: string;
     };
+    SandboxProfile: {
+      /** Format: date-time */
+      archived_at?: string;
+      base: string;
+      /** Format: date-time */
+      created_at: string;
+      egress: string[];
+      id: string;
+      max_duration: string;
+      name: string;
+      organization_id: string;
+      project_id: string;
+      resources: components['schemas']['SandboxResources'];
+      setup: string[];
+      /** Format: date-time */
+      updated_at: string;
+    };
+    SandboxResources: {
+      /** Format: int32 */
+      cpu_millis?: number;
+      /** Format: int32 */
+      disk_gib?: number;
+      /** Format: int32 */
+      memory_mib?: number;
+    };
     Scope: {
       organization_id: string;
       project_id?: string;
@@ -6973,6 +7318,45 @@ export interface components {
       status: string;
       /** Format: date-time */
       updated_at: string;
+    };
+    Session: {
+      agent_id: string;
+      base_ref: string;
+      branch: string;
+      /** Format: date-time */
+      created_at: string;
+      delegator_principal_id: string;
+      /** Format: date-time */
+      ended_at?: string;
+      harness: string;
+      id: string;
+      instructions: string;
+      mode: string;
+      model: string;
+      organization_id: string;
+      principal_id: string;
+      project_id: string;
+      sandbox_profile_id: string;
+      sources: string[];
+      /** Format: date-time */
+      started_at?: string;
+      /** @enum {string} */
+      status:
+        'queued' | 'provisioning' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled';
+      status_reason?: string;
+      trigger: string;
+      work_item_id: string;
+      worker_pool_id: string;
+      workspace_id: string;
+    };
+    SessionEvent: {
+      body: unknown;
+      kind: string;
+      /** Format: date-time */
+      occurred_at: string;
+      /** Format: int64 */
+      sequence: number;
+      session_id: string;
     };
     SetArtifactRegistryRequestBody: {
       /**
@@ -7138,6 +7522,29 @@ export interface components {
        */
       provider: 'github';
     };
+    StartSessionInput: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/StartSessionInput.json
+       */
+      readonly $schema?: string;
+      agent_id: string;
+      base_ref?: string;
+      instructions?: string;
+      /** @enum {string} */
+      mode?: 'direct' | 'plan_first';
+      sources?: string[];
+    };
+    SteerRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/SteerRequestBody.json
+       */
+      readonly $schema?: string;
+      message: string;
+    };
     StoreAccess: {
       auth_mount?: string;
       credential?: string;
@@ -7267,8 +7674,24 @@ export interface components {
       readonly $schema?: string;
       /** @description New display name */
       display_name?: string;
+      /** @enum {string} */
+      harness?: 'opencode';
+      /**
+       * Format: double
+       * @description Cost limit in USD, zero for no limit
+       */
+      max_cost?: number;
+      /**
+       * Format: int32
+       * @description Turn limit, zero for no limit
+       */
+      max_turns?: number;
+      model?: string;
+      /** @description Credential name on the worker */
+      model_credential?: string;
       /** @description New system prompt; an empty string clears it */
       system_prompt?: string;
+      tools?: string[];
     };
     UpdateApplicationRequestBody: {
       /**
@@ -11660,6 +12083,112 @@ export interface operations {
       };
     };
   };
+  'list-sandbox-profiles': {
+    parameters: {
+      query?: {
+        limit?: number;
+        next_cursor?: string;
+        previous_cursor?: string;
+        include_archived?: boolean;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseResultSandboxProfile'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'create-sandbox-profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProfileInput'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseSandboxProfile'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'list-project-sessions': {
+    parameters: {
+      query?: {
+        limit?: number;
+        next_cursor?: string;
+        previous_cursor?: string;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseResultSession'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
   'list-project-sources': {
     parameters: {
       query?: {
@@ -12686,6 +13215,134 @@ export interface operations {
       };
     };
   };
+  'get-sandbox-profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseSandboxProfile'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'update-sandbox-profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProfilePatch'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseSandboxProfile'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'archive-sandbox-profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseSandboxProfile'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'restore-sandbox-profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseSandboxProfile'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
   'get-secret-store-federation': {
     parameters: {
       query?: never;
@@ -13099,6 +13756,142 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseIssuedToken'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'get-session': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseSession'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'list-session-events': {
+    parameters: {
+      query?: {
+        /** @description Follow new events using server-sent events. Reconnect with Last-Event-ID. */
+        stream?: boolean;
+        /** @description Only events after this sequence */
+        after?: number;
+        /** @description Page or stream batch size */
+        limit?: number;
+      };
+      header?: {
+        'Last-Event-ID'?: number;
+      };
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of events or a live event stream */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseListSessionEvent'];
+          'text/event-stream': string;
+        };
+      };
+      /** @description Stream has reached the end of a terminal Session */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'steer-session': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SteerRequestBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseSession'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'cancel-session': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseSession'];
         };
       };
       /** @description Error */
@@ -14645,6 +15438,76 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'list-work-item-sessions': {
+    parameters: {
+      query?: {
+        limit?: number;
+        next_cursor?: string;
+        previous_cursor?: string;
+      };
+      header?: never;
+      path: {
+        work_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseResultSession'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'start-session': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        work_item_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StartSessionInput'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseSession'];
         };
       };
       /** @description Error */

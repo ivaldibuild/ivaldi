@@ -82,6 +82,7 @@ var agentSessionAdministration = map[string]bool{
 	"connection.manage":        true,
 	"cluster.manage":           true,
 	"worker_pool.manage":       true,
+	"sandbox_profile.manage":   true,
 }
 
 // agentSessionAdministrationActions holds the actions no agent Session may

@@ -11,9 +11,9 @@ Most of what a Session needs around it already exists:
 - IAM has the identity: `agent_session` principals, `agent_session_scopes`, and Agents ([ADR 0007](../adr/0007-teams-and-agent-identity.md)).
 - Policy already holds agent Sessions' Deployments for approval and denies them administration.
 - Provenance records Changes that name a Session.
-- `orchestration` keeps each Agent's system prompt.
+- `orchestration` stores Agent configuration, Sandbox Profiles, Sessions and their event logs.
 
-IAM can create a Session identity, issue its credentials and revoke them. Orchestration owns the Session lifecycle and the worker lease.
+IAM creates a Session identity, issues its credentials and revokes them. The control plane queues Sessions and records steering messages and cancellation. Worker claims, leases and delivery of steering and cancellation to a running worker follow in [#169](https://github.com/ivaldibuild/ivaldi/issues/169).
 
 ## Decisions this design is built on
 
@@ -172,14 +172,14 @@ A Project names its pool with the setting `orchestration.worker_pool`, which the
 
 ## Running a Session
 
-1. **A person starts it.** `POST /v1/work-items/{id}/sessions` names the Agent and may add instructions, the Sources, the base ref, and the mode. It needs `session.create` on the Project (members already hold it) and on the Agent. The Agent must be active and belong to a Team with access to the Project.
+1. **A person starts it.** `POST /v1/work-items/{id}/sessions` names the Agent and may add instructions, the Sources, the base ref, and the mode. The person needs `session.create` on the Project. The Agent must be active and hold `work_item.read` on the Project, directly or through a Team. The base ref defaults to `HEAD` and the mode to `direct`.
 2. **The control plane records it.** In one transaction it:
    - creates the Session as `queued`;
    - creates the `agent_session` principal, with the person as delegator, the Agent, the Project as its scope, and an expiry of the Sandbox Profile's maximum duration plus the waiting timeout;
    - moves the Work Item forward;
    - writes a `work_available` message to the inbox of each worker in the pool with free slots.
 
-   A Session whose pool has no worker online is refused, as a Deployment is refused when its runtime agent is stale.
+   A worker is eligible when it is active in the selected pool, has sent a heartbeat within three intervals, advertises [`work_available` v1](../../schemas/work-available.v1.json) and has capacity. An explicit `free_slots: 0` marks it busy. Workers that omit this field remain eligible. If no worker qualifies, the start returns 409 and the whole transaction rolls back.
 3. **A worker claims it.** `POST /v1/worker/sessions/claim` takes the oldest queued Session in the worker's pool, locking it with `FOR UPDATE SKIP LOCKED`, and moves it to `provisioning` with a lease. The response is the Session's specification:
    - the Work Item's title, description, and acceptance criteria;
    - the Agent's system prompt and the person's instructions;
@@ -415,6 +415,10 @@ Event bodies hold the conversation: the model's messages, tool inputs and output
 | `POST /v1/sessions/{id}/stop` | `session.manage`, or `session.create` for the Session's delegator |
 | `GET`/`POST /v1/projects/{id}/sandbox-profiles`, `GET`/`PATCH /v1/sandbox-profiles/{id}`, `/archive`, `/restore` | `session.read`, `sandbox_profile.manage` |
 | `GET`/`POST /v1/worker-pools`, `GET`/`PATCH /v1/worker-pools/{id}`, `POST /v1/worker-pools/{id}/enrolments` | `worker_pool.read`, `worker_pool.manage` on the Organization |
+
+For a first run, create a Sandbox Profile with `name` and `base`, set its ID as the Project's `orchestration.default_sandbox_profile`, and set or inherit `orchestration.worker_pool`. Resources use `cpu_millis`, `memory_mib` and `disk_gib`. Specify `max_duration` as a duration in whole seconds, for example `90m`. The Agent's `max_cost` is in USD. Zero leaves a cost or turn limit unset.
+
+The events endpoint reads in increasing sequence order, with `after` as an exclusive cursor and `limit` from 1 to 100. With `stream=true` each server-sent event uses the sequence as its ID, the kind as its event name and the complete event as JSON data. The stream follows new events for up to 25 seconds per connection. Reconnect with `Last-Event-ID` to resume. Once the final event has been read, a subsequent stream request returns 204 to stop reconnection.
 
 The gateway calls these for the tools, with the token it got for the Session in exchange for the Session's own (see [Authorization](#authorization)):
 

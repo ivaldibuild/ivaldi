@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -69,6 +70,16 @@ func notify(db *gorm.DB, to runner.Recipient) error {
 // must leave work that the runner can no longer handle in the inbox.
 const supported = `?::jsonb @> jsonb_build_object(type, jsonb_build_array(contract_version))`
 
+// AvailableWorkers returns recipients in a stable order so concurrent pool
+// broadcasts acquire counter locks in the same order when calling Append.
+func (s *inboxStore) AvailableWorkers(ctx context.Context, org string, workers []string, since time.Time) ([]string, error) {
+	var ids []string
+	err := database.Conn(ctx, s.db).Table("runner.inboxes").
+		Where("organization_id = ? AND principal_id IN ? AND heartbeat_at >= ?", org, workers, since).
+		Where("free_slots IS NULL OR free_slots > 0").Order("principal_id").Pluck("principal_id", &ids).Error
+	return ids, err
+}
+
 func (s *inboxStore) RecordHeartbeat(ctx context.Context, to runner.Recipient, h runner.Heartbeat) error {
 	encoded, err := json.Marshal(h.Contracts)
 	if err != nil {
@@ -82,12 +93,12 @@ func (s *inboxStore) RecordHeartbeat(ctx context.Context, to runner.Recipient, h
 		var previous string
 		var unchanged bool
 		const heartbeat = `
-			INSERT INTO runner.inboxes (organization_id, principal_id, worker_version, heartbeat_at)
-			VALUES (?, ?, ?, now())
+			INSERT INTO runner.inboxes (organization_id, principal_id, worker_version, heartbeat_at, free_slots)
+			VALUES (?, ?, ?, now(), ?)
 			ON CONFLICT (organization_id, principal_id) DO UPDATE
-			  SET worker_version = excluded.worker_version, heartbeat_at = excluded.heartbeat_at
+			  SET worker_version = excluded.worker_version, heartbeat_at = excluded.heartbeat_at, free_slots = excluded.free_slots
 			RETURNING last_sequence, contracts, contracts = ?::jsonb`
-		err := db.Raw(heartbeat, to.OrganizationID, to.PrincipalID, h.WorkerVersion, contracts).
+		err := db.Raw(heartbeat, to.OrganizationID, to.PrincipalID, h.WorkerVersion, h.FreeSlots, contracts).
 			Row().Scan(&last, &previous, &unchanged)
 		if err != nil || unchanged {
 			return err

@@ -104,7 +104,7 @@ func (s *service) CreateAgent(ctx context.Context, actor identity.Actor, in orch
 		config, err = orchestration.NewAgentConfig(orchestration.NewAgentConfigProps{
 			OrganizationID: in.OrganizationID,
 			AgentID:        created.Agent.ID(),
-			SystemPrompt:   in.SystemPrompt,
+			SystemPrompt:   in.SystemPrompt, RunConfig: orchestration.RunConfig{}.With(in.RunOptions),
 		})
 		if err != nil {
 			return err
@@ -188,8 +188,8 @@ func (s *service) UpdateAgent(ctx context.Context, actor identity.Actor, organiz
 				return err
 			}
 		}
-		if props.SystemPrompt != nil {
-			if err := s.setSystemPrompt(ctx, actor, organizationID, agentID, *props.SystemPrompt); err != nil {
+		if props.SystemPrompt != nil || props.RunOptions != (orchestration.RunOptions{}) {
+			if err := s.setConfig(ctx, actor, organizationID, agentID, props); err != nil {
 				return err
 			}
 		}
@@ -201,14 +201,18 @@ func (s *service) UpdateAgent(ctx context.Context, actor identity.Actor, organiz
 	return s.detail(ctx, organizationID, agent)
 }
 
-// setSystemPrompt updates an Agent's configuration, creating it when the
+// setConfig updates an Agent's configuration, creating it when the
 // Agent predates configuration storage.
-func (s *service) setSystemPrompt(ctx context.Context, actor identity.Actor, organizationID, agentID, prompt string) error {
+func (s *service) setConfig(ctx context.Context, actor identity.Actor, organizationID, agentID string, props orchestration.UpdateAgentProps) error {
+	var prompt string
+	if props.SystemPrompt != nil {
+		prompt = *props.SystemPrompt
+	}
 	config, err := s.configs.Get(ctx, organizationID, agentID)
 	switch {
 	case errors.Is(err, orchestration.ErrNotFound):
 		config, err = orchestration.NewAgentConfig(orchestration.NewAgentConfigProps{
-			OrganizationID: organizationID, AgentID: agentID, SystemPrompt: prompt,
+			OrganizationID: organizationID, AgentID: agentID, SystemPrompt: prompt, RunConfig: orchestration.RunConfig{}.With(props.RunOptions),
 		})
 		if err != nil {
 			return err
@@ -226,11 +230,11 @@ func (s *service) setSystemPrompt(ctx context.Context, actor identity.Actor, org
 	case err != nil:
 		return err
 	}
-	if config.SystemPrompt() == prompt {
-		return nil
-	}
 	before := config.Snapshot()
-	if err := config.SetSystemPrompt(prompt); err != nil {
+	if props.SystemPrompt == nil {
+		prompt = before.SystemPrompt
+	}
+	if changed, err := config.Update(prompt, before.RunConfig.With(props.RunOptions)); err != nil || !changed {
 		return err
 	}
 	if err := s.configs.Upsert(ctx, config); err != nil {
@@ -318,14 +322,16 @@ func summary(agent *iam.Agent, config *orchestration.AgentConfig, teams []team.M
 
 func detail(agent *iam.Agent, config *orchestration.AgentConfig, teams []team.Membership) *orchestration.AgentDetail {
 	s := agent.Snapshot()
+	run := orchestration.RunConfig{Harness: "opencode", Tools: []string{}}
 	prompt := ""
 	if config != nil {
+		run = config.Snapshot().RunConfig
 		prompt = config.SystemPrompt()
 	}
 	return &orchestration.AgentDetail{
 		ID: s.ID, OrganizationID: s.OrganizationID, Kind: s.Kind, DisplayName: s.DisplayName,
 		Status: s.Status, Metadata: s.Metadata, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
-		Slug: s.Slug, SystemPrompt: prompt, Teams: nonNil(teams),
+		Slug: s.Slug, SystemPrompt: prompt, RunConfig: run, Teams: nonNil(teams),
 	}
 }
 

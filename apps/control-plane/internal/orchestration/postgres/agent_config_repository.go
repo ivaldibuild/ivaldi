@@ -57,7 +57,7 @@ func (r *agentConfigRepository) ListByAgentIDs(ctx context.Context, organization
 
 func (r *agentConfigRepository) Upsert(ctx context.Context, config *orchestration.AgentConfig) error {
 	s := config.Snapshot()
-	e := &agentConfigEntity{
+	e := &agentConfigEntity{RunConfig: s.RunConfig,
 		OrganizationID: s.OrganizationID,
 		AgentID:        s.AgentID,
 		SystemPrompt:   s.SystemPrompt,
@@ -66,12 +66,12 @@ func (r *agentConfigRepository) Upsert(ctx context.Context, config *orchestratio
 	}
 	return translate(r.conn(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "agent_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"system_prompt", "updated_at"}),
+		DoUpdates: clause.AssignmentColumns([]string{"system_prompt", "harness", "model", "model_credential", "tools", "max_turns", "max_cost", "updated_at"}),
 	}).Create(e).Error)
 }
 
 func toDomain(e *agentConfigEntity) (*orchestration.AgentConfig, error) {
-	return orchestration.NewAgentConfig(orchestration.NewAgentConfigProps{
+	return orchestration.NewAgentConfig(orchestration.NewAgentConfigProps{RunConfig: e.RunConfig,
 		OrganizationID: e.OrganizationID,
 		AgentID:        e.AgentID,
 		SystemPrompt:   e.SystemPrompt,

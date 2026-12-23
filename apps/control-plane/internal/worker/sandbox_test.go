@@ -1,0 +1,66 @@
+//go:build local
+
+package worker
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox/local"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
+	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
+)
+
+type credentialProbe struct{ first chan string }
+
+func (h credentialProbe) Run(_ context.Context, in Input, _ chan<- Event) (string, error) {
+	h.first <- in.Credentials().Token
+	return "", nil
+}
+
+func TestRefreshBeforeHarnessStart(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	var first sync.Once
+	api := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		var data any
+		switch req.URL.Path {
+		case "/v1/worker/sessions/test/credentials":
+			creds := w.SessionCredentials{Token: "fresh", ExpiresAt: time.Now().Add(time.Hour)}
+			first.Do(func() {
+				creds.Token = "initial"
+				creds.ExpiresAt = time.Now().Add(time.Second)
+			})
+			data = creds
+		case "/v1/worker/sessions/test/finish":
+			data = w.WorkerStatus{ID: "test", Status: "succeeded"}
+		default:
+			t.Errorf("unexpected endpoint %s", req.URL.Path)
+			rw.WriteHeader(404)
+			return
+		}
+		_ = json.NewEncoder(rw).Encode(map[string]any{"data": data})
+	}))
+	defer api.Close()
+	run := &Run{owner: NewSessions(Client{BaseURL: api.URL, HTTP: api.Client()}, logging.Nop()), spec: w.ClaimedSession{ID: "test"}}
+	probe := credentialProbe{first: make(chan string, 1)}
+	config := sandbox.Config{Provider: local.Provider{}, ReconnectTimeout: 10 * time.Second}
+	err := run.ExecuteInSandbox(ctx, probe, config, func(in Input) http.Handler {
+		initial := in.Credentials()
+		assert.Equal(t, "initial", initial.Token)
+		// Hold provisioning until the initial credential is stale.
+		time.Sleep(time.Until(initial.ExpiresAt))
+		return http.NotFoundHandler()
+	})
+	require.NoError(t, err)
+	require.Equal(t, "fresh", <-probe.first)
+}

@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"sync"
 	"time"
 
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/redact"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
@@ -95,6 +97,7 @@ type Event struct {
 }
 
 type Input struct {
+	Sandbox     sandbox.Sandbox
 	Session     w.ClaimedSession
 	Logger      logging.Logger
 	Steers      <-chan string
@@ -107,7 +110,24 @@ type Harness interface {
 	Run(context.Context, Input, chan<- Event) (summary string, err error)
 }
 
+// Execute runs the scripted harness without provisioning a machine.
 func (r *Run) Execute(ctx context.Context, h Harness) error {
+	return r.execute(ctx, h, nil)
+}
+
+// ExecuteInSandbox binds the proxy to the Session and its rotating credentials.
+// Only the worker calls proxy. The guest gets the reverse tunnel address.
+func (r *Run) ExecuteInSandbox(ctx context.Context, h Harness, config sandbox.Config, proxy func(Input) http.Handler) error {
+	return r.execute(ctx, h, func(ctx context.Context, in Input) (*sandbox.Machine, error) {
+		if proxy == nil {
+			return nil, errors.New("missing Session proxy")
+		}
+		spec := sandbox.Spec{SessionID: in.Session.ID, Profile: in.Session.Profile}
+		return config.Open(ctx, spec, proxy(in))
+	})
+}
+
+func (r *Run) execute(ctx context.Context, h Harness, open func(context.Context, Input) (*sandbox.Machine, error)) (err error) {
 	defer func() {
 		r.owner.mu.Lock()
 		defer r.owner.mu.Unlock()
@@ -127,15 +147,37 @@ func (r *Run) Execute(ctx context.Context, h Harness) error {
 	creds := &credentials{mask: mask, client: r.owner.client, id: r.spec.ID}
 	delay, err := creds.refresh(ctx)
 	if err != nil {
-		return r.fail(ctx, err)
+		return r.fail(ctx, "harness_failed", err)
+	}
+	renewAt := time.Now().Add(delay)
+
+	in := Input{Session: r.spec, Logger: logger, Steers: r.steers, Credentials: creds.get}
+	var lost <-chan struct{}
+	var machine *sandbox.Machine
+	if open != nil {
+		machine, err = open(ctx, in)
+		if err != nil {
+			return r.fail(ctx, "sandbox_failed", err)
+		}
+		defer func() { err = errors.Join(err, machine.Close()) }()
+		in.Sandbox = machine
+		lost = machine.Done()
+		// Provisioning may outlast the initial refresh window. Refresh before
+		// the first harness request can race the renewal timer.
+		delay = time.Until(renewAt)
+		if delay <= 0 {
+			delay, err = creds.refresh(ctx)
+			if err != nil {
+				return r.fail(ctx, "sandbox_failed", err)
+			}
+		}
 	}
 	renewal := time.NewTimer(delay)
 	defer renewal.Stop()
-
 	output := make(chan Event)
 	done := make(chan w.FinishSession, 1)
 	go func() {
-		summary, err := h.Run(ctx, Input{Session: r.spec, Logger: logger, Steers: r.steers, Credentials: creds.get}, output)
+		summary, err := h.Run(ctx, in, output)
 		result := w.FinishSession{Status: "succeeded", Summary: truncateUTF8(mask.Mask(summary), w.MaxSummaryBytes)}
 		if err != nil {
 			logger.Error("Session harness failed", logging.F("error", err))
@@ -160,40 +202,45 @@ func (r *Run) Execute(ctx context.Context, h Harness) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-lost:
+			return r.fail(ctx, "sandbox_lost", machine.Err())
 		case <-renewal.C:
 			delay, err := creds.refresh(ctx)
 			if err != nil {
-				return r.fail(ctx, err)
+				return r.fail(ctx, "harness_failed", err)
 			}
 			renewal.Reset(delay)
 		case event := <-output:
 			sequence++
 			body, err := eventBody(mask, event)
 			if err != nil {
-				return r.fail(ctx, err)
+				return r.fail(ctx, "harness_failed", err)
 			}
 			batch = append(batch, w.WorkerEvent{Sequence: sequence, Kind: event.Kind, Body: body, OccurredAt: time.Now().UTC()})
 			if len(batch) == w.MaxBatch {
 				if err := flush(); err != nil {
-					return r.fail(ctx, err)
+					return r.fail(ctx, "harness_failed", err)
 				}
 			}
 		case <-ticker.C:
 			if err := flush(); err != nil {
-				return r.fail(ctx, err)
+				return r.fail(ctx, "harness_failed", err)
 			}
 		case result := <-done:
+			if machine != nil && machine.Err() != nil {
+				return r.fail(ctx, "sandbox_lost", machine.Err())
+			}
 			if err := flush(); err != nil {
-				return r.fail(ctx, err)
+				return r.fail(ctx, "harness_failed", err)
 			}
 			return r.owner.client.finish(ctx, r.spec.ID, result)
 		}
 	}
 }
 
-func (r *Run) fail(ctx context.Context, cause error) error {
+func (r *Run) fail(ctx context.Context, reason string, cause error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	return errors.Join(cause, r.owner.client.finish(ctx, r.spec.ID, w.FinishSession{Status: "failed", Reason: "harness_failed"}))
+	return errors.Join(cause, r.owner.client.finish(ctx, r.spec.ID, w.FinishSession{Status: "failed", Reason: reason}))
 }

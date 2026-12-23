@@ -9,7 +9,7 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 )
 
-// Verifier checks the signed Session binding and revocation even for API
+// Verifier checks the Session binding and live participant status even for API
 // operations that only authenticate the caller. Other JWTs pass through.
 type Verifier struct {
 	AccessTokens identity.Verifier
@@ -36,6 +36,12 @@ func (v Verifier) Verify(ctx context.Context, raw string) (*identity.Claims, err
 			return nil, identity.ErrTokenExpired
 		}
 		return nil, identity.ErrInvalidToken
+	}
+	if err := v.Sessions.CheckParticipants(ctx, session); err != nil {
+		if errors.Is(err, iam.ErrStatus) {
+			return nil, identity.ErrInvalidToken
+		}
+		return nil, fmt.Errorf("check Session participants: %w", err)
 	}
 	return claims, nil
 }

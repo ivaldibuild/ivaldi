@@ -115,4 +115,7 @@ const (
 	EventAgentUpdated              = "agent.updated"
 	EventAgentSuspended            = "agent.suspended"
 	EventAgentReactivated          = "agent.reactivated"
+	EventAgentSessionCreated       = "agent_session.created"
+	EventAgentSessionTokenIssued   = "agent_session.token_issued"
+	EventAgentSessionRevoked       = "agent_session.revoked"
 )

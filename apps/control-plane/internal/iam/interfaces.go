@@ -417,6 +417,9 @@ type ContactReader interface {
 
 // AgentSessionRepository persists a Session identity and its immutable scope.
 type AgentSessionRepository interface {
+	// CheckParticipants returns ErrStatus unless the Organization, Agent and
+	// delegating user or service account are all active.
+	CheckParticipants(ctx context.Context, session *AgentSession) error
 	Create(ctx context.Context, session *AgentSession) error
 	// Revoke records the first revocation and reports whether it changed a row.
 	Revoke(ctx context.Context, session *AgentSession) (bool, error)

@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
@@ -152,4 +153,16 @@ func TestWorkerSessions(t *testing.T) {
 	require.ErrorIs(t, <-done, context.Canceled)
 	require.Empty(t, finishes)
 	require.Equal(t, []string{}, s.ActiveSessionIDs())
+
+	run = handle("failed", "work_available")
+	h = scriptedHarness{started: make(chan struct{})}
+	err := run.ExecuteInSandbox(ctx, h, sandbox.Config{}, func(in Input) http.Handler {
+		require.Equal(t, "ses_1", in.Session.ID)
+		require.NotEmpty(t, in.Credentials().Token)
+		return http.NotFoundHandler()
+	})
+	require.Error(t, err)
+	require.Empty(t, h.started)
+	require.Equal(t, w.FinishSession{Status: "failed", Reason: "sandbox_failed"}, <-finishes)
+	require.Empty(t, s.ActiveSessionIDs())
 }

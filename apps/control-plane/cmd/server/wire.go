@@ -310,7 +310,7 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	if err != nil {
 		return nil, nil, err
 	}
-	a.sessionIdentities, err = sessions.NewService(a.iam.sessions, iampg.NewPrincipalRepository(db),
+	a.sessionIdentities, err = sessions.NewService(a.iam.sessions,
 		sessionIssuer, cfg.IssuerURL(), cfg.Auth.SessionTokenAudiences,
 		change.Writer{Tx: a.tx, Outbox: a.outbox, Audit: a.audit})
 	if err != nil {

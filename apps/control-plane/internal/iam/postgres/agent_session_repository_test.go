@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	auditmigrations "github.com/ivaldibuild/ivaldi-control-plane/internal/audit/migrations"
 	auditpg "github.com/ivaldibuild/ivaldi-control-plane/internal/audit/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/change"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
@@ -25,24 +26,37 @@ import (
 
 func TestSessionCredentials(t *testing.T) {
 	const api, gateway = "https://api.example.com", "https://gateway.example.com/mcp"
-	w := newAccessWorld(t, outboxmigrations.FS)
+	w := newAccessWorld(t, outboxmigrations.FS, auditmigrations.FS)
 	agent := newAgent(w.org, "builder")
 	agents := NewAgentRepository(w.db)
 	require.NoError(t, agents.Write(w.ctx, agent))
 	repo := NewAgentSessionRepository(w.db)
 	keys := must(token.NewEphemeralKeyRing())
 	tx := database.NewTransactor(w.db)
-	svc := must(sessions.NewService(repo, NewPrincipalRepository(w.db), must(token.NewIssuer(keys, api, 15*time.Minute)),
+	svc := must(sessions.NewService(repo, must(token.NewIssuer(keys, api, 15*time.Minute)),
 		api, []string{api, gateway}, change.Writer{Tx: tx, Outbox: outboxpg.NewRepository(w.db), Audit: auditpg.NewRecorder(w.db)}))
-	session := must(svc.Create(w.ctx, iam.NewAgentSessionProps{
+	creator := identity.Actor{Kind: identity.ActorUser, PrincipalID: w.ada}
+	worker := identity.Actor{Kind: identity.ActorWorkload, PrincipalID: "prn_worker"}
+	allowed := func() context.Context {
+		return authorization.WithDecision(w.ctx, "", authorization.Decision{ID: authorization.NewDecisionID(), Outcome: authorization.OutcomeAllow})
+	}
+	in := iam.NewAgentSessionProps{
 		PrincipalProps: iam.PrincipalProps{OrganizationID: w.org, DisplayName: "Fix the build"},
 		SessionID:      "ses_1", WorkItemID: "wki_1", AgentPrincipalID: agent.ID(), DelegatorPrincipalID: w.ada,
 		ScopeResourceIDs: []string{w.ws}, ExpiresAt: t0.Add(20 * time.Minute),
-	}))
+	}
+	_, err := svc.Create(w.ctx, creator, in)
+	require.ErrorIs(t, err, change.ErrUnauthorized)
+	require.Zero(t, w.count(t, "SELECT count(*) FROM iam.agent_sessions"))
+	require.Zero(t, w.count(t, "SELECT count(*) FROM outbox.events"))
+	session := must(svc.Create(allowed(), creator, in))
+	require.Equal(t, 1, w.count(t, `SELECT count(*) FROM audit.records
+		WHERE type = 'agent_session.created' AND resource_id = ? AND actor_principal_id = ?
+		  AND decision_id IS NOT NULL AND after->>'agent_principal_id' = ?`, session.ID(), w.ada, agent.ID()))
 	loaded, err := repo.Get(w.ctx, w.org, session.ID())
 	require.NoError(t, err)
 	require.Equal(t, session.Snapshot(), loaded.Snapshot())
-	_, err = svc.Issue(w.ctx, w.writeOrg(t, "other").ID(), session.ID())
+	_, err = svc.Issue(allowed(), worker, w.writeOrg(t, "other").ID(), session.ID())
 	require.ErrorIs(t, err, iam.ErrNotFound)
 
 	verify := func(aud string) identity.Verifier {
@@ -51,7 +65,10 @@ func TestSessionCredentials(t *testing.T) {
 		}))}
 	}
 	v := verify(api)
-	first, err := svc.Issue(w.ctx, w.org, session.ID())
+	denied, err := svc.Issue(w.ctx, worker, w.org, session.ID())
+	require.ErrorIs(t, err, change.ErrUnauthorized)
+	require.Empty(t, denied)
+	first, err := svc.Issue(allowed(), worker, w.org, session.ID())
 	require.NoError(t, err)
 	claims, err := v.Verify(w.ctx, first.Value)
 	require.NoError(t, err)
@@ -82,35 +99,68 @@ func TestSessionCredentials(t *testing.T) {
 	require.Equal(t, authorization.OutcomeAllow, canRead(w.env))
 	require.Equal(t, authorization.OutcomeDeny, canRead("missing"))
 	require.Equal(t, authorization.OutcomeDeny, canRead(w.org), "both grants cover the Organization, but the Session does not")
+	checkSuspended := func() {
+		t.Helper()
+		_, err := v.Verify(w.ctx, first.Value)
+		require.ErrorIs(t, err, identity.ErrInvalidToken)
+		_, err = svc.Issue(allowed(), worker, w.org, session.ID())
+		require.ErrorIs(t, err, iam.ErrStatus)
+	}
 	require.NoError(t, agent.Suspend())
 	require.NoError(t, agents.Write(w.ctx, agent))
 	require.Equal(t, authorization.OutcomeDeny, canRead(w.env))
-	_, err = svc.Issue(w.ctx, w.org, session.ID())
-	require.ErrorIs(t, err, iam.ErrStatus)
+	checkSuspended()
 	require.NoError(t, agent.Reactivate())
 	require.NoError(t, agents.Write(w.ctx, agent))
 
+	delegator := must(w.users.Get(w.ctx, w.org, w.ada))
+	require.NoError(t, delegator.Suspend())
+	require.NoError(t, w.users.Write(w.ctx, delegator))
+	checkSuspended()
+	require.NoError(t, delegator.Reactivate())
+	require.NoError(t, w.users.Write(w.ctx, delegator))
+
+	org := w.loadOrg(t, w.org)
+	require.NoError(t, org.Suspend())
+	require.NoError(t, w.orgs.Write(w.ctx, org))
+	checkSuspended()
+	require.NoError(t, org.Reactivate())
+	require.NoError(t, w.orgs.Write(w.ctx, org))
+
 	at(t, 10*time.Minute)
-	refreshed, err := svc.Issue(w.ctx, w.org, session.ID())
+	refreshed, err := svc.Issue(allowed(), worker, w.org, session.ID())
 	require.NoError(t, err)
 	require.NotEqual(t, first.ID, refreshed.ID)
 	require.Equal(t, session.ExpiresAt().Truncate(time.Second), refreshed.ExpiresAt)
+	for _, tok := range []token.Token{first, refreshed} {
+		require.Equal(t, 1, w.count(t, `SELECT count(*) FROM audit.records
+			WHERE type = 'agent_session.token_issued' AND organization_id = ? AND resource_id = ?
+			  AND actor_principal_id = ? AND decision_id IS NOT NULL
+			  AND after->>'session_id' = ? AND after->>'token_id' = ?
+			  AND (after->>'expires_at')::timestamptz = ? AND strpos(after::text, ?) = 0`,
+			w.org, session.ID(), worker.PrincipalID, session.SessionID(), tok.ID, tok.ExpiresAt, tok.Value))
+	}
 	rollback := errors.New("undo finish")
 	err = tx.WithinTx(w.ctx, func(ctx context.Context) error {
-		require.NoError(t, svc.Revoke(ctx, w.org, session.ID()))
+		require.NoError(t, svc.Revoke(ctx, identity.Actor{Kind: identity.ActorSystem}, w.org, session.ID()))
 		return rollback
 	})
 	require.ErrorIs(t, err, rollback)
+	require.Zero(t, w.count(t, "SELECT count(*) FROM audit.records WHERE type = 'agent_session.revoked'"))
 	_, err = v.Verify(w.ctx, refreshed.Value)
 	require.NoError(t, err)
-	require.NoError(t, svc.Revoke(w.ctx, w.org, session.ID()))
-	require.NoError(t, svc.Revoke(w.ctx, w.org, session.ID()))
+	require.NoError(t, svc.Revoke(allowed(), creator, w.org, session.ID()))
+	require.NoError(t, svc.Revoke(allowed(), creator, w.org, session.ID()))
 	require.Equal(t, 1, w.count(t, "SELECT count(*) FROM outbox.events WHERE type = 'iam.v1.agent_session.revoked'"))
+	require.Equal(t, 1, w.count(t, `SELECT count(*) FROM audit.records
+		WHERE type = 'agent_session.revoked' AND resource_id = ? AND actor_principal_id = ?
+		  AND decision_id IS NOT NULL AND before->>'revoked_at' IS NULL AND after->>'revoked_at' IS NOT NULL`, session.ID(), w.ada))
+	require.Equal(t, 4, w.count(t, "SELECT count(*) FROM audit.records"))
 	for _, tok := range []token.Token{first, refreshed} {
 		_, err = v.Verify(w.ctx, tok.Value)
 		require.ErrorIs(t, err, identity.ErrInvalidToken)
 	}
-	_, err = svc.Issue(w.ctx, w.org, session.ID())
+	_, err = svc.Issue(allowed(), worker, w.org, session.ID())
 	require.ErrorIs(t, err, iam.ErrRevoked)
 	require.Equal(t, authorization.OutcomeDeny, canRead(w.env))
 }

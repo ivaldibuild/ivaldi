@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"gorm.io/gorm"
@@ -60,6 +61,28 @@ func (r *agentSessionRepository) Get(ctx context.Context, organizationID, princi
 		RevokedAt:            utcPtr(s.RevokedAt),
 		ScopeResourceIDs:     scope,
 	}, &p.ID)
+}
+
+// CheckParticipants reads all three statuses together. A Session token can
+// reach endpoints that authenticate without asking the grant authorizer.
+func (r *agentSessionRepository) CheckParticipants(ctx context.Context, session *iam.AgentSession) error {
+	var active bool
+	err := database.Conn(ctx, r.db).Raw(`
+		SELECT EXISTS (
+			SELECT 1 FROM iam.organizations o
+			JOIN iam.principals a ON a.organization_id = o.id
+			JOIN iam.principals d ON d.organization_id = o.id
+			WHERE o.id = ? AND o.status = 'active'
+			  AND a.id = ? AND a.kind = 'agent' AND a.status = 'active'
+			  AND d.id = ? AND d.kind IN ('user', 'service_account') AND d.status = 'active'
+		)`, session.OrganizationID(), session.AgentPrincipalID(), session.DelegatorPrincipalID()).Scan(&active).Error
+	if err != nil {
+		return translate(err)
+	}
+	if !active {
+		return fmt.Errorf("%w: a Session needs an active Organization, Agent and delegating user or service account", iam.ErrStatus)
+	}
+	return nil
 }
 
 // Create inserts all three parts together, joining the transaction that

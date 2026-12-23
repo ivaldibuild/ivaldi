@@ -13,6 +13,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/change"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/authorizer"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/migrations"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/sessions"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/token"
 	outboxmigrations "github.com/ivaldibuild/ivaldi-control-plane/internal/outbox/migrations"
@@ -180,4 +181,26 @@ func TestSessionRequiresAgentInSameOrganization(t *testing.T) {
 		_, err := NewPrincipalRepository(w.db).Get(w.ctx, w.org, session.ID())
 		require.ErrorIs(t, err, iam.ErrNotFound)
 	}
+}
+
+func TestSessionBindingRollback(t *testing.T) {
+	w := newAccessWorld(t)
+	down := must(migrations.FS.ReadFile("000034_bind_sessions_to_agents.down.sql"))
+	up := must(migrations.FS.ReadFile("000034_bind_sessions_to_agents.up.sql"))
+	require.NoError(t, w.db.Exec(string(down)).Error)
+	require.NoError(t, w.db.Exec(string(up)).Error)
+
+	agent := newAgent(w.org, "builder")
+	require.NoError(t, NewAgentRepository(w.db).Write(w.ctx, agent))
+	repo := NewAgentSessionRepository(w.db)
+	session := must(iam.NewAgentSession(iam.NewAgentSessionProps{
+		PrincipalProps:   iam.PrincipalProps{OrganizationID: w.org, DisplayName: "Test"},
+		AgentPrincipalID: agent.ID(), DelegatorPrincipalID: w.ada, SessionID: "ses_1", WorkItemID: "wki_1",
+		ScopeResourceIDs: []string{w.ws}, ExpiresAt: t0.Add(time.Hour),
+	}, nil))
+	require.NoError(t, repo.Create(w.ctx, session))
+	require.ErrorContains(t, w.db.Exec(string(down)).Error, "while Session identities exist")
+	loaded, err := repo.Get(w.ctx, w.org, session.ID())
+	require.NoError(t, err)
+	require.Equal(t, agent.ID(), loaded.AgentPrincipalID())
 }

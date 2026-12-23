@@ -94,6 +94,7 @@ auth:
   # Session tokens always include the API. Set the additional audiences if
   # the gateway serves MCP at a different URL from <external_url>/mcp.
   # session_token_audiences: [http://localhost:8663/mcp]
+  # Session credential lifetimes must be at least one second.
   # session_credential_ttl: 15m
   login_url: http://localhost:8660/login
   signing_key_files: [.local/signing.pem]

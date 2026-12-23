@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Mode returns the deployment mode.
@@ -92,8 +93,11 @@ func (c *Config) validateAuth(v *validator) {
 	if fedPEM != "" && apiPEM != "" && fedPEM == apiPEM {
 		v.addf("secret_stores.federation.signing_keys must not share a key with auth.signing_keys")
 	}
+	// Session token timestamps are encoded in whole seconds.
+	if a.SessionCredentialTTL < time.Second {
+		v.addf("auth.session_credential_ttl must be at least one second")
+	}
 	for name, d := range map[string]int64{
-		"auth.session_credential_ttl": int64(a.SessionCredentialTTL),
 		"auth.access_token_ttl":       int64(a.AccessTokenTTL),
 		"auth.refresh_token_ttl":      int64(a.RefreshTokenTTL),
 		"auth.authorization_code_ttl": int64(a.AuthorizationCodeTTL),

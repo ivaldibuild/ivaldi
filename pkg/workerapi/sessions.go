@@ -7,6 +7,7 @@ import (
 )
 
 const MaxBatch = 64
+const MaxSummaryBytes = 16 * 1024
 
 type ClaimResult struct {
 	Session *ClaimedSession `json:"session,omitempty"`

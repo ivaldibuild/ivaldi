@@ -4,17 +4,24 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 	o "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/clock"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
+
+// Only explicit specification failures and missing dependencies are permanent.
+// An unrelated conflict from a repository must remain retryable.
+var errInvalidSpec = fmt.Errorf("%w: invalid Session specification", o.ErrConflict)
 
 // Enrollment binds the authenticated principal to a pool. No worker route
 // accepts a pool, holder or Organization from the request body.
@@ -40,38 +47,51 @@ func workerDecision(ctx context.Context) context.Context {
 }
 
 func (s *Service) Claim(ctx context.Context, who identity.Caller) (*w.ClaimResult, error) {
-	var result w.ClaimResult
-	err := s.d.Writer.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		worker, err := s.worker(ctx, who)
+	// Commit each invalid Session separately so a later lookup failure
+	// cannot undo revocation and put it back at the head of the queue.
+	for {
+		var result w.ClaimResult
+		var skipped bool
+		err := s.d.Writer.Tx.WithinTx(ctx, func(ctx context.Context) error {
+			worker, err := s.worker(ctx, who)
+			if err != nil {
+				return err
+			}
+			run, err := s.d.Store.NextQueued(ctx, who.OrganizationID, worker.Pool())
+			if err != nil || run == nil {
+				return err
+			}
+			result.Session, err = s.spec(ctx, run)
+			if errors.Is(err, errInvalidSpec) || errors.Is(err, workitem.ErrNotFound) || errors.Is(err, versioncontrol.ErrNotFound) {
+				skipped = true
+				system := identity.Caller{OrganizationID: run.OrganizationID, Actor: identity.Actor{Kind: identity.ActorSystem}}
+				return s.end(ctx, system, run, o.Failed, o.InvalidSpec, "")
+			}
+			if err != nil {
+				return err
+			}
+			before := *run
+			if err := run.Transition(o.Provisioning, ""); err != nil {
+				return err
+			}
+			run.WorkerPrincipalID = worker.ID()
+			s.extend(run)
+			result.Session.LeaseExpiresAt = *run.LeaseExpiresAt
+			if err := s.forwardQueued(ctx, run); err != nil {
+				return err
+			}
+			if err := s.d.Store.UpdateStatus(ctx, run); err != nil {
+				return err
+			}
+			return s.recordStatus(workerDecision(ctx), who, run, &before)
+		})
 		if err != nil {
-			return err
+			return nil, err
 		}
-		run, err := s.d.Store.NextQueued(ctx, who.OrganizationID, worker.Pool())
-		if err != nil || run == nil {
-			return err
+		if !skipped {
+			return &result, nil
 		}
-		before := *run
-		if err := run.Transition(o.Provisioning, ""); err != nil {
-			return err
-		}
-		run.WorkerPrincipalID = worker.ID()
-		s.extend(run)
-		result.Session, err = s.spec(ctx, run)
-		if err != nil {
-			return err
-		}
-		if err := s.forwardQueued(ctx, run); err != nil {
-			return err
-		}
-		if err := s.d.Store.UpdateStatus(ctx, run); err != nil {
-			return err
-		}
-		return s.recordStatus(workerDecision(ctx), who, run, &before)
-	})
-	if err != nil {
-		return nil, err
 	}
-	return &result, nil
 }
 
 func (s *Service) spec(ctx context.Context, run *o.Session) (*w.ClaimedSession, error) {
@@ -80,13 +100,13 @@ func (s *Service) spec(ctx context.Context, run *o.Session) (*w.ClaimedSession, 
 		return nil, err
 	}
 	if item.ProjectID() != run.ProjectID {
-		return nil, o.ErrConflict
+		return nil, errInvalidSpec
 	}
 	p, a := run.SandboxProfile, run.AgentConfig
 	spec := &w.ClaimedSession{ID: run.ID, WorkItemID: item.ID(), Title: item.Title(), Description: item.Description(), Criteria: []w.Criterion{},
 		SystemPrompt: a.SystemPrompt, Instructions: run.Instructions, Harness: a.Harness, Model: a.Model, ModelCredential: a.ModelCredential, Tools: a.Tools, MaxTurns: a.MaxTurns, MaxCost: a.MaxCost,
 		Profile: w.WorkerProfile{ID: p.ID, Base: p.Base, Setup: p.Setup, Egress: p.Egress, MaxDuration: p.MaxDuration, CPUMillis: p.Resources.CPUMillis, MemoryMiB: p.Resources.MemoryMiB, DiskGiB: p.Resources.DiskGiB},
-		Sources: []w.CloneSource{}, BaseRef: run.BaseRef, Branch: run.Branch, Mode: run.Mode, LeaseExpiresAt: *run.LeaseExpiresAt}
+		Sources: []w.CloneSource{}, BaseRef: run.BaseRef, Branch: run.Branch, Mode: run.Mode}
 	for _, c := range item.AcceptanceCriteria() {
 		spec.Criteria = append(spec.Criteria, w.Criterion{ID: c.ID, Description: c.Description, Met: c.Met})
 	}
@@ -96,7 +116,7 @@ func (s *Service) spec(ctx context.Context, run *o.Session) (*w.ClaimedSession, 
 			return nil, err
 		}
 		if src.CloneURL() == nil {
-			return nil, o.ErrConflict
+			return nil, errInvalidSpec
 		}
 		spec.Sources = append(spec.Sources, w.CloneSource{ID: id, Path: src.FullName(), CloneURL: *src.CloneURL()})
 	}

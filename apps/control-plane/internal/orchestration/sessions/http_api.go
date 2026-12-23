@@ -166,7 +166,9 @@ func httpError(ctx context.Context, err error) error {
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, o.ErrNoWorker):
 		return huma.Error409Conflict(o.ErrNoWorker.Error())
-	case errors.Is(err, runner.ErrUnsupportedContract), errors.Is(err, o.ErrConflict), errors.Is(err, iam.ErrStatus):
+	case errors.Is(err, versioncontrol.ErrLookupInDataPlane):
+		return huma.Error409Conflict("the control plane cannot issue Git credentials for a data-plane Connection")
+	case errors.Is(err, versioncontrol.ErrInactiveConnection), errors.Is(err, runner.ErrUnsupportedContract), errors.Is(err, o.ErrConflict), errors.Is(err, iam.ErrStatus):
 		return huma.Error409Conflict("the current state prevents this operation")
 	}
 	return api.InternalError(ctx, err)

@@ -60,9 +60,19 @@ func must[T any](v T, err error) T {
 
 type verifier struct{ user, org, worker string }
 
-type gitMinter struct{ t *testing.T }
+type failingSources struct{ err error }
 
-func (g gitMinter) ScopedInstallationToken(_ context.Context, at vcs.Endpoint, ids []string) (string, time.Time, error) {
+func (s failingSources) GetSource(context.Context, string, string) (*vc.Source, error) {
+	return nil, s.err
+}
+
+type gitMinter struct {
+	t     *testing.T
+	calls int
+}
+
+func (g *gitMinter) ScopedInstallationToken(_ context.Context, at vcs.Endpoint, ids []string) (string, time.Time, error) {
+	g.calls++
 	require.Equal(g.t, "42", at.InstallationID)
 	require.Equal(g.t, []string{"99"}, ids)
 	return "git-secret", time.Now().Add(time.Hour), nil
@@ -142,9 +152,11 @@ func TestSessionLifecycle(t *testing.T) {
 	authz := must(authorizer.New(authorizer.WithAccessRepo(access), authorizer.WithAgentSessions(repo), authorizer.WithResourceAncestry(iampg.NewResourceRepository(db)), authorizer.WithPlatformWorkloads(workers), authorizer.WithLogger(logging.Nop())))
 	writer := change.Writer{Tx: database.NewTransactor(db), Outbox: outboxpg.NewRepository(db), Audit: auditpg.NewRecorder(db)}
 	issuer := must(token.NewIssuer(must(token.NewEphemeralKeyRing()), "https://example.com", 15*time.Minute))
-	svc := must(sessions.NewService(sessions.Dependencies{Connections: vcpg.NewConnectionRepository(db), GitTokens: gitMinter{t}, Store: store, Items: items, Projects: projectLookup{project}, Sources: vcpg.NewSourceRepository(db),
+	minter := &gitMinter{t: t}
+	deps := sessions.Dependencies{Connections: vcpg.NewConnectionRepository(db), GitTokens: minter, Store: store, Items: items, Projects: projectLookup{project}, Sources: vcpg.NewSourceRepository(db),
 		Settings: must(workspace.NewSettingResolver(settings, defs, settings)), Configs: configs, Access: access, Identities: must(identities.NewService(repo, issuer, "https://example.com", nil, writer)),
-		Pools: pools, Workers: workers, Principals: iampg.NewPrincipalReader(db), Inbox: inbox, HeartbeatInterval: time.Minute, Authorizer: authz, Writer: writer}))
+		Pools: pools, Workers: workers, Principals: iampg.NewPrincipalReader(db), Inbox: inbox, HeartbeatInterval: time.Minute, Authorizer: authz, Writer: writer}
+	svc := must(sessions.NewService(deps))
 	port := 0
 	server := must(api.New(&config.Config{Port: &port, ExternalURL: "https://example.com"}, "test", logging.NewMockLogger(), api.WithRoutes(sessions.NewController(svc)), api.WithVerifier(verifier{user.ID(), org.ID(), worker.ID()})))
 	requestAs := func(bearer, method, path, body string, code int) json.RawMessage {
@@ -418,6 +430,11 @@ func TestSessionLifecycle(t *testing.T) {
 	require.ErrorIs(t, err, authorization.ErrDenied)
 	_, err = svc.Finish(ctx, peer, first.ID, w.FinishSession{Status: "failed", Reason: "harness_failed"})
 	require.ErrorIs(t, err, authorization.ErrDenied)
+	// A Connection may have been rerouted since the worker claimed the Session.
+	require.NoError(t, db.Exec("UPDATE version_control.connections SET lookup_from='data_plane', lookup_pool='private' WHERE id=?", conn.ID()).Error)
+	post(first.ID+"/credentials", "", 409)
+	require.Zero(t, minter.calls)
+	require.NoError(t, db.Exec("UPDATE version_control.connections SET lookup_from='control_plane', lookup_pool=NULL WHERE id=?", conn.ID()).Error)
 	for range 2 {
 		var issued w.SessionCredentials
 		require.NoError(t, json.Unmarshal(post(first.ID+"/credentials", "", 200), &issued))
@@ -476,8 +493,27 @@ func TestSessionLifecycle(t *testing.T) {
 	}
 	require.Equal(t, []string{"steer " + first.ID + " before", "steer " + first.ID + " during", "stop " + second.ID + " "}, commands)
 
+	// A transient read failure must leave the head queued and the identity live.
+	invalid := startRun(src.ID())
+	retry := deps
+	retry.Sources = failingSources{context.DeadlineExceeded}
+	_, err = must(sessions.NewService(retry)).Claim(ctx, holder)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Equal(t, o.Queued, readRun(invalid.ID).Status)
+	require.False(t, must(repo.Get(ctx, org.ID(), invalid.PrincipalID)).Revoked())
+
+	// A permanently invalid head must be retired before claiming the next row.
+	src.Archive()
+	require.NoError(t, vcpg.NewSourceRepository(db).UpdateSource(ctx, src))
 	lost := startRun()
 	require.Equal(t, lost.ID, claim().ID)
+	rejected := readRun(invalid.ID)
+	require.Equal(t, o.Failed, rejected.Status)
+	require.Equal(t, o.InvalidSpec, rejected.StatusReason)
+	require.Nil(t, rejected.LeaseExpiresAt)
+	require.Empty(t, rejected.WorkerPrincipalID)
+	require.True(t, must(repo.Get(ctx, org.ID(), invalid.PrincipalID)).Revoked())
+	require.Len(t, must(store.Events(ctx, org.ID(), invalid.ID, 0, 100)), 2)
 	heartbeat.ActiveSessionIDs = &[]string{lost.ID}
 	require.NoError(t, db.Exec("UPDATE orchestration.sessions SET lease_expires_at=now()-interval '1 second' WHERE id=?", lost.ID).Error)
 	beat()

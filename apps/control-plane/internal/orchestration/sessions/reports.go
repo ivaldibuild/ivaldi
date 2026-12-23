@@ -54,7 +54,7 @@ func (s *Service) report(ctx context.Context, who identity.Caller, id string, ap
 
 func (s *Service) Finish(ctx context.Context, who identity.Caller, id string, in w.FinishSession) (*w.WorkerStatus, error) {
 	status := o.SessionStatus(in.Status)
-	if status != o.Succeeded && status != o.Failed || status == o.Succeeded && in.Reason != "" || in.Reason == "runner_lost" || len(in.Reason) > 512 || len(in.Summary) > 16384 {
+	if status != o.Succeeded && status != o.Failed || status == o.Succeeded && in.Reason != "" || in.Reason == "runner_lost" || in.Reason == o.InvalidSpec || len(in.Reason) > 512 || len(in.Summary) > w.MaxSummaryBytes {
 		return nil, o.ErrInvalid
 	}
 	return s.report(ctx, who, id, func(ctx context.Context, run *o.Session) error {

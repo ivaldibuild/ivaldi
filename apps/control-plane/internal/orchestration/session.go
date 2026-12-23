@@ -18,6 +18,7 @@ const (
 	PermissionSessionRead   = "session.read"
 	PermissionSessionManage = "session.manage"
 	WorkAvailable           = "work_available"
+	InvalidSpec             = "invalid_spec"
 )
 
 var ErrNoWorker = errors.New("no available worker in this pool supports work_available v1")
@@ -126,7 +127,7 @@ func NewSession(spec SessionSpec, in StartSessionInput) (*Session, error) {
 
 func (s *Session) Transition(next SessionStatus, reason string) error {
 	allowed := next == Cancelled && !s.Status.Terminal() ||
-		s.Status == Queued && next == Provisioning ||
+		s.Status == Queued && (next == Provisioning || next == Failed && reason == InvalidSpec) ||
 		s.Status == Provisioning && (next == Running || next == Failed) ||
 		s.Status == Running && (next == Waiting || next == Failed || next == Succeeded) ||
 		s.Status == Waiting && (next == Running || next == Failed)

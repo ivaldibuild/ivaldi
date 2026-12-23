@@ -252,6 +252,18 @@ type Sandbox interface {
 - **Connections drop, so nothing depends on one.** The harness runs in the background, detached from the connection. When a connection drops, the worker connects again, reopens the tunnel, and picks up the harness's events from where it was (see [Harness adapters](#harness-adapters)). While the tunnel is down, the sandbox's requests to the model and Git fail, and the harness retries them.
 - **The worker reaps what it created.** Every sandbox is tagged with its Session's ID. At start and every few minutes, the worker lists its provider's tagged sandboxes and deletes those whose Sessions have ended or that it does not hold. A worker that died without deleting its sandboxes is cleaned up by the next one in the pool.
 
+### Worker SSH transport
+
+The [sandbox package](../../apps/control-plane/internal/worker/sandbox) implements the worker side. `Run.ExecuteInSandbox` gives the harness a Session-scoped `Sandbox`. The worker supplies an HTTP handler for that Session. SSH allocates a loopback port inside the guest on first connection. `ProxyAddr()` returns that address. The worker requests the same port on every reconnect and serves the handler directly over SSH. The proxy routes and credential injection are tracked in [#171](https://github.com/ivaldibuild/ivaldi/issues/171).
+
+Providers must return the host key through a trusted control channel. The worker rejects a missing or changed pin. It retries connection failures for up to ten minutes by default. An initial failure reports `sandbox_failed`. Exhausting the reconnect window reports `sandbox_lost`. Closing the Session discards its in-memory Ed25519 key and deletes the machine.
+
+Commands take an argument vector and an optional working directory. Invoke `sh -c` explicitly for shell syntax. Background commands require `nohup`, `setsid` and `tail -c` in the guest. `Follow` reads their combined stdout and stderr from a zero-based byte offset. On reconnect it resumes at the first unread byte. The worker never replays `Exec` or `Start`, since the command might already have run.
+
+For tests, run `go test -race -count=1 -tags local ./apps/control-plane/internal/worker/sandbox/...` with Docker available. The `local` build tag enables a disposable OpenSSH container that publishes SSH only on host loopback. It shares the host kernel and is for trusted test commands only. Production providers must meet the requirements below.
+
+### Production providers
+
 Every provider must:
 
 - **Run each sandbox as its own VM**, with its own kernel. Containers that share a kernel are not enough: the harness runs code from the repository and from the model.

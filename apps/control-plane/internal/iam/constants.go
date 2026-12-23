@@ -26,6 +26,7 @@ const (
 	AggregatePasswordCredential      = "iam.PasswordCredential"
 	AggregateUser                    = "iam.User"
 	AggregateAgent                   = "iam.Agent"
+	AggregateAgentSession            = "iam.AgentSession"
 	AggregateServiceAccount          = "iam.ServiceAccount"
 	AggregateAPIToken                = "iam.APIToken"
 	AggregateIdentityProvider        = "iam.IdentityProvider"

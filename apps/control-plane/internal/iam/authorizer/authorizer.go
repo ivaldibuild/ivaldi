@@ -3,10 +3,7 @@
 // its ancestors, that includes the requested permission. It follows the
 // evaluation in docs/design/iam-data-model.md.
 //
-// This is IAM's half of the single authorizer (ADR 0003). Policy, the other
-// half, does not exist yet, so nothing requires approval: a request that
-// carries an ApprovalID is denied, since no approval could have been given.
-// Agent Sessions are denied until their delegator and scope are evaluated.
+// Policy applies its rules after IAM has checked grants and Session scope.
 //
 // A platform request, on authorization.PlatformResource with no Organization,
 // is allowed only for an active platform workload whose component holds the
@@ -122,30 +119,29 @@ func (a *authorizer) refusal(ctx context.Context, req authorization.Request) (st
 	if req.ResourceID == authorization.PlatformResource {
 		return a.platformRefusal(ctx, req)
 	}
-	// An agent Session acts with its delegator's access, narrowed to the
-	// Session's scope (ADR 0003).
-	holder, holderName := req.Actor.PrincipalID, "the actor"
-	var session *iam.AgentSession
-	switch req.Actor.Kind {
-	case identity.ActorUser, identity.ActorServiceAccount:
-	case identity.ActorAgentSession:
-		var reason string
-		var err error
-		if session, reason, err = a.usableSession(ctx, req); err != nil || reason != "" {
-			return reason, err
-		}
-		holder, holderName = session.DelegatorPrincipalID(), "the agent session's delegator"
-	default:
-		return fmt.Sprintf("a %q actor holds no grants", req.Actor.Kind), nil
-	}
 	if req.ApprovalID != "" {
 		return "approvals are not available yet", nil
 	}
-	reason, err := a.grantRefusal(ctx, req, holder, holderName)
-	if err != nil || reason != "" || session == nil {
-		return reason, err
+	switch req.Actor.Kind {
+	case identity.ActorUser, identity.ActorServiceAccount:
+		return a.grantRefusal(ctx, req, req.Actor.PrincipalID, "the actor")
+	case identity.ActorAgentSession:
+		// Check each principal independently, including its group grants.
+		// Combining the roles would let either grant access the other lacks.
+		session, reason, err := a.usableSession(ctx, req)
+		if err != nil || reason != "" {
+			return reason, err
+		}
+		if reason, err := a.grantRefusal(ctx, req, session.AgentPrincipalID(), "the session's agent"); err != nil || reason != "" {
+			return reason, err
+		}
+		if reason, err := a.grantRefusal(ctx, req, session.DelegatorPrincipalID(), "the session's delegator"); err != nil || reason != "" {
+			return reason, err
+		}
+		return a.scopeRefusal(ctx, req, session)
+	default:
+		return fmt.Sprintf("a %q actor holds no grants", req.Actor.Kind), nil
 	}
-	return a.scopeRefusal(ctx, req, session)
 }
 
 // usableSession reads the acting agent Session, and refuses one that is
@@ -157,6 +153,9 @@ func (a *authorizer) usableSession(ctx context.Context, req authorization.Reques
 	}
 	if err != nil {
 		return nil, "", fmt.Errorf("authorize %s: read agent session: %w", req.Action, err)
+	}
+	if session.SessionID() != req.Actor.SessionID {
+		return nil, "the session ID does not match the acting principal", nil
 	}
 	if err := session.CheckUsable(); err != nil {
 		return nil, err.Error(), nil

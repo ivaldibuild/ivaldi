@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"io/fs"
 	"testing"
 	"time"
 
@@ -19,9 +20,9 @@ type accessWorld struct {
 	access            iam.AccessRepository
 }
 
-func newAccessWorld(t *testing.T) *accessWorld {
+func newAccessWorld(t *testing.T, extra ...fs.FS) *accessWorld {
 	t.Helper()
-	f := newFixture(t)
+	f := newFixture(t, extra...)
 	o := f.writeOrg(t, "acme")
 	u := newUser(o.ID(), f.writeAccount(t, "ada@example.com").ID())
 	require.NoError(t, f.users.Write(f.ctx, u))

@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"io/fs"
 	"testing"
 	"time"
 
@@ -54,9 +55,9 @@ type fixture struct {
 
 // newFixture gives the test a fresh database with the iam schema, and fixes
 // the clock at t0. It skips the test without PostgreSQL.
-func newFixture(t *testing.T) *fixture {
+func newFixture(t *testing.T, extra ...fs.FS) *fixture {
 	t.Helper()
-	db := databasetest.New(t, migrations.FS)
+	db := databasetest.New(t, append([]fs.FS{migrations.FS}, extra...)...)
 	at(t, 0)
 	return &fixture{
 		ctx:       context.Background(),

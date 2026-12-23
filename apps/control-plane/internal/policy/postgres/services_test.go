@@ -167,7 +167,7 @@ func TestApprovalsAgainstPostgreSQL(t *testing.T) {
 		created := time.Now().Add(-time.Minute)
 		s, err := iam.NewAgentSession(iam.NewAgentSessionProps{
 			PrincipalProps: iam.PrincipalProps{OrganizationID: org, DisplayName: "Fix the build", Status: iam.PrincipalActive, CreatedAt: &created, UpdatedAt: &created},
-			SessionID:      agent.SessionID, WorkItemID: "wki_1", DelegatorPrincipalID: ada.PrincipalID,
+			SessionID:      agent.SessionID, WorkItemID: "wki_1", AgentPrincipalID: "prn_01ARZ3NDEKTSV4RRFFQ69G5FAA", DelegatorPrincipalID: ada.PrincipalID,
 			ExpiresAt: created.Add(time.Hour), RevokedAt: revokedAt, ScopeResourceIDs: []string{org},
 		}, &agent.PrincipalID)
 		require.NoError(t, err)

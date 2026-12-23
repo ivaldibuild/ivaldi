@@ -40,7 +40,7 @@ func (a *app) wireAccess(logger logging.Logger) error {
 	grants, err := authorizer.New(
 		authorizer.WithAccessRepo(iampg.NewAccessRepository(a.db)),
 		authorizer.WithPlatformWorkloads(iampg.NewWorkloadRepository(a.db)),
-		authorizer.WithAgentSessions(iampg.NewAgentSessionRepository(a.db)),
+		authorizer.WithAgentSessions(a.iam.sessions),
 		authorizer.WithResourceAncestry(iampg.NewResourceRepository(a.db)),
 		authorizer.WithLogger(logger),
 	)
@@ -54,7 +54,7 @@ func (a *app) wireAccess(logger logging.Logger) error {
 	a.approvals, err = approvals.NewApprovals(
 		approvals.WithApprovalRequestRepo(approvalRepo),
 		approvals.WithResourceAncestry(iampg.NewResourceRepository(a.db)),
-		approvals.WithAgentSessions(iampg.NewAgentSessionRepository(a.db)),
+		approvals.WithAgentSessions(a.iam.sessions),
 		approvals.WithTransactor(a.tx),
 		approvals.WithOutboxRecorder(a.outbox),
 		approvals.WithAuditRecorder(a.audit),

@@ -153,7 +153,7 @@ func TestIssuedTokensVerify(t *testing.T) {
 
 	tok, err := issuer.Issue(context.Background(), Subject{
 		OrganizationID: "org_1", PrincipalID: "prn_1", Kind: identity.ActorUser,
-		ClientID: "ivaldictl", Resource: testIssuer, Scopes: []string{"read"},
+		ClientID: "ivaldictl", Audience: []string{testIssuer}, Scopes: []string{"read"},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, now.Add(15*time.Minute), tok.ExpiresAt)
@@ -175,6 +175,28 @@ func TestIssuedTokensVerify(t *testing.T) {
 	assert.Equal(t, tok.ID, claims.ID)
 	assert.Equal(t, []string{"read"}, claims.Scopes)
 	assert.Equal(t, identity.ActorUser, claims.Kind)
+}
+
+func TestSessionTokenNeedsBindingAndCannotOutliveSession(t *testing.T) {
+	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
+	clock.Fix(t, now)
+	keys, err := NewEphemeralKeyRing()
+	require.NoError(t, err)
+	issuer, err := NewIssuer(keys, testIssuer, 15*time.Minute)
+	require.NoError(t, err)
+	s := Subject{
+		OrganizationID: "org_1", PrincipalID: "prn_1", Kind: identity.ActorAgentSession,
+		Audience: []string{testIssuer, testIssuer + "/mcp"}, SessionExpiresAt: now.Add(5 * time.Minute),
+	}
+	_, err = issuer.Issue(t.Context(), s)
+	require.Error(t, err, "a Session must have an ID")
+	s.SessionID = "ses_1"
+	tok, err := issuer.Issue(t.Context(), s)
+	require.NoError(t, err)
+	assert.Equal(t, s.SessionExpiresAt, tok.ExpiresAt)
+	s.SessionExpiresAt = now
+	_, err = issuer.Issue(t.Context(), s)
+	require.ErrorIs(t, err, identity.ErrTokenExpired)
 }
 
 func TestNewIssuerNeedsItsConfig(t *testing.T) {

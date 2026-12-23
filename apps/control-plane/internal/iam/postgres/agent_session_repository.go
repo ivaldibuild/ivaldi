@@ -15,6 +15,7 @@ type agentSessionEntity struct {
 	OrganizationID       string     `gorm:"column:organization_id"`
 	SessionID            string     `gorm:"column:session_id"`
 	WorkItemID           string     `gorm:"column:work_item_id"`
+	AgentPrincipalID     string     `gorm:"column:agent_principal_id"`
 	DelegatorPrincipalID string     `gorm:"column:delegator_principal_id"`
 	ExpiresAt            time.Time  `gorm:"column:expires_at"`
 	RevokedAt            *time.Time `gorm:"column:revoked_at"`
@@ -53,9 +54,63 @@ func (r *agentSessionRepository) Get(ctx context.Context, organizationID, princi
 		PrincipalProps:       props,
 		SessionID:            s.SessionID,
 		WorkItemID:           s.WorkItemID,
+		AgentPrincipalID:     s.AgentPrincipalID,
 		DelegatorPrincipalID: s.DelegatorPrincipalID,
 		ExpiresAt:            s.ExpiresAt.UTC(),
 		RevokedAt:            utcPtr(s.RevokedAt),
 		ScopeResourceIDs:     scope,
 	}, &p.ID)
+}
+
+// Create inserts all three parts together, joining the transaction that
+// creates the orchestration Session.
+func (r *agentSessionRepository) Create(ctx context.Context, session *iam.AgentSession) error {
+	s := session.Snapshot()
+	p, err := principalRow(s.PrincipalSnapshot)
+	if err != nil {
+		return err
+	}
+	return translate(database.Conn(ctx, r.db).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(p).Error; err != nil {
+			return err
+		}
+		row := agentSessionEntity{
+			PrincipalID: s.ID, OrganizationID: s.OrganizationID,
+			SessionID: s.SessionID, WorkItemID: s.WorkItemID,
+			AgentPrincipalID: s.AgentPrincipalID, DelegatorPrincipalID: s.DelegatorPrincipalID,
+			ExpiresAt: s.ExpiresAt, RevokedAt: s.RevokedAt,
+		}
+		if err := tx.Create(&row).Error; err != nil {
+			return err
+		}
+		type scope struct {
+			OrganizationID string
+			PrincipalID    string
+			ResourceID     string
+		}
+		rows := make([]scope, len(s.ScopeResourceIDs))
+		for i, id := range s.ScopeResourceIDs {
+			rows[i] = scope{s.OrganizationID, s.ID, id}
+		}
+		return tx.Table("iam.agent_session_scopes").Create(&rows).Error
+	}))
+}
+
+func (r *agentSessionRepository) Revoke(ctx context.Context, session *iam.AgentSession) (bool, error) {
+	if !session.Revoked() {
+		return false, iam.NewErrInvalidInput("session has no revocation time")
+	}
+	var changed bool
+	err := database.Conn(ctx, r.db).Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&agentSessionEntity{}).
+			Where("organization_id = ? AND principal_id = ? AND revoked_at IS NULL", session.OrganizationID(), session.ID()).
+			UpdateColumn("revoked_at", session.RevokedAt())
+		if res.Error != nil || res.RowsAffected == 0 {
+			return res.Error
+		}
+		changed = true
+		return tx.Model(&principalEntity{}).Where("organization_id = ? AND id = ?", session.OrganizationID(), session.ID()).
+			UpdateColumn("updated_at", session.UpdatedAt()).Error
+	})
+	return changed && err == nil, translate(err)
 }

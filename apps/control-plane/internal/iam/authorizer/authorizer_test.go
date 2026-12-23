@@ -17,13 +17,17 @@ import (
 )
 
 type fakeAccess struct {
-	access iam.Access
-	err    error
-	asked  []iam.AccessQuery
+	access      iam.Access
+	byPrincipal map[string]iam.Access
+	err         error
+	asked       []iam.AccessQuery
 }
 
 func (f *fakeAccess) Access(_ context.Context, q iam.AccessQuery) (iam.Access, error) {
 	f.asked = append(f.asked, q)
+	if f.byPrincipal != nil {
+		return f.byPrincipal[q.PrincipalID], f.err
+	}
 	return f.access, f.err
 }
 
@@ -206,13 +210,13 @@ func TestErrors(t *testing.T) {
 	})
 }
 
-// agentSession is an agent Session acting for prn_ada, limited to scope.
+// agentSession is a delegated Session limited to scope.
 func agentSession(t *testing.T, scope string, expiresIn time.Duration, revoked bool) *iam.AgentSession {
 	t.Helper()
 	created := time.Now().Add(-time.Hour)
 	props := iam.NewAgentSessionProps{
 		PrincipalProps: iam.PrincipalProps{OrganizationID: "org_01ARZ3NDEKTSV4RRFFQ69G5FAV", DisplayName: "Fix the build", Status: iam.PrincipalActive, CreatedAt: &created, UpdatedAt: &created},
-		SessionID:      "ses_1", WorkItemID: "wki_1", DelegatorPrincipalID: "prn_01ARZ3NDEKTSV4RRFFQ69G5FAD",
+		SessionID:      "ses_1", WorkItemID: "wki_1", AgentPrincipalID: "prn_01ARZ3NDEKTSV4RRFFQ69G5FAA", DelegatorPrincipalID: "prn_01ARZ3NDEKTSV4RRFFQ69G5FAD",
 		ExpiresAt: time.Now().Add(expiresIn), ScopeResourceIDs: []string{scope},
 	}
 	if revoked {
@@ -223,39 +227,49 @@ func agentSession(t *testing.T, scope string, expiresIn time.Duration, revoked b
 	return s
 }
 
-// An agent Session acts with its delegator's access, narrowed to the
-// Session's scope (ADR 0003).
 func TestAgentSessions(t *testing.T) {
 	admin := active(role(iam.RoleAdmin))
+	viewer := active(role(iam.RoleViewer))
+	suspended := admin
+	suspended.PrincipalStatus = iam.PrincipalSuspended
+	usable := agentSession(t, "wsp_platform", time.Hour, false)
 	cases := map[string]struct {
-		session *iam.AgentSession
-		access  iam.Access
-		allowed bool
+		session          *iam.AgentSession
+		agent, delegator iam.Access
+		sessionID        string
+		allowed          bool
 	}{
-		"the delegator's access within the scope": {agentSession(t, "wsp_platform", time.Hour, false), admin, true},
-		"a resource outside the scope":            {agentSession(t, "wsp_other", time.Hour, false), admin, false},
-		"a delegator without the permission":      {agentSession(t, "wsp_platform", time.Hour, false), active(role(iam.RoleViewer)), false},
-		"a suspended delegator": {agentSession(t, "wsp_platform", time.Hour, false),
-			iam.Access{OrganizationActive: true, PrincipalStatus: iam.PrincipalSuspended, ResourceFound: true, RoleIDs: []string{role(iam.RoleAdmin)}}, false},
-		"an expired session": {agentSession(t, "wsp_platform", -time.Minute, false), admin, false},
-		"a revoked session":  {agentSession(t, "wsp_platform", time.Hour, true), admin, false},
+		"both hold the permission in scope": {usable, admin, admin, "ses_1", true},
+		"agent lacks permission":            {usable, viewer, admin, "ses_1", false},
+		"delegator lacks permission":        {usable, admin, viewer, "ses_1", false},
+		"suspended agent":                   {usable, suspended, admin, "ses_1", false},
+		"suspended delegator":               {usable, admin, suspended, "ses_1", false},
+		"missing session ID":                {usable, admin, admin, "", false},
+		"wrong session ID":                  {usable, admin, admin, "ses_2", false},
+		"outside scope":                     {agentSession(t, "wsp_other", time.Hour, false), admin, admin, "ses_1", false},
+		"expired":                           {agentSession(t, "wsp_platform", -time.Minute, false), admin, admin, "ses_1", false},
+		"revoked":                           {agentSession(t, "wsp_platform", time.Hour, true), admin, admin, "ses_1", false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			access := &fakeAccess{access: tc.access}
+			access := &fakeAccess{byPrincipal: map[string]iam.Access{
+				tc.session.AgentPrincipalID():     tc.agent,
+				tc.session.DelegatorPrincipalID(): tc.delegator,
+			}}
 			sessions := fakeSessions{tc.session.ID(): tc.session}
 			req := request("environment.manage")
-			req.Actor = identity.Actor{PrincipalID: tc.session.ID(), Kind: identity.ActorAgentSession, SessionID: "ses_1"}
-			d, err := newSessionAuthorizer(t, access, fakePlatform{}, sessions).Authorize(context.Background(), req)
+			req.Actor = identity.Actor{PrincipalID: tc.session.ID(), Kind: identity.ActorAgentSession, SessionID: tc.sessionID}
+			d, err := newSessionAuthorizer(t, access, fakePlatform{}, sessions).Authorize(t.Context(), req)
 			require.NoError(t, err)
-			if !tc.allowed {
+			if tc.allowed {
+				assert.Equal(t, authorization.OutcomeAllow, d.Outcome)
+				require.Len(t, access.asked, 2)
+				assert.ElementsMatch(t, []string{usable.AgentPrincipalID(), usable.DelegatorPrincipalID()},
+					[]string{access.asked[0].PrincipalID, access.asked[1].PrincipalID})
+			} else {
 				assert.Equal(t, authorization.OutcomeDeny, d.Outcome)
 				assert.NotEmpty(t, d.Reason)
-				return
 			}
-			assert.Equal(t, authorization.OutcomeAllow, d.Outcome)
-			require.Len(t, access.asked, 1)
-			assert.Equal(t, tc.session.DelegatorPrincipalID(), access.asked[0].PrincipalID, "access is the delegator's")
 		})
 	}
 }

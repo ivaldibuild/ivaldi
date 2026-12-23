@@ -195,6 +195,9 @@ type Auth struct {
 	// SessionCredentialTTL is the lifetime of the short-lived credentials
 	// agent Sessions receive.
 	SessionCredentialTTL time.Duration `yaml:"session_credential_ttl" env:"IVALDI_AUTH_SESSION_CREDENTIAL_TTL" envDefault:"15m"`
+	// SessionTokenAudiences names additional resource servers for Session
+	// tokens. The API's own audience is always included.
+	SessionTokenAudiences []string `yaml:"session_token_audiences" env:"IVALDI_AUTH_SESSION_TOKEN_AUDIENCES"`
 	// AuthorizationCodeTTL is how long an OAuth authorization code may wait
 	// to be exchanged.
 	AuthorizationCodeTTL time.Duration `yaml:"authorization_code_ttl" env:"IVALDI_AUTH_AUTHORIZATION_CODE_TTL" envDefault:"1m"`

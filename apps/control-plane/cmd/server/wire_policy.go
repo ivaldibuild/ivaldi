@@ -84,7 +84,7 @@ func (a *app) wireApprovals() error {
 		approvals.WithApprovalRequestRepo(policypg.NewApprovalRequestRepository(a.db)),
 		approvals.WithSubjects(a.approvalSubjects),
 		approvals.WithHeldResources(iampg.NewHeldResourceReader(a.db)),
-		approvals.WithAgentSessions(iampg.NewAgentSessionRepository(a.db)),
+		approvals.WithAgentSessions(a.iam.sessions),
 		approvals.WithAuthorizer(a.authz),
 		approvals.WithTransactor(a.tx),
 		approvals.WithOutboxRecorder(a.outbox),

@@ -8,14 +8,13 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/clock"
 )
 
-// AgentSession is the identity of one orchestrated Session. It acts for its
-// delegator: its access is the delegator's, narrowed to its scope, and only
-// until it expires or is revoked. It owns its scope, the resources it is
-// limited to, which is fixed when it is created.
+// AgentSession is the identity of one orchestrated Session. Its fixed scope
+// narrows the permissions its Agent and delegator both hold (ADR 0007).
 type AgentSession struct {
 	principal
 	sessionID            string
 	workItemID           string
+	agentPrincipalID     string
 	delegatorPrincipalID string
 	expiresAt            time.Time
 	revokedAt            *time.Time
@@ -29,6 +28,7 @@ type AgentSessionSnapshot struct {
 	PrincipalSnapshot
 	SessionID            string     `json:"session_id"`
 	WorkItemID           string     `json:"work_item_id"`
+	AgentPrincipalID     string     `json:"agent_principal_id"`
 	DelegatorPrincipalID string     `json:"delegator_principal_id"`
 	ExpiresAt            time.Time  `json:"expires_at"`
 	RevokedAt            *time.Time `json:"revoked_at"`
@@ -41,8 +41,9 @@ type AgentSessionSnapshot struct {
 type NewAgentSessionProps struct {
 	PrincipalProps
 	// SessionID and WorkItemID are owned by the orchestration capability.
-	SessionID  string
-	WorkItemID string
+	SessionID        string
+	WorkItemID       string
+	AgentPrincipalID string
 	// DelegatorPrincipalID is the user or service account the Session acts for.
 	DelegatorPrincipalID string
 	ExpiresAt            time.Time
@@ -65,6 +66,12 @@ func NewAgentSession(props NewAgentSessionProps, principalID *string) (*AgentSes
 	if err := validateReference("work item ID", props.WorkItemID); err != nil {
 		return nil, err
 	}
+	if err := validateID("agent", principalPrefix, props.AgentPrincipalID); err != nil {
+		return nil, err
+	}
+	if props.AgentPrincipalID == p.ID() || props.AgentPrincipalID == props.DelegatorPrincipalID {
+		return nil, NewErrInvalidInput("the agent must be distinct from the session and its delegator")
+	}
 	if err := validateID("delegator", principalPrefix, props.DelegatorPrincipalID); err != nil {
 		return nil, err
 	}
@@ -81,6 +88,7 @@ func NewAgentSession(props NewAgentSessionProps, principalID *string) (*AgentSes
 		principal:            p,
 		sessionID:            props.SessionID,
 		workItemID:           props.WorkItemID,
+		agentPrincipalID:     props.AgentPrincipalID,
 		delegatorPrincipalID: props.DelegatorPrincipalID,
 		expiresAt:            props.ExpiresAt,
 		revokedAt:            clock.CopyTime(props.RevokedAt),
@@ -118,6 +126,7 @@ func validateScope(resourceIDs []string) error {
 
 func (s *AgentSession) SessionID() string            { return s.sessionID }
 func (s *AgentSession) WorkItemID() string           { return s.workItemID }
+func (s *AgentSession) AgentPrincipalID() string     { return s.agentPrincipalID }
 func (s *AgentSession) DelegatorPrincipalID() string { return s.delegatorPrincipalID }
 func (s *AgentSession) ExpiresAt() time.Time         { return s.expiresAt }
 func (s *AgentSession) RevokedAt() *time.Time        { return clock.CopyTime(s.revokedAt) }
@@ -127,7 +136,7 @@ func (s *AgentSession) Revoked() bool { return s.revokedAt != nil }
 func (s *AgentSession) Expired() bool { return !clock.Now().Before(s.expiresAt) }
 
 // CheckUsable returns an error unless the Session may act now: it must be
-// active, not revoked, and not expired. Its delegator must be checked too.
+// active, not revoked, and not expired. Check both the Agent and delegator for access.
 func (s *AgentSession) CheckUsable() error {
 	switch {
 	case s.Revoked():
@@ -157,6 +166,7 @@ func (s *AgentSession) Snapshot() AgentSessionSnapshot {
 		PrincipalSnapshot:    s.snapshot(),
 		SessionID:            s.sessionID,
 		WorkItemID:           s.workItemID,
+		AgentPrincipalID:     s.agentPrincipalID,
 		DelegatorPrincipalID: s.delegatorPrincipalID,
 		ExpiresAt:            s.expiresAt,
 		RevokedAt:            clock.CopyTime(s.revokedAt),

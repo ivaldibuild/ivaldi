@@ -30,6 +30,8 @@ import (
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/secrets"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/state"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/targets"
+
+	"github.com/ivaldibuild/ivaldi/pkg/redact"
 )
 
 func TestConfig(t *testing.T) {
@@ -617,7 +619,7 @@ func TestExecutor_DropsADeploymentNoLongerApplying(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	deployer := &fakeDeployer{}
 	exec := newExecutor(cp, map[string]deploy.Deployer{"helm": deployer}, report.New(cp, log), log, 1)
-	exec.withSecrets(droppedResolver{}, fakeSecretWriter{}, secrets.NewMasker())
+	exec.withSecrets(droppedResolver{}, fakeSecretWriter{}, redact.NewMasker())
 
 	_, err := exec.poll(t.Context(), "prod-eu")
 	require.NoError(t, err)
@@ -660,7 +662,7 @@ func TestExecutor_ARetryOfAnAppliedDeploymentReportsWhatCommitted(t *testing.T) 
 			deployer := &fakeDeployer{committed: &tt.committed}
 			exec := newExecutor(cp, map[string]deploy.Deployer{"helm": deployer}, report.New(cp, log), log, 1)
 			var resolves int
-			exec.withSecrets(failingResolver{calls: &resolves}, fakeSecretWriter{}, secrets.NewMasker())
+			exec.withSecrets(failingResolver{calls: &resolves}, fakeSecretWriter{}, redact.NewMasker())
 
 			_, err := exec.poll(t.Context(), "prod-eu")
 			require.NoError(t, err)

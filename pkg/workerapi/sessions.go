@@ -1,0 +1,97 @@
+// Package workerapi defines the wire contract between the control plane and workers.
+package workerapi
+
+import (
+	"encoding/json"
+	"time"
+)
+
+const MaxBatch = 64
+
+type ClaimResult struct {
+	Session *ClaimedSession `json:"session,omitempty"`
+}
+
+type ClaimedSession struct {
+	ID              string        `json:"id"`
+	WorkItemID      string        `json:"work_item_id"`
+	Title           string        `json:"title"`
+	Description     string        `json:"description"`
+	Criteria        []Criterion   `json:"acceptance_criteria"`
+	SystemPrompt    string        `json:"system_prompt"`
+	Instructions    string        `json:"instructions"`
+	Harness         string        `json:"harness"`
+	Model           string        `json:"model"`
+	ModelCredential string        `json:"model_credential"`
+	Tools           []string      `json:"tools"`
+	MaxTurns        int32         `json:"max_turns"`
+	MaxCost         float64       `json:"max_cost"`
+	Profile         WorkerProfile `json:"sandbox_profile"`
+	Sources         []CloneSource `json:"sources"`
+	BaseRef         string        `json:"base_ref"`
+	Branch          string        `json:"branch"`
+	Mode            string        `json:"mode"`
+	LeaseExpiresAt  time.Time     `json:"lease_expires_at"`
+}
+
+type WorkerProfile struct {
+	ID          string   `json:"id"`
+	Base        string   `json:"base"`
+	Setup       []string `json:"setup"`
+	Egress      []string `json:"egress"`
+	MaxDuration string   `json:"max_duration"`
+	CPUMillis   int32    `json:"cpu_millis"`
+	MemoryMiB   int32    `json:"memory_mib"`
+	DiskGiB     int32    `json:"disk_gib"`
+}
+type Criterion struct {
+	ID          string `json:"id"`
+	Description string `json:"description"`
+	Met         bool   `json:"met"`
+}
+type CloneSource struct {
+	ID       string `json:"id"`
+	Path     string `json:"path"`
+	CloneURL string `json:"clone_url"`
+}
+type SessionCredentials struct {
+	Token     string          `json:"token"`
+	ExpiresAt time.Time       `json:"expires_at"`
+	Git       []GitCredential `json:"git"`
+}
+type GitCredential struct {
+	Sources   []string  `json:"sources"`
+	Token     string    `json:"token"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+type EventBatch struct {
+	Events []WorkerEvent `json:"events" minItems:"1" maxItems:"64"`
+}
+type WorkerEvent struct {
+	Sequence   int64           `json:"sequence" minimum:"1"`
+	Kind       string          `json:"kind" enum:"message,tool_call,tool_result,commit,usage,error,status_changed"`
+	OccurredAt time.Time       `json:"occurred_at"`
+	Body       json.RawMessage `json:"body"`
+}
+type FinishSession struct {
+	Status  string `json:"status" enum:"succeeded,failed"`
+	Reason  string `json:"reason,omitempty" maxLength:"512"`
+	Summary string `json:"summary,omitempty" maxLength:"16384"`
+}
+type WorkerStatus struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+}
+type StatusQuery struct {
+	IDs []string `json:"session_ids" minItems:"1" maxItems:"100"`
+}
+type StatusResult struct {
+	Sessions []WorkerStatus `json:"sessions"`
+}
+
+// Control is the v1 inbox payload. Only steer carries a message.
+type Control struct {
+	SessionID string `json:"session_id"`
+	Message   string `json:"message,omitempty"`
+}

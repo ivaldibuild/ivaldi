@@ -9,6 +9,7 @@ import (
 
 	"k8s.io/client-go/kubernetes"
 
+	"github.com/ivaldibuild/ivaldi/pkg/redact"
 	"github.com/ivaldibuild/ivaldi/pkg/secretstore"
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
@@ -51,7 +52,7 @@ type Config struct {
 	// Grants asks the control plane for access to the stores in federated
 	// mode a Deployment reads. Its answer holds credentials.
 	Grants func(ctx context.Context, deploymentID string) ([]apiclient.GrantView, error)
-	Masker *Masker
+	Masker *redact.Masker
 	Logger *slog.Logger
 }
 

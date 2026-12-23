@@ -8,10 +8,12 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/audit"
 	o "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/clock"
 	"github.com/ivaldibuild/ivaldi/pkg/events"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
+	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 func (s *Service) recordStatus(ctx context.Context, who identity.Caller, run *o.Session, before *o.Session) error {
@@ -32,8 +34,11 @@ func (s *Service) recordStatus(ctx context.Context, who identity.Caller, run *o.
 	}
 	e := audit.Event{Type: "session.created", Actor: who.Actor, OrganizationID: run.OrganizationID, ResourceID: run.ID, After: run}
 	if before != nil {
-		e.Type = "session.cancelled"
+		e.Type = "session." + string(run.Status)
 		e.Before = before
+	}
+	if who.Actor.IsSystem() {
+		return s.d.Writer.Audit.Record(ctx, e)
 	}
 	return s.d.Writer.AuditRecord(ctx, e)
 }
@@ -66,17 +71,16 @@ func (s *Service) Cancel(ctx context.Context, who identity.Caller, id string) (*
 		if run.Status == o.Cancelled {
 			return nil
 		}
-		before := *run
-		if err := run.Transition(o.Cancelled, ""); err != nil {
-			return err
+		if run.Status.Terminal() {
+			return o.ErrConflict
 		}
-		if err := s.d.Store.UpdateStatus(ctx, run); err != nil {
-			return err
+		if run.WorkerPrincipalID != "" {
+			// A downgrade must never prevent revocation.
+			if err := s.sendControl(ctx, run, "stop", ""); err != nil && !errors.Is(err, runner.ErrUnsupportedContract) {
+				return err
+			}
 		}
-		if err := s.d.Identities.Revoke(ctx, who.Actor, run.OrganizationID, run.PrincipalID); err != nil {
-			return err
-		}
-		return s.recordStatus(ctx, who, run, &before)
+		return s.end(ctx, who, run, o.Cancelled, "", "")
 	})
 }
 
@@ -95,6 +99,38 @@ func (s *Service) Steer(ctx context.Context, who identity.Caller, id, message st
 		if err := s.d.Store.AppendEvent(ctx, run, "steer", body, clock.Now()); err != nil {
 			return err
 		}
+		if run.WorkerPrincipalID != "" {
+			if err := s.sendControl(ctx, run, "steer", message); err != nil {
+				return err
+			}
+		}
 		return s.d.Writer.AuditRecord(ctx, audit.Event{Type: "session.steered", Actor: who.Actor, OrganizationID: run.OrganizationID, ResourceID: run.ID})
 	})
+}
+
+func (s *Service) sendControl(ctx context.Context, run *o.Session, kind, message string) error {
+	body, err := json.Marshal(w.Control{SessionID: run.ID, Message: message})
+	if err != nil {
+		return err
+	}
+	if len(body) > runner.MaxBodyBytes {
+		return o.ErrInvalid
+	}
+	_, err = s.d.Inbox.Append(ctx, runner.Recipient{OrganizationID: run.OrganizationID, PrincipalID: run.WorkerPrincipalID}, runner.MessageInput{Type: kind, ContractVersion: 1, Body: body, ExpiresAt: clock.Now().Add(waitingTimeout)})
+	return err
+}
+
+func (s *Service) end(ctx context.Context, who identity.Caller, run *o.Session, status o.SessionStatus, reason, summary string) error {
+	before := *run
+	if err := run.Transition(status, reason); err != nil {
+		return err
+	}
+	run.Summary = summary
+	if err := s.d.Store.UpdateStatus(ctx, run); err != nil {
+		return err
+	}
+	if err := s.d.Identities.Revoke(ctx, who.Actor, run.OrganizationID, run.PrincipalID); err != nil {
+		return err
+	}
+	return s.recordStatus(ctx, who, run, &before)
 }

@@ -16,6 +16,7 @@ import (
 
 func (a *app) wireSessions(items workitem.WorkItemRepository, interval time.Duration) error {
 	svc, err := sessions.NewService(sessions.Dependencies{
+		Connections: vcpg.NewConnectionRepository(a.db), GitTokens: a.gitTokens,
 		Store: orchestrationpg.NewSessionStore(a.db), Items: items,
 		Projects: workspace.NewLookups(workspacepg.NewRepository(a.db)), Sources: vcpg.NewSourceRepository(a.db),
 		Settings: a.settingResolver, Configs: orchestrationpg.NewAgentConfigRepository(a.db),
@@ -27,6 +28,7 @@ func (a *app) wireSessions(items workitem.WorkItemRepository, interval time.Dura
 	if err != nil {
 		return err
 	}
+	a.services.runnerInbox.SetLeaseRenewer(svc.RenewLeases)
 	a.services.sessions = svc
 	return nil
 }

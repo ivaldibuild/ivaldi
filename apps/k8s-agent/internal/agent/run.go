@@ -18,6 +18,8 @@ import (
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/report"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/secrets"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/targets"
+
+	"github.com/ivaldibuild/ivaldi/pkg/redact"
 )
 
 // errLeaseLost ends the process: another replica may now be applying, so
@@ -52,7 +54,7 @@ type agent struct {
 	// configured, which the heartbeat reports.
 	secretCapabilities targets.SecretCapabilities
 	secretWriter       secrets.Writer
-	masker             *secrets.Masker
+	masker             *redact.Masker
 	ready              *readiness
 	enrolRetry         time.Duration
 	retryBase          time.Duration

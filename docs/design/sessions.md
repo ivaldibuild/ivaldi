@@ -13,7 +13,7 @@ Most of what a Session needs around it already exists:
 - Provenance records Changes that name a Session.
 - `orchestration` stores Agent configuration, Sandbox Profiles, Sessions and their event logs.
 
-IAM creates a Session identity, issues its credentials and revokes them. The control plane queues Sessions and records steering messages and cancellation. Worker claims, leases and delivery of steering and cancellation to a running worker follow in [#169](https://github.com/ivaldibuild/ivaldi/issues/169).
+IAM creates a Session identity, issues its credentials and revokes them. The control plane queues Sessions, leases them to workers, and routes steering and cancellation through the runner inbox. The worker Session handlers run against a scripted harness in tests. The worker enrolment and polling loop is tracked in [#166](https://github.com/ivaldibuild/ivaldi/issues/166).
 
 ## Decisions this design is built on
 
@@ -119,7 +119,9 @@ stateDiagram-v2
 
 ### Session events (`orchestration.session_events`)
 
-An append-only log of what happened in a Session. Each event has the Session's ID, a sequence number the worker assigns (unique per Session, so a retried upload is stored once), a kind, a time, and a body.
+The control plane assigns a sequence number to every event in a Session, including human messages and status changes. Readers use that number as their cursor. Each entry also carries the Session ID, kind, time and body.
+
+The worker numbers its own inputs separately, starting at 1. Send up to 64 events at a time with `sequence`, `kind`, `occurred_at` and a JSON object as `body`. The control plane ignores already committed inputs and rejects gaps atomically. A worker can retry an upload even if a person has steered the Session since its last request. To report `running` or `waiting`, send `status_changed` with a `status` in the body. The control plane validates the transition and records the canonical event. Use `finish` for `succeeded` or `failed`.
 
 | Kind | From | Body |
 |---|---|---|
@@ -434,6 +436,12 @@ Workers use, besides the inbox and heartbeat ([ADR 0020](../adr/0020-runner-chan
 - `POST /v1/worker/sessions/{id}/events`;
 - `POST /v1/worker/sessions/{id}/finish`;
 - `POST /v1/worker/sessions/status`, which says which of the given Sessions have ended, for the reaper.
+
+A claim returns `data.session` when work is available and an empty `data` object otherwise. Only the holder can upload, finish or refresh credentials. Each accepted upload or heartbeat extends a live lease to three heartbeat intervals. Send `active_session_ids` on heartbeats, including an empty array after restarting, so abandoned leases can expire. Omitting the field renews all live leases belonging to that worker.
+
+Advertise `work_available`, [`steer`](../../schemas/steer.v1.json) and [`stop`](../../schemas/stop.v1.json) at version 1. The worker claims on a work notification and routes controls by Session ID. The claim transaction forwards steering messages submitted before a worker held the lease. Cancellation revokes the Session identity even if a downgraded worker no longer supports `stop`.
+
+GitHub credentials are issued separately for each Connection and identify their Source IDs. They expire within an hour. The control plane revokes the Ivaldi identity on termination and blocks further Git credential requests. An already issued GitHub token stays valid until its provider expiry.
 
 `ivaldictl session start|list|get|logs|steer|stop` follows the API. `logs` follows the event stream.
 

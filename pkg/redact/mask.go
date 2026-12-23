@@ -1,7 +1,9 @@
-package secrets
+// Package redact masks credentials in logs and structured event data.
+package redact
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -77,7 +79,7 @@ func (m *Masker) MaskAny(v any) any {
 	case map[string]any:
 		out := make(map[string]any, len(t))
 		for k, child := range t {
-			out[k] = m.MaskAny(child)
+			out[m.Mask(k)] = m.MaskAny(child)
 		}
 		return out
 	case []any:
@@ -88,6 +90,8 @@ func (m *Masker) MaskAny(v any) any {
 		return out
 	case error:
 		return m.Mask(t.Error())
+	case json.Number:
+		return t
 	case fmt.Stringer:
 		return m.Mask(t.String())
 	default:
@@ -133,6 +137,7 @@ func (h *maskingHandler) WithGroup(name string) slog.Handler {
 }
 
 func (h *maskingHandler) attr(a slog.Attr) slog.Attr {
+	a.Key = h.masker.Mask(a.Key)
 	v := a.Value.Resolve()
 	switch v.Kind() {
 	case slog.KindString:
@@ -146,6 +151,8 @@ func (h *maskingHandler) attr(a slog.Attr) slog.Attr {
 		return slog.Group(a.Key, masked...)
 	case slog.KindAny:
 		switch value := v.Any().(type) {
+		case json.Number:
+			return a
 		case error, fmt.Stringer:
 			return slog.String(a.Key, h.masker.MaskAny(value).(string))
 		case map[string]any, []any:

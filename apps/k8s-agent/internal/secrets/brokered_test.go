@@ -12,6 +12,8 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
+
+	"github.com/ivaldibuild/ivaldi/pkg/redact"
 )
 
 // A brokered store is read with the credential the control plane minted,
@@ -19,7 +21,7 @@ import (
 // while it is used, and no longer once the values are read.
 func TestResolver_ReadsBrokeredStoresWithTheirCredential(t *testing.T) {
 	var r *resolver
-	var masker *Masker
+	var masker *redact.Masker
 	var posts int
 	var maskedDuringRead string
 	vault := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

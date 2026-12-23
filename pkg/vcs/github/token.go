@@ -13,7 +13,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
+
+	"github.com/ivaldibuild/ivaldi/pkg/vcs"
 )
 
 // tokenRefreshMargin renews an installation token this long before it expires.
@@ -99,4 +102,41 @@ func (c *Client) jwt() (string, error) {
 		return "", fmt.Errorf("github: sign the app JWT: %w", err)
 	}
 	return payload + "." + base64.RawURLEncoding.EncodeToString(signature), nil
+}
+
+// ScopedInstallationToken mints a fresh repository-limited token. Never read
+// or populate the installation-wide cache with a Session credential.
+func (c *Client) ScopedInstallationToken(ctx context.Context, at vcs.Endpoint, repositoryIDs []string) (string, time.Time, error) {
+	if err := c.checkEndpoint(at); err != nil {
+		return "", time.Time{}, err
+	}
+	if len(repositoryIDs) == 0 {
+		return "", time.Time{}, fmt.Errorf("github: a scoped token requires repositories")
+	}
+	ids := make([]int64, len(repositoryIDs))
+	for i, id := range repositoryIDs {
+		n, err := strconv.ParseInt(id, 10, 64)
+		if err != nil || n <= 0 {
+			return "", time.Time{}, fmt.Errorf("github: invalid repository ID")
+		}
+		ids[i] = n
+	}
+	body, err := json.Marshal(map[string]any{"repository_ids": ids, "permissions": map[string]string{"contents": "write", "pull_requests": "read"}})
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	jwt, err := c.jwt()
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	path := c.apiURL + "/app/installations/" + url.PathEscape(at.InstallationID) + "/access_tokens"
+	var token tokenResponse
+	if err := c.do(ctx, http.MethodPost, jwt, body, path, &token); err != nil {
+		return "", time.Time{}, err
+	}
+	expires, err := time.Parse(time.RFC3339, token.ExpiresAt)
+	if err != nil || token.Token == "" || time.Until(expires) <= 0 || time.Until(expires) > time.Hour {
+		return "", time.Time{}, fmt.Errorf("github: invalid scoped token or expiry")
+	}
+	return token.Token, expires, nil
 }

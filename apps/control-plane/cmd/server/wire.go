@@ -41,6 +41,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/workloadauth"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/agents"
 	orchestrationpg "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/postgres"
+	runs "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/sessions"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/outbox"
 	outboxpg "github.com/ivaldibuild/ivaldi-control-plane/internal/outbox/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
@@ -102,6 +103,7 @@ type app struct {
 	provisioner       iam.OrganizationProvisioner
 	keys              token.KeyRing
 	sessionIdentities *sessions.Service
+	gitTokens         runs.GitTokens
 	// federation signs the JWTs federated Secret Stores trust; nil when
 	// the installation has no federation keys.
 	federation federation.Issuer

@@ -16,6 +16,8 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
+
+	"github.com/ivaldibuild/ivaldi/pkg/redact"
 )
 
 // An Infisical store is logged in to by its method, only at a site the
@@ -24,7 +26,7 @@ import (
 func TestResolver_OpensInfisicalStores(t *testing.T) {
 	const jwt = "eyJhbGciOiJFUzI1NiJ9.grant.signature"
 	var r *resolver
-	var masker *Masker
+	var masker *redact.Masker
 	var loginPath string
 	var login map[string]string
 	var maskedDuringRead []string

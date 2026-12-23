@@ -27,9 +27,10 @@ type Recipient struct {
 
 // Heartbeat replaces the entire set of supported versions for each message type.
 type Heartbeat struct {
-	FreeSlots     *int32             `json:"free_slots,omitempty" minimum:"0" doc:"Available Session slots. Zero means busy."`
-	WorkerVersion string             `json:"worker_version" minLength:"1" maxLength:"255"`
-	Contracts     map[string][]int32 `json:"contracts" doc:"Supported positive contract versions keyed by message type"`
+	ActiveSessionIDs *[]string          `json:"active_session_ids,omitempty" doc:"Renew only these held Sessions. Send an empty list after restart. Omission renews all held leases."`
+	FreeSlots        *int32             `json:"free_slots,omitempty" minimum:"0" doc:"Available Session slots. Zero means busy."`
+	WorkerVersion    string             `json:"worker_version" minLength:"1" maxLength:"255"`
+	Contracts        map[string][]int32 `json:"contracts" doc:"Supported positive contract versions keyed by message type"`
 }
 
 type MessageInput struct {

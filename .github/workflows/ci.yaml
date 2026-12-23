@@ -157,7 +157,7 @@ jobs:
         run: go test -race -count=1 -timeout 20m ${{ matrix.packages }}
       - name: Test SSH sandbox against OpenSSH
         if: matrix.module == 'control-plane'
-        run: go test -race -count=1 -tags local ./apps/control-plane/internal/worker/sandbox/...
+        run: go test -race -count=1 -tags local ./apps/control-plane/internal/worker/...
 
   go-check:
     name: Format and vet

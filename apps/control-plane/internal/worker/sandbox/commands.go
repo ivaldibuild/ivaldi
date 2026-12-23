@@ -42,12 +42,48 @@ func (m *Machine) Exec(ctx context.Context, cmd Command) (Result, error) {
 	return m.run(ctx, script, nil)
 }
 
+// NewSession has no context parameter. Hand the result off on an
+// unbuffered channel so cancellation leaves ownership of a late session
+// with the opener, which closes only that session.
+func openSession(ctx context.Context, client *ssh.Client) (*ssh.Session, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	type result struct {
+		session *ssh.Session
+		err     error
+	}
+	opened := make(chan result)
+	go func() {
+		session, err := client.NewSession()
+		select {
+		case opened <- result{session, err}:
+		case <-ctx.Done():
+			if session != nil {
+				_ = session.Close()
+			}
+		}
+	}()
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case r := <-opened:
+		if err := ctx.Err(); err != nil {
+			if r.session != nil {
+				_ = r.session.Close()
+			}
+			return nil, err
+		}
+		return r.session, r.err
+	}
+}
+
 func (m *Machine) run(ctx context.Context, script string, input []byte) (Result, error) {
 	client, err := m.connection(ctx)
 	if err != nil {
 		return Result{}, err
 	}
-	session, err := client.NewSession()
+	session, err := openSession(ctx, client)
 	if err != nil {
 		return Result{}, err
 	}

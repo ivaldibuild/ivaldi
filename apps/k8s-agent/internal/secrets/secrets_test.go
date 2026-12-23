@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +18,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 
+	"github.com/ivaldibuild/ivaldi/pkg/redact"
 	"github.com/ivaldibuild/ivaldi/pkg/secretstore"
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
@@ -63,28 +63,9 @@ func TestLoadFingerprinter_CreatesAKeyOnceAndKeepsIt(t *testing.T) {
 	assert.Equal(t, first.Fingerprint("x"), second.Fingerprint("x"))
 }
 
-func TestMaskingHandler(t *testing.T) {
-	masker := NewMasker()
-	masker.Add("hunter22", "abc")
-	var out bytes.Buffer
-	log := slog.New(NewMaskingHandler(slog.NewTextHandler(&out, nil), masker)).With("context", "dsn=postgres://u:hunter22@db")
-
-	log.Info("connecting with hunter22",
-		"error", errors.New("auth failed for hunter22"),
-		slog.Group("detail", "password", "hunter22"),
-		"short", "abc")
-	line := out.String()
-	assert.NotContains(t, line, "hunter22")
-	assert.Contains(t, line, "****")
-	assert.Contains(t, line, "short=abc", "values shorter than four characters are not masked")
-
-	masker.Remove("hunter22")
-	assert.Equal(t, "hunter22", masker.Mask("hunter22"))
-}
-
-func newTestResolver(t *testing.T, kube *fake.Clientset) (*resolver, *Masker, Fingerprinter) {
+func newTestResolver(t *testing.T, kube *fake.Clientset) (*resolver, *redact.Masker, Fingerprinter) {
 	t.Helper()
-	masker := NewMasker()
+	masker := redact.NewMasker()
 	r := NewResolver(Config{Kube: kube, AgentNamespace: "ivaldi-system", Masker: masker, Logger: slog.New(slog.DiscardHandler)}).(*resolver)
 	r.retryBase = time.Millisecond
 	keys, err := newFingerprinter(map[int][]byte{1: key(1)})
@@ -209,7 +190,7 @@ func TestResolver_ReadsTheKeysForEachDeployment(t *testing.T) {
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "fp", Namespace: "ivaldi-system"}, Data: map[string][]byte{"v1": key(1)}},
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "payments"}, Data: map[string][]byte{"password": []byte("hunter22")}},
 	)
-	r := NewResolver(Config{Kube: kube, AgentNamespace: "ivaldi-system", FingerprintSecret: "fp", Masker: NewMasker(), Logger: slog.New(slog.DiscardHandler)})
+	r := NewResolver(Config{Kube: kube, AgentNamespace: "ivaldi-system", FingerprintSecret: "fp", Masker: redact.NewMasker(), Logger: slog.New(slog.DiscardHandler)})
 	first, err := r.Resolve(t.Context(), "dpl_a", "payments", []apiclient.AssignmentSecret{kubernetesSecret("DB_PASSWORD", "password", nil)})
 	require.NoError(t, err)
 	assert.Regexp(t, `^hmac-sha256:v1:`, first[0].Fingerprint)

@@ -49,7 +49,8 @@ func (row *sessionRow) session() *o.Session {
 
 func (r *SessionStore) UpdateStatus(ctx context.Context, s *o.Session) error {
 	return translate(database.Conn(ctx, r.db).Model(&sessionRow{}).Where("organization_id = ? AND id = ?", s.OrganizationID, s.ID).
-		UpdateColumns(map[string]any{"status": s.Status, "status_reason": s.StatusReason, "started_at": s.StartedAt, "ended_at": s.EndedAt}).Error)
+		UpdateColumns(map[string]any{"status": s.Status, "status_reason": s.StatusReason, "started_at": s.StartedAt, "ended_at": s.EndedAt,
+			"summary": s.Summary, "worker_principal_id": s.WorkerPrincipalID, "lease_expires_at": s.LeaseExpiresAt, "last_worker_sequence": s.LastWorkerSequence}).Error)
 }
 
 func (r *SessionStore) Sessions(ctx context.Context, org, project, item string, q pagination.Query) (*pagination.Result[o.Session], error) {

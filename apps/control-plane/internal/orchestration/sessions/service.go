@@ -1,4 +1,4 @@
-// Package sessions authorizes the human-facing Session and Sandbox Profile API.
+// Package sessions authorizes the worker and human Session and Sandbox Profile API.
 package sessions
 
 import (
@@ -9,6 +9,7 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/change"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/token"
 	o "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol"
@@ -17,9 +18,14 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/pagination"
+	"github.com/ivaldibuild/ivaldi/pkg/vcs"
 )
 
 type Store interface {
+	NextQueued(context.Context, string, string) (*o.Session, error)
+	NextExpired(context.Context, time.Time) (*o.Session, error)
+	RenewLeases(context.Context, runner.Recipient, *[]string, time.Time, time.Time) error
+	PoolStatuses(context.Context, string, string, []string) ([]o.Session, error)
 	o.SettingProfiles
 	InsertProfile(context.Context, *o.SandboxProfile) error
 	UpdateProfile(context.Context, *o.SandboxProfile) error
@@ -33,6 +39,7 @@ type Store interface {
 }
 
 type Identities interface {
+	Issue(context.Context, identity.Actor, string, string) (token.Token, error)
 	Create(context.Context, identity.Actor, iam.NewAgentSessionProps) (*iam.AgentSession, error)
 	Revoke(context.Context, identity.Actor, string, string) error
 }
@@ -42,11 +49,20 @@ type Projects interface {
 type Sources interface {
 	GetSource(context.Context, string, string) (*versioncontrol.Source, error)
 }
+type Connections interface {
+	GetConnection(context.Context, string, string) (*versioncontrol.Connection, error)
+}
+type GitTokens interface {
+	ScopedInstallationToken(context.Context, vcs.Endpoint, []string) (string, time.Time, error)
+}
 type Workers interface {
+	Get(context.Context, string, string) (*iam.Workload, error)
 	ListWorkerIDs(context.Context, string, string) ([]string, error)
 }
 
 type Dependencies struct {
+	Connections       Connections
+	GitTokens         GitTokens
 	Store             Store
 	Items             workitem.WorkItemRepository
 	Projects          Projects

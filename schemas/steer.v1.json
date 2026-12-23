@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "steer v1",
+  "description": "Forward the message to the Session harness.",
+  "type": "object",
+  "required": ["session_id", "message"],
+  "properties": {
+    "session_id": { "type": "string", "pattern": "^ses_[0-9A-HJKMNP-TV-Z]{26}$" },
+    "message": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false
+}

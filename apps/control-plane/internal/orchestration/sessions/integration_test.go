@@ -30,8 +30,11 @@ import (
 	outboxm "github.com/ivaldibuild/ivaldi-control-plane/internal/outbox/migrations"
 	outboxpg "github.com/ivaldibuild/ivaldi-control-plane/internal/outbox/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
+	channel "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/inbox"
 	runnerm "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/migrations"
 	runnerpg "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/postgres"
+	vc "github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol"
+	vcm "github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol/migrations"
 	vcpg "github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
 	itemm "github.com/ivaldibuild/ivaldi-control-plane/internal/workitem/migrations"
@@ -44,6 +47,8 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/id"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
+	"github.com/ivaldibuild/ivaldi/pkg/vcs"
+	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 func must[T any](v T, err error) T {
@@ -53,9 +58,20 @@ func must[T any](v T, err error) T {
 	return v
 }
 
-type verifier struct{ user, org string }
+type verifier struct{ user, org, worker string }
+
+type gitMinter struct{ t *testing.T }
+
+func (g gitMinter) ScopedInstallationToken(_ context.Context, at vcs.Endpoint, ids []string) (string, time.Time, error) {
+	require.Equal(g.t, "42", at.InstallationID)
+	require.Equal(g.t, []string{"99"}, ids)
+	return "git-secret", time.Now().Add(time.Hour), nil
+}
 
 func (v verifier) Verify(_ context.Context, bearer string) (*identity.Claims, error) {
+	if bearer == "worker" {
+		return &identity.Claims{Subject: v.worker, Kind: identity.ActorWorkload, OrganizationID: v.org}, nil
+	}
 	if bearer != "user" {
 		return nil, identity.ErrInvalidToken
 	}
@@ -73,7 +89,7 @@ func (p projectLookup) LookupProject(_ context.Context, org, project string) (*w
 
 func TestSessionLifecycle(t *testing.T) {
 	ctx := t.Context()
-	db := databasetest.New(t, iamm.FS, migrations.FS, itemm.FS, runnerm.FS, auditm.FS, outboxm.FS)
+	db := databasetest.New(t, iamm.FS, migrations.FS, itemm.FS, runnerm.FS, vcm.FS, auditm.FS, outboxm.FS)
 	org := must(iam.NewOrganization(iam.NewOrganizationProps{Slug: "org", DisplayName: "Org"}, nil))
 	require.NoError(t, iampg.NewOrganizationRepository(db).Write(ctx, org))
 	account := must(iam.NewAccount(iam.NewAccountProps{Email: "ada@example.com", DisplayName: "Ada"}, nil))
@@ -126,26 +142,33 @@ func TestSessionLifecycle(t *testing.T) {
 	authz := must(authorizer.New(authorizer.WithAccessRepo(access), authorizer.WithAgentSessions(repo), authorizer.WithResourceAncestry(iampg.NewResourceRepository(db)), authorizer.WithPlatformWorkloads(workers), authorizer.WithLogger(logging.Nop())))
 	writer := change.Writer{Tx: database.NewTransactor(db), Outbox: outboxpg.NewRepository(db), Audit: auditpg.NewRecorder(db)}
 	issuer := must(token.NewIssuer(must(token.NewEphemeralKeyRing()), "https://example.com", 15*time.Minute))
-	svc := must(sessions.NewService(sessions.Dependencies{Store: store, Items: items, Projects: projectLookup{project}, Sources: vcpg.NewSourceRepository(db),
+	svc := must(sessions.NewService(sessions.Dependencies{Connections: vcpg.NewConnectionRepository(db), GitTokens: gitMinter{t}, Store: store, Items: items, Projects: projectLookup{project}, Sources: vcpg.NewSourceRepository(db),
 		Settings: must(workspace.NewSettingResolver(settings, defs, settings)), Configs: configs, Access: access, Identities: must(identities.NewService(repo, issuer, "https://example.com", nil, writer)),
 		Pools: pools, Workers: workers, Principals: iampg.NewPrincipalReader(db), Inbox: inbox, HeartbeatInterval: time.Minute, Authorizer: authz, Writer: writer}))
 	port := 0
-	server := must(api.New(&config.Config{Port: &port, ExternalURL: "https://example.com"}, "test", logging.NewMockLogger(), api.WithRoutes(sessions.NewController(svc)), api.WithVerifier(verifier{user.ID(), org.ID()})))
-	call := func(method, path, body string, code int) json.RawMessage {
+	server := must(api.New(&config.Config{Port: &port, ExternalURL: "https://example.com"}, "test", logging.NewMockLogger(), api.WithRoutes(sessions.NewController(svc)), api.WithVerifier(verifier{user.ID(), org.ID(), worker.ID()})))
+	requestAs := func(bearer, method, path, body string, code int) json.RawMessage {
 		t.Helper()
 		req := httptest.NewRequest(method, api.BasePath+path, strings.NewReader(body))
-		req.Header.Set("Authorization", "Bearer user")
+		req.Header.Set("Authorization", "Bearer "+bearer)
 		if body != "" {
 			req.Header.Set("Content-Type", "application/json")
 		}
 		rec := httptest.NewRecorder()
 		server.Handler().ServeHTTP(rec, req)
 		require.Equal(t, code, rec.Code, "%s %s: %s", method, path, rec.Body.String())
+		if strings.HasSuffix(path, "/credentials") && code == 200 {
+			require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+		}
 		var out struct {
 			Data json.RawMessage `json:"data"`
 		}
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
 		return out.Data
+	}
+	call := func(method, path, body string, code int) json.RawMessage {
+		t.Helper()
+		return requestAs("user", method, path, body, code)
 	}
 	profiles := "/projects/" + project.ID() + "/sandbox-profiles"
 	var p o.SandboxProfile
@@ -332,4 +355,139 @@ func TestSessionLifecycle(t *testing.T) {
 		_, err = svc.Cancel(ctx, delegator, next.ID)
 		require.NoError(t, err)
 	})
+
+	heartbeat.Contracts["steer"] = []int32{1}
+	heartbeat.Contracts["stop"] = []int32{1}
+	holder := identity.Caller{OrganizationID: org.ID(), Actor: identity.Actor{Kind: identity.ActorWorkload, PrincipalID: worker.ID()}}
+	caller := identity.Caller{OrganizationID: org.ID(), Actor: identity.Actor{Kind: identity.ActorUser, PrincipalID: user.ID()}}
+	runnerAPI := channel.NewService(inbox, workers, time.Minute)
+	runnerAPI.SetLeaseRenewer(svc.RenewLeases)
+	beat := func() { require.NoError(t, runnerAPI.Heartbeat(ctx, holder, heartbeat)) }
+	beat()
+	post := func(path, body string, code int) json.RawMessage {
+		t.Helper()
+		return requestAs("worker", "POST", "/worker/sessions/"+path, body, code)
+	}
+	claim := func() *w.ClaimedSession {
+		var c w.ClaimResult
+		require.NoError(t, json.Unmarshal(post("claim", "", 200), &c))
+		return c.Session
+	}
+	startRun := func(sources ...string) *o.Session {
+		return must(svc.Start(ctx, caller, item.ID(), o.StartSessionInput{AgentID: agent.ID(), Sources: sources}))
+	}
+	readRun := func(id string) *o.Session { return must(store.Session(ctx, org.ID(), id, false)) }
+	call("POST", "/worker/sessions/claim", "", 403)
+	require.Nil(t, claim())
+
+	// Set up an actual Source so credential scope comes from the Session.
+	conn := must(vc.NewConnection(vc.NewConnectionProps{OrganizationID: org.ID(), Provider: vcs.ProviderGitHub, HostURL: "https://github.com", AuthKind: vc.AuthKindAppInstallation, ExternalAccountID: "42", LookupFrom: vcs.LookupFromControlPlane, Status: vc.StatusActive}, nil))
+	require.NoError(t, vcpg.NewConnectionRepository(db).CreateConnection(ctx, conn))
+	src := must(vc.NewSource(vc.NewSourceProps{OrganizationID: org.ID(), ConnectionID: conn.ID(), Provider: conn.Provider(), HostURL: conn.HostURL(), WorkspaceID: project.WorkspaceID(), ProjectID: project.ID(),
+		Repository: vcs.Repository{ExternalID: "99", FullName: "acme/api", DefaultBranch: "main", Visibility: "private", CloneURL: "https://github.com/acme/api.git"}}, nil))
+	require.NoError(t, vcpg.NewSourceRepository(db).CreateSource(ctx, src))
+	first := startRun(src.ID())
+	second := startRun()
+	// A separate transaction holding the oldest row must not stall another claim.
+	require.NoError(t, writer.Tx.WithinTx(ctx, func(tx context.Context) error {
+		locked, err := store.NextQueued(tx, org.ID(), pool.ID())
+		require.NoError(t, err)
+		require.Equal(t, first.ID, locked.ID)
+		limited, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		other := must(svc.Claim(limited, holder))
+		require.Equal(t, second.ID, other.Session.ID)
+		return nil
+	}))
+	must(svc.Steer(ctx, caller, first.ID, "before"))
+	spec := claim()
+	require.Equal(t, first.ID, spec.ID)
+	require.Equal(t, "Fix the build", spec.Title)
+	require.Equal(t, "example", spec.Model)
+	require.Equal(t, "acme/api", spec.Sources[0].Path)
+	require.NotContains(t, string(must(json.Marshal(spec))), "git-secret")
+	require.Nil(t, claim())
+	require.Equal(t, o.Provisioning, readRun(first.ID).Status)
+
+	// A peer in the same pool has no authority over the lease.
+	other := must(iam.NewWorkload(iam.NewWorkloadProps{PrincipalProps: principal("Peer"), Component: iam.ComponentWorker, Pool: pool.ID()}, nil))
+	require.NoError(t, workers.Write(ctx, other))
+	peer := holder
+	peer.Actor.PrincipalID = other.ID()
+	_, err = svc.Credentials(ctx, peer, first.ID)
+	require.ErrorIs(t, err, authorization.ErrDenied)
+	_, err = svc.Finish(ctx, peer, first.ID, w.FinishSession{Status: "failed", Reason: "harness_failed"})
+	require.ErrorIs(t, err, authorization.ErrDenied)
+	for range 2 {
+		var issued w.SessionCredentials
+		require.NoError(t, json.Unmarshal(post(first.ID+"/credentials", "", 200), &issued))
+		require.NotEmpty(t, issued.Token)
+		require.Equal(t, "git-secret", issued.Git[0].Token)
+		require.Equal(t, []string{src.ID()}, issued.Git[0].Sources)
+	}
+	var audits []string
+	require.NoError(t, db.Table("audit.records").Where("resource_id=? AND type='session.git_token_issued'", first.ID).Pluck("after::text", &audits).Error)
+	require.Len(t, audits, 2)
+	require.NotContains(t, strings.Join(audits, ""), "git-secret")
+	unreported := readRun(second.ID)
+	heartbeat.ActiveSessionIDs = &[]string{first.ID}
+	beat()
+	require.Equal(t, unreported.LeaseExpiresAt, readRun(second.ID).LeaseExpiresAt)
+	renewed := readRun(first.ID)
+	require.True(t, renewed.LeaseExpiresAt.After(spec.LeaseExpiresAt))
+
+	// Retry an overlapping batch after an interleaved human event.
+	batch := w.EventBatch{Events: []w.WorkerEvent{
+		{Kind: "status_changed", Body: json.RawMessage(`{"status":"running"}`), OccurredAt: time.Now(), Sequence: 1},
+		{Kind: "message", Body: json.RawMessage(`{"text":"hello"}`), OccurredAt: time.Now(), Sequence: 3},
+	}}
+	upload := func(code int) { post(first.ID+"/events", string(must(json.Marshal(batch))), code) }
+	upload(422)
+	require.Equal(t, o.Provisioning, readRun(first.ID).Status)
+	batch.Events[1].Sequence = 2
+	upload(200)
+	require.True(t, readRun(first.ID).LeaseExpiresAt.After(*renewed.LeaseExpiresAt))
+	must(svc.Steer(ctx, caller, first.ID, "during"))
+	upload(200)
+	batch.Events = append(batch.Events, w.WorkerEvent{Kind: "status_changed", Body: json.RawMessage(`{"status":"waiting"}`), OccurredAt: time.Now(), Sequence: 3})
+	upload(200)
+	require.Equal(t, o.Waiting, readRun(first.ID).Status)
+	batch.Events = []w.WorkerEvent{{Kind: "status_changed", Body: json.RawMessage(`{"status":"running"}`), OccurredAt: time.Now(), Sequence: 4}}
+	upload(200)
+	for range 2 {
+		post(first.ID+"/finish", `{"status":"succeeded","summary":"done"}`, 200)
+	}
+	post(first.ID+"/credentials", "", 409)
+	require.True(t, must(repo.Get(ctx, org.ID(), first.PrincipalID)).Revoked())
+	require.Equal(t, "done", readRun(first.ID).Summary)
+	events := must(store.Events(ctx, org.ID(), first.ID, 0, 100))
+	require.Len(t, events, 9)
+	require.Equal(t, "message", events[4].Kind)
+	require.Contains(t, string(post("status", `{"session_ids":["`+first.ID+`"]}`, 200)), "succeeded")
+	must(svc.Cancel(ctx, caller, second.ID))
+	var commands []string
+	for _, message := range must(inbox.Read(ctx, recipient, 0)) {
+		if message.Type == o.WorkAvailable {
+			continue
+		}
+		var control w.Control
+		require.NoError(t, json.Unmarshal(message.Body, &control))
+		commands = append(commands, message.Type+" "+control.SessionID+" "+control.Message)
+	}
+	require.Equal(t, []string{"steer " + first.ID + " before", "steer " + first.ID + " during", "stop " + second.ID + " "}, commands)
+
+	lost := startRun()
+	require.Equal(t, lost.ID, claim().ID)
+	heartbeat.ActiveSessionIDs = &[]string{lost.ID}
+	require.NoError(t, db.Exec("UPDATE orchestration.sessions SET lease_expires_at=now()-interval '1 second' WHERE id=?", lost.ID).Error)
+	beat()
+	post(lost.ID+"/credentials", "", 409)
+	post(lost.ID+"/finish", `{"status":"failed","reason":"harness_failed"}`, 409)
+	require.NoError(t, svc.ExpireLeases(ctx))
+	require.NoError(t, svc.ExpireLeases(ctx))
+	failed := readRun(lost.ID)
+	require.Equal(t, o.Failed, failed.Status)
+	require.Equal(t, "runner_lost", failed.StatusReason)
+	require.Nil(t, failed.LeaseExpiresAt)
+	require.True(t, must(repo.Get(ctx, org.ID(), lost.PrincipalID)).Revoked())
 }

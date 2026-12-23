@@ -26,6 +26,8 @@ import (
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/secrets"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/state"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/targets"
+
+	"github.com/ivaldibuild/ivaldi/pkg/redact"
 )
 
 // New returns the agent's root command. version is the build's version.
@@ -58,8 +60,8 @@ func start(ctx context.Context, cfg Config, version string) error {
 	level, _ := cfg.logLevel()
 	// Every log line passes through the masker, so no secret value the
 	// agent resolves can reach its logs.
-	masker := secrets.NewMasker()
-	log := slog.New(secrets.NewMaskingHandler(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: level}), masker))
+	masker := redact.NewMasker()
+	log := slog.New(redact.NewMaskingHandler(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: level}), masker))
 	log.Info("starting", "version", version, "namespace", cfg.Namespace, "server_url", cfg.ServerURL,
 		"authentication_method", cfg.AuthenticationMethod)
 

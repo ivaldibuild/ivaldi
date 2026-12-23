@@ -1,0 +1,146 @@
+package worker
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
+)
+
+type scriptedHarness struct {
+	script  []Event
+	started chan struct{}
+}
+
+func (h scriptedHarness) Run(ctx context.Context, in Input, out chan<- Event) (string, error) {
+	creds := in.Credentials()
+	in.Logger.Info("using "+creds.Token, "git", creds.Git[0].Token)
+	for _, e := range h.script {
+		select {
+		case out <- e:
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	close(h.started)
+	select {
+	case message := <-in.Steers:
+		return message + " " + creds.Token, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+func TestWorkerSessions(t *testing.T) {
+	uploads := make(chan []byte, 5)
+	finishes := make(chan w.FinishSession, 2)
+	retry := true
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		assert.Equal(t, http.MethodPost, req.Method)
+		var data any
+		switch req.URL.Path {
+		case "/v1/worker/sessions/claim":
+			data = w.ClaimResult{Session: &w.ClaimedSession{ID: "ses_1"}}
+		case "/v1/worker/sessions/ses_1/credentials":
+			expiry := time.Now().Add(time.Hour)
+			data = w.SessionCredentials{Token: "session-secret", ExpiresAt: expiry, Git: []w.GitCredential{{Token: "repository-secret", ExpiresAt: expiry}}}
+		case "/v1/worker/sessions/ses_1/events":
+			body, err := io.ReadAll(req.Body)
+			assert.NoError(t, err)
+			uploads <- body
+			if retry {
+				retry = false
+				rw.WriteHeader(503)
+				return
+			}
+			data = w.WorkerStatus{ID: "ses_1", Status: "running"}
+		case "/v1/worker/sessions/ses_1/finish":
+			var finish w.FinishSession
+			assert.NoError(t, json.NewDecoder(req.Body).Decode(&finish))
+			finishes <- finish
+			data = w.WorkerStatus{ID: "ses_1", Status: finish.Status}
+		default:
+			t.Errorf("unexpected path %s", req.URL.Path)
+			rw.WriteHeader(404)
+			return
+		}
+		_ = json.NewEncoder(rw).Encode(map[string]any{"data": data})
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var logs bytes.Buffer
+	s := NewSessions(Client{BaseURL: server.URL, HTTP: server.Client()}, slog.New(slog.NewTextHandler(&logs, nil)))
+	handle := func(id, kind string) *Run {
+		t.Helper()
+		run, err := s.Handle(ctx, id, kind, json.RawMessage(`{"session_id":"ses_1","message":"continue"}`))
+		require.NoError(t, err)
+		return run
+	}
+	h := scriptedHarness{started: make(chan struct{})}
+	h.script = append(h.script, Event{"status_changed", map[string]any{"status": "running"}})
+	for range 63 {
+		h.script = append(h.script, Event{"message", map[string]any{"text": "session-secret and repository-secret", "nested": map[string]string{"key": "repository-secret"}, "usage": 123}})
+	}
+	h.script = append(h.script, Event{"tool_result", map[string]any{"output": strings.Repeat("x", 70000)}})
+	done := make(chan error, 1)
+	run := handle("available", "work_available")
+	require.Equal(t, []string{"ses_1"}, s.ActiveSessionIDs())
+	go func() { done <- run.Execute(ctx, h) }()
+	receive := func() []byte {
+		t.Helper()
+		select {
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for worker batch")
+			return nil
+		case body := <-uploads:
+			return body
+		}
+	}
+	first := receive()
+	require.Equal(t, first, receive(), "the retry must use the same event IDs")
+	require.NotContains(t, string(first), "secret")
+	var batch w.EventBatch
+	require.NoError(t, json.Unmarshal(first, &batch))
+	require.Len(t, batch.Events, 64)
+	require.Contains(t, string(batch.Events[1].Body), `"usage":123`)
+	require.Equal(t, int64(64), batch.Events[63].Sequence)
+	// The harness is waiting for a steer. The timer must flush the partial batch.
+	require.NoError(t, json.Unmarshal(receive(), &batch))
+	require.Len(t, batch.Events, 1)
+	require.Equal(t, int64(65), batch.Events[0].Sequence)
+	require.Contains(t, string(batch.Events[0].Body), `"truncated":true`)
+	handle("message", "steer")
+	handle("message", "steer")
+	require.NoError(t, <-done)
+	require.Empty(t, run.steers)
+	require.Equal(t, w.FinishSession{Status: "succeeded", Summary: "continue ****"}, <-finishes)
+	require.NotContains(t, logs.String(), "secret")
+	require.Contains(t, logs.String(), "****")
+
+	run = handle("next", "work_available")
+	h = scriptedHarness{started: make(chan struct{})}
+	require.Equal(t, []string{"ses_1"}, s.ActiveSessionIDs())
+	go func() { done <- run.Execute(ctx, h) }()
+	select {
+	case <-h.started:
+	case <-ctx.Done():
+		t.Fatal("worker did not start")
+	}
+	handle("stop", "stop")
+	handle("stop", "stop")
+	require.ErrorIs(t, <-done, context.Canceled)
+	require.Empty(t, finishes)
+	require.Equal(t, []string{}, s.ActiveSessionIDs())
+}

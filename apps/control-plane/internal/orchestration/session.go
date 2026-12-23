@@ -50,22 +50,26 @@ type StartSessionInput struct {
 }
 
 type Session struct {
-	ID                   string   `json:"id"`
-	OrganizationID       string   `json:"organization_id"`
-	WorkspaceID          string   `json:"workspace_id"`
-	ProjectID            string   `json:"project_id"`
-	WorkItemID           string   `json:"work_item_id"`
-	AgentID              string   `json:"agent_id"`
-	PrincipalID          string   `json:"principal_id"`
-	DelegatorPrincipalID string   `json:"delegator_principal_id"`
-	Trigger              string   `json:"trigger"`
-	Sources              []string `json:"sources" gorm:"serializer:json"`
-	BaseRef              string   `json:"base_ref"`
-	Branch               string   `json:"branch"`
-	Instructions         string   `json:"instructions"`
-	Mode                 string   `json:"mode"`
-	WorkerPoolID         string   `json:"worker_pool_id"`
-	SandboxProfileID     string   `json:"sandbox_profile_id"`
+	ID                   string     `json:"id"`
+	OrganizationID       string     `json:"organization_id"`
+	WorkspaceID          string     `json:"workspace_id"`
+	ProjectID            string     `json:"project_id"`
+	WorkItemID           string     `json:"work_item_id"`
+	AgentID              string     `json:"agent_id"`
+	PrincipalID          string     `json:"principal_id"`
+	DelegatorPrincipalID string     `json:"delegator_principal_id"`
+	Trigger              string     `json:"trigger"`
+	Sources              []string   `json:"sources" gorm:"serializer:json"`
+	BaseRef              string     `json:"base_ref"`
+	Branch               string     `json:"branch"`
+	Instructions         string     `json:"instructions"`
+	Mode                 string     `json:"mode"`
+	WorkerPoolID         string     `json:"worker_pool_id"`
+	WorkerPrincipalID    string     `json:"worker_principal_id,omitempty"`
+	LeaseExpiresAt       *time.Time `json:"lease_expires_at,omitempty"`
+	LastWorkerSequence   int64      `json:"-"`
+	Summary              string     `json:"summary,omitempty"`
+	SandboxProfileID     string     `json:"sandbox_profile_id"`
 	// Frozen when queued. The worker gets these through its claim.
 	AgentConfig    AgentConfigSnapshot `json:"-" gorm:"serializer:json"`
 	SandboxProfile SandboxProfile      `json:"-" gorm:"serializer:json"`
@@ -138,6 +142,7 @@ func (s *Session) Transition(next SessionStatus, reason string) error {
 	}
 	if next.Terminal() {
 		s.EndedAt = &now
+		s.LeaseExpiresAt = nil
 	}
 	s.Status = next
 	s.StatusReason = reason

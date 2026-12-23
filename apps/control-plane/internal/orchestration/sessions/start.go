@@ -131,8 +131,8 @@ func (s *Service) prepare(ctx context.Context, who identity.Caller, w *workitem.
 		if err != nil {
 			return nil, err
 		}
-		if src.ProjectID() != w.ProjectID() || src.Archived() {
-			return nil, o.NewErrInvalidInput("each Source must be active in this Project")
+		if src.ProjectID() != w.ProjectID() || src.Archived() || src.UpstreamArchivedAt() != nil || src.CloneURL() == nil {
+			return nil, o.NewErrInvalidInput("each Source must be active and cloneable in this Project")
 		}
 	}
 	return run, nil

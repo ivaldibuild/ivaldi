@@ -97,6 +97,7 @@ func register[I, T any](h huma.API, op huma.Operation, handler func(context.Cont
 }
 
 func (c *Controller) RegisterRoutes(h huma.API) {
+	c.workerRoutes(h)
 	const (
 		item     = "/work-items/{work_item_id}/sessions"
 		project  = "/projects/{project_id}/sessions"
@@ -165,7 +166,7 @@ func httpError(ctx context.Context, err error) error {
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, o.ErrNoWorker):
 		return huma.Error409Conflict(o.ErrNoWorker.Error())
-	case errors.Is(err, o.ErrConflict), errors.Is(err, iam.ErrStatus):
+	case errors.Is(err, runner.ErrUnsupportedContract), errors.Is(err, o.ErrConflict), errors.Is(err, iam.ErrStatus):
 		return huma.Error409Conflict("the current state prevents this operation")
 	}
 	return api.InternalError(ctx, err)

@@ -3040,6 +3040,91 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/worker/sessions/claim': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Claim the oldest queued Session in the worker pool */
+    post: operations['claim-session'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/worker/sessions/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Check Session statuses in the worker pool */
+    post: operations['worker-session-status'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/worker/sessions/{session_id}/credentials': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Issue or refresh credentials for a leased Session */
+    post: operations['issue-session-credentials'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/worker/sessions/{session_id}/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Report an ordered batch of worker events and renew the lease */
+    post: operations['upload-session-events'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/worker/sessions/{session_id}/finish': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Finish a leased Session */
+    post: operations['finish-session'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/workspaces': {
     parameters: {
       query?: never;
@@ -3864,6 +3949,38 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
     };
+    ClaimResult: {
+      session?: components['schemas']['ClaimedSession'];
+    };
+    ClaimedSession: {
+      acceptance_criteria: components['schemas']['Criterion'][];
+      base_ref: string;
+      branch: string;
+      description: string;
+      harness: string;
+      id: string;
+      instructions: string;
+      /** Format: date-time */
+      lease_expires_at: string;
+      /** Format: double */
+      max_cost: number;
+      /** Format: int32 */
+      max_turns: number;
+      mode: string;
+      model: string;
+      model_credential: string;
+      sandbox_profile: components['schemas']['WorkerProfile'];
+      sources: components['schemas']['CloneSource'][];
+      system_prompt: string;
+      title: string;
+      tools: string[];
+      work_item_id: string;
+    };
+    CloneSource: {
+      clone_url: string;
+      id: string;
+      path: string;
+    };
     ClusterSnapshot: {
       /** Format: date-time */
       created_at: string;
@@ -4430,6 +4547,11 @@ export interface components {
       application: components['schemas']['ApplicationSnapshot'];
       default_channel: components['schemas']['ChannelSnapshot'];
     };
+    Criterion: {
+      description: string;
+      id: string;
+      met: boolean;
+    };
     DeploymentApproval: {
       exempt: boolean;
       reason: string;
@@ -4627,6 +4749,15 @@ export interface components {
        */
       type: string;
     };
+    EventBatch: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/EventBatch.json
+       */
+      readonly $schema?: string;
+      events: components['schemas']['WorkerEvent'][];
+    };
     Evidence: {
       /** @enum {string} */
       kind: 'check' | 'commit' | 'pull_request' | 'note';
@@ -4638,6 +4769,24 @@ export interface components {
     Federation: {
       /** @description The issuer federated stores trust, from the control plane's external URL; null when the installation has no federation signing keys, and no store can be federated */
       issuer: string | null;
+    };
+    FinishSession: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/FinishSession.json
+       */
+      readonly $schema?: string;
+      reason?: string;
+      /** @enum {string} */
+      status: 'succeeded' | 'failed';
+      summary?: string;
+    };
+    GitCredential: {
+      /** Format: date-time */
+      expires_at: string;
+      sources: string[];
+      token: string;
     };
     Grant: {
       /** Format: date-time */
@@ -4677,6 +4826,8 @@ export interface components {
        * @example https://example.com/schemas/Heartbeat.json
        */
       readonly $schema?: string;
+      /** @description Renew only these held Sessions. Send an empty list after restart. Omission renews all held leases. */
+      active_session_ids?: string[];
       /** @description Supported positive contract versions keyed by message type */
       contracts: {
         [key: string]: number[];
@@ -5640,6 +5791,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['ChannelSnapshot'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseClaimResult: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseClaimResult.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['ClaimResult'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -6723,6 +6888,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseSessionCredentials: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseSessionCredentials.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['SessionCredentials'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseSettingLockSnapshot: {
       /**
        * Format: uri
@@ -6760,6 +6939,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['SourceSnapshot'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseStatusResult: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseStatusResult.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['StatusResult'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -6872,6 +7065,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['WorkerRedeemed'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseWorkerStatus: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseWorkerStatus.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['WorkerStatus'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -7331,6 +7538,8 @@ export interface components {
       harness: string;
       id: string;
       instructions: string;
+      /** Format: date-time */
+      lease_expires_at?: string;
       mode: string;
       model: string;
       organization_id: string;
@@ -7344,10 +7553,18 @@ export interface components {
       status:
         'queued' | 'provisioning' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled';
       status_reason?: string;
+      summary?: string;
       trigger: string;
       work_item_id: string;
       worker_pool_id: string;
+      worker_principal_id?: string;
       workspace_id: string;
+    };
+    SessionCredentials: {
+      /** Format: date-time */
+      expires_at: string;
+      git: components['schemas']['GitCredential'][];
+      token: string;
     };
     SessionEvent: {
       body: unknown;
@@ -7535,6 +7752,18 @@ export interface components {
       /** @enum {string} */
       mode?: 'direct' | 'plan_first';
       sources?: string[];
+    };
+    StatusQuery: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/StatusQuery.json
+       */
+      readonly $schema?: string;
+      session_ids: string[];
+    };
+    StatusResult: {
+      sessions: components['schemas']['WorkerStatus'][];
     };
     SteerRequestBody: {
       /**
@@ -8081,6 +8310,16 @@ export interface components {
       updated_at: string;
       workspace_id: string;
     };
+    WorkerEvent: {
+      body: unknown;
+      /** @enum {string} */
+      kind:
+        'message' | 'tool_call' | 'tool_result' | 'commit' | 'usage' | 'error' | 'status_changed';
+      /** Format: date-time */
+      occurred_at: string;
+      /** Format: int64 */
+      sequence: number;
+    };
     WorkerPoolSnapshot: {
       /** Format: date-time */
       archived_at: string | null;
@@ -8094,6 +8333,19 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
     };
+    WorkerProfile: {
+      base: string;
+      /** Format: int32 */
+      cpu_millis: number;
+      /** Format: int32 */
+      disk_gib: number;
+      egress: string[];
+      id: string;
+      max_duration: string;
+      /** Format: int32 */
+      memory_mib: number;
+      setup: string[];
+    };
     WorkerRedeemed: {
       credential_id: string;
       credential_kind: string;
@@ -8103,6 +8355,10 @@ export interface components {
       worker_pool_id: string;
       workload_principal_id: string;
       workload_token?: string;
+    };
+    WorkerStatus: {
+      id: string;
+      status: string;
     };
     WorkspaceRunsOn: {
       environments: components['schemas']['EnvironmentSnapshot'][];
@@ -15843,6 +16099,170 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseWorkerRedeemed'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'claim-session': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseClaimResult'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'worker-session-status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StatusQuery'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseStatusResult'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'issue-session-credentials': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          'Cache-Control'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseSessionCredentials'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'upload-session-events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EventBatch'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkerStatus'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'finish-session': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FinishSession'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkerStatus'];
         };
       };
       /** @description Error */

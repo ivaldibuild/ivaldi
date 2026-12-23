@@ -16,6 +16,8 @@ import (
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/report"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/secrets"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/values"
+
+	"github.com/ivaldibuild/ivaldi/pkg/redact"
 )
 
 // applyTimeout bounds one apply, from pulling the chart to Helm's return.
@@ -40,7 +42,7 @@ type executor struct {
 	timeout   time.Duration
 	secrets   secrets.Resolver
 	writer    secrets.Writer
-	masker    *secrets.Masker
+	masker    *redact.Masker
 
 	slots   chan struct{}
 	mu      sync.Mutex
@@ -51,12 +53,12 @@ type executor struct {
 func newExecutor(cp apiclient.ControlPlane, deployers map[string]deploy.Deployer, reporter report.Reporter, log *slog.Logger, max int) *executor {
 	return &executor{
 		cp: cp, deployers: deployers, reporter: reporter, log: log, timeout: applyTimeout,
-		slots: make(chan struct{}, max), running: map[string]bool{}, masker: secrets.NewMasker(),
+		slots: make(chan struct{}, max), running: map[string]bool{}, masker: redact.NewMasker(),
 	}
 }
 
 // withSecrets lets the executor resolve secrets.
-func (e *executor) withSecrets(r secrets.Resolver, w secrets.Writer, m *secrets.Masker) *executor {
+func (e *executor) withSecrets(r secrets.Resolver, w secrets.Writer, m *redact.Masker) *executor {
 	e.secrets, e.writer, e.masker = r, w, m
 	return e
 }
@@ -198,7 +200,7 @@ func (e *executor) apply(ctx context.Context, a deploy.Assignment) {
 	// like any other, from Debug up whatever the agent's own level.
 	base := e.log.With("deployment_id", a.DeploymentID, "target_id", a.TargetID, "namespace", a.Namespace)
 	shipper := applylog.New(e.cp, a.DeploymentID, base)
-	log := slog.New(applylog.Tee(base.Handler(), secrets.NewMaskingHandler(shipper.Handler(), e.masker)))
+	log := slog.New(applylog.Tee(base.Handler(), redact.NewMaskingHandler(shipper.Handler(), e.masker)))
 	applyCtx, cancel := context.WithTimeout(ctx, e.timeout)
 	defer cancel()
 	shipper.Start(applyCtx)

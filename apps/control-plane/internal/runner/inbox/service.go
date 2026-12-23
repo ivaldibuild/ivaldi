@@ -24,6 +24,7 @@ type Workloads interface {
 type waitSet map[chan struct{}]struct{}
 
 type Service struct {
+	renew     func(context.Context, runner.Recipient, *[]string) error
 	store     runner.InboxStore
 	workloads Workloads
 	interval  time.Duration
@@ -62,7 +63,20 @@ func (s *Service) Heartbeat(ctx context.Context, caller identity.Caller, h runne
 	if err != nil {
 		return err
 	}
-	return s.store.RecordHeartbeat(ctx, to, h)
+	if err := s.store.RecordHeartbeat(ctx, to, h); err != nil {
+		return err
+	}
+	// Release the inbox lock before acquiring Session locks. Steering takes
+	// these locks in the opposite order.
+	if s.renew != nil {
+		return s.renew(ctx, to, h.ActiveSessionIDs)
+	}
+	return nil
+}
+
+// SetLeaseRenewer connects orchestration at startup before serving traffic.
+func (s *Service) SetLeaseRenewer(renew func(context.Context, runner.Recipient, *[]string) error) {
+	s.renew = renew
 }
 
 func (s *Service) Poll(ctx context.Context, caller identity.Caller, after int64, wait time.Duration) ([]runner.Message, error) {

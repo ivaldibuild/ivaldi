@@ -2,6 +2,7 @@ package orchestration
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,7 +32,7 @@ type SandboxProfile struct {
 	MaxDuration    string           `json:"max_duration"`
 	CreatedAt      time.Time        `json:"created_at" gorm:"autoCreateTime:false"`
 	UpdatedAt      time.Time        `json:"updated_at" gorm:"autoUpdateTime:false"`
-	ArchivedAt     *time.Time       `json:"archived_at,omitempty"`
+	ArchivedAt     *time.Time       `json:"archived_at"`
 }
 
 func (SandboxProfile) Prefix() string { return "sbp" }
@@ -67,9 +68,9 @@ func NewSandboxProfile(org, project string, in ProfileInput) (*SandboxProfile, e
 	return p, nil
 }
 
-func (p *SandboxProfile) Patch(in ProfilePatch) error {
+func (p *SandboxProfile) Patch(in ProfilePatch) (bool, error) {
 	if p.ArchivedAt != nil {
-		return ErrConflict
+		return false, ErrConflict
 	}
 	next := *p
 	if in.Name != nil {
@@ -91,11 +92,16 @@ func (p *SandboxProfile) Patch(in ProfilePatch) error {
 		next.MaxDuration = *in.MaxDuration
 	}
 	if err := next.validate(); err != nil {
-		return err
+		return false, err
+	}
+	// Compare after validation trims strings and normalizes durations.
+	if next.Name == p.Name && next.Base == p.Base && next.Resources == p.Resources &&
+		next.MaxDuration == p.MaxDuration && slices.Equal(next.Setup, p.Setup) && slices.Equal(next.Egress, p.Egress) {
+		return false, nil
 	}
 	next.UpdatedAt = clock.Now()
 	*p = next
-	return nil
+	return true, nil
 }
 
 func (p *SandboxProfile) validate() error {

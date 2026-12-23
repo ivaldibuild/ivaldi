@@ -40,10 +40,16 @@ func TestSandboxProfileLimits(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, (4 * time.Hour).String(), p.MaxDuration)
 	for _, duration := range []string{"0s", "-1m", "24h1s", "forever"} {
-		require.ErrorIs(t, p.Patch(ProfilePatch{MaxDuration: &duration}), ErrInvalid)
+		changed, err := p.Patch(ProfilePatch{MaxDuration: &duration})
+		require.ErrorIs(t, err, ErrInvalid)
+		require.False(t, changed)
 	}
 	maxDuration := "24h"
-	require.NoError(t, p.Patch(ProfilePatch{MaxDuration: &maxDuration}))
+	changed, err := p.Patch(ProfilePatch{MaxDuration: &maxDuration})
+	require.NoError(t, err)
+	require.True(t, changed)
 	p.SetArchived(true)
-	require.ErrorIs(t, p.Patch(ProfilePatch{}), ErrConflict)
+	changed, err = p.Patch(ProfilePatch{})
+	require.ErrorIs(t, err, ErrConflict)
+	require.False(t, changed)
 }

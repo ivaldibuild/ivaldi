@@ -155,6 +155,15 @@ func TestSessionLifecycle(t *testing.T) {
 	set(o.SettingDefaultSandboxProfile, p.ID)
 	call("PATCH", path, `{"max_duration":"25h"}`, 422)
 	call("PATCH", path, `{"max_duration":"2h","setup":["make"],"egress":[]}`, 200)
+	// Empty and equivalent updates leave the stored timestamp and audit trail alone.
+	beforePatch := call("GET", path, "", 200)
+	for _, patch := range []string{`{}`, `{"name":" Go ","base":"snapshot","resources":{},"max_duration":"120m","setup":["make"],"egress":[]}`} {
+		require.JSONEq(t, string(beforePatch), string(call("PATCH", path, patch, 200)))
+	}
+	require.JSONEq(t, string(beforePatch), string(call("GET", path, "", 200)))
+	var updates int64
+	require.NoError(t, db.Table("audit.records").Where("resource_id=? AND type='sandbox_profile.updated'", p.ID).Count(&updates).Error)
+	require.Equal(t, int64(1), updates)
 	require.Contains(t, string(call("GET", profiles, "", 200)), p.ID)
 	start := "/work-items/" + item.ID() + "/sessions"
 	input := `{"agent_id":"` + agent.ID() + `","instructions":"Fix","mode":"plan_first"}`
@@ -264,11 +273,42 @@ func TestSessionLifecycle(t *testing.T) {
 	rec = httptest.NewRecorder()
 	server.Handler().ServeHTTP(rec, req)
 	require.Equal(t, http.StatusNoContent, rec.Code)
+	checkArchivedAt := func(archived bool) {
+		t.Helper()
+		var fields map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal(call("GET", path, "", 200), &fields))
+		require.Contains(t, fields, "archived_at")
+		if archived {
+			var at time.Time
+			require.NoError(t, json.Unmarshal(fields["archived_at"], &at))
+			require.False(t, at.IsZero())
+		} else {
+			require.JSONEq(t, "null", string(fields["archived_at"]))
+		}
+	}
+	checkArchivedAt(false)
 	call("POST", path+"/archive", "", 200)
+	checkArchivedAt(true)
 	require.NotContains(t, string(call("GET", profiles, "", 200)), p.ID)
 	call("POST", start, input, 409)
 	call("POST", path+"/restore", "", 200)
-	call("GET", path, "", 200)
+	checkArchivedAt(false)
+
+	t.Run("an Agent without saved configuration uses Session defaults", func(t *testing.T) {
+		unconfigured := must(iam.NewAgent(iam.NewAgentProps{PrincipalProps: principal("Tester"), Slug: "tester"}, nil))
+		require.NoError(t, iampg.NewAgentRepository(db).Write(ctx, unconfigured))
+		grant(unconfigured.ID(), iam.RoleViewer)
+		var queued o.Session
+		require.NoError(t, json.Unmarshal(call("POST", start, `{"agent_id":"`+unconfigured.ID()+`"}`, 201), &queued))
+		snapshot := must(store.Session(ctx, org.ID(), queued.ID, false)).AgentConfig
+		require.Equal(t, unconfigured.ID(), snapshot.AgentID)
+		require.Equal(t, org.ID(), snapshot.OrganizationID)
+		require.Empty(t, snapshot.SystemPrompt)
+		require.Equal(t, o.RunConfig{Harness: "opencode", Tools: []string{}}, snapshot.RunConfig)
+		_, err := configs.Get(ctx, org.ID(), unconfigured.ID())
+		require.ErrorIs(t, err, o.ErrNotFound)
+		call("POST", "/sessions/"+queued.ID+"/stop", "", 200)
+	})
 
 	t.Run("a member can steer and stop only their own Session", func(t *testing.T) {
 		member := func(name string) identity.Caller {

@@ -1,10 +1,137 @@
 package worker
 
-import "github.com/spf13/cobra"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
 
-func NewWorkerCommand() *cobra.Command {
+	"github.com/spf13/cobra"
+
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker"
+	workerconfig "github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/credential"
+	"github.com/ivaldibuild/ivaldi/pkg/env"
+	"github.com/ivaldibuild/ivaldi/pkg/httplog"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
+)
+
+// NewWorkerCommand starts a worker, which reports version to the control plane.
+func NewWorkerCommand(version string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "worker",
 		Short: "Start the Ivaldi worker",
+		// Errors here come from configuration or startup, not from how the
+		// command was called.
+		SilenceUsage: true,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return run(cmd, version)
+		},
 	}
+}
+
+func run(cmd *cobra.Command, version string) error {
+	path, err := cmd.Flags().GetString("config")
+	if err != nil {
+		return err
+	}
+	var cfg workerconfig.Config
+	if err := env.Load(&cfg, env.Options{YAMLPath: path}); err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	logger, err := newLogger(cfg.Logging, cfg.Worker.LogFilePrefix)
+	if err != nil {
+		return fmt.Errorf("create logger: %w", err)
+	}
+	defer func() { _ = logger.Sync() }()
+
+	creds, err := credential.New(credential.Config{
+		ControlPlaneURL: cfg.Worker.ControlPlaneURL,
+		CAFile:          cfg.Worker.CAFile,
+		Store:           credential.NewFileStore(cfg.Worker.StateFile),
+		Enrolment:       credential.NewEnrolmentTokens(cfg.Worker.EnrolmentToken.Reveal(), cfg.Worker.EnrolmentTokenFile),
+		Logger:          logger,
+	})
+	if err != nil {
+		return fmt.Errorf("worker: %w", err)
+	}
+	w := worker.New(worker.Options{
+		Version:      version,
+		Credentials:  creds,
+		ControlPlane: controlplane.New(cfg.Worker.ControlPlaneURL, creds.Client()),
+		// No handlers yet: advertising Session work needs a harness and a
+		// sandbox provider to run it with.
+		Handlers: worker.NewHandlers(),
+		Logger:   logger,
+	})
+
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return serve(ctx, w, cfg.Worker, logger)
+}
+
+// serve runs the worker beside its health server until ctx ends or either fails.
+func serve(ctx context.Context, w worker.Worker, cfg workerconfig.Worker, logger logging.Logger) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	srv := &http.Server{
+		Addr:              net.JoinHostPort(cfg.HealthHost, strconv.Itoa(cfg.HealthPort)),
+		Handler:           httplog.Middleware(logger, httplog.SkipPaths(worker.HealthPath, worker.ReadyPath))(w.HealthHandler()),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	listener, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		return fmt.Errorf("worker: health server: %w", err)
+	}
+	logger.Info("worker started", logging.F("control_plane_url", cfg.ControlPlaneURL), logging.F("health_addr", srv.Addr))
+
+	served, worked := make(chan error, 1), make(chan error, 1)
+	go func() { served <- srv.Serve(listener) }()
+	go func() { worked <- w.Run(ctx) }()
+
+	var failure error
+	select {
+	case err := <-served:
+		failure = fmt.Errorf("worker: health server: %w", err)
+	case <-ctx.Done():
+	}
+	cancel()
+
+	shutdownCtx, done := context.WithTimeout(context.WithoutCancel(ctx), cfg.ShutdownTimeout)
+	defer done()
+	select {
+	case err := <-worked:
+		failure = errors.Join(failure, err)
+	case <-shutdownCtx.Done():
+		failure = errors.Join(failure, errors.New("worker: did not stop within worker.shutdown_timeout"))
+	}
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		failure = errors.Join(failure, fmt.Errorf("worker: shutdown: %w", err))
+	}
+	return failure
+}
+
+// newLogger builds the worker's logger from the shared logging settings and
+// the worker's own file prefix.
+func newLogger(c workerconfig.Logging, filePrefix string) (logging.Logger, error) {
+	opts := logging.NewLoggerOptions().
+		SetLogLevel(c.Level).
+		SetLogOutput(c.Output).
+		SetLogFormat(c.Format).
+		SetLogFilePrefix(filePrefix).
+		SetLogDirectory(c.Directory).
+		SetMaxFileSize(c.MaxFileSizeMB).
+		SetMaxAge(c.MaxAgeDays)
+	return logging.NewLogger(opts)
 }

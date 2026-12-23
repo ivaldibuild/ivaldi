@@ -1,0 +1,131 @@
+# Running workers
+
+A worker is the process that runs agent Sessions ([design](../design/sessions.md)). It belongs to a Worker Pool. It needs outbound HTTPS to the control plane, and nothing connects to it except your health probes.
+
+**Workers do not run Sessions yet.** Today a worker enrols, keeps its credential, reports that it is alive, and waits for messages. It tells the control plane that it handles none, so starting a Session is refused until a later release adds a harness and a sandbox provider.
+
+## Create a pool and a token
+
+You need `worker_pool.manage` on the Organization. `$TOKEN` is an access token or an API token.
+
+```sh
+curl -sS -X POST https://ivaldi.example.com/v1/worker-pools \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"display_name": "Main", "sandbox_provider": "exedev"}'
+
+# With the pool's ID from the response:
+curl -sS -X POST https://ivaldi.example.com/v1/worker-pools/wpl_…/enrolments \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+The second response holds `data.token`. It works once, for one worker, and expires after an hour by default. Create one for each worker.
+
+## Configure it
+
+The worker reads a YAML file given with `--config`, and environment variables, which win.
+
+```yaml
+worker:
+  control_plane_url: https://ivaldi.example.com
+  enrolment_token_file: /etc/ivaldi/enrolment/token
+```
+
+| Key under `worker` | Environment variable | Meaning |
+|---|---|---|
+| `control_plane_url` | `IVALDI_WORKER_CONTROL_PLANE_URL` | The control plane's URL. Required. |
+| `enrolment_token_file` | `IVALDI_WORKER_ENROLMENT_TOKEN_FILE` | File holding the enrolment token. `IVALDI_WORKER_ENROLMENT_TOKEN` sets the token directly instead. |
+| `state_file` | `IVALDI_WORKER_STATE_FILE` | Where the worker keeps its credential. Default `/var/lib/ivaldi-worker/state.json`. |
+| `ca_file` | `IVALDI_WORKER_CA_FILE` | PEM bundle trusted besides the system's CAs, for a control plane with a private certificate. |
+| `allow_insecure_http` | `IVALDI_WORKER_ALLOW_INSECURE_HTTP` | Allow an `http://` control plane URL. The worker's credential then travels in plaintext, so use it only for local development. |
+| `health_host`, `health_port` | `IVALDI_WORKER_HEALTH_HOST`, `IVALDI_WORKER_HEALTH_PORT` | Where health probes are served. Default: port 8664 on every address. |
+| `log_file_prefix` | `IVALDI_WORKER_LOG_FILE_PREFIX` | Name prefix for log files. Default `ivaldi-worker`. |
+| `shutdown_timeout` | `IVALDI_WORKER_SHUTDOWN_TIMEOUT` | How long stopping may take. Default `30s`. |
+
+The `logging` section has the same keys as the control plane's. The worker uses `HTTPS_PROXY` and `NO_PROXY` when they are set. A proxy or load balancer on the way must allow requests of at least 30 seconds, because the worker holds one open for 25 seconds while it waits for messages.
+
+**Keep the state file.** The enrolment token is spent once the worker has used it, so a worker that loses its state needs a new one. The file holds the worker's credential: keep it private, and never share it between two workers.
+
+## With Docker
+
+```sh
+docker run -d --name ivaldi-worker --restart unless-stopped \
+  -v ivaldi-worker:/var/lib/ivaldi-worker \
+  -e IVALDI_WORKER_CONTROL_PLANE_URL=https://ivaldi.example.com \
+  -e IVALDI_WORKER_ENROLMENT_TOKEN \
+  ghcr.io/ivaldibuild/ivaldi:X.Y.Z worker
+```
+
+`-e IVALDI_WORKER_ENROLMENT_TOKEN` without a value passes the variable on from your shell.
+
+## On Kubernetes
+
+Use a StatefulSet with one replica. It stops the old pod before it starts the new one, so two processes never use one credential.
+
+```sh
+kubectl -n ivaldi-worker create secret generic ivaldi-worker-enrolment --from-literal=token="$ENROLMENT_TOKEN"
+```
+
+```yaml
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ivaldi-worker
+  namespace: ivaldi-worker
+spec:
+  serviceName: ivaldi-worker
+  replicas: 1
+  selector:
+    matchLabels: { app: ivaldi-worker }
+  template:
+    metadata:
+      labels: { app: ivaldi-worker }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+      containers:
+        - name: worker
+          image: ghcr.io/ivaldibuild/ivaldi:X.Y.Z
+          args: [worker]
+          env:
+            - { name: IVALDI_WORKER_CONTROL_PLANE_URL, value: "https://ivaldi.example.com" }
+            - { name: IVALDI_WORKER_ENROLMENT_TOKEN_FILE, value: /etc/ivaldi/enrolment/token }
+          ports:
+            - { name: health, containerPort: 8664 }
+          livenessProbe:
+            httpGet: { path: /healthz, port: health }
+          readinessProbe:
+            httpGet: { path: /readyz, port: health }
+          volumeMounts:
+            - { name: state, mountPath: /var/lib/ivaldi-worker }
+            - { name: enrolment, mountPath: /etc/ivaldi/enrolment, readOnly: true }
+      volumes:
+        - name: enrolment
+          secret: { secretName: ivaldi-worker-enrolment, optional: true }
+  volumeClaimTemplates:
+    - metadata: { name: state }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }
+```
+
+For more workers, add another StatefulSet with its own token.
+
+## Health
+
+- `/healthz` answers 204 while the process runs.
+- `/readyz` answers 204 when the worker is working, and otherwise 503 with what is missing, such as `{"unmet":["heartbeat"]}`:
+  - `enrolled`: it has no credential and waits for an enrolment token;
+  - `heartbeat`: no heartbeat has succeeded for three intervals, so check that it can reach the control plane;
+  - `inbox`: it is not polling, or its last poll failed. When only this one is unmet, check for a proxy that cuts requests off before 30 seconds.
+
+A worker that is not ready keeps trying, so do not restart it on `/readyz`.
+
+## Enrolling again
+
+The worker renews its credential by itself. It needs a new enrolment token when the control plane refuses the credential, for example after its Worker Pool was archived or after it was offline until the credential expired (24 hours by default). It logs the reason and waits.
+
+Create a token and write it to `enrolment_token_file`. The worker reads the file every 30 seconds, so it needs no restart. With `IVALDI_WORKER_ENROLMENT_TOKEN`, restart it with the new value. To move a running worker to another pool, give it a token from that pool and restart it.

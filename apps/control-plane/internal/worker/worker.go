@@ -1,0 +1,207 @@
+package worker
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"golang.org/x/sync/errgroup"
+
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/credential"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
+	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
+)
+
+const (
+	// enrolRetry is how often a worker without a credential looks for a new
+	// enrolment token.
+	enrolRetry = 30 * time.Second
+	// defaultHeartbeat applies until the control plane sends its interval.
+	defaultHeartbeat = 30 * time.Second
+	// maxInboxWait bounds the wait the control plane asks for.
+	maxInboxWait = 30 * time.Second
+
+	retryBase = time.Second
+	retryCap  = 30 * time.Second
+	// emptyPollPause spaces out polls that come back empty without waiting,
+	// as they do while the control plane shuts down.
+	emptyPollPause = time.Second
+)
+
+// Options are what New builds a Worker from.
+type Options struct {
+	Version      string
+	Credentials  credential.Credentials
+	ControlPlane controlplane.Client
+	Handlers     Handlers
+	Logger       logging.Logger
+}
+
+// New returns a Worker. ControlPlane must authenticate with Credentials.
+func New(o Options) Worker {
+	return &worker{
+		version: o.Version, creds: o.Credentials, cp: o.ControlPlane,
+		handlers: o.Handlers, logger: o.Logger, ready: &readiness{},
+	}
+}
+
+type worker struct {
+	version  string
+	creds    credential.Credentials
+	cp       controlplane.Client
+	handlers Handlers
+	logger   logging.Logger
+	ready    *readiness
+}
+
+func (k *worker) HealthHandler() http.Handler { return k.ready.handler() }
+
+func (k *worker) Run(ctx context.Context) error {
+	waiting := false
+	for {
+		err := k.creds.Enrol(ctx)
+		if err == nil {
+			waiting = false
+			err = k.work(ctx)
+		}
+		switch {
+		case ctx.Err() != nil:
+			return nil
+		case errors.Is(err, credential.ErrCredentialLost):
+			// Already logged, with the reason.
+		case errors.Is(err, credential.ErrNotEnrolled):
+			if !waiting {
+				k.logger.Warn("waiting for an enrolment token", logging.F("checking_every", enrolRetry))
+				waiting = true
+			}
+		default:
+			k.logger.Error("could not start working; retrying", logging.F("error", err), logging.F("in", enrolRetry))
+		}
+		if !sleep(ctx, enrolRetry) {
+			return nil
+		}
+	}
+}
+
+// work keeps the credential, heartbeats, and reads the inbox until ctx ends
+// or the credential is lost.
+func (k *worker) work(ctx context.Context) error {
+	k.ready.setEnrolled(true)
+	defer k.ready.reset()
+	group, ctx := errgroup.WithContext(ctx)
+	// The control plane sends nothing before the first heartbeat says what
+	// this worker handles, and that heartbeat's answer says how to poll.
+	inboxWait := make(chan time.Duration, 1)
+	group.Go(func() error { return k.creds.Maintain(ctx) })
+	group.Go(func() error { k.heartbeats(ctx, inboxWait); return nil })
+	group.Go(func() error {
+		select {
+		case <-ctx.Done():
+		case wait := <-inboxWait:
+			k.inbox(ctx, wait)
+		}
+		return nil
+	})
+	return group.Wait()
+}
+
+// heartbeats sends the inbox wait once, after the first success.
+func (k *worker) heartbeats(ctx context.Context, inboxWait chan<- time.Duration) {
+	// An explicit empty list lets the leases of Sessions held before a
+	// restart expire. Nothing here runs Sessions yet, so it is always empty.
+	beat := w.Heartbeat{WorkerVersion: k.version, Contracts: k.handlers.Contracts(), ActiveSessionIDs: &[]string{}}
+	interval, retry, first := defaultHeartbeat, retryBase, true
+	for {
+		intervals, err := k.cp.Heartbeat(ctx, beat)
+		next := interval
+		if err != nil {
+			next = min(retry, interval)
+			retry = min(2*retry, retryCap)
+			k.failed(ctx, "heartbeat failed", err, next)
+		} else {
+			if intervals.HeartbeatIntervalSeconds > 0 {
+				interval = time.Duration(intervals.HeartbeatIntervalSeconds) * time.Second
+			}
+			next, retry = interval, retryBase
+			k.ready.beat(interval)
+			if first {
+				first = false
+				inboxWait <- min(time.Duration(max(0, intervals.InboxWaitSeconds))*time.Second, maxInboxWait)
+			}
+		}
+		if !sleep(ctx, next) {
+			return
+		}
+	}
+}
+
+// inbox handles messages in sequence order. The cursor lives only in memory:
+// after a restart, polling from zero returns exactly the messages not yet
+// acknowledged, which handlers must tolerate seeing again.
+func (k *worker) inbox(ctx context.Context, wait time.Duration) {
+	k.logger.Info("polling the inbox", logging.F("contracts", k.handlers.Contracts()))
+	k.ready.setPolling(true)
+	var after int64
+	hold, retry := wait, retryBase
+	for ctx.Err() == nil {
+		started := time.Now()
+		messages, err := k.cp.Poll(ctx, after, hold)
+		if err != nil {
+			k.ready.setPolling(false)
+			if controlplane.HasStatus(err, http.StatusUnprocessableEntity) {
+				// The control plane never issued this sequence, for example
+				// because its database was restored from a backup.
+				after = 0
+			}
+			k.failed(ctx, "could not poll the inbox", err, retry)
+			sleep(ctx, retry)
+			retry = min(2*retry, retryCap)
+			// Ask for an answer at once, so readiness recovers with the
+			// connection rather than a whole wait later.
+			hold = 0
+			continue
+		}
+		k.ready.setPolling(true)
+		hold, retry = wait, retryBase
+		for _, m := range messages {
+			if ctx.Err() != nil {
+				return
+			}
+			if err := k.handlers.handle(ctx, m); err != nil {
+				k.logger.Error("could not handle an inbox message", logging.F("error", err), logging.F("message_id", m.ID),
+					logging.F("type", m.Type), logging.F("contract_version", m.ContractVersion))
+			}
+			after = m.Sequence
+		}
+		if len(messages) == 0 && time.Since(started) < emptyPollPause {
+			sleep(ctx, emptyPollPause)
+		}
+	}
+}
+
+// failed logs a failed request. The control plane answers 403 when the
+// credential no longer belongs to an active worker, such as one whose Worker
+// Pool was archived.
+func (k *worker) failed(ctx context.Context, msg string, err error, retryIn time.Duration) {
+	if ctx.Err() != nil {
+		return
+	}
+	k.logger.Warn(msg, logging.F("error", err), logging.F("retry_in", retryIn))
+	if controlplane.HasStatus(err, http.StatusForbidden) {
+		k.creds.Invalidate(err.Error())
+	}
+}
+
+// sleep reports whether ctx is still live after d.
+func sleep(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}

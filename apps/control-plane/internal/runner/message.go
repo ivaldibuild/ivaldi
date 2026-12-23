@@ -10,6 +10,7 @@ import (
 
 	"github.com/ivaldibuild/ivaldi/pkg/clock"
 	"github.com/ivaldibuild/ivaldi/pkg/id"
+	"github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 var (
@@ -25,13 +26,8 @@ type Recipient struct {
 	PrincipalID    string
 }
 
-// Heartbeat replaces the entire set of supported versions for each message type.
-type Heartbeat struct {
-	ActiveSessionIDs *[]string          `json:"active_session_ids,omitempty" doc:"Renew only these held Sessions. Send an empty list after restart. Omission renews all held leases."`
-	FreeSlots        *int32             `json:"free_slots,omitempty" minimum:"0" doc:"Available Session slots. Zero means busy."`
-	WorkerVersion    string             `json:"worker_version" minLength:"1" maxLength:"255"`
-	Contracts        map[string][]int32 `json:"contracts" doc:"Supported positive contract versions keyed by message type"`
-}
+// Heartbeat is what a worker reports; the worker shares its definition.
+type Heartbeat = workerapi.Heartbeat
 
 type MessageInput struct {
 	Type            string
@@ -40,16 +36,8 @@ type MessageInput struct {
 	ExpiresAt       time.Time
 }
 
-// Message.ID is stable across retries and upgrades. Sequence is the cursor
-// for this delivery and may advance when support for a held message returns.
-type Message struct {
-	ID              string          `json:"id"`
-	Sequence        int64           `json:"sequence"`
-	Type            string          `json:"type"`
-	ContractVersion int32           `json:"contract_version"`
-	Body            json.RawMessage `json:"body"`
-	ExpiresAt       time.Time       `json:"expires_at"`
-}
+// Message is one inbox message; the worker shares its definition.
+type Message = workerapi.Message
 
 func NewMessage(in MessageInput) (Message, error) {
 	expires := in.ExpiresAt.UTC().Truncate(time.Microsecond)

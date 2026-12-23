@@ -59,15 +59,19 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 	CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -tags webui \
 	-ldflags "-s -w -X main.VERSION=${VERSION} -X main.COMMIT=${COMMIT} -X main.BUILDTIME=${BUILDTIME} \
 	-X github.com/ivaldibuild/ivaldi-control-plane/cmd/server.AGENT_CHART_VERSION=${AGENT_CHART_VERSION}" \
-	-o /out/ivaldi ./apps/control-plane/cmd
+	-o /out/ivaldi ./apps/control-plane/cmd && mkdir -p /out/worker-state
 
 FROM gcr.io/distroless/static-debian12:nonroot AS release
 
 COPY --from=build /out/ivaldi /usr/local/bin/ivaldi
 
+# Where `ivaldi worker` keeps its credential. A named volume mounted here takes
+# this directory's owner, so the nonroot user can write to it.
+COPY --from=build --chown=nonroot:nonroot /out/worker-state /var/lib/ivaldi-worker
+
 # 8660 serves the API, runners, and the web app. 8662 serves health
-# and metrics.
-EXPOSE 8660 8662
+# and metrics. 8664 serves the worker's health.
+EXPOSE 8660 8662 8664
 
 ENTRYPOINT ["/usr/local/bin/ivaldi"]
 

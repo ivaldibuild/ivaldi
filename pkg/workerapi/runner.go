@@ -1,0 +1,53 @@
+package workerapi
+
+import (
+	"encoding/json"
+	"time"
+)
+
+// RedeemEnrolment exchanges a one-time enrolment token for a credential.
+type RedeemEnrolment struct {
+	Token string `json:"token"`
+}
+
+// EnrolledWorker is what a worker gets for its enrolment token.
+type EnrolledWorker struct {
+	WorkerPoolID        string `json:"worker_pool_id"`
+	OrganizationID      string `json:"organization_id"`
+	WorkloadPrincipalID string `json:"workload_principal_id"`
+	WorkerCredential
+}
+
+// WorkerCredential is a worker's bearer credential, from enrolment or renewal.
+type WorkerCredential struct {
+	CredentialID  string     `json:"credential_id"`
+	WorkloadToken string     `json:"workload_token"`
+	ExpiresAt     *time.Time `json:"expires_at"`
+}
+
+// Heartbeat replaces the entire set of supported versions for each message type.
+type Heartbeat struct {
+	ActiveSessionIDs *[]string          `json:"active_session_ids,omitempty" doc:"Renew only these held Sessions. Send an empty list after restart. Omission renews all held leases."`
+	FreeSlots        *int32             `json:"free_slots,omitempty" minimum:"0" doc:"Available Session slots. Zero means busy."`
+	WorkerVersion    string             `json:"worker_version" minLength:"1" maxLength:"255"`
+	Contracts        map[string][]int32 `json:"contracts" doc:"Supported positive contract versions keyed by message type"`
+}
+
+// RunnerIntervals tells a worker how often to heartbeat and how long to hold
+// an inbox poll.
+type RunnerIntervals struct {
+	HeartbeatIntervalSeconds int `json:"heartbeat_interval_seconds"`
+	InboxWaitSeconds         int `json:"inbox_wait_seconds"`
+}
+
+// Message is one inbox message. Its ID is stable across retries and upgrades.
+// Sequence is the cursor for this delivery and may advance when support for a
+// held message returns.
+type Message struct {
+	ID              string          `json:"id"`
+	Sequence        int64           `json:"sequence"`
+	Type            string          `json:"type"`
+	ContractVersion int32           `json:"contract_version"`
+	Body            json.RawMessage `json:"body"`
+	ExpiresAt       time.Time       `json:"expires_at"`
+}

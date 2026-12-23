@@ -12,6 +12,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/api"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
+	"github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 type Controller struct{ service *Service }
@@ -32,12 +33,9 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 
 type HeartbeatRequest struct{ Body runner.Heartbeat }
 
-type RunnerIntervals struct {
-	HeartbeatIntervalSeconds int `json:"heartbeat_interval_seconds"`
-	InboxWaitSeconds         int `json:"inbox_wait_seconds"`
+type HeartbeatResponse struct {
+	Body api.Response[workerapi.RunnerIntervals]
 }
-
-type HeartbeatResponse struct{ Body api.Response[RunnerIntervals] }
 
 func (c *Controller) Heartbeat(ctx context.Context, req *HeartbeatRequest) (*HeartbeatResponse, error) {
 	caller, ok := identity.CallerFrom(ctx)
@@ -61,7 +59,7 @@ func (c *Controller) Heartbeat(ctx context.Context, req *HeartbeatRequest) (*Hea
 	if err := c.service.Heartbeat(ctx, caller, h); err != nil {
 		return nil, httpError(ctx, err)
 	}
-	return &HeartbeatResponse{Body: api.SuccessResponse(nil, RunnerIntervals{
+	return &HeartbeatResponse{Body: api.SuccessResponse(nil, workerapi.RunnerIntervals{
 		HeartbeatIntervalSeconds: max(1, int(c.service.interval/time.Second)),
 		InboxWaitSeconds:         int(maxWait / time.Second),
 	})}, nil

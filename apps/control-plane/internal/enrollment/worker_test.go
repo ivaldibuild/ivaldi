@@ -30,6 +30,7 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/id"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
+	"github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 func TestWorkerEnrolment(t *testing.T) {
@@ -73,6 +74,22 @@ func TestWorkerEnrolment(t *testing.T) {
 	assert.Equal(t, t0.Add(DefaultGracePeriod), *w.credentials[worker.CredentialID].NotAfter())
 	_, err = w.svc.RenewWorker(ctx, caller)
 	require.ErrorIs(t, err, iam.ErrStatus)
+
+	// The worker decodes both responses with its own types.
+	var enrolled workerapi.EnrolledWorker
+	require.NoError(t, json.Unmarshal(must(json.Marshal(worker)), &enrolled))
+	assert.Equal(t, workerapi.EnrolledWorker{
+		WorkerPoolID: pool.ID(), OrganizationID: org, WorkloadPrincipalID: worker.WorkloadPrincipalID,
+		WorkerCredential: workerapi.WorkerCredential{
+			CredentialID: worker.CredentialID, WorkloadToken: *worker.WorkloadToken, ExpiresAt: worker.ExpiresAt,
+		},
+	}, enrolled)
+	var credential workerapi.WorkerCredential
+	require.NoError(t, json.Unmarshal(must(json.Marshal(renewed)), &credential))
+	assert.Equal(t, workerapi.WorkerCredential{
+		CredentialID: renewed.CredentialID, WorkloadToken: *renewed.WorkloadToken, ExpiresAt: renewed.ExpiresAt,
+	}, credential)
+
 	records := string(must(json.Marshal(w.audit))) + string(must(json.Marshal(w.envelopes)))
 	for _, secret := range []string{token, *worker.WorkloadToken, *renewed.WorkloadToken} {
 		assert.NotContains(t, records, secret)

@@ -67,6 +67,8 @@ in lists with `?include_archived=true` and cannot issue or redeem tokens.
 `POST /v1/worker-pools/{worker_pool_id}/restore` makes the pool available
 again. Workers must enrol again.
 
+`ivaldi worker` does steps 4 and 5 itself. See [running workers](../self-hosting/workers.md).
+
 ### Worker heartbeat and inbox
 
 After enrolment, send the workload credential on both [runner channel](../adr/0020-runner-channel.md)
@@ -81,9 +83,12 @@ requests. The principal on the credential selects the inbox.
   sequence order. The wait defaults to 25 seconds and is capped there.
   Use `wait=0s` for an immediate read. Poll again after an empty response.
 
-Start at zero and save the last successfully handled sequence for this
-principal. Sending it as `after` acknowledges supported messages through that
-sequence. A cursor beyond the last issued sequence returns 422. Handle
+Start at zero and keep the last handled sequence for this principal. Sending
+it as `after` acknowledges supported messages through that sequence.
+`ivaldi worker` keeps it in memory. After a restart it polls from zero, which
+returns only what it had not acknowledged. It also acknowledges a message whose
+handler failed, so one bad message cannot block the rest; a handler retries
+what is worth retrying. A cursor beyond the last issued sequence returns 422. Handle
 redelivery by message ID.
 
 A write requires an advertised type and version, a JSON body of at most

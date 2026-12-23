@@ -13,7 +13,7 @@ Most of what a Session needs around it already exists:
 - Provenance records Changes that name a Session.
 - `orchestration` stores Agent configuration, Sandbox Profiles, Sessions and their event logs.
 
-IAM creates a Session identity, issues its credentials and revokes them. The control plane queues Sessions, leases them to workers, and routes steering and cancellation through the runner inbox. The worker Session handlers run against a scripted harness in tests. The worker enrolment and polling loop is tracked in [#166](https://github.com/ivaldibuild/ivaldi/issues/166).
+IAM creates a Session identity, issues its credentials and revokes them. The control plane queues Sessions, leases them to workers, and routes steering and cancellation through the runner inbox. `ivaldi worker` enrols, heartbeats, and polls its inbox ([running workers](../self-hosting/workers.md)). Its Session handlers run only against a scripted harness in tests: until it has a harness and a sandbox provider, it advertises no contracts, so the control plane sends it no Sessions.
 
 ## Decisions this design is built on
 

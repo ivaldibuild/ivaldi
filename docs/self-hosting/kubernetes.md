@@ -141,6 +141,10 @@ config:
 
 `kubectl get --raw /.well-known/openid-configuration` prints a cluster's issuer. Install the runtime agent with the commands the web app's cluster guide writes.
 
+## Workers
+
+Workers run agent Sessions, and usually run outside this cluster. The chart does not install them. See [Running workers](workers.md).
+
 ## Upgrading
 
 ```sh

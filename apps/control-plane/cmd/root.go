@@ -41,7 +41,7 @@ func init() {
 		migrate.NewMigrateCommand(),
 		gateway.NewGatewayCommand(),
 		indexer.NewIndexerCommand(),
-		worker.NewWorkerCommand(),
+		worker.NewWorkerCommand(VERSION),
 	)
 
 	// No default file: a component reads its settings from the environment,

@@ -18,7 +18,7 @@ func (s *Service) source(ctx context.Context, run *o.Session, id string) (*versi
 		return nil, err
 	}
 	if src.ProjectID() != run.ProjectID || src.Archived() || src.UpstreamArchivedAt() != nil {
-		return nil, o.ErrConflict
+		return nil, errInvalidSpec
 	}
 	return src, nil
 }
@@ -46,8 +46,8 @@ func (s *Service) installations(ctx context.Context, run *o.Session) (map[string
 			if err != nil {
 				return nil, err
 			}
-			if !conn.Usable() {
-				return nil, o.ErrConflict
+			if err := conn.CheckControlPlaneLookup(); err != nil {
+				return nil, err
 			}
 			group = &installation{endpoint: conn.Endpoint()}
 			groups[src.ConnectionID()] = group

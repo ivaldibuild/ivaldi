@@ -21,6 +21,7 @@ import (
 type scriptedHarness struct {
 	script  []Event
 	started chan struct{}
+	suffix  string
 }
 
 func (h scriptedHarness) Run(ctx context.Context, in Input, out chan<- Event) (string, error) {
@@ -36,7 +37,7 @@ func (h scriptedHarness) Run(ctx context.Context, in Input, out chan<- Event) (s
 	close(h.started)
 	select {
 	case message := <-in.Steers:
-		return message + " " + creds.Token, nil
+		return message + " " + creds.Token + h.suffix, nil
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
@@ -128,6 +129,14 @@ func TestWorkerSessions(t *testing.T) {
 	require.Equal(t, w.FinishSession{Status: "succeeded", Summary: "continue ****"}, <-finishes)
 	require.NotContains(t, logs.String(), "secret")
 	require.Contains(t, logs.String(), "****")
+
+	// A rune crossing the byte limit is omitted after masking. The prefix
+	// verifies that the token was replaced before applying the limit.
+	run = handle("long", "work_available")
+	h = scriptedHarness{started: make(chan struct{}), suffix: strings.Repeat("x", w.MaxSummaryBytes-1-len("continue ****")) + "€"}
+	handle("long-message", "steer")
+	require.NoError(t, run.Execute(ctx, h))
+	require.Equal(t, w.FinishSession{Status: "succeeded", Summary: "continue ****" + strings.TrimSuffix(h.suffix, "€")}, <-finishes)
 
 	run = handle("next", "work_available")
 	h = scriptedHarness{started: make(chan struct{})}

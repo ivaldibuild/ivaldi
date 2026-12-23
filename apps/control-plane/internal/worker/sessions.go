@@ -136,7 +136,7 @@ func (r *Run) Execute(ctx context.Context, h Harness) error {
 	done := make(chan w.FinishSession, 1)
 	go func() {
 		summary, err := h.Run(ctx, Input{Session: r.spec, Logger: logger, Steers: r.steers, Credentials: creds.get}, output)
-		result := w.FinishSession{Status: "succeeded", Summary: mask.Mask(summary)}
+		result := w.FinishSession{Status: "succeeded", Summary: truncateUTF8(mask.Mask(summary), w.MaxSummaryBytes)}
 		if err != nil {
 			logger.Error("Session harness failed", "error", err)
 			result.Status = "failed"

@@ -91,6 +91,7 @@ erDiagram
 stateDiagram-v2
     [*] --> queued
     queued --> provisioning : a worker claims it
+    queued --> failed : invalid specification
     provisioning --> running : the harness started
     running --> waiting : it asks a person, or its plan needs approval
     waiting --> running : a person answers
@@ -106,6 +107,7 @@ stateDiagram-v2
 
 - `succeeded` means the harness finished its work. The worker decides that, not the harness. A server harness such as OpenCode waits for more input after every turn, so a Session in `direct` mode succeeds when a turn ends with no steer queued (see [OpenCode first](#opencode-first)). It does not mean the Work Item is done: the Work Item's acceptance criteria and its review decide that.
 - `failed` carries a reason:
+  - `invalid_spec`: the Work Item or a Source became unavailable before the worker could claim the Session. The claim continues to the next queued Session. Transient lookup errors leave the Session queued.
   - `harness_failed`: the harness failed, or its process exited;
   - `sandbox_failed`: the sandbox could not be created or died;
   - `sandbox_lost`: the worker could not reconnect to the sandbox for `sandbox.reconnect_timeout`, 10 minutes by default;

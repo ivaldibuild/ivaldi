@@ -10582,6 +10582,7 @@
         "properties": {
           "archived_at": {
             "format": "date-time",
+            "nullable": true,
             "type": "string"
           },
           "base": {
@@ -10637,7 +10638,8 @@
           "egress",
           "max_duration",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "archived_at"
         ],
         "type": "object"
       },

@@ -90,6 +90,11 @@ func (s *Service) prepare(ctx context.Context, who identity.Caller, w *workitem.
 		return nil, workitem.ErrAgentAccess
 	}
 	config, err := s.d.Configs.Get(ctx, org, in.AgentID)
+	if errors.Is(err, o.ErrNotFound) {
+		// Team-created Agents may have no saved configuration. Freeze the
+		// domain defaults for this Session without changing the Agent.
+		config, err = o.NewAgentConfig(o.NewAgentConfigProps{OrganizationID: org, AgentID: in.AgentID})
+	}
 	if err != nil {
 		return nil, err
 	}

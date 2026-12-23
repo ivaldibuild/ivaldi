@@ -53,7 +53,7 @@ func (s *Service) CreateProfile(ctx context.Context, who identity.Caller, projec
 
 func (s *Service) UpdateProfile(ctx context.Context, who identity.Caller, id string, patch o.ProfilePatch) (*o.SandboxProfile, error) {
 	return s.changeProfile(ctx, who, id, "sandbox_profile.update", "sandbox_profile.updated", func(p *o.SandboxProfile) (bool, error) {
-		return true, p.Patch(patch)
+		return p.Patch(patch)
 	})
 }
 

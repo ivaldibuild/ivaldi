@@ -7220,7 +7220,7 @@ export interface components {
     };
     SandboxProfile: {
       /** Format: date-time */
-      archived_at?: string;
+      archived_at: string | null;
       base: string;
       /** Format: date-time */
       created_at: string;

@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/release"
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
@@ -75,7 +75,7 @@ type rollouts struct {
 	source   workloadSource
 	reporter report.Reporter
 	health   *status.Tracker
-	log      *slog.Logger
+	log      logging.Logger
 	now      func() time.Time
 	// reportTimeout bounds one health report.
 	reportTimeout time.Duration
@@ -86,7 +86,7 @@ type workloadSource interface {
 	Workloads(namespace string, selector map[string]string) ([]*unstructured.Unstructured, error)
 }
 
-func newRollouts(source workloadSource, reporter report.Reporter, log *slog.Logger) *rollouts {
+func newRollouts(source workloadSource, reporter report.Reporter, log logging.Logger) *rollouts {
 	return &rollouts{
 		source: source, reporter: reporter, log: log, now: time.Now,
 		health:        status.NewTracker(degradedDebounce, emptyGrace),
@@ -152,7 +152,7 @@ func (r *rollouts) check(ctx context.Context, items []watched) {
 			continue
 		}
 		if err != nil {
-			r.log.Warn("could not read workloads", "deployment_id", item.deploymentID, "error", err)
+			r.log.Warn("could not read workloads", logging.F("deployment_id", item.deploymentID), logging.F("error", err))
 			continue
 		}
 		objects, current := deploymentsWorkloads(objects, item.deploymentID)
@@ -186,10 +186,10 @@ func (r *rollouts) check(ctx context.Context, items []watched) {
 		cancel()
 		if err == nil {
 			r.health.Moved(item.deploymentID, next)
-			r.log.Info("deployment status changed", "deployment_id", item.deploymentID, "status", next)
+			r.log.Info("deployment status changed", logging.F("deployment_id", item.deploymentID), logging.F("status", next))
 			if next == release.DeploymentHealthy && r.writer != nil && item.applicationID != "" {
 				if err := r.writer.Prune(ctx, item.namespace, item.applicationID, item.deploymentID); err != nil {
-					r.log.Warn("could not prune old secret Secrets", "deployment_id", item.deploymentID, "error", err)
+					r.log.Warn("could not prune old secret Secrets", logging.F("deployment_id", item.deploymentID), logging.F("error", err))
 				}
 			}
 		} else if !apiclient.Transient(err) {

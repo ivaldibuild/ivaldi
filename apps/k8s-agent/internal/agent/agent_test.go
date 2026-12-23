@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -31,6 +30,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/state"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/targets"
 
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/redact"
 )
 
@@ -326,7 +326,7 @@ func newTestAgent(creds auth.Credentials) (*agent, *fake.Clientset, *fakeControl
 	})
 	kube.Discovery().(*fakediscovery.FakeDiscovery).FakedServerVersion = &version.Info{GitVersion: "v1.31.4"}
 	cp := &fakeControlPlane{}
-	log := slog.New(slog.DiscardHandler)
+	log := logging.Nop()
 	return &agent{
 		cfg:        Config{Namespace: "ivaldi-system", LeaseName: "ivaldi-k8s-agent", PodName: "pod-1", EnrolmentSecret: "enrolment", MaxConcurrentApplies: 2},
 		version:    "1.0.0-test",
@@ -501,7 +501,7 @@ func (f *fakeDeployer) Apply(ctx context.Context, _ deploy.Assignment, progress 
 	f.applies++
 	progress(deploy.StepFetching, "pulling")
 	// As Helm does, through the apply's logger.
-	deploy.Logger(ctx, slog.New(slog.DiscardHandler)).Debug("preparing upgrade", "token", "hunter2-secret")
+	deploy.Logger(ctx, logging.Nop()).Debug("preparing upgrade", logging.F("token", "hunter2-secret"))
 	if f.block {
 		<-ctx.Done()
 		return deploy.Applied{}, ctx.Err()
@@ -541,7 +541,7 @@ func TestExecutor(t *testing.T) {
 			if tt.status != "" {
 				cp.assignments[0].Deployment.Status = tt.status
 			}
-			log := slog.New(slog.DiscardHandler)
+			log := logging.Nop()
 			exec := newExecutor(cp, map[string]deploy.Deployer{"helm": tt.deployer}, report.New(cp, log), log, 1)
 			_, err := exec.poll(t.Context(), "prod-eu")
 			require.NoError(t, err)
@@ -558,7 +558,7 @@ func TestExecutor(t *testing.T) {
 // values masked, before the report that ends the apply.
 func TestExecutor_ShipsTheApplyLog(t *testing.T) {
 	cp := &fakeControlPlane{assignments: []apiclient.DeploymentAssignment{applyingAssignment("dep_1")}}
-	log := slog.New(slog.DiscardHandler)
+	log := logging.Nop()
 	exec := newExecutor(cp, map[string]deploy.Deployer{"helm": &fakeDeployer{}}, report.New(cp, log), log, 1)
 	exec.masker.Add("hunter2-secret")
 	_, err := exec.poll(t.Context(), "prod-eu")
@@ -616,7 +616,7 @@ func (droppedResolver) Release([]secrets.Resolved) {}
 // dropped: it neither fails nor applies.
 func TestExecutor_DropsADeploymentNoLongerApplying(t *testing.T) {
 	cp := &fakeControlPlane{assignments: []apiclient.DeploymentAssignment{secretAssignment("dep_1")}}
-	log := slog.New(slog.DiscardHandler)
+	log := logging.Nop()
 	deployer := &fakeDeployer{}
 	exec := newExecutor(cp, map[string]deploy.Deployer{"helm": deployer}, report.New(cp, log), log, 1)
 	exec.withSecrets(droppedResolver{}, fakeSecretWriter{}, redact.NewMasker())
@@ -658,7 +658,7 @@ func TestExecutor_ARetryOfAnAppliedDeploymentReportsWhatCommitted(t *testing.T) 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cp := &fakeControlPlane{assignments: []apiclient.DeploymentAssignment{secretAssignment("dep_1")}}
-			log := slog.New(slog.DiscardHandler)
+			log := logging.Nop()
 			deployer := &fakeDeployer{committed: &tt.committed}
 			exec := newExecutor(cp, map[string]deploy.Deployer{"helm": deployer}, report.New(cp, log), log, 1)
 			var resolves int
@@ -684,7 +684,7 @@ func TestExecutor_ARetryOfAnAppliedDeploymentReportsWhatCommitted(t *testing.T) 
 
 func TestExecutor_ReportsNothingFinalWhenStoppedMidApply(t *testing.T) {
 	cp := &fakeControlPlane{assignments: []apiclient.DeploymentAssignment{applyingAssignment("dep_1"), applyingAssignment("dep_2")}}
-	log := slog.New(slog.DiscardHandler)
+	log := logging.Nop()
 	exec := newExecutor(cp, map[string]deploy.Deployer{"helm": &fakeDeployer{block: true}}, report.New(cp, log), log, 1)
 	ctx, cancel := context.WithCancel(t.Context())
 

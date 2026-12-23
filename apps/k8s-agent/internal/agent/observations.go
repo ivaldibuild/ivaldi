@@ -3,27 +3,27 @@ package agent
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"time"
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/deploy"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/observe"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/targets"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
 // observations reports what each Application runs on each Target: once
 // after start-up, then whenever its digest set changes.
 type observations struct {
 	cp     apiclient.ControlPlane
-	log    *slog.Logger
+	log    logging.Logger
 	now    func() time.Time
 	listed func(namespace string) (targets.Lister, error)
 	// sent is the last digest set reported per Target and Application.
 	sent map[string]string
 }
 
-func newObservations(cp apiclient.ControlPlane, listed func(string) (targets.Lister, error), log *slog.Logger) *observations {
+func newObservations(cp apiclient.ControlPlane, listed func(string) (targets.Lister, error), log logging.Logger) *observations {
 	return &observations{cp: cp, log: log, now: time.Now, listed: listed, sent: map[string]string{}}
 }
 
@@ -61,7 +61,7 @@ func (o *observations) check(ctx context.Context, set targets.Set, assignments [
 			}
 			seen, err := observe.Observe(lister, selector)
 			if err != nil {
-				o.log.Warn("could not observe", "target_id", t.Id, "application_id", app.Id, "error", err)
+				o.log.Warn("could not observe", logging.F("target_id", t.Id), logging.F("application_id", app.Id), logging.F("error", err))
 				continue
 			}
 			if len(seen.Images) == 0 {
@@ -78,7 +78,7 @@ func (o *observations) check(ctx context.Context, set targets.Set, assignments [
 				// the observation for later, so it is sent again.
 			case err == nil:
 				o.sent[slot] = key
-				o.log.Info("observed", "target_id", t.Id, "application_id", app.Id, "images", len(seen.Images))
+				o.log.Info("observed", logging.F("target_id", t.Id), logging.F("application_id", app.Id), logging.F("images", len(seen.Images)))
 			case errors.Is(err, apiclient.ErrNotClusterAgent):
 				return err
 			case apiclient.Transient(err):
@@ -87,7 +87,7 @@ func (o *observations) check(ctx context.Context, set targets.Set, assignments [
 				// Refused: retrying the same observation would be refused
 				// again, so wait for the digests to change.
 				o.sent[slot] = key
-				o.log.Warn("the observation was refused", "target_id", t.Id, "application_id", app.Id, "error", err)
+				o.log.Warn("the observation was refused", logging.F("target_id", t.Id), logging.F("application_id", app.Id), logging.F("error", err))
 			}
 		}
 	}

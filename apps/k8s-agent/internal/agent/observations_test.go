@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"log/slog"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/targets"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
 // oneStatefulSet is a namespace with one StatefulSet running image.
@@ -42,7 +42,7 @@ func (o *oneStatefulSet) Pods() ([]*corev1.Pod, error) {
 func TestObservations_ReportOnceAndAgainWhenTheDigestsChange(t *testing.T) {
 	ns := &oneStatefulSet{image: "postgres@sha256:one"}
 	cp := &fakeControlPlane{}
-	o := newObservations(cp, func(string) (targets.Lister, error) { return ns, nil }, slog.New(slog.DiscardHandler))
+	o := newObservations(cp, func(string) (targets.Lister, error) { return ns, nil }, logging.Nop())
 	set := targets.Set{Targets: []targets.Target{
 		{TargetView: apiclient.TargetView{Id: "tgt_1", Namespace: "data", Applications: []apiclient.ApplicationView{{Id: "app_1"}}},
 			Capabilities: targets.Capabilities{Observe: true}},
@@ -66,7 +66,7 @@ func TestObservations_ReportOnceAndAgainWhenTheDigestsChange(t *testing.T) {
 func TestObservations_WaitForARolloutToEnd(t *testing.T) {
 	ns := &oneStatefulSet{image: "postgres@sha256:one"}
 	cp := &fakeControlPlane{}
-	o := newObservations(cp, func(string) (targets.Lister, error) { return ns, nil }, slog.New(slog.DiscardHandler))
+	o := newObservations(cp, func(string) (targets.Lister, error) { return ns, nil }, logging.Nop())
 	set := targets.Set{Targets: []targets.Target{{
 		TargetView:   apiclient.TargetView{Id: "tgt_1", Namespace: "data", Applications: []apiclient.ApplicationView{{Id: "app_1"}}},
 		Capabilities: targets.Capabilities{Observe: true},
@@ -95,7 +95,7 @@ func TestObservations_ADeferredObservationIsSentAgain(t *testing.T) {
 	// A rollout began after the poll: the control plane answers with it and
 	// records nothing.
 	cp := &fakeControlPlane{observedStatus: apiclient.DeploymentSnapshotStatusApplying}
-	o := newObservations(cp, func(string) (targets.Lister, error) { return ns, nil }, slog.New(slog.DiscardHandler))
+	o := newObservations(cp, func(string) (targets.Lister, error) { return ns, nil }, logging.Nop())
 	set := targets.Set{Targets: []targets.Target{{
 		TargetView:   apiclient.TargetView{Id: "tgt_1", Namespace: "data", Applications: []apiclient.ApplicationView{{Id: "app_1"}}},
 		Capabilities: targets.Capabilities{Observe: true},

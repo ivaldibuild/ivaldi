@@ -3,7 +3,6 @@ package targets
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"sync"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
 // DefaultHeartbeat is the heartbeat interval before the control plane has
@@ -126,7 +126,7 @@ type Tracker interface {
 }
 
 // NewTracker returns a Tracker for the agent's Cluster.
-func NewTracker(cp apiclient.ControlPlane, kube kubernetes.Interface, log *slog.Logger) Tracker {
+func NewTracker(cp apiclient.ControlPlane, kube kubernetes.Interface, log logging.Logger) Tracker {
 	return &tracker{
 		cp:        cp,
 		access:    NewAccess(kube),
@@ -147,7 +147,7 @@ type tracker struct {
 	access    Access
 	informers Informers
 	version   func() (string, error)
-	log       *slog.Logger
+	log       logging.Logger
 
 	mu      sync.Mutex
 	current Set
@@ -193,11 +193,11 @@ func (t *tracker) Refresh(ctx context.Context) (Set, error) {
 	// Read again at every refresh, so an upgraded cluster is reported;
 	// a failed read keeps the version read before.
 	if _, err := t.readVersion(); err != nil {
-		t.log.Warn("could not read the Kubernetes version", "error", err)
+		t.log.Warn("could not read the Kubernetes version", logging.F("error", err))
 	}
 	next.KubernetesVersion, _ = t.KubernetesVersion()
 	if wide, err := t.access.ClusterWide(ctx); err != nil {
-		t.log.Warn("could not check cluster-wide access", "error", err)
+		t.log.Warn("could not check cluster-wide access", logging.F("error", err))
 	} else if wide {
 		next.WatchMode = WatchModeCluster
 	}
@@ -209,7 +209,7 @@ func (t *tracker) Refresh(ctx context.Context) (Set, error) {
 		group.Go(func() error {
 			caps, err := t.access.Namespace(groupCtx, view.Namespace)
 			if err != nil {
-				t.log.Warn("could not check access", "target_id", view.Id, "namespace", view.Namespace, "error", err)
+				t.log.Warn("could not check access", logging.F("target_id", view.Id), logging.F("namespace", view.Namespace), logging.F("error", err))
 				caps = Capabilities{Reason: fmt.Sprintf("the agent could not check its permissions in %s", view.Namespace)}
 			}
 			next.Targets[i] = Target{TargetView: view, Capabilities: caps}
@@ -232,7 +232,7 @@ func (t *tracker) Refresh(ctx context.Context) (Set, error) {
 		return previous, ctx.Err()
 	}
 	if err != nil {
-		t.log.Warn("informers have not synced yet", "error", err)
+		t.log.Warn("informers have not synced yet", logging.F("error", err))
 	}
 	next.Unsynced = unsynced
 

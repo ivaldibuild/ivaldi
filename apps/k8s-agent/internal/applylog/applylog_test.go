@@ -2,7 +2,6 @@ package applylog
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 	"sync"
 	"testing"
@@ -12,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
 // fakeSender fails with each error in errs once, in order, then stores.
@@ -36,7 +36,7 @@ func (f *fakeSender) AppendDeploymentLog(_ context.Context, _ string, body apicl
 }
 
 func newShipper(sender Sender) *Shipper {
-	s := New(sender, "dep_1", slog.New(slog.DiscardHandler))
+	s := New(sender, "dep_1", logging.Nop())
 	s.retryBase, s.every = time.Millisecond, time.Hour
 	return s
 }
@@ -45,9 +45,9 @@ func TestShipperRetriesAndKeepsOrder(t *testing.T) {
 	sender := &fakeSender{errs: []error{&apiclient.StatusError{Status: http.StatusServiceUnavailable}}}
 	s := newShipper(sender)
 	s.Start(t.Context())
-	log := slog.New(s.Handler()).WithGroup("helm")
-	log.Debug("preparing upgrade", "name", "api")
-	log.Info("upgraded", "revision", 3)
+	log := s.Logger()
+	log.Debug("preparing upgrade", logging.F("helm.name", "api"))
+	log.Info("upgraded", logging.F("revision", 3))
 	s.Close(t.Context())
 
 	require.Len(t, sender.lines, 2)
@@ -61,9 +61,9 @@ func TestShipperStopsWhenRefused(t *testing.T) {
 	sender := &fakeSender{errs: []error{&apiclient.StatusError{Status: http.StatusForbidden}}}
 	s := newShipper(sender)
 	s.Start(t.Context())
-	slog.New(s.Handler()).Info("pulling chart")
+	s.Logger().Info("pulling chart")
 	s.Close(t.Context())
-	slog.New(s.Handler()).Info("after the refusal")
+	s.Logger().Info("after the refusal")
 
 	assert.Empty(t, sender.lines)
 	assert.Equal(t, 1, sender.calls, "a refused log is not sent again")

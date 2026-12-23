@@ -5,10 +5,10 @@ package report
 
 import (
 	"context"
-	"log/slog"
 	"time"
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
 // The report kinds.
@@ -36,13 +36,13 @@ type Reporter interface {
 }
 
 // New returns a Reporter over cp.
-func New(cp apiclient.ControlPlane, log *slog.Logger) Reporter {
+func New(cp apiclient.ControlPlane, log logging.Logger) Reporter {
 	return &reporter{cp: cp, log: log, now: time.Now, retryBase: time.Second}
 }
 
 type reporter struct {
 	cp        apiclient.ControlPlane
-	log       *slog.Logger
+	log       logging.Logger
 	now       func() time.Time
 	retryBase time.Duration
 }
@@ -68,7 +68,7 @@ func (r *reporter) Send(ctx context.Context, deploymentID string, rep Report) er
 		err := r.cp.ReportDeployment(ctx, deploymentID, body)
 		if err == nil || !apiclient.Transient(err) || ctx.Err() != nil {
 			if err != nil {
-				r.log.Warn("could not report", "deployment_id", deploymentID, "report_id", body.ReportId, "error", err)
+				r.log.Warn("could not report", logging.F("deployment_id", deploymentID), logging.F("report_id", body.ReportId), logging.F("error", err))
 			}
 			return err
 		}

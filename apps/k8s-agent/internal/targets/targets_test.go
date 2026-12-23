@@ -2,7 +2,6 @@ package targets
 
 import (
 	"context"
-	"log/slog"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -15,6 +14,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
 var (
@@ -121,7 +121,7 @@ func TestTracker_RefreshChecksAccessAndWatchesTheNamespacesItCanRead(t *testing.
 			{Id: "tgt_3", Namespace: "secret-ops"},
 		},
 	}}
-	tr := NewTracker(cp, kube, slog.New(slog.DiscardHandler))
+	tr := NewTracker(cp, kube, logging.Nop())
 	defer tr.Stop()
 
 	set, err := tr.Refresh(t.Context())

@@ -63,6 +63,38 @@ svc.Deploy("api")
 mock.AssertExpectations(t)
 ```
 
+To check the lines themselves rather than mock each call, log to a `loggingtest.Recorder`:
+
+```go
+logs := loggingtest.NewRecorder()
+svc := NewService(logs)
+svc.Deploy("api")
+
+assert.Contains(t, logs.String(), "app=api")
+```
+
+### Fields on every line
+
+`logging.With` returns a Logger that adds fields to every line:
+
+```go
+log := logging.With(logger, logging.F("deployment_id", id))
+```
+
+### Wrapping a Logger
+
+A Logger that wraps another, such as `redact.NewMaskingLogger`, wraps
+`logging.SkipCallers(inner, 1)` so the zap logger still reports the line's real
+caller, and implements `CallerSkipper` by passing the skip on to its inner
+Logger.
+
+### slog
+
+Every component logs through this package, not `log/slog`. A library that only
+accepts an `slog.Handler`, such as the Helm SDK, gets a small adapter at its
+boundary that writes through a `Logger` (the runtime agent's is in
+`internal/deploy/helm/slog.go`).
+
 ## Options
 
 | Option | Default | Description |

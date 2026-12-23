@@ -89,6 +89,10 @@ func (z *zapLogger) Sync() error {
 	return z.logger.Sync()
 }
 
+func (z *zapLogger) WithCallerSkip(n int) Logger {
+	return &zapLogger{logger: z.logger.WithOptions(zap.AddCallerSkip(n))}
+}
+
 // toZapFields converts logging.Field values to zap.Field values.
 func toZapFields(fields []Field) []zap.Field {
 	zapFields := make([]zap.Field, len(fields))

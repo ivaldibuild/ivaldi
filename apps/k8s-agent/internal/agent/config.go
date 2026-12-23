@@ -3,7 +3,6 @@ package agent
 import (
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/url"
 	"os"
 	"regexp"
@@ -197,12 +196,12 @@ func (c *Config) complete(readFile func(string) ([]byte, error), hostname func()
 	return errors.Join(errs...)
 }
 
-func (c *Config) logLevel() (slog.Level, error) {
-	var level slog.Level
-	if err := level.UnmarshalText([]byte(c.LogLevel)); err != nil {
-		return 0, fmt.Errorf("--log-level %q must be debug, info, warn, or error", c.LogLevel)
+func (c *Config) logLevel() (string, error) {
+	switch level := strings.ToLower(c.LogLevel); level {
+	case "debug", "info", "warn", "error":
+		return level, nil
 	}
-	return level, nil
+	return "", fmt.Errorf("--log-level %q must be debug, info, warn, or error", c.LogLevel)
 }
 
 // validHostPort reports whether s is a host, with or without a port, and

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +17,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/redact"
 	"github.com/ivaldibuild/ivaldi/pkg/secretstore"
 
@@ -66,7 +66,7 @@ func TestLoadFingerprinter_CreatesAKeyOnceAndKeepsIt(t *testing.T) {
 func newTestResolver(t *testing.T, kube *fake.Clientset) (*resolver, *redact.Masker, Fingerprinter) {
 	t.Helper()
 	masker := redact.NewMasker()
-	r := NewResolver(Config{Kube: kube, AgentNamespace: "ivaldi-system", Masker: masker, Logger: slog.New(slog.DiscardHandler)}).(*resolver)
+	r := NewResolver(Config{Kube: kube, AgentNamespace: "ivaldi-system", Masker: masker, Logger: logging.Nop()}).(*resolver)
 	r.retryBase = time.Millisecond
 	keys, err := newFingerprinter(map[int][]byte{1: key(1)})
 	require.NoError(t, err)
@@ -190,7 +190,7 @@ func TestResolver_ReadsTheKeysForEachDeployment(t *testing.T) {
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "fp", Namespace: "ivaldi-system"}, Data: map[string][]byte{"v1": key(1)}},
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "payments"}, Data: map[string][]byte{"password": []byte("hunter22")}},
 	)
-	r := NewResolver(Config{Kube: kube, AgentNamespace: "ivaldi-system", FingerprintSecret: "fp", Masker: redact.NewMasker(), Logger: slog.New(slog.DiscardHandler)})
+	r := NewResolver(Config{Kube: kube, AgentNamespace: "ivaldi-system", FingerprintSecret: "fp", Masker: redact.NewMasker(), Logger: logging.Nop()})
 	first, err := r.Resolve(t.Context(), "dpl_a", "payments", []apiclient.AssignmentSecret{kubernetesSecret("DB_PASSWORD", "password", nil)})
 	require.NoError(t, err)
 	assert.Regexp(t, `^hmac-sha256:v1:`, first[0].Fingerprint)

@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"log/slog"
 	"net/http"
 	"testing"
 	"time"
@@ -9,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/release"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -62,7 +62,7 @@ func TestRollouts_ReportsAProgressingDeploymentHealthy(t *testing.T) {
 	assert.Equal(t, map[string]string{"ivaldi.build/application": "app_2"}, items[1].selector)
 
 	cp := &fakeControlPlane{}
-	log := slog.New(slog.DiscardHandler)
+	log := logging.Nop()
 	r := newRollouts(fakeWorkloads{"payments": {rolledOut("api")}}, report.New(cp, log), log)
 	r.check(t.Context(), items)
 	// The current Deployment is already healthy, so only dep_1 moves.
@@ -87,7 +87,7 @@ func progressing(dep string) watched {
 
 func TestRollouts_WaitForTheCachesToShowTheDeployment(t *testing.T) {
 	cp := &fakeControlPlane{}
-	log := slog.New(slog.DiscardHandler)
+	log := logging.Nop()
 	workloads := fakeWorkloads{"payments": {annotated("api", "dep_old")}}
 	r := newRollouts(workloads, report.New(cp, log), log)
 
@@ -107,7 +107,7 @@ func TestRollouts_AResumedAgentReportsRecoveryFromDegraded(t *testing.T) {
 		Applications: []apiclient.ApplicationView{{Id: "app_1", CurrentDeploymentId: &current, CurrentDeploymentStatus: &degraded}},
 	}}}}
 	cp := &fakeControlPlane{}
-	log := slog.New(slog.DiscardHandler)
+	log := logging.Nop()
 	r := newRollouts(fakeWorkloads{"payments": {rolledOut("api")}}, report.New(cp, log), log)
 
 	r.check(t.Context(), toWatch(nil, set))
@@ -117,7 +117,7 @@ func TestRollouts_AResumedAgentReportsRecoveryFromDegraded(t *testing.T) {
 
 func TestRollouts_AFailingReportDoesNotHoldUpTheLoop(t *testing.T) {
 	cp := &fakeControlPlane{reportErr: &apiclient.StatusError{Operation: "report", Status: http.StatusServiceUnavailable}}
-	log := slog.New(slog.DiscardHandler)
+	log := logging.Nop()
 	r := newRollouts(fakeWorkloads{"payments": {annotated("api", "dep_1")}}, report.New(cp, log), log)
 	r.reportTimeout = 50 * time.Millisecond
 

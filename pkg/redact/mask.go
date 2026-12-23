@@ -2,10 +2,8 @@
 package redact
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -97,68 +95,4 @@ func (m *Masker) MaskAny(v any) any {
 	default:
 		return v
 	}
-}
-
-// NewMaskingHandler wraps a slog handler so every message and attribute,
-// including errors and nested groups, has secret values masked before it is
-// written. Masking in the handler means a new log line cannot forget to.
-func NewMaskingHandler(inner slog.Handler, m *Masker) slog.Handler {
-	return &maskingHandler{inner: inner, masker: m}
-}
-
-type maskingHandler struct {
-	inner  slog.Handler
-	masker *Masker
-}
-
-func (h *maskingHandler) Enabled(ctx context.Context, level slog.Level) bool {
-	return h.inner.Enabled(ctx, level)
-}
-
-func (h *maskingHandler) Handle(ctx context.Context, r slog.Record) error {
-	out := slog.NewRecord(r.Time, r.Level, h.masker.Mask(r.Message), r.PC)
-	r.Attrs(func(a slog.Attr) bool {
-		out.AddAttrs(h.attr(a))
-		return true
-	})
-	return h.inner.Handle(ctx, out)
-}
-
-func (h *maskingHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	masked := make([]slog.Attr, len(attrs))
-	for i, a := range attrs {
-		masked[i] = h.attr(a)
-	}
-	return &maskingHandler{inner: h.inner.WithAttrs(masked), masker: h.masker}
-}
-
-func (h *maskingHandler) WithGroup(name string) slog.Handler {
-	return &maskingHandler{inner: h.inner.WithGroup(name), masker: h.masker}
-}
-
-func (h *maskingHandler) attr(a slog.Attr) slog.Attr {
-	a.Key = h.masker.Mask(a.Key)
-	v := a.Value.Resolve()
-	switch v.Kind() {
-	case slog.KindString:
-		return slog.String(a.Key, h.masker.Mask(v.String()))
-	case slog.KindGroup:
-		group := v.Group()
-		masked := make([]any, len(group))
-		for i, g := range group {
-			masked[i] = h.attr(g)
-		}
-		return slog.Group(a.Key, masked...)
-	case slog.KindAny:
-		switch value := v.Any().(type) {
-		case json.Number:
-			return a
-		case error, fmt.Stringer:
-			return slog.String(a.Key, h.masker.MaskAny(value).(string))
-		case map[string]any, []any:
-			return slog.Any(a.Key, h.masker.MaskAny(value))
-		}
-		return slog.String(a.Key, h.masker.Mask(fmt.Sprint(v.Any())))
-	}
-	return a
 }

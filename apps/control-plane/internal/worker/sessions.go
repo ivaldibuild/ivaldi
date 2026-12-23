@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/redact"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
@@ -23,12 +23,12 @@ func Contracts() map[string][]int32 {
 // returned Run in an available slot and can immediately resume polling.
 type Sessions struct {
 	client Client
-	logger *slog.Logger
+	logger logging.Logger
 	mu     sync.Mutex
 	active map[string]*Run
 }
 
-func NewSessions(client Client, logger *slog.Logger) *Sessions {
+func NewSessions(client Client, logger logging.Logger) *Sessions {
 	return &Sessions{client: client, logger: logger, active: make(map[string]*Run)}
 }
 
@@ -99,7 +99,7 @@ type Event struct {
 type Input struct {
 	Sandbox     sandbox.Sandbox
 	Session     w.ClaimedSession
-	Logger      *slog.Logger
+	Logger      logging.Logger
 	Steers      <-chan string
 	Credentials func() w.SessionCredentials
 }
@@ -143,7 +143,7 @@ func (r *Run) execute(ctx context.Context, h Harness, open func(context.Context,
 		}
 	}()
 	mask := redact.NewMasker()
-	logger := slog.New(redact.NewMaskingHandler(r.owner.logger.Handler(), mask))
+	logger := redact.NewMaskingLogger(r.owner.logger, mask)
 	creds := &credentials{mask: mask, client: r.owner.client, id: r.spec.ID}
 	delay, err := creds.refresh(ctx)
 	if err != nil {
@@ -180,7 +180,7 @@ func (r *Run) execute(ctx context.Context, h Harness, open func(context.Context,
 		summary, err := h.Run(ctx, in, output)
 		result := w.FinishSession{Status: "succeeded", Summary: truncateUTF8(mask.Mask(summary), w.MaxSummaryBytes)}
 		if err != nil {
-			logger.Error("Session harness failed", "error", err)
+			logger.Error("Session harness failed", logging.F("error", err))
 			result.Status = "failed"
 			result.Reason = "harness_failed"
 		}

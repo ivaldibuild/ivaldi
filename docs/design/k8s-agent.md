@@ -192,7 +192,7 @@ Behind it sits the Ivaldi-owned secret-store interface ADR 0004 asks for, in `pk
 - **Every secret also gets a keyed fingerprint.** The runtime agent computes an HMAC-SHA-256 of each resolved value with a 32-byte key it keeps in a Secret in its own namespace (`fingerprint.secretName`), and reports each secret's name, the path it read (which must be the one it was sent, or the report is refused), the version, the fingerprint, and the delivery in the `detail` of the report that moves the Deployment to `progressing` (`secrets`), with `secrets_in_values` naming those that went into the values. The key never leaves the cluster, so a stored fingerprint cannot be brute-forced back into a short secret. A rollback pins the fingerprint and the provider version; it fails before applying when the value changed. Doppler's secrets API returns a config's current values rather than a per-secret version, so a Doppler rollback pins the fingerprint alone and refuses when it differs.
 - **Fingerprint keys are versioned.** New fingerprints carry the newest key version (`hmac-sha256:v2:…`), and a pinned fingerprint is checked with the key version it names. Removing an old key makes rollbacks pinned with it fail with a named reason. Losing the key Secret has the same effect for every earlier Deployment; the chart marks it `helm.sh/resource-policy: keep`. Fingerprints are comparable only within one Cluster, which is where a rollback runs.
 - **Overlays can bind secrets too.** A `#{…}` binding in an overlay value is resolved before the merge. If it binds a secret, that Deployment is treated as delivering the secret as a value, because the chart receives a literal; the deploy sheet warns that Helm's release history in the namespace will hold it. A variable with `deliver_as: secret` keeps the value in the immutable Secret instead.
-- **Masked wherever it reports.** Before sending any `detail` or log line, the runtime agent replaces every resolved secret value longer than three characters with `****`, including inside Helm's own error messages, through a `slog` handler every log line passes, so a new log line cannot forget, which can echo values. As Octopus warns, literal masking is not foolproof, so the runtime agent also never puts rendered values or manifests in a report.
+- **Masked wherever it reports.** Before sending any `detail` or log line, the runtime agent replaces every resolved secret value longer than three characters with `****`, including inside Helm's own error messages, through a masking logger every log line passes (`redact.NewMaskingLogger` over `pkg/logging`, which Helm's own output reaches through an `slog` adapter), so a new log line cannot forget, which can echo values. As Octopus warns, literal masking is not foolproof, so the runtime agent also never puts rendered values or manifests in a report.
 
 ### Who can read what
 
@@ -273,7 +273,7 @@ apps/k8s-agent/
   internal/observe/        selector matching, image digests, observations
   internal/secrets/        binding resolution, masking, fingerprinting, the Kubernetes Secret
   internal/report/         report IDs, retries, dedupe
-  internal/applylog/       the apply's log: a slog handler, batching and shipping to the control plane
+  internal/applylog/       the apply's log: a logger, batching and shipping to the control plane
 pkg/secretstore/           the secret-store interface and its providers: Kubernetes, AWS Secrets Manager, Vault, Doppler
 ```
 

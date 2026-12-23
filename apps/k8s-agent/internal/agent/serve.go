@@ -10,6 +10,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/state"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/targets"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
 // retryCap bounds the wait between attempts at the first refresh.
@@ -20,7 +21,7 @@ const retryCap = 30 * time.Second
 // returns nil when ctx ends, and auth.ErrCredentialLost when the credential
 // is gone.
 func (a *agent) work(ctx context.Context, st state.State) error {
-	a.log.Info("working", "cluster_id", st.ClusterID, "organization_id", st.OrganizationID)
+	a.log.Info("working", logging.F("cluster_id", st.ClusterID), logging.F("organization_id", st.OrganizationID))
 	tracker := a.newTracker()
 	defer tracker.Stop()
 	defer a.ready.set(conditionTargets, false)
@@ -86,9 +87,9 @@ func (a *agent) heartbeatLoop(ctx context.Context, tracker targets.Tracker, refr
 		case ctx.Err() != nil:
 			return
 		case err == nil:
-			a.log.Debug("heartbeat", "targets", len(set.Targets))
+			a.log.Debug("heartbeat", logging.F("targets", len(set.Targets)))
 		case errors.Is(err, apiclient.ErrInvalid):
-			a.log.Warn("the heartbeat was refused; refreshing the targets", "error", err)
+			a.log.Warn("the heartbeat was refused; refreshing the targets", logging.F("error", err))
 			select {
 			case refreshNow <- struct{}{}:
 			default:
@@ -162,8 +163,8 @@ func (a *agent) refresh(ctx context.Context, tracker targets.Tracker) error {
 		return err
 	}
 	a.ready.set(conditionTargets, len(set.Unsynced) == 0)
-	a.log.Debug("refreshed the targets", "cluster", set.Cluster.Slug, "targets", len(set.Targets),
-		"watch_mode", set.WatchMode, "unsynced", set.Unsynced)
+	a.log.Debug("refreshed the targets", logging.F("cluster", set.Cluster.Slug), logging.F("targets", len(set.Targets)),
+		logging.F("watch_mode", set.WatchMode), logging.F("unsynced", set.Unsynced))
 	return nil
 }
 
@@ -183,5 +184,5 @@ func (a *agent) handle(err error, msg string) {
 		a.creds.Invalidate("the control plane says this agent no longer serves the cluster; another agent may have been enrolled")
 		return
 	}
-	a.log.Warn(msg, "error", err)
+	a.log.Warn(msg, logging.F("error", err))
 }

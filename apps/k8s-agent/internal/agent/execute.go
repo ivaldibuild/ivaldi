@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"maps"
 	"slices"
 	"sync"
@@ -17,6 +16,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/secrets"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/values"
 
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/redact"
 )
 
@@ -38,7 +38,7 @@ type executor struct {
 	cp        apiclient.ControlPlane
 	deployers map[string]deploy.Deployer
 	reporter  report.Reporter
-	log       *slog.Logger
+	log       logging.Logger
 	timeout   time.Duration
 	secrets   secrets.Resolver
 	writer    secrets.Writer
@@ -50,7 +50,7 @@ type executor struct {
 	wg      sync.WaitGroup
 }
 
-func newExecutor(cp apiclient.ControlPlane, deployers map[string]deploy.Deployer, reporter report.Reporter, log *slog.Logger, max int) *executor {
+func newExecutor(cp apiclient.ControlPlane, deployers map[string]deploy.Deployer, reporter report.Reporter, log logging.Logger, max int) *executor {
 	return &executor{
 		cp: cp, deployers: deployers, reporter: reporter, log: log, timeout: applyTimeout,
 		slots: make(chan struct{}, max), running: map[string]bool{}, masker: redact.NewMasker(),
@@ -198,9 +198,10 @@ func (e *executor) wait() { e.wg.Wait() }
 func (e *executor) apply(ctx context.Context, a deploy.Assignment) {
 	// Every line about the apply also goes to the Deployment's log, masked
 	// like any other, from Debug up whatever the agent's own level.
-	base := e.log.With("deployment_id", a.DeploymentID, "target_id", a.TargetID, "namespace", a.Namespace)
+	base := logging.With(e.log,
+		logging.F("deployment_id", a.DeploymentID), logging.F("target_id", a.TargetID), logging.F("namespace", a.Namespace))
 	shipper := applylog.New(e.cp, a.DeploymentID, base)
-	log := slog.New(applylog.Tee(base.Handler(), redact.NewMaskingHandler(shipper.Handler(), e.masker)))
+	log := applylog.Tee(base, redact.NewMaskingLogger(shipper.Logger(), e.masker))
 	applyCtx, cancel := context.WithTimeout(ctx, e.timeout)
 	defer cancel()
 	shipper.Start(applyCtx)
@@ -213,7 +214,7 @@ func (e *executor) apply(ctx context.Context, a deploy.Assignment) {
 	applyCtx = deploy.WithLogger(applyCtx, log)
 	progress := func(step deploy.Step, message string) {
 		message = e.masker.Mask(message)
-		log.Info(message, "step", step)
+		log.Info(message, logging.F("step", step))
 		_ = e.reporter.Send(applyCtx, a.DeploymentID, report.Report{
 			Step: string(step), Kind: report.KindProgress,
 			Detail: map[string]any{"step": string(step), "message": message},
@@ -251,7 +252,7 @@ func (e *executor) apply(ctx context.Context, a deploy.Assignment) {
 		if applyCtx.Err() != nil {
 			failure = &deploy.Failure{Reason: "the apply did not finish within " + e.timeout.String(), Err: err}
 		}
-		log.Error("the apply failed", "reason", failure.Error())
+		log.Error("the apply failed", logging.F("reason", failure.Error()))
 		closeLog()
 		detail := map[string]any{"reason": e.masker.Mask(failure.Error())}
 		for k, v := range failure.Detail {
@@ -262,7 +263,7 @@ func (e *executor) apply(ctx context.Context, a deploy.Assignment) {
 		})
 		return
 	}
-	log.Info("applied", "skipped", applied.Skipped, "ref", applied.Ref)
+	log.Info("applied", logging.F("skipped", applied.Skipped), logging.F("ref", applied.Ref))
 	closeLog()
 	detail := map[string]any{"external_ref": applied.Ref, "already_applied": applied.Skipped}
 	if a.IsRollback() {

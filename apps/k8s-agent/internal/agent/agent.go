@@ -6,7 +6,6 @@ package agent
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -27,6 +26,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/state"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/targets"
 
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/redact"
 )
 
@@ -60,10 +60,15 @@ func start(ctx context.Context, cfg Config, version string) error {
 	level, _ := cfg.logLevel()
 	// Every log line passes through the masker, so no secret value the
 	// agent resolves can reach its logs.
+	base, err := logging.NewLogger(logging.NewLoggerOptions().SetLogLevel(level).SetLogFormat("json"))
+	if err != nil {
+		return fmt.Errorf("logger: %w", err)
+	}
+	defer func() { _ = base.Sync() }()
 	masker := redact.NewMasker()
-	log := slog.New(redact.NewMaskingHandler(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: level}), masker))
-	log.Info("starting", "version", version, "namespace", cfg.Namespace, "server_url", cfg.ServerURL,
-		"authentication_method", cfg.AuthenticationMethod)
+	log := redact.NewMaskingLogger(base, masker)
+	log.Info("starting", logging.F("version", version), logging.F("namespace", cfg.Namespace), logging.F("server_url", cfg.ServerURL),
+		logging.F("authentication_method", cfg.AuthenticationMethod))
 
 	restConfig, err := kubeConfig(cfg.Kubeconfig)
 	if err != nil {
@@ -140,7 +145,7 @@ func start(ctx context.Context, cfg Config, version string) error {
 		return a.run(ctx)
 	})
 	err = group.Wait()
-	log.Info("stopped", "error", err)
+	log.Info("stopped", logging.F("error", err))
 	return err
 }
 

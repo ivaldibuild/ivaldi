@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -30,6 +29,7 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/deploy"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/rbac"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
 // Name is the deployer's name in assignments and heartbeats.
@@ -75,7 +75,7 @@ type Config struct {
 	// Timeout bounds one apply, and is how old a pending revision left by
 	// someone else must be before it is treated as abandoned.
 	Timeout time.Duration
-	Logger  *slog.Logger
+	Logger  logging.Logger
 }
 
 // New returns the Helm deployer.
@@ -87,7 +87,7 @@ func New(cfg Config) (deploy.Deployer, error) {
 		return nil, fmt.Errorf("the Helm deployer needs a Kubernetes client")
 	}
 	if cfg.Logger == nil {
-		cfg.Logger = slog.New(slog.DiscardHandler)
+		cfg.Logger = logging.Nop()
 	}
 	disc, mapper, err := newDiscovery(cfg.RESTConfig)
 	if err != nil {
@@ -98,8 +98,8 @@ func New(cfg Config) (deploy.Deployer, error) {
 		return nil, err
 	}
 	d := &deployer{cfg: cfg, mapper: mapper, rbac: rbac.NewReviewer(cfg.Kube), now: time.Now, chartTransport: transport}
-	d.configure = func(namespace string, restConfig *rest.Config, log *slog.Logger) (*action.Configuration, error) {
-		c := action.NewConfiguration(action.ConfigurationSetLogger(log.Handler()))
+	d.configure = func(namespace string, restConfig *rest.Config, log logging.Logger) (*action.Configuration, error) {
+		c := action.NewConfiguration(action.ConfigurationSetLogger(newSlogHandler(log)))
 		if err := c.Init(newRESTGetter(restConfig, disc, mapper, namespace), namespace, "secret"); err != nil {
 			return nil, err
 		}
@@ -117,7 +117,7 @@ type deployer struct {
 	now  func() time.Time
 	// configure builds the Helm configuration for one apply, whose
 	// Kubernetes requests go through restConfig and whose output goes to log.
-	configure func(namespace string, restConfig *rest.Config, log *slog.Logger) (*action.Configuration, error)
+	configure func(namespace string, restConfig *rest.Config, log logging.Logger) (*action.Configuration, error)
 	load      func(ctx context.Context, artifact deploy.Artifact) (*chart.Chart, error)
 	// chartTransport fetches charts from registries and chart
 	// repositories; nil means http.DefaultTransport.
@@ -263,7 +263,7 @@ func (d *deployer) Apply(ctx context.Context, a deploy.Assignment, progress depl
 	rel, ok := applied.(*releasev1.Release)
 	if !ok {
 		if rel, err = latest(cfg.Releases, a.HelmReleaseName); err != nil {
-			deploy.Logger(ctx, d.cfg.Logger).Warn("could not read the applied revision", "deployment_id", a.DeploymentID, "error", err)
+			deploy.Logger(ctx, d.cfg.Logger).Warn("could not read the applied revision", logging.F("deployment_id", a.DeploymentID), logging.F("error", err))
 			return deploy.Applied{Ref: map[string]any{"type": Name, "name": a.HelmReleaseName}, SecretsInValues: built.SecretsInValues}, nil
 		}
 	}
@@ -311,7 +311,7 @@ func (d *deployer) keep(ctx context.Context, a deploy.Assignment, rel *releasev1
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), keepTimeout)
 	defer cancel()
 	if err := d.writeKept(ctx, a.Namespace, a.HelmReleaseName, rel.Version, k); err != nil {
-		deploy.Logger(ctx, d.cfg.Logger).Warn("could not keep the deployment's secret versions", "deployment_id", a.DeploymentID, "error", err)
+		deploy.Logger(ctx, d.cfg.Logger).Warn("could not keep the deployment's secret versions", logging.F("deployment_id", a.DeploymentID), logging.F("error", err))
 	}
 }
 

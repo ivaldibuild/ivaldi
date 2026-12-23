@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"sync"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/state"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
 // Method is how the agent authenticates to the control plane.
@@ -79,7 +79,7 @@ type Config struct {
 	ClientCAFile        string
 	State               state.Store
 	Enrolment           state.EnrolmentTokens
-	Logger              *slog.Logger
+	Logger              logging.Logger
 }
 
 // New returns Credentials for cfg. It checks the TLS files but makes no
@@ -89,7 +89,7 @@ func New(cfg Config) (Credentials, error) {
 		return nil, fmt.Errorf("unknown authentication method %q", cfg.Method)
 	}
 	if cfg.Logger == nil {
-		cfg.Logger = slog.New(slog.DiscardHandler)
+		cfg.Logger = logging.Nop()
 	}
 	base, err := baseTransport(cfg)
 	if err != nil {
@@ -135,7 +135,7 @@ func (m *manager) Enrol(ctx context.Context) (state.State, error) {
 		return state.State{}, err
 	}
 	if st.HasCredential() && st.ExpiresAt != nil && !m.now().Before(*st.ExpiresAt) {
-		m.cfg.Logger.Warn("the stored credential has expired", "credential_id", st.CredentialID, "expired_at", *st.ExpiresAt)
+		m.cfg.Logger.Warn("the stored credential has expired", logging.F("credential_id", st.CredentialID), logging.F("expired_at", *st.ExpiresAt))
 		st = st.WithoutCredential()
 		if err := m.cfg.State.Save(ctx, st); err != nil {
 			return state.State{}, err
@@ -196,7 +196,7 @@ func (m *manager) redeem(ctx context.Context, st state.State, token string) (sta
 	hash := state.HashEnrolmentToken(token)
 	if resp.JSON201 == nil {
 		m.cfg.Logger.Error("the control plane refused the enrolment token; mint a new one and put it in the enrolment secret",
-			"status", resp.StatusCode(), "detail", problemDetail(resp.ApplicationproblemJSONDefault))
+			logging.F("status", resp.StatusCode()), logging.F("detail", problemDetail(resp.ApplicationproblemJSONDefault)))
 		st.EnrolmentTokenSHA256 = hash
 		if err := m.cfg.State.Save(ctx, st); err != nil {
 			return state.State{}, err
@@ -223,8 +223,8 @@ func (m *manager) redeem(ctx context.Context, st state.State, token string) (sta
 	if err := m.save(ctx, next, "the redeemed credential"); err != nil {
 		return state.State{}, err
 	}
-	m.cfg.Logger.Info("enrolled", "cluster_id", next.ClusterID, "workload_principal_id", next.WorkloadPrincipalID,
-		"credential_kind", next.CredentialKind)
+	m.cfg.Logger.Info("enrolled", logging.F("cluster_id", next.ClusterID), logging.F("workload_principal_id", next.WorkloadPrincipalID),
+		logging.F("credential_kind", next.CredentialKind))
 	return next, nil
 }
 
@@ -339,7 +339,7 @@ func (m *manager) renew(ctx context.Context, st state.State) error {
 		m.capped = true
 		m.mu.Unlock()
 		m.cfg.Logger.Warn("the credential cannot be extended past its expiry; the agent will need a new enrolment token then",
-			"credential_id", r.CredentialId, "expires_at", *r.ExpiresAt)
+			logging.F("credential_id", r.CredentialId), logging.F("expires_at", *r.ExpiresAt))
 		return nil
 	}
 	next := st
@@ -360,7 +360,7 @@ func (m *manager) renew(ctx context.Context, st state.State) error {
 	if err := m.save(ctx, next, "the renewed credential"); err != nil {
 		return err
 	}
-	m.cfg.Logger.Info("renewed the credential", "credential_id", next.CredentialID, "expires_at", next.ExpiresAt)
+	m.cfg.Logger.Info("renewed the credential", logging.F("credential_id", next.CredentialID), logging.F("expires_at", next.ExpiresAt))
 	return nil
 }
 
@@ -373,7 +373,7 @@ func (m *manager) save(ctx context.Context, st state.State, what string) error {
 		if err == nil {
 			return nil
 		}
-		m.cfg.Logger.Error("could not save "+what+"; retrying", "error", err, "in", wait)
+		m.cfg.Logger.Error("could not save "+what+"; retrying", logging.F("error", err), logging.F("in", wait))
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("save %s: %w", what, err)
@@ -390,12 +390,12 @@ func (m *manager) forget(ctx context.Context) error {
 	st, reason := m.current, m.reason
 	m.mu.Unlock()
 	m.cfg.Logger.Error("the credential is no longer valid; mint a new enrolment token and put it in the enrolment secret",
-		"reason", reason, "credential_id", st.CredentialID)
+		logging.F("reason", reason), logging.F("credential_id", st.CredentialID))
 	// The process may be stopping; forgetting still matters.
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), requestTimeout)
 	defer cancel()
 	if err := m.cfg.State.Save(saveCtx, st.WithoutCredential()); err != nil {
-		m.cfg.Logger.Error("could not forget the lost credential", "error", err)
+		m.cfg.Logger.Error("could not forget the lost credential", logging.F("error", err))
 	}
 	return ErrCredentialLost
 }
@@ -438,9 +438,9 @@ func (m *manager) retry(ctx context.Context, attempt func() (again bool, err err
 			return err
 		}
 		if err != nil {
-			m.cfg.Logger.Warn("control plane request failed; retrying", "error", err, "in", wait)
+			m.cfg.Logger.Warn("control plane request failed; retrying", logging.F("error", err), logging.F("in", wait))
 		} else {
-			m.cfg.Logger.Warn("control plane is unavailable; retrying", "in", wait)
+			m.cfg.Logger.Warn("control plane is unavailable; retrying", logging.F("in", wait))
 		}
 		select {
 		case <-ctx.Done():

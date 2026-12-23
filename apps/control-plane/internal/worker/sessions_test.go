@@ -1,11 +1,9 @@
 package worker
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,6 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
+	"github.com/ivaldibuild/ivaldi/pkg/logging/loggingtest"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
@@ -27,7 +27,7 @@ type scriptedHarness struct {
 
 func (h scriptedHarness) Run(ctx context.Context, in Input, out chan<- Event) (string, error) {
 	creds := in.Credentials()
-	in.Logger.Info("using "+creds.Token, "git", creds.Git[0].Token)
+	in.Logger.Info("using "+creds.Token, logging.F("git", creds.Git[0].Token))
 	for _, e := range h.script {
 		select {
 		case out <- e:
@@ -82,8 +82,8 @@ func TestWorkerSessions(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	var logs bytes.Buffer
-	s := NewSessions(Client{BaseURL: server.URL, HTTP: server.Client()}, slog.New(slog.NewTextHandler(&logs, nil)))
+	logs := loggingtest.NewRecorder()
+	s := NewSessions(Client{BaseURL: server.URL, HTTP: server.Client()}, logs)
 	handle := func(id, kind string) *Run {
 		t.Helper()
 		run, err := s.Handle(ctx, id, kind, json.RawMessage(`{"session_id":"ses_1","message":"continue"}`))

@@ -13,12 +13,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"sync"
 	"time"
 	"unicode/utf8"
 
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
 // The limits the control plane sets on a batch.
@@ -44,14 +44,14 @@ type Sender interface {
 }
 
 // Shipper queues one apply's log lines and sends them in order. Start it,
-// log through Handler, and Close it when the apply ends.
+// log through Logger, and Close it when the apply ends.
 type Shipper struct {
 	sender       Sender
 	deploymentID string
 	attempt      string
 	// log reports the shipper's own trouble; it must not lead back to the
 	// shipper.
-	log       *slog.Logger
+	log       logging.Logger
 	now       func() time.Time
 	retryBase time.Duration
 	every     time.Duration
@@ -69,7 +69,7 @@ type Shipper struct {
 
 // New returns a Shipper for one attempt at applying the Deployment. log
 // reports what goes wrong with shipping.
-func New(sender Sender, deploymentID string, log *slog.Logger) *Shipper {
+func New(sender Sender, deploymentID string, log logging.Logger) *Shipper {
 	return &Shipper{
 		sender: sender, deploymentID: deploymentID, attempt: newAttempt(), log: log,
 		now: time.Now, retryBase: time.Second, every: flushEvery,
@@ -114,8 +114,8 @@ func (s *Shipper) Close(ctx context.Context) {
 	s.flush(ctx, true)
 }
 
-// Handler returns the slog.Handler that queues records.
-func (s *Shipper) Handler() slog.Handler { return &handler{shipper: s} }
+// Logger returns the Logger that queues lines.
+func (s *Shipper) Logger() logging.Logger { return lineLogger{shipper: s} }
 
 // add queues one line.
 func (s *Shipper) add(line apiclient.AppendDeploymentLogLine) {
@@ -172,7 +172,7 @@ func (s *Shipper) flush(ctx context.Context, closing bool) {
 			s.queued = s.queued[len(batch):]
 		case !apiclient.Transient(err):
 			s.log.Warn("the control plane refused the deployment's log; it is no longer sent",
-				"deployment_id", s.deploymentID, "error", err)
+				logging.F("deployment_id", s.deploymentID), logging.F("error", err))
 			s.stopped, s.queued = true, nil
 		}
 		s.mu.Unlock()
@@ -203,126 +203,63 @@ func (s *Shipper) send(ctx context.Context, batch []apiclient.AppendDeploymentLo
 	}
 }
 
-// handler turns records into log lines.
-type handler struct {
-	shipper *Shipper
-	attrs   []slog.Attr
-	groups  []string
+// lineLogger turns logged lines into the Deployment's log lines.
+type lineLogger struct{ shipper *Shipper }
+
+func (l lineLogger) Debug(msg string, fields ...logging.Field) {
+	l.add(apiclient.AppendDeploymentLogLineLevelDebug, msg, fields)
 }
 
-func (h *handler) Enabled(context.Context, slog.Level) bool { return true }
+func (l lineLogger) Info(msg string, fields ...logging.Field) {
+	l.add(apiclient.AppendDeploymentLogLineLevelInfo, msg, fields)
+}
 
-func (h *handler) Handle(_ context.Context, r slog.Record) error {
-	fields := map[string]any{}
-	for _, a := range h.attrs {
-		addAttr(fields, "", a)
-	}
-	prefix := groupPrefix(h.groups)
-	r.Attrs(func(a slog.Attr) bool {
-		addAttr(fields, prefix, a)
-		return true
-	})
-	line := apiclient.AppendDeploymentLogLine{
-		Level: level(r.Level), Message: truncate(r.Message), LoggedAt: r.Time.UTC(),
-	}
-	if line.LoggedAt.IsZero() {
-		line.LoggedAt = h.shipper.now().UTC()
-	}
+func (l lineLogger) Warn(msg string, fields ...logging.Field) {
+	l.add(apiclient.AppendDeploymentLogLineLevelWarn, msg, fields)
+}
+
+func (l lineLogger) Error(msg string, fields ...logging.Field) {
+	l.add(apiclient.AppendDeploymentLogLineLevelError, msg, fields)
+}
+
+// Fatal records the line as an error: the Deployment's log has no fatal
+// level, and stopping the process is not the log's job.
+func (l lineLogger) Fatal(msg string, fields ...logging.Field) {
+	l.add(apiclient.AppendDeploymentLogLineLevelError, msg, fields)
+}
+
+func (l lineLogger) Sync() error { return nil }
+
+func (l lineLogger) add(level apiclient.AppendDeploymentLogLineLevel, msg string, fields []logging.Field) {
+	line := apiclient.AppendDeploymentLogLine{Level: level, Message: truncate(msg), LoggedAt: l.shipper.now().UTC()}
 	if len(fields) > 0 {
-		if b, err := json.Marshal(fields); err == nil && len(b) <= maxAttrs {
-			line.Attributes = fields
+		attrs := make(map[string]any, len(fields))
+		for _, f := range fields {
+			if f.Key != "" {
+				attrs[f.Key] = value(f.Value)
+			}
+		}
+		if b, err := json.Marshal(attrs); err == nil && len(b) <= maxAttrs {
+			line.Attributes = attrs
 		}
 	}
-	h.shipper.add(line)
-	return nil
-}
-
-func (h *handler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	prefix := groupPrefix(h.groups)
-	out := &handler{shipper: h.shipper, groups: h.groups, attrs: append([]slog.Attr{}, h.attrs...)}
-	for _, a := range attrs {
-		if prefix != "" {
-			a.Key = prefix + a.Key
-		}
-		out.attrs = append(out.attrs, a)
-	}
-	return out
-}
-
-func (h *handler) WithGroup(name string) slog.Handler {
-	if name == "" {
-		return h
-	}
-	return &handler{shipper: h.shipper, attrs: h.attrs, groups: append(append([]string{}, h.groups...), name)}
-}
-
-func groupPrefix(groups []string) string {
-	prefix := ""
-	for _, g := range groups {
-		prefix += g + "."
-	}
-	return prefix
-}
-
-// addAttr adds a to fields, flattening groups into dotted keys.
-func addAttr(fields map[string]any, prefix string, a slog.Attr) {
-	v := a.Value.Resolve()
-	if v.Kind() == slog.KindGroup {
-		p := prefix
-		if a.Key != "" {
-			p += a.Key + "."
-		}
-		for _, g := range v.Group() {
-			addAttr(fields, p, g)
-		}
-		return
-	}
-	if a.Key == "" {
-		return
-	}
-	fields[prefix+a.Key] = value(v)
+	l.shipper.add(line)
 }
 
 // value is v as JSON can hold it.
-func value(v slog.Value) any {
-	switch v.Kind() {
-	case slog.KindString:
-		return v.String()
-	case slog.KindInt64:
-		return v.Int64()
-	case slog.KindUint64:
-		return v.Uint64()
-	case slog.KindFloat64:
-		return v.Float64()
-	case slog.KindBool:
-		return v.Bool()
-	case slog.KindDuration:
-		return v.Duration().String()
-	case slog.KindTime:
-		return v.Time().UTC().Format(time.RFC3339Nano)
-	}
-	switch x := v.Any().(type) {
+func value(v any) any {
+	switch x := v.(type) {
+	case time.Time:
+		return x.UTC().Format(time.RFC3339Nano)
 	case error:
 		return x.Error()
 	case fmt.Stringer:
 		return x.String()
 	}
-	if _, err := json.Marshal(v.Any()); err == nil {
-		return v.Any()
+	if _, err := json.Marshal(v); err == nil {
+		return v
 	}
-	return fmt.Sprint(v.Any())
-}
-
-func level(l slog.Level) apiclient.AppendDeploymentLogLineLevel {
-	switch {
-	case l < slog.LevelInfo:
-		return apiclient.AppendDeploymentLogLineLevelDebug
-	case l < slog.LevelWarn:
-		return apiclient.AppendDeploymentLogLineLevelInfo
-	case l < slog.LevelError:
-		return apiclient.AppendDeploymentLogLineLevelWarn
-	}
-	return apiclient.AppendDeploymentLogLineLevelError
+	return fmt.Sprint(v)
 }
 
 // truncate cuts a message to what the control plane stores.
@@ -334,46 +271,62 @@ func truncate(message string) string {
 	return string(runes[:maxMessage-1]) + "…"
 }
 
-// Tee returns a handler that passes each record to every handler that is
-// enabled for its level.
-func Tee(handlers ...slog.Handler) slog.Handler { return tee(handlers) }
-
-type tee []slog.Handler
-
-func (t tee) Enabled(ctx context.Context, l slog.Level) bool {
-	for _, h := range t {
-		if h.Enabled(ctx, l) {
-			return true
-		}
+// Tee returns a Logger that writes each line through every one of loggers,
+// each keeping the levels it keeps.
+func Tee(loggers ...logging.Logger) logging.Logger {
+	out := make(tee, len(loggers))
+	for i, l := range loggers {
+		out[i] = logging.SkipCallers(l, 1)
 	}
-	return false
+	return out
 }
 
-func (t tee) Handle(ctx context.Context, r slog.Record) error {
+type tee []logging.Logger
+
+func (t tee) Debug(msg string, fields ...logging.Field) {
+	for _, l := range t {
+		l.Debug(msg, fields...)
+	}
+}
+
+func (t tee) Info(msg string, fields ...logging.Field) {
+	for _, l := range t {
+		l.Info(msg, fields...)
+	}
+}
+
+func (t tee) Warn(msg string, fields ...logging.Field) {
+	for _, l := range t {
+		l.Warn(msg, fields...)
+	}
+}
+
+func (t tee) Error(msg string, fields ...logging.Field) {
+	for _, l := range t {
+		l.Error(msg, fields...)
+	}
+}
+
+func (t tee) Fatal(msg string, fields ...logging.Field) {
+	for _, l := range t {
+		l.Fatal(msg, fields...)
+	}
+}
+
+func (t tee) Sync() error {
 	var first error
-	for _, h := range t {
-		if !h.Enabled(ctx, r.Level) {
-			continue
-		}
-		if err := h.Handle(ctx, r.Clone()); err != nil && first == nil {
+	for _, l := range t {
+		if err := l.Sync(); err != nil && first == nil {
 			first = err
 		}
 	}
 	return first
 }
 
-func (t tee) WithAttrs(attrs []slog.Attr) slog.Handler {
+func (t tee) WithCallerSkip(n int) logging.Logger {
 	out := make(tee, len(t))
-	for i, h := range t {
-		out[i] = h.WithAttrs(attrs)
-	}
-	return out
-}
-
-func (t tee) WithGroup(name string) slog.Handler {
-	out := make(tee, len(t))
-	for i, h := range t {
-		out[i] = h.WithGroup(name)
+	for i, l := range t {
+		out[i] = logging.SkipCallers(l, n)
 	}
 	return out
 }

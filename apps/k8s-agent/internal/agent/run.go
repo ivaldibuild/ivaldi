@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -19,6 +18,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/secrets"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/targets"
 
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/redact"
 )
 
@@ -40,7 +40,7 @@ const enrolRetry = 30 * time.Second
 type agent struct {
 	cfg        Config
 	version    string
-	log        *slog.Logger
+	log        logging.Logger
 	kube       kubernetes.Interface
 	creds      auth.Credentials
 	cp         apiclient.ControlPlane
@@ -75,11 +75,11 @@ func (a *agent) run(ctx context.Context) error {
 			return nil
 		case errors.Is(err, auth.ErrNotEnrolled):
 			if !waiting {
-				a.log.Warn("waiting for an enrolment token", "secret", a.cfg.EnrolmentSecret, "namespace", a.cfg.Namespace)
+				a.log.Warn("waiting for an enrolment token", logging.F("secret", a.cfg.EnrolmentSecret), logging.F("namespace", a.cfg.Namespace))
 				waiting = true
 			}
 		case errors.Is(err, errEnrol):
-			a.log.Error("could not enrol; retrying", "error", err, "in", a.enrolRetry)
+			a.log.Error("could not enrol; retrying", logging.F("error", err), logging.F("in", a.enrolRetry))
 		case errors.Is(err, auth.ErrCredentialLost):
 			// The next acquisition finds no credential and waits.
 			waiting = false
@@ -133,7 +133,7 @@ func (a *agent) lead(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	a.log.Info("waiting for the lease", "lease", a.cfg.LeaseName, "identity", a.cfg.PodName)
+	a.log.Info("waiting for the lease", logging.F("lease", a.cfg.LeaseName), logging.F("identity", a.cfg.PodName))
 	elector.Run(leadCtx)
 
 	select {

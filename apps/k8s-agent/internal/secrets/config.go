@@ -2,13 +2,13 @@ package secrets
 
 import (
 	"context"
-	"log/slog"
 	"maps"
 	"slices"
 	"strings"
 
 	"k8s.io/client-go/kubernetes"
 
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/redact"
 	"github.com/ivaldibuild/ivaldi/pkg/secretstore"
 
@@ -53,7 +53,7 @@ type Config struct {
 	// mode a Deployment reads. Its answer holds credentials.
 	Grants func(ctx context.Context, deploymentID string) ([]apiclient.GrantView, error)
 	Masker *redact.Masker
-	Logger *slog.Logger
+	Logger logging.Logger
 }
 
 // allows reports whether the operator listed address.

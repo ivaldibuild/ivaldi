@@ -5,7 +5,6 @@ package worker
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox/local"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
@@ -51,7 +51,7 @@ func TestRefreshBeforeHarnessStart(t *testing.T) {
 		_ = json.NewEncoder(rw).Encode(map[string]any{"data": data})
 	}))
 	defer api.Close()
-	run := &Run{owner: NewSessions(Client{BaseURL: api.URL, HTTP: api.Client()}, slog.New(slog.DiscardHandler)), spec: w.ClaimedSession{ID: "test"}}
+	run := &Run{owner: NewSessions(Client{BaseURL: api.URL, HTTP: api.Client()}, logging.Nop()), spec: w.ClaimedSession{ID: "test"}}
 	probe := credentialProbe{first: make(chan string, 1)}
 	config := sandbox.Config{Provider: local.Provider{}, ReconnectTimeout: 10 * time.Second}
 	err := run.ExecuteInSandbox(ctx, probe, config, func(in Input) http.Handler {

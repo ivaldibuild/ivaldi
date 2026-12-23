@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -36,6 +35,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/deploy"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/rbac"
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/values"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
 const deploymentTemplate = `apiVersion: apps/v1
@@ -115,9 +115,9 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{kube: k8sfake.NewSimpleClientset()}
 	f.store = storage.Init(driver.NewSecrets(f.kube.CoreV1().Secrets(namespace)))
 	f.deployer = &deployer{
-		cfg: Config{Timeout: 10 * time.Minute, RESTConfig: &rest.Config{}, Kube: f.kube, Logger: slog.New(slog.DiscardHandler)},
+		cfg: Config{Timeout: 10 * time.Minute, RESTConfig: &rest.Config{}, Kube: f.kube, Logger: logging.Nop()},
 		now: time.Now,
-		configure: func(namespace string, _ *rest.Config, _ *slog.Logger) (*action.Configuration, error) {
+		configure: func(namespace string, _ *rest.Config, _ logging.Logger) (*action.Configuration, error) {
 			f.store = storage.Init(driver.NewSecrets(f.kube.CoreV1().Secrets(namespace)))
 			return &action.Configuration{
 				Releases:     f.store,

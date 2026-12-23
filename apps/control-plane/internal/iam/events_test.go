@@ -651,7 +651,7 @@ func TestSnapshotJSONKeys(t *testing.T) {
 		{UserSnapshot{}, append(slices.Clone(principal), "account_id", "joined_at", "last_signed_in_at")},
 		{ServiceAccountSnapshot{}, append(slices.Clone(principal), "description", "created_by_principal_id")},
 		{AgentSnapshot{}, append(slices.Clone(principal), "slug")},
-		{AgentSessionSnapshot{}, append(slices.Clone(principal), "session_id", "work_item_id", "delegator_principal_id", "expires_at", "revoked_at", "scope_resource_ids")},
+		{AgentSessionSnapshot{}, append(slices.Clone(principal), "session_id", "work_item_id", "agent_principal_id", "delegator_principal_id", "expires_at", "revoked_at", "scope_resource_ids")},
 		{WorkloadSnapshot{}, append(slices.Clone(principal), "platform", "component", "pool", "enrolled_at", "last_seen_at")},
 		{APITokenSnapshot{}, []string{"id", "organization_id", "principal_id", "name", "token_prefix", "expires_at", "last_used_at", "revoked_at", "created_at"}},
 		{ExternalIdentitySnapshot{}, []string{"id", "organization_id", "principal_id", "identity_provider_id", "subject", "last_login_at", "created_at"}},

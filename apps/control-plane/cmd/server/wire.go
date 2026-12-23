@@ -35,6 +35,7 @@ import (
 	principalsapi "github.com/ivaldibuild/ivaldi-control-plane/internal/iam/principals"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/profile"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/serviceaccounts"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/sessions"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/signin"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/token"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/workloadauth"
@@ -98,8 +99,9 @@ type app struct {
 	settingLocks    workspace.LockSource
 	settingResolver workspace.SettingResolver
 	// provisioner sets up each new Organization's default Workspace.
-	provisioner iam.OrganizationProvisioner
-	keys        token.KeyRing
+	provisioner       iam.OrganizationProvisioner
+	keys              token.KeyRing
+	sessionIdentities *sessions.Service
 	// federation signs the JWTs federated Secret Stores trust; nil when
 	// the installation has no federation keys.
 	federation federation.Issuer
@@ -143,6 +145,7 @@ type iamRepositories struct {
 	platform  iam.AccountIdentityRepository
 	codes     iam.OAuthAuthorizationCodeRepository
 	refreshes iam.OAuthRefreshTokenRepository
+	sessions  iam.AgentSessionRepository
 }
 
 // wire opens the database and builds the capabilities. The caller closes the
@@ -188,6 +191,7 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 			platform:  iampg.NewAccountIdentityRepository(db),
 			codes:     iampg.NewOAuthAuthorizationCodeRepository(db),
 			refreshes: iampg.NewOAuthRefreshTokenRepository(db),
+			sessions:  iampg.NewAgentSessionRepository(db),
 		},
 	}
 
@@ -211,9 +215,8 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	if err != nil {
 		return nil, nil, err
 	}
-	// API tokens, which service accounts such as CI use, are checked against
-	// the database; every other bearer token is an access token, verified
-	// offline.
+	// A signed Session token stops working as soon as its identity is revoked.
+	accessTokens = sessions.Verifier{AccessTokens: accessTokens, Sessions: a.iam.sessions}
 	apiTokensVerifier, err := apitokens.NewVerifier(iampg.NewAPITokenRepository(db), iampg.NewPrincipalRepository(db), accessTokens)
 	if err != nil {
 		return nil, nil, err
@@ -303,6 +306,16 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	}
 	workItems := workitempg.NewWorkItemRepository(a.db)
 	a.workItems = workitem.NewLookup(workItems)
+	sessionIssuer, err := token.NewIssuer(a.keys, cfg.IssuerURL(), cfg.Auth.SessionCredentialTTL)
+	if err != nil {
+		return nil, nil, err
+	}
+	a.sessionIdentities, err = sessions.NewService(a.iam.sessions, iampg.NewPrincipalRepository(db),
+		sessionIssuer, cfg.IssuerURL(), cfg.Auth.SessionTokenAudiences,
+		change.Writer{Tx: a.tx, Outbox: a.outbox, Audit: a.audit})
+	if err != nil {
+		return nil, nil, err
+	}
 	if err := a.wireTeams(); err != nil {
 		return nil, nil, err
 	}

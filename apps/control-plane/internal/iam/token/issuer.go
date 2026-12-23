@@ -17,9 +17,12 @@ type Subject struct {
 	Kind           identity.ActorKind
 	// ClientID is the OAuth client's public client_id.
 	ClientID string
-	// Resource is the resource server the token is for, its audience.
-	Resource string
-	Scopes   []string
+	// Audience names the resource servers that can accept this token.
+	Audience []string
+	// A Session token identifies one run and cannot outlive it.
+	SessionID        string
+	SessionExpiresAt time.Time
+	Scopes           []string
 }
 
 // Token is an issued access token.
@@ -29,8 +32,7 @@ type Token struct {
 	ExpiresAt time.Time
 }
 
-// Issuer issues access tokens. They are never stored: the resource server
-// verifies them offline, so they last only AccessTokenTTL.
+// Issuer signs short-lived access tokens. Their values are never stored.
 type Issuer interface {
 	Issue(ctx context.Context, s Subject) (Token, error)
 }
@@ -60,7 +62,8 @@ func (i *issuer) Issue(_ context.Context, s Subject) (Token, error) {
 	c := identity.Claims{
 		Issuer:         i.issuer,
 		Subject:        s.PrincipalID,
-		Audience:       []string{s.Resource},
+		Audience:       s.Audience,
+		SessionID:      s.SessionID,
 		IssuedAt:       now,
 		NotBefore:      now,
 		ExpiresAt:      now.Add(i.ttl),
@@ -69,6 +72,17 @@ func (i *issuer) Issue(_ context.Context, s Subject) (Token, error) {
 		ClientID:       s.ClientID,
 		Scopes:         s.Scopes,
 		Kind:           s.Kind,
+	}
+	if s.Kind == identity.ActorAgentSession {
+		if s.SessionID == "" || s.SessionExpiresAt.IsZero() {
+			return Token{}, errors.New("token: a Session needs its ID and expiry")
+		}
+		if s.SessionExpiresAt.Before(c.ExpiresAt) {
+			c.ExpiresAt = s.SessionExpiresAt.Truncate(time.Second)
+		}
+		if !c.ExpiresAt.After(now) {
+			return Token{}, identity.ErrTokenExpired
+		}
 	}
 	value, err := i.keys.Sign(c)
 	if err != nil {

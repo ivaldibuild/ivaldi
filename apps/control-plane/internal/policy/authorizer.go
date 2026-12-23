@@ -86,7 +86,7 @@ func (a *authorizer) approvalRules(ctx context.Context, req authorization.Reques
 }
 
 // agentSessionRules applies the built-in rules for agent Sessions, which
-// IAM allowed with their delegator's access narrowed to their scope. A
+// IAM allowed after checking the Agent, delegator and Session scope. A
 // Session may not administer access, credentials, approval rules, or the
 // Organization, and a Deployment it requests waits for a person (ADR 0007). The rule matches
 // the permission as well as the action: requesting a Deployment also checks

@@ -61,6 +61,7 @@ erDiagram
     principals ||--o{ grants : "receives"
     groups ||--o{ grants : "receives"
     resources ||--o{ grants : "scoped to"
+    agents ||--o{ agent_sessions : "runs as"
     agent_sessions ||--o{ agent_session_scopes : "limited to"
     resources ||--o{ agent_session_scopes : "in"
     workloads ||--o{ workload_credentials : "authenticates with"
@@ -86,9 +87,9 @@ Every actor is a row in **principals**, the common parent table that grants and 
 |---|---|---|
 | `user` | **users** | One account's membership in one Organization. An account has at most one membership per Organization. |
 | `service_account` | **service_accounts** | A non-human integration that uses API tokens, e.g. CI or SCIM provisioning. |
-| `agent_session` | **agent_sessions** | The identity of one orchestrated Session. Links to the Session and Work Item, the delegating principal, an expiry, and a revocation time. |
+| `agent_session` | **agent_sessions** | The identity of one orchestrated Session. Links to the Session, Work Item, Agent and delegator. Records expiry and revocation. |
 | `workload` | **workloads** | An enrolled data-plane component (worker, indexer, gateway, runtime agent) with its pool and last-seen time. |
-| `agent` | **agents** | A durable agent identity, such as `release-agent`, that can belong to Teams and hold grants. Every agent Session runs as one Agent. How the Agent runs (harness, model, instructions) belongs to orchestration, not IAM; today its system prompt lives in `orchestration.agent_configs`, keyed by the Agent's principal ID. *Added by [ADR 0007](../adr/0007-teams-and-agent-identity.md). An Agent is created through a Team, which keeps it in at least one Team; Sessions do not run as Agents yet.* |
+| `agent` | **agents** | A durable agent identity, such as `release-agent`, that can belong to Teams and hold grants. Every agent Session runs as one Agent. How the Agent runs (harness, model, instructions) belongs to orchestration, not IAM; today its system prompt lives in `orchestration.agent_configs`, keyed by the Agent's principal ID. *Added by [ADR 0007](../adr/0007-teams-and-agent-identity.md). An Agent is created through a Team, which keeps it in at least one Team.* |
 
 **Principals are never hard-deleted.** Audit and provenance records refer to them, so they are suspended or deactivated instead.
 
@@ -139,10 +140,10 @@ Permissions are strings named by resource and verb, such as `source.read`, `sess
 `Authorize(principal, permission, resource)`:
 
 1. **Load the resource's ancestors.** Fetch the resource and its parents from `resources` with a recursive query. The hierarchy is at most four levels deep.
-2. **Expand the principal's identity.** Use the principal plus the groups it belongs to. If the principal is an agent Session, use its **delegator** instead, and check that the Session is not expired or revoked. *Proposed in [ADR 0007](../adr/0007-teams-and-agent-identity.md):* also use the Agent the Session runs as. An autonomous Session has no delegator, so only the Agent's access is used.
-3. **Collect grants.** Gather the unexpired grants for those identities on the resource or any of its ancestors.
-4. **Check the permission.** Map the granted roles to permissions in code; the check passes if any role includes the requested permission.
-5. **Apply the Session scope.** For an agent Session, the resource must also be one of its scope resources or a descendant of one. Effective access is the delegator's access intersected with the Session's scope. *Proposed in [ADR 0007](../adr/0007-teams-and-agent-identity.md):* it is also intersected with the access of the Agent the Session runs as.
+2. **Expand each identity.** Include the principal's groups. For a Session, verify that its ID matches the principal and that it is active, unexpired and unrevoked. Evaluate its Agent and delegator separately, including each principal's groups.
+3. **Collect grants.** Gather each principal's unexpired grants on the resource or any of its ancestors.
+4. **Check the permission.** For each principal, at least one granted role must include the requested permission. A Session needs both the Agent's and the delegator's access ([ADR 0007](../adr/0007-teams-and-agent-identity.md)).
+5. **Apply the Session scope.** The resource must also be one of the Session's scope resources or a descendant of one.
 6. **Continue to policy.** A successful IAM check is followed by policy evaluation in the single authorizer ([ADR 0003](../adr/0003-identity-access-and-policy.md)).
 
 Every step uses indexed lookups bounded by tenant. The results can be cached per request. Caching across requests requires invalidation whenever grants or group memberships change.
@@ -154,7 +155,7 @@ Every step uses indexed lookups bounded by tenant. The results can be cached per
 - **No raw secrets are stored.** Tokens are hashed (SHA-256), passwords are hashed with argon2id, and identity-provider secrets and private signing keys are credential references.
 - **Subtypes match their principal kind.** A `users` row must belong to a principal of kind `user`, and so on. The repository layer enforces this when it creates principals.
 - **Every Organization keeps at least one active owner.** The service layer enforces this when grants are removed or principals are deactivated.
-- **A Session's delegator must be an active user or service account.** Deactivating the delegator makes the Session's authorization checks fail. *Proposed in [ADR 0007](../adr/0007-teams-and-agent-identity.md):* the delegator becomes optional. An autonomous Session has none, and policy requires a human user's approval before it releases any change.
+- **A Session requires an active Agent and an active user or service account as delegator.** Deactivating either principal makes authorization fail. Autonomous Sessions with no delegator are future work.
 - **Resource rows mirror their owning capability.** Deleting a Workspace, Project, Environment, or Source soft-deletes its resource row and its descendants, and the grants on them stop applying.
 - **IAM changes emit audit events.** Grants, token issuance, sign-ins, and enrollments produce events for the audit and provenance capability. IAM does not keep its own audit tables.
 
@@ -202,3 +203,6 @@ The schema is implemented as golang-migrate migrations in [`apps/control-plane/i
 | 000029 | `users.last_signed_in_at`, set when the user redeems an authorization code | tenant |
 | 000030 | `workload_enrollment_tokens.target_id` and `.credential_kind`, binding enrollment to a Target and method | tenant |
 | 000031 | `workload_credentials.secret_hash` and `.replaced_by`, for bearer credentials and renewal lineage | tenant |
+| 000032 | Platform workloads and public key credentials | platform |
+| 000033 | Rename `workload_enrollment_tokens.target_id` to `cluster_id` | tenant |
+| 000034 | `agent_sessions.agent_principal_id` references an Agent in the same Organization | tenant |

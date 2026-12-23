@@ -415,9 +415,11 @@ type ContactReader interface {
 	Administrators(ctx context.Context, organizationID string) ([]Contact, error)
 }
 
-// AgentSessionRepository reads agent Sessions. Orchestration will create
-// them; nothing writes them yet.
+// AgentSessionRepository persists a Session identity and its immutable scope.
 type AgentSessionRepository interface {
+	Create(ctx context.Context, session *AgentSession) error
+	// Revoke records the first revocation and reports whether it changed a row.
+	Revoke(ctx context.Context, session *AgentSession) (bool, error)
 	// Get returns the agent Session whose principal is principalID, revoked
 	// or not, or ErrNotFound.
 	Get(ctx context.Context, organizationID, principalID string) (*AgentSession, error)

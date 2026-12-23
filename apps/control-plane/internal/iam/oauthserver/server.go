@@ -446,7 +446,7 @@ func (s *server) respond(ctx context.Context, client *iam.OAuthClient, rt *iam.O
 		PrincipalID:    rt.PrincipalID(),
 		Kind:           identity.ActorUser,
 		ClientID:       client.ClientID(),
-		Resource:       rt.Resource(),
+		Audience:       []string{rt.Resource()},
 		Scopes:         rt.Scopes(),
 	})
 	if err != nil {

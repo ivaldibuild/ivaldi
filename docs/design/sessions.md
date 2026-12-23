@@ -13,7 +13,7 @@ Most of what a Session needs around it already exists:
 - Provenance records Changes that name a Session.
 - `orchestration` keeps each Agent's system prompt.
 
-What is missing is the Session itself and everything that runs it. Nothing writes `agent_sessions`, nothing issues a Session token, and `ivaldi worker` does nothing.
+IAM can create a Session identity, issue its credentials and revoke them. Orchestration owns the Session lifecycle and the worker lease.
 
 ## Decisions this design is built on
 
@@ -382,12 +382,9 @@ The proxy does not intercept TLS. Each credentialed destination has its own path
   - `sandbox_profile.manage` creates and changes Sandbox Profiles and sets the Project's default. Members do not hold it.
 
   Steering and stopping therefore ask the authorizer twice: `session.manage`, and failing that `session.create` when the caller is the Session's delegator. The second decision is the one recorded.
-- **The Agent too.** Starting a Session also needs the Agent's own access to the Project. The authorizer intersects the delegator's access, the Agent's access, and the Session's scope ([ADR 0007](../adr/0007-teams-and-agent-identity.md)). IAM needs two migrations:
-  - `agent_sessions.agent_principal_id`;
-  - `delegator_principal_id` made nullable, when autonomous Sessions come.
-
-  The authorizer also gains the Agent's grants as its third input.
-- **The Session's token.** IAM issues an access token for the `agent_session` principal, naming its Session, with the API's audience and the gateway's MCP audience (`auth.session_token_audiences`), valid for 15 minutes. The worker refreshes it. A token is refused once its Session has ended, because the authorizer checks that the Session is not revoked.
+- **The Agent too.** Starting a Session also needs the Agent's own access to the Project. `iam.agent_sessions.agent_principal_id` references an Agent in the same Organization. The authorizer intersects the delegator's access, the Agent's access and the Session's scope ([ADR 0007](../adr/0007-teams-and-agent-identity.md)). The delegator remains required until autonomous Sessions arrive.
+- **The Session's token.** IAM issues a token for the `agent_session` principal with its Session ID in `sid`. It lasts 15 minutes by default (`auth.session_credential_ttl`) and expires no later than the Session. The worker refreshes it by requesting a new token. The API audience is always included. Set `auth.session_token_audiences` to override the default additional audience, `<external_url>/mcp`, for the gateway.
+- **Ending a Session.** Orchestration calls IAM's `Revoke` in the transaction that ends the Session. Once it commits, the API rejects all tokens for that identity and IAM refuses further issuance.
 - **The gateway trades the token rather than forwarding it.** [ADR 0002](../adr/0002-gateway-integration-ingress.md) says the gateway never forwards a client's token to the control plane. The gateway's MCP module checks the Session's token against the control plane's published keys and accepts only `agent_session` tokens. For each call it exchanges that token at the control plane's token endpoint ([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693) token exchange), authenticating as the gateway's platform workload, which needs `iam.session_token.exchange`. The control plane checks that the Session is still usable, and returns a token for the same `agent_session` principal and Session, with the API's audience only, valid for 5 minutes. The gateway caches it until shortly before it expires. The control plane therefore authorizes every tool call as the Session, from a token it issued, and never trusts the gateway's word for who is calling.
 - **Tools are authorized per call.** Each tool is an operation under `/v1/sessions/{id}/…` that only the Session's own token may call. A token for another Session is refused, and so is a tool missing from the Agent's `tools`. Each names its permission and resource:
   - reading the Work Item needs `work_item.read` on the Project;

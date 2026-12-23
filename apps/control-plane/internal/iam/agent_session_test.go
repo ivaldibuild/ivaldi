@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	sessionAgent   = "prn_01ARZ3NDEKTSV4RRFFQ69G5FAA"
 	sessionProject = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	sessionSource  = "src_01ARZ3NDEKTSV4RRFFQ69G5FAV"
 )
@@ -25,6 +26,7 @@ func sessionProps() NewAgentSessionProps {
 		PrincipalProps:       props,
 		SessionID:            "ses_01ARZ3NDEKTSV4RRFFQ69G5FAV",
 		WorkItemID:           "wki_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+		AgentPrincipalID:     sessionAgent,
 		DelegatorPrincipalID: testPrincipal,
 		ExpiresAt:            t2,
 		ScopeResourceIDs:     []string{sessionProject, testWorkspace},
@@ -48,6 +50,7 @@ func TestNewAgentSession(t *testing.T) {
 	assert.Equal(t, PrincipalAgentSession, s.Kind())
 	assert.Equal(t, "ses_01ARZ3NDEKTSV4RRFFQ69G5FAV", s.SessionID())
 	assert.Equal(t, "wki_01ARZ3NDEKTSV4RRFFQ69G5FAV", s.WorkItemID())
+	assert.Equal(t, sessionAgent, s.AgentPrincipalID())
 	assert.Equal(t, testPrincipal, s.DelegatorPrincipalID())
 	assert.Equal(t, t2, s.ExpiresAt())
 	assert.Nil(t, s.RevokedAt())
@@ -92,6 +95,10 @@ func TestNewAgentSessionIsRefused(t *testing.T) {
 		{"session ID too long", func(p *NewAgentSessionProps) { p.SessionID = strings.Repeat("s", maxReferenceLength+1) }, nil},
 		{"no work item ID", func(p *NewAgentSessionProps) { p.WorkItemID = "" }, nil},
 		{"work item ID too long", func(p *NewAgentSessionProps) { p.WorkItemID = strings.Repeat("w", maxReferenceLength+1) }, nil},
+		{"no agent", func(p *NewAgentSessionProps) { p.AgentPrincipalID = "" }, nil},
+		{"invalid agent", func(p *NewAgentSessionProps) { p.AgentPrincipalID = testAccount }, nil},
+		{"agent is session", func(p *NewAgentSessionProps) { p.AgentPrincipalID = self }, &self},
+		{"agent is delegator", func(p *NewAgentSessionProps) { p.AgentPrincipalID = p.DelegatorPrincipalID }, nil},
 		{"no delegator", func(p *NewAgentSessionProps) { p.DelegatorPrincipalID = "" }, nil},
 		{"delegator is an account", func(p *NewAgentSessionProps) { p.DelegatorPrincipalID = testAccount }, nil},
 		{"delegates to itself", func(p *NewAgentSessionProps) { p.DelegatorPrincipalID = self }, &self},
@@ -151,6 +158,7 @@ func TestAgentSessionSnapshot(t *testing.T) {
 		},
 		SessionID:            "ses_01ARZ3NDEKTSV4RRFFQ69G5FAV",
 		WorkItemID:           "wki_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+		AgentPrincipalID:     sessionAgent,
 		DelegatorPrincipalID: testPrincipal,
 		ExpiresAt:            t2,
 		ScopeResourceIDs:     []string{sessionProject, testWorkspace},

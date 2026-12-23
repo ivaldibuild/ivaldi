@@ -107,6 +107,8 @@ func TestValidateRefuses(t *testing.T) {
 		}, "must not share a key with auth.signing_key_files"},
 		{"no login page", func(_ *testing.T, c *Config) { c.Auth.LoginURL = "" }, "auth.login_url is required"},
 		{"login page over plain http", func(_ *testing.T, c *Config) { c.Auth.LoginURL = "http://app.example.com/login" }, "auth.login_url"},
+		{"zero Session credential lifetime", func(_ *testing.T, c *Config) { c.Auth.SessionCredentialTTL = 0 }, "auth.session_credential_ttl must be positive"},
+		{"blank Session audience", func(_ *testing.T, c *Config) { c.Auth.SessionTokenAudiences = []string{" "} }, "auth.session_token_audiences"},
 		{"zero token lifetime", func(_ *testing.T, c *Config) { c.Auth.AccessTokenTTL = 0 }, "auth.access_token_ttl must be positive"},
 		{"zero agent poll interval", func(_ *testing.T, c *Config) { c.Runners.AgentPollInterval = 0 }, "runners.agent_poll_interval must be positive"},
 		{"negative agent watch interval", func(_ *testing.T, c *Config) { c.Runners.AgentWatchInterval = -time.Second }, "runners.agent_watch_interval must be positive"},

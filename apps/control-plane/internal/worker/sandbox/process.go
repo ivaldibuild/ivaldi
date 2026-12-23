@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"strconv"
 	"time"
 
@@ -95,10 +96,10 @@ func (m *Machine) follow(ctx context.Context, id ProcessID, offset int64, out io
 				return fmt.Errorf("follow sandbox log: %w", err)
 			}
 		} else {
-			// A lost transport has no exit status. An explicit channel rejection
-			// on a live transport is a real error.
+			// A lost transport has no exit status. An explicit channel
+			// or command refusal on a live transport is final.
 			var denied *ssh.OpenChannelError
-			if errors.As(err, &denied) || errors.Is(err, io.ErrClosedPipe) && m.Err() != nil {
+			if errors.As(err, &denied) || errors.Is(err, errLogCommand) {
 				return err
 			}
 		}
@@ -121,8 +122,10 @@ func (w *logWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
+var errLogCommand = errors.New("cannot start sandbox log command")
+
 func snapshot(ctx context.Context, client *ssh.Client, script string, out io.Writer) (int64, error) {
-	session, err := client.NewSession()
+	session, err := openSession(ctx, client)
 	if err != nil {
 		return 0, err
 	}
@@ -131,6 +134,15 @@ func snapshot(ctx context.Context, client *ssh.Client, script string, out io.Wri
 	defer stop()
 	written := &logWriter{Writer: out}
 	session.Stdout = written
-	err = session.Run(script)
+	if err := session.Start(script); err != nil {
+		// The SSH library returns an untyped error when the peer explicitly
+		// declines exec. Retry only a transport interruption at this stage.
+		var network net.Error
+		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrClosedPipe) || errors.Is(err, net.ErrClosed) || errors.As(err, &network) {
+			return 0, err
+		}
+		return 0, fmt.Errorf("%w: %w", errLogCommand, err)
+	}
+	err = session.Wait()
 	return written.n, err
 }

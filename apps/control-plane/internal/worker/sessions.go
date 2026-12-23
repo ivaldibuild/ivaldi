@@ -149,8 +149,7 @@ func (r *Run) execute(ctx context.Context, h Harness, open func(context.Context,
 	if err != nil {
 		return r.fail(ctx, "harness_failed", err)
 	}
-	renewal := time.NewTimer(delay)
-	defer renewal.Stop()
+	renewAt := time.Now().Add(delay)
 
 	in := Input{Session: r.spec, Logger: logger, Steers: r.steers, Credentials: creds.get}
 	var lost <-chan struct{}
@@ -163,7 +162,18 @@ func (r *Run) execute(ctx context.Context, h Harness, open func(context.Context,
 		defer func() { err = errors.Join(err, machine.Close()) }()
 		in.Sandbox = machine
 		lost = machine.Done()
+		// Provisioning may outlast the initial refresh window. Refresh before
+		// the first harness request can race the renewal timer.
+		delay = time.Until(renewAt)
+		if delay <= 0 {
+			delay, err = creds.refresh(ctx)
+			if err != nil {
+				return r.fail(ctx, "sandbox_failed", err)
+			}
+		}
 	}
+	renewal := time.NewTimer(delay)
+	defer renewal.Stop()
 	output := make(chan Event)
 	done := make(chan w.FinishSession, 1)
 	go func() {

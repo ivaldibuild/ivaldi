@@ -131,9 +131,8 @@ type CreateVmFromSnapshotRequest struct {
 	Name     string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Config   *VmConfig              `protobuf:"bytes,3,opt,name=config,proto3" json:"config,omitempty"`
 	Org      string                 `protobuf:"bytes,4,opt,name=org,proto3" json:"org,omitempty"`
-	Isolated bool                   `protobuf:"varint,5,opt,name=isolated,proto3" json:"isolated,omitempty"`
-	Labels   map[string]string      `protobuf:"bytes,6,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// Merged over the spec that the snapshot captured.
+	// Merged over the spec that the snapshot captured. boxd refuses a spec beside
+	// the request's own labels and isolated, which are left out here.
 	Spec            *MachineSpec `protobuf:"bytes,7,opt,name=spec,proto3" json:"spec,omitempty"`
 	DeleteAfterSecs *uint64      `protobuf:"varint,8,opt,name=delete_after_secs,json=deleteAfterSecs,proto3,oneof" json:"delete_after_secs,omitempty"`
 	// Unset is the snapshot's current version.
@@ -198,20 +197,6 @@ func (x *CreateVmFromSnapshotRequest) GetOrg() string {
 		return x.Org
 	}
 	return ""
-}
-
-func (x *CreateVmFromSnapshotRequest) GetIsolated() bool {
-	if x != nil {
-		return x.Isolated
-	}
-	return false
-}
-
-func (x *CreateVmFromSnapshotRequest) GetLabels() map[string]string {
-	if x != nil {
-		return x.Labels
-	}
-	return nil
 }
 
 func (x *CreateVmFromSnapshotRequest) GetSpec() *MachineSpec {
@@ -448,6 +433,7 @@ func (x *NetworkConfig) GetSsh() bool {
 type MachineSpec struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	Labels        map[string]string      `protobuf:"bytes,4,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Isolated      bool                   `protobuf:"varint,6,opt,name=isolated,proto3" json:"isolated,omitempty"`
 	Egress        []string               `protobuf:"bytes,7,rep,name=egress,proto3" json:"egress,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -489,6 +475,13 @@ func (x *MachineSpec) GetVersion() uint32 {
 		return x.Version
 	}
 	return 0
+}
+
+func (x *MachineSpec) GetLabels() map[string]string {
+	if x != nil {
+		return x.Labels
+	}
+	return nil
 }
 
 func (x *MachineSpec) GetIsolated() bool {
@@ -1598,21 +1591,16 @@ const file_boxd_proto_rawDesc = "" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x14\n" +
-	"\x12_delete_after_secs\"\xd3\x03\n" +
+	"\x12_delete_after_secs\"\xae\x02\n" +
 	"\x1bCreateVmFromSnapshotRequest\x12\x1a\n" +
 	"\bsnapshot\x18\x01 \x01(\tR\bsnapshot\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12-\n" +
 	"\x06config\x18\x03 \x01(\v2\x15.boxd.api.v1.VmConfigR\x06config\x12\x10\n" +
-	"\x03org\x18\x04 \x01(\tR\x03org\x12\x1a\n" +
-	"\bisolated\x18\x05 \x01(\bR\bisolated\x12L\n" +
-	"\x06labels\x18\x06 \x03(\v24.boxd.api.v1.CreateVmFromSnapshotRequest.LabelsEntryR\x06labels\x12,\n" +
+	"\x03org\x18\x04 \x01(\tR\x03org\x12,\n" +
 	"\x04spec\x18\a \x01(\v2\x18.boxd.api.v1.MachineSpecR\x04spec\x12/\n" +
 	"\x11delete_after_secs\x18\b \x01(\x04H\x00R\x0fdeleteAfterSecs\x88\x01\x01\x12\x1d\n" +
 	"\aversion\x18\n" +
-	" \x01(\x04H\x01R\aversion\x88\x01\x01\x1a9\n" +
-	"\vLabelsEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x14\n" +
+	" \x01(\x04H\x01R\aversion\x88\x01\x01B\x14\n" +
 	"\x12_delete_after_secsB\n" +
 	"\n" +
 	"\b_version\"'\n" +
@@ -1630,11 +1618,15 @@ const file_boxd_proto_rawDesc = "" +
 	"\x1a_auto_suspend_timeout_secs\".\n" +
 	"\rNetworkConfig\x12\x15\n" +
 	"\x03ssh\x18\x01 \x01(\bH\x00R\x03ssh\x88\x01\x01B\x06\n" +
-	"\x04_ssh\"[\n" +
+	"\x04_ssh\"\xd4\x01\n" +
 	"\vMachineSpec\x12\x18\n" +
-	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1a\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12<\n" +
+	"\x06labels\x18\x04 \x03(\v2$.boxd.api.v1.MachineSpec.LabelsEntryR\x06labels\x12\x1a\n" +
 	"\bisolated\x18\x06 \x01(\bR\bisolated\x12\x16\n" +
-	"\x06egress\x18\a \x03(\tR\x06egress\"'\n" +
+	"\x06egress\x18\a \x03(\tR\x06egress\x1a9\n" +
+	"\vLabelsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"'\n" +
 	"\x10DestroyVmRequest\x12\x13\n" +
 	"\x05vm_id\x18\x01 \x01(\tR\x04vmId\"\x13\n" +
 	"\x11DestroyVmResponse\"#\n" +
@@ -1765,17 +1757,17 @@ var file_boxd_proto_goTypes = []any{
 	(*DeleteSnapshotRequest)(nil),           // 25: boxd.api.v1.DeleteSnapshotRequest
 	(*DeleteSnapshotResponse)(nil),          // 26: boxd.api.v1.DeleteSnapshotResponse
 	nil,                                     // 27: boxd.api.v1.CreateVmRequest.LabelsEntry
-	nil,                                     // 28: boxd.api.v1.CreateVmFromSnapshotRequest.LabelsEntry
+	nil,                                     // 28: boxd.api.v1.MachineSpec.LabelsEntry
 	nil,                                     // 29: boxd.api.v1.GetVmResponse.LabelsEntry
 }
 var file_boxd_proto_depIdxs = []int32{
 	3,  // 0: boxd.api.v1.CreateVmRequest.config:type_name -> boxd.api.v1.VmConfig
 	27, // 1: boxd.api.v1.CreateVmRequest.labels:type_name -> boxd.api.v1.CreateVmRequest.LabelsEntry
 	3,  // 2: boxd.api.v1.CreateVmFromSnapshotRequest.config:type_name -> boxd.api.v1.VmConfig
-	28, // 3: boxd.api.v1.CreateVmFromSnapshotRequest.labels:type_name -> boxd.api.v1.CreateVmFromSnapshotRequest.LabelsEntry
-	6,  // 4: boxd.api.v1.CreateVmFromSnapshotRequest.spec:type_name -> boxd.api.v1.MachineSpec
-	4,  // 5: boxd.api.v1.VmConfig.srf:type_name -> boxd.api.v1.SrfConfig
-	5,  // 6: boxd.api.v1.VmConfig.network:type_name -> boxd.api.v1.NetworkConfig
+	6,  // 3: boxd.api.v1.CreateVmFromSnapshotRequest.spec:type_name -> boxd.api.v1.MachineSpec
+	4,  // 4: boxd.api.v1.VmConfig.srf:type_name -> boxd.api.v1.SrfConfig
+	5,  // 5: boxd.api.v1.VmConfig.network:type_name -> boxd.api.v1.NetworkConfig
+	28, // 6: boxd.api.v1.MachineSpec.labels:type_name -> boxd.api.v1.MachineSpec.LabelsEntry
 	29, // 7: boxd.api.v1.GetVmResponse.labels:type_name -> boxd.api.v1.GetVmResponse.LabelsEntry
 	10, // 8: boxd.api.v1.ListVmsResponse.vms:type_name -> boxd.api.v1.GetVmResponse
 	24, // 9: boxd.api.v1.GetSnapshotResponse.snapshot:type_name -> boxd.api.v1.SnapshotInfo

@@ -40,9 +40,8 @@ message CreateVmFromSnapshotRequest {
   string name = 2;
   VmConfig config = 3;
   string org = 4;
-  bool isolated = 5;
-  map<string, string> labels = 6;
-  // Merged over the spec that the snapshot captured.
+  // Merged over the spec that the snapshot captured. boxd refuses a spec beside
+  // the request's own labels and isolated, which are left out here.
   MachineSpec spec = 7;
   optional uint64 delete_after_secs = 8;
   // Unset is the snapshot's current version.
@@ -73,6 +72,7 @@ message NetworkConfig {
 
 message MachineSpec {
   uint32 version = 1;
+  map<string, string> labels = 4;
   bool isolated = 6;
   repeated string egress = 7;
 }

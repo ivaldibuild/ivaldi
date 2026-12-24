@@ -65,6 +65,9 @@ var sizes = []struct {
 //go:embed sshd.sh
 var startSSH string
 
+// sshRunning succeeds while the server that sshd.sh started runs.
+const sshRunning = `grep -qx sshd "/proc/$(cat /etc/ivaldi-ssh/sshd.pid)/comm"`
+
 // Config is how to reach boxd.
 type Config struct {
 	// APIURL defaults to DefaultAPIURL.
@@ -191,10 +194,8 @@ func (p *Provider) start(ctx context.Context, spec sandbox.Spec) (string, error)
 			Version:         version,
 			Name:            name,
 			Org:             p.org,
-			Isolated:        true,
-			Labels:          labels,
 			Config:          config,
-			Spec:            &boxdapi.MachineSpec{Version: 1, Isolated: true, Egress: blocked},
+			Spec:            &boxdapi.MachineSpec{Version: 1, Labels: labels, Isolated: true, Egress: blocked},
 			DeleteAfterSecs: &deleteAfter,
 		})
 		return created.GetVmId(), err
@@ -316,6 +317,11 @@ func (p *Provider) startSSH(ctx context.Context, id string, key ssh.PublicKey) (
 		hostKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(out))
 		if err != nil {
 			return nil, fmt.Errorf("read the host key: %w", err)
+		}
+		// In a machine whose image starts nothing that keeps running, boxd ends
+		// the server together with the command that started it.
+		if _, err := p.exec(ctx, id, sshRunning); err != nil {
+			return nil, fmt.Errorf("the server stopped with the command that started it; the base must start an init, such as systemd: %w", err)
 		}
 		return hostKey, nil
 	}

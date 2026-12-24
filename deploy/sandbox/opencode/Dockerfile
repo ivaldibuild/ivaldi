@@ -22,12 +22,15 @@ RUN apt-get update \
 		procps \
 		python3 \
 		ripgrep \
+		systemd \
 		unzip \
 		wget \
 		xz-utils \
 	&& rm -rf /var/lib/apt/lists/* \
-	# Installing the server made host keys, which every sandbox would share.
-	&& rm -f /etc/ssh/ssh_host_*
+	# Installing the server made host keys, which every sandbox would share. The
+	# provider starts a server of its own, so systemd must not start this one.
+	&& rm -f /etc/ssh/ssh_host_* \
+	&& systemctl mask ssh.service ssh.socket
 
 FROM base AS opencode
 
@@ -52,3 +55,7 @@ RUN usermod --login sandbox --home /home/sandbox --move-home --groups '' ubuntu 
 
 # The user that exe.dev's SSH proxy signs in as.
 LABEL exe.dev/login-user=sandbox
+
+# A VM needs a first process that keeps running. Without one, boxd ends what a
+# command started as soon as the command returns, the SSH server included.
+CMD ["/usr/lib/systemd/systemd"]

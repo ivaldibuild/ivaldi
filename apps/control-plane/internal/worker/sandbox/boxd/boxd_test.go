@@ -104,7 +104,7 @@ func (f *fakeBoxd) CreateVmFromSnapshot(_ context.Context, r *boxdapi.CreateVmFr
 	if len(f.allowed) > 0 {
 		egress = f.allowed // "none" is dropped beside other hosts
 	}
-	return f.add(r.GetLabels(), r.GetIsolated(), egress, r.GetConfig())
+	return f.add(r.GetSpec().GetLabels(), r.GetSpec().GetIsolated(), egress, r.GetConfig())
 }
 
 func (f *fakeBoxd) SetVmEgressAllow(_ context.Context, r *boxdapi.SetVmEgressAllowRequest) (*boxdapi.SetVmEgressAllowResponse, error) {
@@ -175,7 +175,9 @@ func TestCreateFromImage(t *testing.T) {
 		notReady: 2,
 		port:     &boxdapi.ExposePortResponse{Dns: "vm.boxd.test", PublicPort: 30022},
 		exec: func(c string) (string, string, int32) {
-			command = c
+			if c != sshRunning {
+				command = c
+			}
 			return string(ssh.MarshalAuthorizedKey(hostKey)), "", 0
 		},
 	}
@@ -225,12 +227,19 @@ func TestCreateFromSnapshot(t *testing.T) {
 	require.Equal(t, "golden", fake.snapshot.GetSnapshot())
 	require.Equal(t, uint64(4), fake.snapshot.GetVersion())
 	require.Equal(t, []string{"none"}, fake.snapshot.GetSpec().GetEgress())
-	require.True(t, fake.snapshot.GetIsolated())
+	require.True(t, fake.snapshot.GetSpec().GetIsolated())
 }
 
 // Whatever goes wrong, the machine that was made is deleted, and only that one.
 func TestCreateCleansUp(t *testing.T) {
 	works := func(string) (string, string, int32) { return "ssh-ed25519 AAAA", "", 0 }
+	hostKey := string(ssh.MarshalAuthorizedKey(newKey(t)))
+	stops := func(command string) (string, string, int32) {
+		if command == sshRunning {
+			return "", "", 1
+		}
+		return hostKey, "", 0
+	}
 	tests := map[string]struct {
 		fake    *fakeBoxd
 		profile workerapi.WorkerProfile
@@ -247,6 +256,9 @@ func TestCreateCleansUp(t *testing.T) {
 		},
 		"sshd does not start": {
 			&fakeBoxd{exec: func(string) (string, string, int32) { return "", "no sshd here", 1 }}, workerapi.WorkerProfile{Base: "image"}, "no sshd here",
+		},
+		"sshd stops with its command": {
+			&fakeBoxd{exec: stops}, workerapi.WorkerProfile{Base: "image"}, "must start an init",
 		},
 		"the host key is unreadable": {
 			&fakeBoxd{exec: works}, workerapi.WorkerProfile{Base: "image"}, "host key",

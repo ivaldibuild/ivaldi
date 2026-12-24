@@ -18,18 +18,25 @@ import (
 )
 
 func TestTailHidesASecretCutInHalf(t *testing.T) {
-	secret := strings.Repeat("s", 500)
+	secret := strings.Repeat("s", 5000)
 	mask := redact.NewMasker()
 	mask.Add(secret)
-	rest := " token=" + secret + "\x00 last line"
+	// The cut falls inside one copy. Masking the others shortens the output
+	// so much that its length limit alone would not drop the partial one.
 	var end tail
-	// The cut falls inside the first copy of the secret.
-	_, _ = end.Write([]byte(secret + strings.Repeat("x", tailBytes-len(rest)-100)))
-	_, _ = end.Write([]byte(rest))
+	for range 20 {
+		_, _ = end.Write([]byte(secret + "\n"))
+	}
+	_, _ = end.Write([]byte(strings.Repeat("x", 6000) + " token=" + secret + "\x00 last line"))
 	output, truncated := end.masked(mask)
 	require.True(t, truncated)
 	require.NotContains(t, output, "ss")
 	require.True(t, strings.HasSuffix(output, " token=**** last line"))
+
+	uncut := tail{kept: []byte(strings.Repeat("x", maxStepOutput+1))}
+	output, truncated = uncut.masked(mask)
+	require.True(t, truncated)
+	require.Len(t, output, maxStepOutput)
 
 	short := tail{kept: []byte("ok\n")}
 	output, truncated = short.masked(mask)

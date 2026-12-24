@@ -27,10 +27,9 @@ const (
 	// maxStepOutput is how much of the end of a command's output its event
 	// carries.
 	maxStepOutput = 32 * 1024
-	// maxSecret is longer than any credential the worker holds. Output cut
-	// inside a credential starts with a rest of it that masking cannot
-	// recognize, so this much is dropped after masking.
-	maxSecret = 4 * 1024
+	// tailBytes is how much is kept to mask. What exceeds maxStepOutput
+	// leaves room for a credential that the cut went through.
+	tailBytes = 2 * maxStepOutput
 )
 
 // stepError is a command that failed, as opposed to a sandbox that did.
@@ -245,8 +244,6 @@ type tail struct {
 	cut  bool
 }
 
-const tailBytes = maxStepOutput + maxSecret
-
 func (t *tail) Write(b []byte) (int, error) {
 	t.kept = append(t.kept, b...)
 	if extra := len(t.kept) - tailBytes; extra > 0 {
@@ -260,9 +257,12 @@ func (t *tail) masked(mask *redact.Masker) (string, bool) {
 	// PostgreSQL cannot store a NUL in JSON.
 	text := mask.Mask(strings.ReplaceAll(string(t.kept), "\x00", ""))
 	if t.cut {
-		text = lastUTF8(text, max(0, len(text)-maxSecret))
+		// The cut may have gone through a credential, leaving the end of it
+		// at the start, where masking cannot recognize it.
+		text = lastUTF8(text, max(0, len(text)-mask.Longest()))
 	}
-	return strings.ToValidUTF8(text, "\uFFFD"), t.cut
+	text = strings.ToValidUTF8(text, "\uFFFD")
+	return lastUTF8(text, maxStepOutput), t.cut || len(text) > maxStepOutput
 }
 
 // failureReason is what the Session reports when prepare returned err.

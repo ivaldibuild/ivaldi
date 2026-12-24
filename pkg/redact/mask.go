@@ -37,6 +37,17 @@ func (m *Masker) Add(values ...string) {
 	}
 }
 
+// Longest is the length in bytes of the longest value masked.
+func (m *Masker) Longest() int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	longest := 0
+	for v := range m.values {
+		longest = max(longest, len(v))
+	}
+	return longest
+}
+
 // Remove stops masking values once every Add of them is removed.
 func (m *Masker) Remove(values ...string) {
 	m.mu.Lock()

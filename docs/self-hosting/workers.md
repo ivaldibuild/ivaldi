@@ -157,6 +157,8 @@ A Sandbox Profile's `base` is an OCI image, such as `ghcr.io/ivaldibuild/ivaldi-
 
 The worker blocks a machine's internet access and turns off its email before anything of the Session is in it. It still reports the pool's outbound access as `open`, because exe.dev puts a control socket in each machine that has not been shown to be no way out.
 
+exe.dev does not delete machines by itself. If a worker dies, delete its machines, which are tagged `ivaldi`, and the SSH keys named after them.
+
 ## With Docker
 
 ```sh

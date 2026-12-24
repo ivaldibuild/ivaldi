@@ -354,7 +354,7 @@ The exe.dev provider has to handle (see [how it does](#the-exedev-provider)):
 - **SSH keys that outlive their VM.** Deleting a VM leaves its key on the account, so the provider and the reaper remove both. A key also takes on the expiry of the API token that added it, so a Session must not outlast the worker's token.
 - **Finding its VMs.** `new --tag` works, but `ls` has no filter by tag. `ls` shows tags with `--group=tag`, and accepts a name pattern.
 
-A key added for one VM was refused by another VM and by exe.dev's own commands. Tokens are held to their list of commands. Limiting a token to a tag was not tested.
+A key added for one VM was refused by another VM and by exe.dev's own commands. Tokens are held to their list of commands. A token limited to the tag `ivaldi` ran every command the provider needs.
 
 boat is not one of the first providers because blocking outbound traffic there needs its $500/month plan. Its SSH and tunnel work. The VM's own address was a private one, so the worker would connect to the `sshEndpoint` that boat returns. Its auto-stop keeps the disk rather than deleting the sandbox, so the reaper would still have to delete it.
 
@@ -366,7 +366,7 @@ boat is not one of the first providers because blocking outbound traffic there n
 2. turns off the VM's email and reads the setting back;
 3. asks `reflection`, from inside the VM, what is attached, and refuses anything but `reflection` itself;
 4. adds the Session's SSH key for that VM only;
-5. checks the SSH proxy's host key against the fingerprints exe.dev publishes.
+5. checks the SSH proxy's host key against the fingerprints exe.dev publishes. The proxy also offers host certificates, whose fingerprints are not published, so the worker asks for the plain key.
 
 If any step fails, it deletes the VM and its key. The reaper finds VMs by tag and comment, and leaves every other VM alone. The shared DNS cache remains.
 

@@ -232,6 +232,12 @@ func TestCreateCleansUp(t *testing.T) {
 		"an integration is attached": {
 			func(f *fakeExe, _ *Provider) { f.attached = attachedTwo }, "detach these integrations from Ivaldi's VMs in exe.dev: models",
 		},
+		"the list of integrations is missing": {
+			func(f *fakeExe, _ *Provider) { f.attached = `{}` }, "the answer has no list",
+		},
+		"the list of integrations is null": {
+			func(f *fakeExe, _ *Provider) { f.attached = `{"integrations":null}` }, "the answer has no list",
+		},
 		"the key is refused in the answer": {
 			func(f *fakeExe, _ *Provider) { f.instead["ssh-key add"] = answer{200, `{"error":"bad key"}`} }, "bad key",
 		},

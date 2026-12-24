@@ -215,6 +215,9 @@ func (p *Provider) checkIntegrations(ctx context.Context, name string) error {
 	if err := json.Unmarshal([]byte(out), &attached); err != nil {
 		return fmt.Errorf("read the VM's integrations: %w", err)
 	}
+	if attached.Integrations == nil {
+		return errors.New("read the VM's integrations: the answer has no list")
+	}
 	var names []string
 	for _, integration := range attached.Integrations {
 		if integration.Type != reflection {

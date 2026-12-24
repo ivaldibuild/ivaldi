@@ -346,7 +346,7 @@ The boxd provider has to handle (see [how it does](#the-boxd-provider)):
 
 exe.dev ran in its London region, with its default image and with `ivaldi-sandbox-opencode:2.6.7`, twice each. On the default image, a probe started about a second after boot found the internet already blocked. On Ivaldi's image, the internet was already blocked at the first check over SSH, 1.15 s after boot. Switching the VM to open egress made every blocked check fail, and switching it back blocked them again.
 
-The exe.dev provider has to handle:
+The exe.dev provider has to handle (see [how it does](#the-exedev-provider)):
 
 - **Integrations that stay reachable.** `--egress=integrations` leaves the exe.dev account's integrations open to anything in the VM, without a credential. `reflection` returns the account owner's email address and the VM's tags, `llm` is a model gateway, and `notify` and `bug` were attached too. With `llm`, `notify`, and `bug` detached from the account, a new VM was refused all three. `reflection` stayed: the writes tried on it were answered with 200 but changed nothing, so no way to send data out through it was found. exe.dev's help lists `integrations edit reflection --fields=none` to hide the email address, which was not run. An operator should use an exe.dev account only for Ivaldi, with every integration but `reflection` detached.
 - **An email sender that is not an integration.** `POST http://169.254.169.254/gateway/email/send` answers a blocked VM without a credential, and detaching integrations does not turn it off. exe.dev's documentation says it accepts attachments, and by default writes only to the owner, their team, people the VM is shared with, and people who emailed the VM. `share receive-email <vm> --reply-policy=none` turns it off: the one email tried after that, to the owner, was refused with 403 and an error naming the policy. The same email was not tried under the default policy. No way for the VM to change the policy back was found. The policy can be set only once the VM exists, about 0.25 s after `new` returned in the test, so the provider sets it and reads it back before it puts anything on the VM. The worker's token needs `share receive-email` as well.
@@ -357,6 +357,20 @@ The exe.dev provider has to handle:
 A key added for one VM was refused by another VM and by exe.dev's own commands. Tokens are held to their list of commands. Limiting a token to a tag was not tested.
 
 boat is not one of the first providers because blocking outbound traffic there needs its $500/month plan. Its SSH and tunnel work. The VM's own address was a private one, so the worker would connect to the `sshEndpoint` that boat returns. Its auto-stop keeps the disk rather than deleting the sandbox, so the reaper would still have to delete it.
+
+#### The exe.dev provider
+
+`sandbox/exedev` runs exe.dev's commands through its HTTPS API. For each Session it:
+
+1. creates a VM with `--egress=integrations`, named after the Session, tagged `ivaldi`, and with the Session's ID in its comment;
+2. turns off the VM's email and reads the setting back;
+3. asks `reflection`, from inside the VM, what is attached, and refuses anything but `reflection` itself;
+4. adds the Session's SSH key for that VM only;
+5. checks the SSH proxy's host key against the fingerprints exe.dev publishes.
+
+If any step fails, it deletes the VM and its key. The reaper finds VMs by tag and comment, and leaves every other VM alone. The shared DNS cache remains.
+
+A pool on exe.dev reports `open` until the control socket in each VM, `/exe.dev/run/guestd.sock`, is known to be no way out.
 
 #### The boxd provider
 

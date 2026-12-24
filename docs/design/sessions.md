@@ -69,7 +69,7 @@ erDiagram
   - `trigger`: `person` first, then `work_item_assigned`, `incident`, and `schedule` with autonomous Sessions.
 - **What it works on:**
   - `sources`: the Sources it may clone and push to, all in the Project.
-  - `base_ref`: the branch or commit it starts from.
+  - `base_ref`: the branch, tag, or commit it starts from. It applies to every Source that has it, and the others start from their default branch.
   - `branch`: `ivaldi/<session ID>/<slug of the Work Item's title>`.
   - `continues_session_id`: an earlier Session whose branch it continues, if any.
   - `instructions`: what the person asked for on top of the Work Item, at most 16 KB.
@@ -109,6 +109,9 @@ stateDiagram-v2
 - `failed` carries a reason:
   - `invalid_spec`: the Work Item or a Source became unavailable before the worker could claim the Session. The claim continues to the next queued Session. Transient lookup errors leave the Session queued.
   - `harness_failed`: the harness failed, or its process exited;
+  - `credentials_failed`: the worker could not get or renew the Session's credentials;
+  - `clone_failed`: a Source could not be cloned, or no Source has the base ref;
+  - `setup_failed`: one of the Sandbox Profile's setup commands failed;
   - `model_credential_missing`: the worker does not have the model credential the Agent names, or cannot read it. No sandbox is created;
   - `sandbox_failed`: the sandbox could not be created or died;
   - `sandbox_lost`: the worker could not reconnect to the sandbox for `sandbox.reconnect_timeout`, 10 minutes by default;
@@ -139,11 +142,12 @@ The worker numbers its own inputs separately, starting at 1. Send up to 64 event
 | `question` | Ivaldi tool | what it asks a person |
 | `steer` | person | the message, and who sent it |
 | `usage` | harness | tokens in and out, model |
+| `setup` | worker | a command that prepares the sandbox (see [Preparing the sandbox](#preparing-the-sandbox)) |
 | `error` | worker | what failed |
 
 Session events are not domain events. They are the Session's own record, like a Deployment's reports, and are not written to the outbox. A Session's status changes are domain events (`orchestration.v1.session.*`).
 
-Bodies are capped at 64 KB. A larger tool output is cut, and the event says so. What the bodies may contain, and so where they may be stored, is an open question for bring-your-own-compute (see [What leaves the data plane](#what-leaves-the-data-plane)).
+Bodies are capped at 64 KB. A larger tool output is cut, and the event says so. A `setup` event keeps the end of its output, at most 32 KB, rather than the start. What the bodies may contain, and so where they may be stored, is an open question for bring-your-own-compute (see [What leaves the data plane](#what-leaves-the-data-plane)).
 
 ### Agent configuration
 
@@ -161,7 +165,7 @@ Belongs to a Project, which names one as its default with the setting `orchestra
 
 - `base`: what the sandbox starts from, in the pool's provider's terms: an OCI image by digest for exe.dev, or a saved snapshot for boat, which does not boot from images. It must contain the harness. Ivaldi publishes an OCI image with each supported harness, and documents how to make a boat snapshot from it.
 - `resources`: CPU, memory, and disk.
-- `setup`: commands run once after cloning, such as installing dependencies.
+- `setup`: commands run once after cloning, such as installing dependencies. They run in the directory that holds every checkout, so one starts with `cd acme/checkout`.
 - `egress`: hosts the Session may reach beyond the model, Git, and Ivaldi, such as a package registry. An empty list reaches nothing else.
 - `max_duration`: 4 hours by default, at most 24.
 
@@ -187,13 +191,13 @@ A Project names its pool with the setting `orchestration.worker_pool`, which the
    A worker is eligible when it is active in the selected pool, has sent a heartbeat within three intervals, advertises [`work_available` v1](../../schemas/work-available.v1.json) and has capacity. An explicit `free_slots: 0` marks it busy. Workers that omit this field remain eligible. If no worker qualifies, the start returns 409 and the whole transaction rolls back.
 3. **A worker claims it.** `POST /v1/worker/sessions/claim` takes the oldest queued Session in the worker's pool, locking it with `FOR UPDATE SKIP LOCKED`, and moves it to `provisioning` with a lease. The response is the Session's specification:
    - the Work Item's title, description, and acceptance criteria;
-   - the Agent's system prompt and the person's instructions;
+   - the Agent's name and system prompt, and the person's instructions;
    - the harness, model, tools, and Sandbox Profile;
    - the Sources with their clone paths, the base ref, and the branch.
 
    It holds no credentials. Other workers' claims find nothing and go back to waiting.
 4. **The worker asks for its credentials.** `POST /v1/worker/sessions/{id}/credentials` returns the Session's Ivaldi access token, 15 minutes, and a Git token for its Sources: for GitHub, an installation token limited to those repositories with `contents: write` and `pull_requests: read`, for at most an hour. The worker refreshes both on the same path while the Session runs. Each issuance is audited on the Session ([ADR 0004](../adr/0004-credentials-and-keys.md)). The worker keeps them in memory only.
-5. **The worker provisions the sandbox.** It creates the sandbox from the Sandbox Profile with an SSH key it generated for this sandbox alone, connects over SSH, and opens the reverse tunnel to its egress proxy. It clones each Source through the tunnel, creates the branch, and runs the setup commands. Their output goes up as events.
+5. **The worker provisions the sandbox.** It creates the sandbox from the Sandbox Profile with an SSH key it generated for this sandbox alone, connects over SSH, and opens the reverse tunnel to its egress proxy. It clones each Source through the tunnel, creates the branch, and runs the setup commands. Their output goes up as events (see [Preparing the sandbox](#preparing-the-sandbox)).
 6. **The worker starts the harness.** It writes the harness's configuration into the sandbox, pointing the model, Git, and Ivaldi's MCP server at the tunnel, and starts the harness's server. It sends the first prompt: the system prompt, the Work Item, and the instructions. The Session moves to `running`. In `plan_first` mode the harness is told to call `session_update_plan` and stop. The Session waits until a person approves the plan with a `steer`.
 7. **While it runs:**
    - the worker turns the harness's output into Session events and uploads them in batches, `POST /v1/worker/sessions/{id}/events`, every 500 ms or 64 events;
@@ -261,7 +265,23 @@ Providers must return the host key through a trusted control channel. The worker
 
 Commands take an argument vector and an optional working directory. Invoke `sh -c` explicitly for shell syntax. Background commands require `nohup`, `setsid` and `tail -c` in the guest. `Follow` reads their combined stdout and stderr from a zero-based byte offset. On reconnect it resumes at the first unread byte. The worker never replays `Exec` or `Start`, since the command might already have run.
 
-For tests, run `go test -race -count=1 -tags local ./apps/control-plane/internal/worker/sandbox/...` with Docker available. The `local` build tag enables a disposable OpenSSH container that publishes SSH only on host loopback. It shares the host kernel and is for trusted test commands only. Production providers must meet the requirements below.
+For tests, run `go test -race -count=1 -tags local ./apps/control-plane/internal/worker/...` with Docker available. The `local` build tag enables a disposable OpenSSH container that publishes SSH only on host loopback. It shares the host kernel and is for trusted test commands only. Production providers must meet the requirements below.
+
+### Preparing the sandbox
+
+Before it starts the harness, the worker prepares the sandbox. The Session stays `provisioning` meanwhile. The image needs `git`.
+
+1. **Clone.** Each Source is cloned from `http://127.0.0.1:<port>/git/<source>/` into its path, such as `acme/checkout`, under `~/work`. The remote keeps that address, so the harness's own fetches and pushes go through the proxy too. The clone is partial (`--filter=blob:none`): it has every commit, and Git fetches the contents of older files through the proxy when something reads them.
+2. **Check out.** The base ref is looked up in each Source as a remote branch, then a tag, then anything else that names a commit. The Session's branch starts there. A Source without the base ref starts from its default branch, and its event says `base_ref_missing`. When no Source has it, the Session fails as `clone_failed`.
+3. **Set up.** The Sandbox Profile's `setup` commands run in order in `~/work`, each in its own `sh`, with `HTTPS_PROXY` pointing at the tunnel. The first that fails ends the Session as `setup_failed`.
+
+Commits are authored by the Agent: its name, and `<Agent ID>@noreply.ivaldi.build`. The branch names the Session.
+
+Each command sends a `setup` event when it starts and another when it ends. Both have `step` (`clone`, `checkout`, or `setup`), `command`, and the `source` for the first two. A `checkout` also has `base_ref` and `commit`. The second adds `exit_code` and the end of the `output`, masked, with `truncated` when some was cut. When the Sources cannot be checked out for a reason that no command reports, one event says why in `error`.
+
+These commands run detached from the SSH connection, so a dropped connection does not end them. Stopping the Session, or reaching `max_duration`, deletes the machine and them with it. The heartbeat's `active_session_ids` renews the lease while they are quiet, and the worker renews the Session's credentials from the moment it first gets them.
+
+Git LFS and submodules are not supported: the proxy's Git path refuses the one and cannot reach the other.
 
 ### Production providers
 

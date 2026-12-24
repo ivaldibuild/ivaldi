@@ -1816,6 +1816,12 @@
             },
             "type": "array"
           },
+          "agent_id": {
+            "type": "string"
+          },
+          "agent_name": {
+            "type": "string"
+          },
           "base_ref": {
             "type": "string"
           },
@@ -1888,6 +1894,8 @@
           "acceptance_criteria",
           "system_prompt",
           "instructions",
+          "agent_id",
+          "agent_name",
           "harness",
           "model",
           "model_credential",
@@ -13454,6 +13462,7 @@
               "commit",
               "usage",
               "error",
+              "setup",
               "status_changed"
             ],
             "type": "string"

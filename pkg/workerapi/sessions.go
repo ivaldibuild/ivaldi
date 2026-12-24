@@ -21,6 +21,8 @@ type ClaimedSession struct {
 	Criteria        []Criterion   `json:"acceptance_criteria"`
 	SystemPrompt    string        `json:"system_prompt"`
 	Instructions    string        `json:"instructions"`
+	AgentID         string        `json:"agent_id"`
+	AgentName       string        `json:"agent_name"`
 	Harness         string        `json:"harness"`
 	Model           string        `json:"model"`
 	ModelCredential string        `json:"model_credential"`
@@ -71,7 +73,7 @@ type EventBatch struct {
 }
 type WorkerEvent struct {
 	Sequence   int64           `json:"sequence" minimum:"1"`
-	Kind       string          `json:"kind" enum:"message,tool_call,tool_result,commit,usage,error,status_changed"`
+	Kind       string          `json:"kind" enum:"message,tool_call,tool_result,commit,usage,error,setup,status_changed"`
 	OccurredAt time.Time       `json:"occurred_at"`
 	Body       json.RawMessage `json:"body"`
 }

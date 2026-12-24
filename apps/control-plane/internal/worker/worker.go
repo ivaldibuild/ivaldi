@@ -39,14 +39,22 @@ type Options struct {
 	Logger       logging.Logger
 	// Outbound is the sandbox provider's, or "" without a provider.
 	Outbound string
+	// ActiveSessionIDs lists the Sessions running here, whose leases each
+	// heartbeat renews. It is nil when the worker runs none.
+	ActiveSessionIDs func() []string
 	// ModelCredentials names the model credentials configured here.
 	ModelCredentials []string
 }
 
 // New returns a Worker. ControlPlane must authenticate with Credentials.
 func New(o Options) Worker {
+	active := o.ActiveSessionIDs
+	if active == nil {
+		active = func() []string { return []string{} }
+	}
 	return &worker{
-		version: o.Version, creds: o.Credentials, cp: o.ControlPlane,
+		activeSessionIDs: active,
+		version:          o.Version, creds: o.Credentials, cp: o.ControlPlane,
 		handlers: o.Handlers, logger: o.Logger, ready: &readiness{},
 		outbound: o.Outbound, modelCredentials: append([]string{}, o.ModelCredentials...),
 	}
@@ -61,6 +69,7 @@ type worker struct {
 	ready    *readiness
 
 	outbound         string
+	activeSessionIDs func() []string
 	modelCredentials []string
 }
 
@@ -117,12 +126,14 @@ func (k *worker) work(ctx context.Context) error {
 
 // heartbeats sends the inbox wait once, after the first success.
 func (k *worker) heartbeats(ctx context.Context, inboxWait chan<- time.Duration) {
-	// An explicit empty list lets the leases of Sessions held before a
-	// restart expire. Nothing here runs Sessions yet, so it is always empty.
-	beat := w.Heartbeat{WorkerVersion: k.version, Contracts: k.handlers.Contracts(), ActiveSessionIDs: &[]string{},
+	beat := w.Heartbeat{WorkerVersion: k.version, Contracts: k.handlers.Contracts(),
 		Outbound: k.outbound, ModelCredentials: &k.modelCredentials}
 	interval, retry, first := defaultHeartbeat, retryBase, true
 	for {
+		// Renewing the leases here keeps a Session whose setup is quiet. An
+		// explicit empty list lets those held before a restart expire.
+		ids := k.activeSessionIDs()
+		beat.ActiveSessionIDs = &ids
 		intervals, err := k.cp.Heartbeat(ctx, beat)
 		next := interval
 		if err != nil {

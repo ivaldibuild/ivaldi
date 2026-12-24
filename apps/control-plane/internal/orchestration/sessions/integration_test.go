@@ -417,6 +417,8 @@ func TestSessionLifecycle(t *testing.T) {
 	require.Equal(t, "Fix the build", spec.Title)
 	require.Equal(t, "example", spec.Model)
 	require.Equal(t, "acme/api", spec.Sources[0].Path)
+	require.Equal(t, agent.ID(), spec.AgentID)
+	require.Equal(t, "Builder", spec.AgentName)
 	require.NotContains(t, string(must(json.Marshal(spec))), "git-secret")
 	require.Nil(t, claim())
 	require.Equal(t, o.Provisioning, readRun(first.ID).Status)
@@ -469,7 +471,10 @@ func TestSessionLifecycle(t *testing.T) {
 	batch.Events = append(batch.Events, w.WorkerEvent{Kind: "status_changed", Body: json.RawMessage(`{"status":"waiting"}`), OccurredAt: time.Now(), Sequence: 3})
 	upload(200)
 	require.Equal(t, o.Waiting, readRun(first.ID).Status)
-	batch.Events = []w.WorkerEvent{{Kind: "status_changed", Body: json.RawMessage(`{"status":"running"}`), OccurredAt: time.Now(), Sequence: 4}}
+	batch.Events = []w.WorkerEvent{
+		{Kind: "status_changed", Body: json.RawMessage(`{"status":"running"}`), OccurredAt: time.Now(), Sequence: 4},
+		{Kind: "setup", Body: json.RawMessage(`{"command":"make"}`), OccurredAt: time.Now(), Sequence: 5},
+	}
 	upload(200)
 	for range 2 {
 		post(first.ID+"/finish", `{"status":"succeeded","summary":"done"}`, 200)
@@ -478,7 +483,7 @@ func TestSessionLifecycle(t *testing.T) {
 	require.True(t, must(repo.Get(ctx, org.ID(), first.PrincipalID)).Revoked())
 	require.Equal(t, "done", readRun(first.ID).Summary)
 	events := must(store.Events(ctx, org.ID(), first.ID, 0, 100))
-	require.Len(t, events, 9)
+	require.Len(t, events, 10)
 	require.Equal(t, "message", events[4].Kind)
 	require.Contains(t, string(post("status", `{"session_ids":["`+first.ID+`"]}`, 200)), "succeeded")
 	must(svc.Cancel(ctx, caller, second.ID))

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"sync"
 	"time"
@@ -98,7 +99,10 @@ type Event struct {
 }
 
 type Input struct {
-	Sandbox     sandbox.Sandbox
+	Sandbox sandbox.Sandbox
+	// WorkDir is the directory in the sandbox that holds each Source's
+	// checkout, at the Source's path and on the Session's branch.
+	WorkDir     string
 	Session     w.ClaimedSession
 	Logger      logging.Logger
 	Steers      <-chan string
@@ -138,29 +142,49 @@ func (r *Run) ExecuteInSandbox(ctx context.Context, h Harness, machines sandbox.
 	})
 }
 
-func (r *Run) execute(ctx context.Context, h Harness, open func(context.Context, Input) (*sandbox.Machine, error)) (err error) {
+func (r *Run) execute(session context.Context, h Harness, open func(context.Context, Input) (*sandbox.Machine, error)) (err error) {
 	defer func() {
 		r.owner.mu.Lock()
 		defer r.owner.mu.Unlock()
 		delete(r.owner.active, r.spec.ID)
 	}()
-	ctx, cancel := context.WithCancel(ctx)
+	session, cancel := context.WithCancel(session)
 	defer cancel()
 	go func() {
 		select {
-		case <-ctx.Done():
+		case <-session.Done():
 		case <-r.stop:
 			cancel()
 		}
 	}()
+	// ctx also ends, with a sessionError as its cause, when the Session must
+	// fail whatever it is doing. The failure is still reported on session.
+	ctx, end := context.WithCancelCause(session)
+	defer end(nil)
+	fail := func(reason string, cause error) error { return r.fail(session, ctx, reason, cause) }
+	if limit := r.spec.Profile.MaxDuration; limit != "" {
+		d, err := time.ParseDuration(limit)
+		if err != nil {
+			return fail("sandbox_failed", fmt.Errorf("max_duration: %w", err))
+		}
+		timer := time.AfterFunc(d, func() {
+			end(&sessionError{"timed_out", fmt.Errorf("the Session ran past its maximum duration, %s", limit)})
+		})
+		defer timer.Stop()
+	}
+
 	mask := redact.NewMasker()
 	logger := redact.NewMaskingLogger(r.owner.logger, mask)
 	creds := &credentials{mask: mask, client: r.owner.client, id: r.spec.ID}
 	delay, err := creds.refresh(ctx)
 	if err != nil {
-		return r.fail(ctx, "harness_failed", err)
+		return fail("credentials_failed", err)
 	}
-	renewAt := time.Now().Add(delay)
+	go func() {
+		if err := creds.maintain(ctx, delay); err != nil {
+			end(&sessionError{"credentials_failed", err})
+		}
+	}()
 
 	in := Input{Session: r.spec, Logger: logger, Steers: r.steers, Credentials: creds.get, Mask: mask.Add}
 	var lost <-chan struct{}
@@ -172,40 +196,20 @@ func (r *Run) execute(ctx context.Context, h Harness, open func(context.Context,
 			if errors.Is(err, config.ErrModelCredential) {
 				reason = "model_credential_missing"
 			}
-			return r.fail(ctx, reason, err)
+			return fail(reason, err)
 		}
 		defer func() { err = errors.Join(err, machine.Close()) }()
 		in.Sandbox = machine
 		lost = machine.Done()
-		// Provisioning may outlast the initial refresh window. Refresh before
-		// the first harness request can race the renewal timer.
-		delay = time.Until(renewAt)
-		if delay <= 0 {
-			delay, err = creds.refresh(ctx)
-			if err != nil {
-				return r.fail(ctx, "sandbox_failed", err)
-			}
-		}
 	}
-	renewal := time.NewTimer(delay)
-	defer renewal.Stop()
 	output := make(chan Event)
 	done := make(chan w.FinishSession, 1)
-	go func() {
-		summary, err := h.Run(ctx, in, output)
-		result := w.FinishSession{Status: "succeeded", Summary: truncateUTF8(mask.Mask(summary), w.MaxSummaryBytes)}
-		if err != nil {
-			logger.Error("Session harness failed", logging.F("error", err))
-			result.Status = "failed"
-			result.Reason = "harness_failed"
-		}
-		done <- result
-	}()
+	go func() { done <- work(ctx, h, in, mask, output) }()
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	var sequence int64
 	batch := make([]w.WorkerEvent, 0, w.MaxBatch)
-	flush := func() error {
+	flush := func(ctx context.Context) error {
 		if len(batch) == 0 {
 			return nil
 		}
@@ -216,46 +220,78 @@ func (r *Run) execute(ctx context.Context, h Harness, open func(context.Context,
 	for {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			// Show what was running when the Session ran out of time.
+			return errors.Join(flush(session), fail("harness_failed", ctx.Err()))
 		case <-lost:
-			return r.fail(ctx, "sandbox_lost", machine.Err())
-		case <-renewal.C:
-			delay, err := creds.refresh(ctx)
-			if err != nil {
-				return r.fail(ctx, "harness_failed", err)
-			}
-			renewal.Reset(delay)
+			return fail("sandbox_lost", machine.Err())
 		case event := <-output:
 			sequence++
 			body, err := eventBody(mask, event)
 			if err != nil {
-				return r.fail(ctx, "harness_failed", err)
+				return fail("harness_failed", err)
 			}
 			batch = append(batch, w.WorkerEvent{Sequence: sequence, Kind: event.Kind, Body: body, OccurredAt: time.Now().UTC()})
 			if len(batch) == w.MaxBatch {
-				if err := flush(); err != nil {
-					return r.fail(ctx, "harness_failed", err)
+				if err := flush(ctx); err != nil {
+					return fail("harness_failed", err)
 				}
 			}
 		case <-ticker.C:
-			if err := flush(); err != nil {
-				return r.fail(ctx, "harness_failed", err)
+			if err := flush(ctx); err != nil {
+				return fail("harness_failed", err)
 			}
 		case result := <-done:
+			if ctx.Err() != nil {
+				continue
+			}
 			if machine != nil && machine.Err() != nil {
-				return r.fail(ctx, "sandbox_lost", machine.Err())
+				return fail("sandbox_lost", machine.Err())
 			}
-			if err := flush(); err != nil {
-				return r.fail(ctx, "harness_failed", err)
+			if err := flush(ctx); err != nil {
+				return fail("harness_failed", err)
 			}
-			return r.owner.client.finish(ctx, r.spec.ID, result)
+			return r.owner.client.finish(session, r.spec.ID, result)
 		}
 	}
 }
 
-func (r *Run) fail(ctx context.Context, reason string, cause error) error {
-	if ctx.Err() != nil {
-		return ctx.Err()
+// work prepares the sandbox, if there is one, and runs the harness in it.
+func work(ctx context.Context, h Harness, in Input, mask *redact.Masker, output chan<- Event) w.FinishSession {
+	if in.Sandbox != nil {
+		dir, err := prepare(ctx, in, mask, output)
+		if err != nil {
+			in.Logger.Error("could not prepare the Session's sandbox", logging.F("error", err))
+			return w.FinishSession{Status: "failed", Reason: failureReason(err)}
+		}
+		in.WorkDir = dir
 	}
-	return errors.Join(cause, r.owner.client.finish(ctx, r.spec.ID, w.FinishSession{Status: "failed", Reason: reason}))
+	summary, err := h.Run(ctx, in, output)
+	result := w.FinishSession{Status: "succeeded", Summary: truncateUTF8(mask.Mask(summary), w.MaxSummaryBytes)}
+	if err != nil {
+		in.Logger.Error("Session harness failed", logging.F("error", err))
+		result.Status = "failed"
+		result.Reason = "harness_failed"
+	}
+	return result
+}
+
+// sessionError ends a Session from outside its sandbox and harness.
+type sessionError struct {
+	reason string
+	err    error
+}
+
+func (e *sessionError) Error() string { return e.err.Error() }
+func (e *sessionError) Unwrap() error { return e.err }
+
+// fail reports nothing once session has ended, because it was stopped. When
+// only ctx has ended, what ended it is the reason rather than its effects.
+func (r *Run) fail(session, ctx context.Context, reason string, cause error) error {
+	if session.Err() != nil {
+		return session.Err()
+	}
+	if ended, ok := errors.AsType[*sessionError](context.Cause(ctx)); ok {
+		reason, cause = ended.reason, ended
+	}
+	return errors.Join(cause, r.owner.client.finish(session, r.spec.ID, w.FinishSession{Status: "failed", Reason: reason}))
 }

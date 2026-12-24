@@ -25,6 +25,18 @@ func (c *credentials) get() w.SessionCredentials {
 	return c.current
 }
 
+// maintain refreshes the credentials, first after delay, until ctx ends or a
+// refresh fails.
+func (c *credentials) maintain(ctx context.Context, delay time.Duration) error {
+	for sleep(ctx, delay) {
+		var err error
+		if delay, err = c.refresh(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (c *credentials) refresh(ctx context.Context) (time.Duration, error) {
 	creds, err := c.client.credentials(ctx, c.id)
 	if err != nil {

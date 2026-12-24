@@ -10,6 +10,8 @@ Each component is released on its own schedule, from its own tag, by one workflo
 
 Both images are built for `linux/amd64` and `linux/arm64`, and **Release** refuses to promote one that lacks either. The web app has no tag of its own: it ships inside the control plane's image ([ADR 0016](../adr/0016-control-plane-serves-the-web-app.md)). Neither chart has a tag of its own: each chart's version and `appVersion` are its image's, and it is published after the image.
 
+One image is outside this: `ghcr.io/ivaldibuild/ivaldi-sandbox-opencode`, which Sessions' sandboxes start from. CI publishes it from `main` under the OpenCode version it carries, and that tag moves ([The sandbox image](../design/sessions.md#the-sandbox-image)).
+
 ## Versions
 
 `scripts/version.sh <component>` prints a component's version from its tags: `1.4.0` on the tag, `1.4.0-3-gabc1234` three commits after it, `0.0.0-gabc1234` while the component has no tag yet, and a `-dirty` suffix for a build with uncommitted changes. `make build` stamps each binary with its own; CI stamps each image with its own and passes the commit and the commit's time beside it, so a rebuild of one commit is identical.

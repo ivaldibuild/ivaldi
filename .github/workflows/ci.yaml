@@ -39,6 +39,7 @@ jobs:
       go: ${{ steps.filter.outputs.go }}
       webui: ${{ steps.filter.outputs.webui }}
       charts: ${{ steps.filter.outputs.charts }}
+      sandbox: ${{ steps.filter.outputs.sandbox }}
     steps:
       # Only pushes need the repository: paths-filter compares their commits,
       # which needs history. Pull requests go through the API.
@@ -83,6 +84,10 @@ jobs:
               - 'deploy/helm/**'
               # It sets the version the chart is published with.
               - 'scripts/version.sh'
+            sandbox:
+              - '.github/workflows/ci.yaml'
+              - 'deploy/sandbox/**'
+              - 'apps/control-plane/internal/worker/**'
 
   go-test:
     name: Test ${{ matrix.module }}
@@ -482,6 +487,62 @@ jobs:
             BUILDTIME=${{ steps.version.outputs.built }}
             ${{ matrix.image == 'ivaldi' && format('AGENT_CHART_VERSION={0}', steps.version.outputs.agent_chart) || '' }}
 
+  # What Sessions' sandboxes start from. It follows OpenCode's version, not a
+  # component's, so no release promotes it: main publishes the very image that
+  # the worker's tests ran in. Sandbox providers run it as an amd64 VM.
+  sandbox-image:
+    name: Image ivaldi-sandbox-opencode
+    needs: changes
+    if: needs.changes.outputs.sandbox != 'false'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/ivaldi-sandbox-opencode
+      # A manual run on main publishes the image again with the distribution's
+      # latest packages.
+      PUSH: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        with:
+          cache: true
+      - name: Cache Go modules and build output
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-sandbox-${{ hashFiles('**/go.mod', '**/go.sum', 'go.work', 'go.work.sum') }}
+          restore-keys: |
+            go-${{ runner.os }}-sandbox-
+      # The source label links the ghcr.io package to this repository.
+      - name: Build
+        run: |
+          docker build --tag "$IMAGE:sha-$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            deploy/sandbox/opencode
+      - name: Test the worker in it
+        run: IVALDI_TEST_SANDBOX_IMAGE="$IMAGE:sha-$GITHUB_SHA" go test -count=1 -tags local ./apps/control-plane/internal/worker/...
+      - name: Log in to ghcr.io
+        if: env.PUSH == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish
+        if: env.PUSH == 'true'
+        run: |
+          version=$(sed -n 's/^ARG OPENCODE_VERSION=//p' deploy/sandbox/opencode/Dockerfile)
+          docker tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:$version"
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker push "$IMAGE:$version"
+
   charts:
     name: Helm charts
     needs: changes
@@ -563,7 +624,7 @@ jobs:
   ci-ok:
     name: CI
     if: always()
-    needs: [changes, go-test, go-check, build, migrations, webui, generated, images, charts, k8s-agent-e2e]
+    needs: [changes, go-test, go-check, build, migrations, webui, generated, images, sandbox-image, charts, k8s-agent-e2e]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 2
     steps:

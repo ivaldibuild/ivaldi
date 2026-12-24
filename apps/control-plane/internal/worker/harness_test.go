@@ -97,6 +97,28 @@ func TestDriveEnforcesLimits(t *testing.T) {
 	}
 }
 
+func TestDriveCountsTurnsAcrossSteers(t *testing.T) {
+	last := Usage{Turn: true}
+	in := Input{Session: w.ClaimedSession{MaxTurns: 1}, Logger: logging.Nop()}
+
+	// The harness read a queued prompt after the turn that reached the limit.
+	h := &turns{usage: []Usage{last, last}, events: make(chan Event)}
+	_, err := drive(t.Context(), h, in, nil, make(chan Event, 10))
+	require.Equal(t, "limit_reached", reasonOf(err))
+
+	// Each steer starts one more turn. The second is past the limit.
+	steers := make(chan string, 2)
+	steers <- "again"
+	steers <- "and again"
+	h = &turns{usage: []Usage{last}, events: make(chan Event)}
+	in.Session.MaxTurns = 0
+	_, err = drive(t.Context(), h, in, steers, make(chan Event, 10))
+	require.NoError(t, err)
+	limits := limits{maxTurns: 1}
+	require.NoError(t, limits.add(&last), "a harness that finishes on its last turn has succeeded")
+	require.Error(t, limits.reached(), "but it cannot be given more to do")
+}
+
 func TestDriveDeliversASteerThatArrivesAsTheHarnessFinishes(t *testing.T) {
 	steers := make(chan string, 1)
 	steers <- "one more thing"

@@ -4,6 +4,7 @@ package worker
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -41,6 +42,7 @@ type sessionPlane struct {
 	*httptest.Server
 	controlplane.Client // only Heartbeat is called
 	repositories        string
+	maxDuration         string // of the Session, 5 minutes when empty
 
 	mu       sync.Mutex
 	renewed  time.Time
@@ -159,7 +161,7 @@ func (p *sessionPlane) start(t *testing.T, ctx context.Context, h Harness, baseR
 			{ID: "src_app", Path: "acme/app", CloneURL: p.URL + "/app.git"},
 			{ID: "src_lib", Path: "acme/lib", CloneURL: p.URL + "/lib.git"},
 		},
-		Profile: w.WorkerProfile{Setup: setup, MaxDuration: "5m"},
+		Profile: w.WorkerProfile{Setup: setup, MaxDuration: cmp.Or(p.maxDuration, "5m")},
 	}}
 	sessions.active["ses_1"] = run
 	k := New(Options{ControlPlane: p, Logger: logging.Nop(), ActiveSessionIDs: sessions.ActiveSessionIDs}).(*worker)
@@ -250,6 +252,42 @@ git commit -qam "fix: leave it to the worker"`, output)
 	require.NotContains(t, bodies[5], "base_ref_missing")
 	require.Equal(t, true, bodies[7]["base_ref_missing"])
 	require.Equal(t, "HEAD", bodies[7]["base_ref"])
+}
+
+// committingRun commits when it is interrupted, as a command that was already
+// running can.
+type committingRun struct {
+	calledFunc
+	interrupted chan struct{}
+}
+
+func (r committingRun) Start(_ context.Context, in Input) (Running, error) {
+	r.in = in
+	return r, nil
+}
+
+func (r committingRun) Interrupt(context.Context) error { close(r.interrupted); return nil }
+
+func TestSessionThatRunsOutOfTimeKeepsItsCommits(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	p := newSessionPlane(t)
+	p.maxDuration = "15s"
+	output := make(chan sandbox.Result, 1)
+	h := committingRun{interrupted: make(chan struct{})}
+	h.run = func(ctx context.Context, in Input) (string, error) {
+		<-h.interrupted
+		commit := sandboxScript(`cd acme/app; echo late > file; git commit -qam "fix: at the last moment"`, output)
+		return commit.(harnessFunc)(ctx, in)
+	}
+	_, done := p.start(t, ctx, h, "")
+	require.ErrorContains(t, <-done, "maximum duration")
+	result := <-output
+	require.Zero(t, result.ExitCode, string(result.Stderr))
+	require.Equal(t, []w.FinishSession{{Status: "failed", Reason: "timed_out"}}, p.finished)
+	saved := hostGit(t, filepath.Join(p.repositories, "app.git"), "log", "-1", "--format=%s", "ivaldi/ses_1/fix")
+	require.Equal(t, "fix: at the last moment", saved)
 }
 
 func TestSessionFailsWhenItCannotBePrepared(t *testing.T) {

@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -33,16 +34,18 @@ type scriptedRun struct {
 	events chan Event
 	steers chan string
 	result *Result
+
+	interrupted chan struct{}
 }
 
 func (h scriptedHarness) Start(_ context.Context, in Input) (Running, error) {
 	creds := in.Credentials()
 	in.Logger.Info("using "+creds.Token, logging.F("git", creds.Git[0].Token))
-	return &scriptedRun{scriptedHarness: h, token: creds.Token, events: make(chan Event), steers: make(chan string, 1)}, nil
+	return &scriptedRun{scriptedHarness: h, token: creds.Token, events: make(chan Event), steers: make(chan string, 1), interrupted: make(chan struct{})}, nil
 }
 
 func (r *scriptedRun) Events() <-chan Event            { return r.events }
-func (r *scriptedRun) Interrupt(context.Context) error { return nil }
+func (r *scriptedRun) Interrupt(context.Context) error { close(r.interrupted); return nil }
 func (r *scriptedRun) Steer(_ context.Context, text string) error {
 	r.steers <- text
 	return nil
@@ -67,6 +70,8 @@ func (r *scriptedRun) Wait(ctx context.Context) (Result, error) {
 	case text := <-r.steers:
 		r.result = &Result{Summary: text + " " + r.token + r.suffix}
 		return *r.result, nil
+	case <-r.interrupted:
+		return Result{}, errors.New("interrupted")
 	case <-ctx.Done():
 		return Result{}, ctx.Err()
 	}

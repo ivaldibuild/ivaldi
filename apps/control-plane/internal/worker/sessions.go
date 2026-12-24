@@ -170,7 +170,13 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 	var lost <-chan struct{}
 	var machine *sandbox.Machine
 	if open != nil {
-		machine, err = open(ctx, in)
+		// ctx ends the opening, but not the machine: commits are still pushed
+		// from it when the Session has failed.
+		life, release := context.WithCancel(session)
+		defer release()
+		opened := context.AfterFunc(ctx, release)
+		machine, err = open(life, in)
+		opened()
 		if err != nil {
 			reason := "sandbox_failed"
 			if errors.Is(err, config.ErrModelCredential) {
@@ -185,7 +191,10 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 	output := make(chan Event)
 	done := make(chan w.FinishSession, 1)
 	prepared := make(chan *preparation, 1)
-	go func() { done <- work(ctx, h, in, mask, r.steers, prepared, output) }()
+	go func() {
+		defer close(done)
+		done <- work(ctx, h, in, mask, r.steers, prepared, output)
+	}()
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	var sequence int64
@@ -221,16 +230,21 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 			return nil
 		}
 	}
+	// abort stops the work first, so that nothing is committed after the push.
 	abort := func(cause error) error {
-		_ = save() // the Session fails for cause, whatever saving does
+		end(cause)
+		if session.Err() == nil {
+			<-done
+			_ = save() // the Session fails for cause, whatever saving does
+			// Show what was running, even when the Session ran out of time.
+			cause = errors.Join(cause, flush(session))
+		}
 		return fail(reasonHarness, cause)
 	}
 	for {
 		select {
 		case <-ctx.Done():
-			_ = save() // the Session has already failed
-			// Show what was running when the Session ran out of time.
-			return errors.Join(flush(session), fail(reasonHarness, ctx.Err()))
+			return abort(ctx.Err())
 		case <-lost:
 			return fail("sandbox_lost", machine.Err())
 		case event := <-output:

@@ -122,7 +122,7 @@ Images built from Ivaldi's have all of these, unless they set a `CMD` or `ENTRYP
 
 To make a snapshot, create a machine from the image in your boxd account, install what your project needs, and save it. Give that machine no egress allow-list: boxd adds its hosts to a sandbox's, and Ivaldi refuses to use a sandbox that can reach any. A snapshot also fixes the machine's size, so the Sandbox Profile's `resources` must not ask for more.
 
-boxd's machines have 1, 2, 4, or 8 vCPUs with 4 GiB of memory each. An image gets the smallest that covers the Sandbox Profile's `resources`. boxd keeps `/tmp` in memory, so large temporary files count against it.
+boxd's machines have 1, 2, 4, or 8 vCPUs with 4 GiB of memory each, and always a 100 GiB disk. A Sandbox Profile that asks for a larger disk is refused. An image gets the smallest that covers the Sandbox Profile's `resources`. boxd keeps `/tmp` in memory, so large temporary files count against it.
 
 If a worker dies, boxd deletes its machines itself, 30 minutes after the Session's `max_duration`.
 

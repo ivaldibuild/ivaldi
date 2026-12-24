@@ -76,6 +76,9 @@ func (f *fakeBoxd) start(t *testing.T) *Provider {
 }
 
 func (f *fakeBoxd) add(labels map[string]string, isolated bool, egress []string, config *boxdapi.VmConfig) (*boxdapi.CreateVmResponse, error) {
+	if size := config.GetDiskBytes(); size != 0 && size != 100*gib {
+		return nil, status.Error(codes.InvalidArgument, "per-machine disk sizing is refused")
+	}
 	f.machines[machineID] = &boxdapi.GetVmResponse{
 		VmId:        machineID,
 		Status:      "starting",
@@ -85,7 +88,7 @@ func (f *fakeBoxd) add(labels map[string]string, isolated bool, egress []string,
 		SshDisabled: !config.GetNetwork().GetSsh(),
 		Vcpu:        max(config.GetVcpu(), 2),
 		MemoryBytes: max(config.GetMemoryBytes(), 8*gib),
-		DiskBytes:   max(config.GetDiskBytes(), 100*gib),
+		DiskBytes:   100 * gib,
 	}
 	return &boxdapi.CreateVmResponse{VmId: machineID}, f.createErr
 }
@@ -204,7 +207,6 @@ func TestCreateFromImage(t *testing.T) {
 	require.Equal(t, uint64(90*60), fake.image.GetDeleteAfterSecs())
 	require.Equal(t, uint32(4), fake.image.GetConfig().GetVcpu())
 	require.Equal(t, uint64(16*gib), fake.image.GetConfig().GetMemoryBytes())
-	require.Equal(t, uint64(20*gib), fake.image.GetConfig().GetDiskBytes())
 	// Zero turns suspension off. Unset would leave boxd's default on.
 	require.NotNil(t, fake.image.GetConfig().GetSrf().AutoSuspendTimeoutSecs)
 	require.Zero(t, *fake.image.GetConfig().GetSrf().AutoSuspendTimeoutSecs)
@@ -253,6 +255,9 @@ func TestCreateCleansUp(t *testing.T) {
 		},
 		"the snapshot is too small": {
 			&fakeBoxd{exec: works}, workerapi.WorkerProfile{Base: "snapshot:golden", MemoryMiB: 16384}, "smaller",
+		},
+		"the disk is too small": {
+			&fakeBoxd{exec: works}, workerapi.WorkerProfile{Base: "image", DiskGiB: 200}, "smaller",
 		},
 		"sshd does not start": {
 			&fakeBoxd{exec: func(string) (string, string, int32) { return "", "no sshd here", 1 }}, workerapi.WorkerProfile{Base: "image"}, "no sshd here",

@@ -177,10 +177,10 @@ func (p *Provider) start(ctx context.Context, spec sandbox.Spec) (string, error)
 	// The name is unique in the account, so one Session never gets two machines.
 	name := "ivaldi-" + strings.ReplaceAll(strings.ToLower(spec.SessionID), "_", "-")
 	labels := map[string]string{sessionLabel: spec.SessionID}
+	// boxd refuses a disk size: every machine has 100 GiB. check compares it.
 	config := &boxdapi.VmConfig{
-		DiskBytes: uint64(spec.Profile.DiskGiB) * gib,
-		Srf:       &boxdapi.SrfConfig{AutoSuspendTimeoutSecs: new(uint32(0))},
-		Network:   &boxdapi.NetworkConfig{Ssh: new(false)},
+		Srf:     &boxdapi.SrfConfig{AutoSuspendTimeoutSecs: new(uint32(0))},
+		Network: &boxdapi.NetworkConfig{Ssh: new(false)},
 	}
 
 	if snapshot, ok := strings.CutPrefix(spec.Profile.Base, snapshotPrefix); ok {

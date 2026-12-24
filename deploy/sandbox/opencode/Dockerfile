@@ -29,7 +29,7 @@ RUN apt-get update \
 	&& rm -rf /var/lib/apt/lists/* \
 	# Installing the server made host keys, which every sandbox would share. The
 	# provider starts a server of its own, so systemd must not start this one.
-	# tmp.mount would keep /tmp in memory, which builds need.
+	# Without tmp.mount, systemd leaves /tmp on disk rather than in memory.
 	&& rm -f /etc/ssh/ssh_host_* \
 	&& systemctl mask ssh.service ssh.socket tmp.mount
 

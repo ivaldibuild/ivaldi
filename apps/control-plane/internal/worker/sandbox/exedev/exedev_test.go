@@ -2,6 +2,7 @@ package exedev
 
 import (
 	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"io"
 	"net"
@@ -130,6 +131,7 @@ func (f *fakeExe) start(t *testing.T) (*Provider, ssh.PublicKey) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = listener.Close() })
 	config := &ssh.ServerConfig{NoClientAuth: true}
+	config.AddHostKey(certificate(t, signer))
 	config.AddHostKey(signer)
 	go func() {
 		for {
@@ -150,6 +152,16 @@ func newSigner(t *testing.T) ssh.Signer {
 	_, private, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
 	signer, err := ssh.NewSignerFromKey(private)
+	require.NoError(t, err)
+	return signer
+}
+
+// certificate is one that a server can offer besides its plain host key.
+func certificate(t *testing.T, key ssh.Signer) ssh.Signer {
+	t.Helper()
+	cert := &ssh.Certificate{Key: key.PublicKey(), CertType: ssh.HostCert, ValidBefore: ssh.CertTimeInfinity}
+	require.NoError(t, cert.SignCert(rand.Reader, key))
+	signer, err := ssh.NewCertSigner(cert, key)
 	require.NoError(t, err)
 	return signer
 }

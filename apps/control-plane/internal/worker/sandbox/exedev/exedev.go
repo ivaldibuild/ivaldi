@@ -238,6 +238,8 @@ func (p *Provider) hostKey(ctx context.Context) (ssh.PublicKey, error) {
 	var found ssh.PublicKey
 	seen := errors.New("host key seen")
 	_, _, _, err = ssh.NewClientConn(conn, p.ssh, &ssh.ClientConfig{
+		// The proxy also offers certificates, whose fingerprints are not published.
+		HostKeyAlgorithms: []string{ssh.KeyAlgoED25519, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256},
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
 			found = key
 			return seen

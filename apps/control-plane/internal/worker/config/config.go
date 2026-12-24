@@ -87,7 +87,24 @@ type Worker struct {
 
 // Sandbox holds the sandbox providers. A worker uses the one that is set up.
 type Sandbox struct {
-	Boxd Boxd `yaml:"boxd"`
+	Boxd   Boxd   `yaml:"boxd"`
+	Exedev Exedev `yaml:"exedev"`
+}
+
+// Exedev is an account at exe.dev. It is set up when it has a token file.
+type Exedev struct {
+	// APITokenFile holds the API token. It is read again for every request, so
+	// a new token needs no restart.
+	APITokenFile string `yaml:"api_token_file" env:"IVALDI_WORKER_EXEDEV_API_TOKEN_FILE"`
+}
+
+// APIToken reads the API token.
+func (e Exedev) APIToken() (string, error) {
+	token, err := readKey(e.APITokenFile)
+	if err != nil {
+		return "", fmt.Errorf("worker.sandbox.exedev.api_token_file: %w", err)
+	}
+	return token, nil
 }
 
 // Boxd is an account at boxd.sh. It is set up when it has a key file.
@@ -239,6 +256,9 @@ func (c *Config) Validate() error {
 		if problem := checkURL(w.Sandbox.Boxd.APIURL, w.AllowInsecureHTTP); problem != "" {
 			addf("worker.sandbox.boxd.api_url %s", problem)
 		}
+	}
+	if w.Sandbox.Boxd.APIKeyFile != "" && w.Sandbox.Exedev.APITokenFile != "" {
+		addf("worker.sandbox: set up boxd or exedev, not both")
 	}
 	if w.EnrolmentToken != "" && w.EnrolmentTokenFile != "" {
 		addf("worker.enrolment_token: set the value or the file, not both")

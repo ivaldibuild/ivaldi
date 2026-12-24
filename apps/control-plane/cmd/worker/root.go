@@ -20,6 +20,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/credential"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox/boxd"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox/exedev"
 	"github.com/ivaldibuild/ivaldi/pkg/env"
 	"github.com/ivaldibuild/ivaldi/pkg/httplog"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
@@ -98,13 +99,20 @@ func run(cmd *cobra.Command, version string) error {
 
 // newProvider returns the sandbox provider that is set up, or nil.
 func newProvider(cfg workerconfig.Sandbox) (sandbox.Provider, error) {
-	if cfg.Boxd.APIKeyFile == "" {
+	switch {
+	case cfg.Boxd.APIKeyFile != "":
+		if _, err := cfg.Boxd.APIKey(); err != nil {
+			return nil, err
+		}
+		return boxd.New(boxd.Config{APIURL: cfg.Boxd.APIURL, Org: cfg.Boxd.Org, Key: cfg.Boxd.APIKey})
+	case cfg.Exedev.APITokenFile != "":
+		if _, err := cfg.Exedev.APIToken(); err != nil {
+			return nil, err
+		}
+		return exedev.New(exedev.Config{Token: cfg.Exedev.APIToken})
+	default:
 		return nil, nil
 	}
-	if _, err := cfg.Boxd.APIKey(); err != nil {
-		return nil, err
-	}
-	return boxd.New(boxd.Config{APIURL: cfg.Boxd.APIURL, Org: cfg.Boxd.Org, Key: cfg.Boxd.APIKey})
 }
 
 // serve runs the worker beside its health server until ctx ends or either fails.

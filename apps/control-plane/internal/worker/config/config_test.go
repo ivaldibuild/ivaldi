@@ -93,6 +93,25 @@ worker:
 	assert.ErrorContains(t, err, "worker.sandbox.boxd.api_key_file")
 }
 
+func TestExedev(t *testing.T) {
+	token := filepath.Join(t.TempDir(), "token")
+	require.NoError(t, os.WriteFile(token, []byte("exe1.secret\n"), 0o600))
+	cfg := load(t, `
+worker:
+  control_plane_url: https://ivaldi.example.com/
+  sandbox:
+    exedev: {api_token_file: `+token+`}
+`, nil)
+	require.NoError(t, cfg.Validate())
+	value, err := cfg.Worker.Sandbox.Exedev.APIToken()
+	require.NoError(t, err)
+	assert.Equal(t, "exe1.secret", value)
+
+	require.NoError(t, os.Remove(token))
+	_, err = cfg.Worker.Sandbox.Exedev.APIToken()
+	assert.ErrorContains(t, err, "worker.sandbox.exedev.api_token_file")
+}
+
 func TestValidateNamesEachKey(t *testing.T) {
 	valid := Worker{ControlPlaneURL: "https://ivaldi.example.com", StateFile: "state", HealthPort: 8664, ShutdownTimeout: time.Second}
 	for key, change := range map[string]func(*Worker){
@@ -106,6 +125,9 @@ func TestValidateNamesEachKey(t *testing.T) {
 		"worker.mcp_url must use https":            func(w *Worker) { w.MCPURL = "http://gateway/mcp" },
 		"worker.sandbox.boxd.api_url must use https": func(w *Worker) {
 			w.Sandbox.Boxd = Boxd{APIKeyFile: "k", APIURL: "http://boxd.sh"}
+		},
+		"worker.sandbox: set up boxd or exedev": func(w *Worker) {
+			w.Sandbox = Sandbox{Boxd: Boxd{APIKeyFile: "k", APIURL: "https://boxd.sh"}, Exedev: Exedev{APITokenFile: "k"}}
 		},
 		"worker.model_credentials.a.base_url must": func(w *Worker) { w.ModelCredentials = map[string]ModelCredential{"a": {KeyFile: "k"}} },
 		"worker.model_credentials.a.key_file is": func(w *Worker) {

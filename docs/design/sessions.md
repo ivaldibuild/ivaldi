@@ -121,7 +121,7 @@ stateDiagram-v2
   - `runner_lost`: the worker stopped renewing its lease for three heartbeat intervals;
   - `timed_out`: the Session ran past its Sandbox Profile's maximum duration, 4 hours by default;
   - `unanswered`: it waited for a person past `waiting_timeout`, 24 hours by default.
-- Before it deletes the sandbox, the worker pushes the Session's branch in each Source where it has commits that the remote lacks. It does so when the Session failed too, but not when a person stopped it or the sandbox is lost. Work that was not committed is gone.
+- Before it deletes the sandbox, the worker pushes the Session's branch in each Source where it has commits that the remote lacks. It does so when the Session failed too, after stopping the harness, but not when a person stopped it or the sandbox is lost. Work that was not committed is gone.
 - A lost worker is not retried in another sandbox. Anything not pushed is gone. A person can start a Session that continues the branch.
 - Ending a Session, in any final status, revokes its `agent_session` principal and its Git token, and asks the worker to destroy the sandbox.
 
@@ -376,7 +376,7 @@ OpenCode runs as a server inside the sandbox, and the worker uses its HTTP API t
 3. **Run.** It creates a session, `POST /api/session`, and sends the first prompt, `POST /api/session/{id}/prompt`. Both take IDs the caller chooses and return what already exists for an ID they have seen, so a retry creates nothing twice.
 4. **Follow.** Every second it reads the session's newest messages, `GET /api/session/{id}/message`, and turns what is new and final in them into Session events: `message`, `tool_call`, `tool_result`, and `usage`, which has the tokens and cost of one call to the model.
 5. **Steer and interrupt.** A person's steer is another prompt, which OpenCode queues until the running turn's next step. Stopping a turn is `POST /api/session/{id}/interrupt`.
-6. **End.** An `idle` message ends each turn and says how it went. The harness is done when the turn succeeded, no prompt is queued, and no command still runs in the background. OpenCode starts another turn by itself when such a command ends, so the adapter waits up to 10 minutes for it. If the turn or the `opencode serve` process fails, or the model has not answered for 10 minutes, the Session fails as `harness_failed`.
+6. **End.** An `idle` message ends each turn and says how it went. The harness is done when the turn succeeded, no prompt is queued, and no command still runs in the background. OpenCode starts another turn by itself when such a command ends, so the adapter waits up to 10 minutes for it. A command that still runs then, such as a development server, ends with the Session, and an `error` event says so. The Session succeeds. If the turn or the `opencode serve` process fails, or the model has not answered for 10 minutes, the Session fails as `harness_failed`.
 
 Four things in OpenCode shape the adapter:
 
@@ -392,7 +392,7 @@ Claude Code runs headless with streamed JSON in and out, and Codex non-interacti
 ### For every harness
 
 - **Adapters translate, they do not decide.** An adapter maps the harness's output to Session events and passes steering in. It never decides whether a tool call is allowed. That is the sandbox's, the proxy's, and the authorizer's job.
-- **Limits are the worker's.** The worker counts turns and tokens from the events, and interrupts and stops the harness at the Agent's `max_turns` and `max_cost`. It does not trust the harness to stop itself. A harness that reaches a limit with its last call has finished, so its Session succeeds.
+- **Limits are the worker's.** The worker counts turns and tokens from the events, and interrupts and stops the harness at the Agent's `max_turns` and `max_cost`. It does not trust the harness to stop itself. A harness that reaches a limit with its last call has finished, so its Session succeeds, unless a steer gives it more to do.
   - The cost is what the harness reports. A limit is checked after each call to the model, so a Session can go over it by one call. Code in the sandbox can also call the model through the proxy directly, which the harness does not see. Counting in the proxy would close that gap.
 
 ## Credentials and egress

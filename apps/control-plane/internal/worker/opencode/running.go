@@ -182,13 +182,22 @@ func (r *running) finished(ctx context.Context, newest *message) (bool, error) {
 	if _, busy := active.Data[r.session]; busy || len(inbox.Data) > 0 {
 		return false, nil
 	}
-	if len(jobs.Data) > 0 {
+	if len(jobs.Data) > 0 && newest.Outcome == "succeeded" {
 		// OpenCode starts another turn when a background command ends.
 		if r.idle != newest.ID {
 			r.idle, r.idleSince = newest.ID, time.Now()
 		}
 		if time.Since(r.idleSince) < r.harness.backgroundTimeout {
 			return false, nil
+		}
+		// What still runs may never end, such as a development server, so it
+		// does not make the finished work a failure.
+		note := worker.Event{Kind: "error", Body: map[string]any{"error": fmt.Sprintf(
+			"%d background commands still ran after %s, and end with the Session", len(jobs.Data), r.harness.backgroundTimeout)}}
+		select {
+		case r.events <- note:
+		case <-ctx.Done():
+			return false, ctx.Err()
 		}
 	}
 	// A turn may have come and gone since the messages were read.

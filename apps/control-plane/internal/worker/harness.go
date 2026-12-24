@@ -20,7 +20,8 @@ type Harness interface {
 	Start(ctx context.Context, in Input) (Running, error)
 }
 
-// Running is a started harness. Everything it does ends with Start's context.
+// Running is a started harness. It outlives Start's context, and ends with its
+// sandbox.
 type Running interface {
 	// Events are sent only while Wait runs, and Wait returns only once every
 	// event before its result has been received.
@@ -84,72 +85,106 @@ const (
 	publishTimeout = 2 * time.Minute
 )
 
+// ending is what Wait returned.
+type ending struct {
+	Result
+	err error
+}
+
 // drive runs the harness until it has nothing left to do and no steer waits,
-// passing on its events and enforcing the Agent's limits.
-func drive(ctx context.Context, h Harness, in Input, steers <-chan string, output chan<- Event) (Result, error) {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+// passing on its events and enforcing the Agent's limits. When it returns an
+// error, it has stopped the harness first.
+func drive(ctx context.Context, h Harness, in Input, steers <-chan string, output chan<- Event) (_ Result, err error) {
 	running, err := h.Start(ctx, in)
 	if err != nil {
 		return Result{}, err
 	}
+	// Waiting outlives ctx, so that halt sees the harness stop.
+	life, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	var done chan ending // nil while the harness is idle
+	wait := func() {
+		ended := make(chan ending, 1)
+		done = ended
+		go func() {
+			result, err := running.Wait(life)
+			ended <- ending{result, err}
+		}()
+	}
+	wait()
+	defer func() {
+		if err != nil && done != nil {
+			halt(life, running, done, in.Logger)
+		}
+	}()
 	if err := send(ctx, output, Event{Kind: "status_changed", Body: map[string]any{"status": "running"}}); err != nil {
 		return Result{}, err
 	}
 	limits := limits{maxTurns: in.Session.MaxTurns, maxCost: in.Session.MaxCost}
-	type outcome struct {
-		Result
-		err error
+	steered := false
+	steer := func(text string) error {
+		if err := limits.reached(); err != nil {
+			return err
+		}
+		steered = true
+		if err := running.Steer(ctx, text); err != nil {
+			return fmt.Errorf("steer the harness: %w", err)
+		}
+		return nil
 	}
 	for {
-		done := make(chan outcome, 1)
-		go func() {
-			result, err := running.Wait(ctx)
-			done <- outcome{result, err}
-		}()
-		steered := false
-		steer := func(text string) error {
-			steered = true
-			if err := running.Steer(ctx, text); err != nil {
-				return fmt.Errorf("steer the harness: %w", err)
+		select {
+		case <-ctx.Done():
+			return Result{}, ctx.Err()
+		case event := <-running.Events():
+			if err := send(ctx, output, event); err != nil {
+				return Result{}, err
 			}
-			return nil
-		}
-		for waiting := true; waiting; {
+			if err := limits.add(event.Usage); err != nil {
+				return Result{}, err
+			}
+		case text := <-steers:
+			if err := steer(text); err != nil {
+				return Result{}, err
+			}
+		case ended := <-done:
+			done = nil
+			if ended.err != nil {
+				return Result{}, ended.err
+			}
+			// A steer may have arrived as the harness finished.
 			select {
-			case event := <-running.Events():
-				if err := send(ctx, output, event); err != nil {
-					return Result{}, err
-				}
-				if err := limits.add(event.Usage); err != nil {
-					stopping, stopped := context.WithTimeout(ctx, interruptTimeout)
-					if failed := running.Interrupt(stopping); failed != nil {
-						in.Logger.Warn("could not interrupt the harness", logging.F("error", failed))
-					}
-					stopped()
-					return Result{}, &sessionError{reasonLimit, err}
-				}
 			case text := <-steers:
 				if err := steer(text); err != nil {
 					return Result{}, err
 				}
-			case ended := <-done:
-				if ended.err != nil {
-					return Result{}, ended.err
-				}
-				// A steer may have arrived as the harness finished.
-				select {
-				case text := <-steers:
-					if err := steer(text); err != nil {
-						return Result{}, err
-					}
-				default:
-				}
-				if !steered {
-					return ended.Result, nil
-				}
-				waiting = false
+			default:
 			}
+			if !steered {
+				return ended.Result, nil
+			}
+			steered = false
+			wait()
+		}
+	}
+}
+
+// halt interrupts the harness and waits a moment for it to stop.
+func halt(ctx context.Context, running Running, done <-chan ending, logger logging.Logger) {
+	ctx, cancel := context.WithTimeout(ctx, interruptTimeout)
+	defer cancel()
+	if err := running.Interrupt(ctx); err != nil {
+		logger.Warn("could not interrupt the harness", logging.F("error", err))
+		return
+	}
+	for {
+		select {
+		case <-running.Events(): // the Session is over, whatever it says
+		case <-done:
+			return
+		case <-ctx.Done():
+			logger.Warn("the harness did not stop when interrupted")
+			return
 		}
 	}
 }
@@ -172,21 +207,29 @@ type limits struct {
 	cost     float64
 }
 
+// add counts usage, and fails when the harness goes on past a limit: it says
+// that it will, or it already did, as for a steer that was queued.
 func (l *limits) add(usage *Usage) error {
 	if usage == nil {
 		return nil
 	}
+	past := l.reached()
 	l.cost += usage.CostUSD
 	if usage.Turn {
 		l.turns++
 	}
+	if past == nil && usage.Continues {
+		return l.reached()
+	}
+	return past
+}
+
+func (l *limits) reached() error {
 	switch {
-	case !usage.Continues:
-		return nil
 	case l.maxTurns > 0 && l.turns >= l.maxTurns:
-		return fmt.Errorf("the Session reached its Agent's limit of %d turns", l.maxTurns)
+		return &sessionError{reasonLimit, fmt.Errorf("the Session reached its Agent's limit of %d turns", l.maxTurns)}
 	case l.maxCost > 0 && l.cost >= l.maxCost:
-		return fmt.Errorf("the Session reached its Agent's cost limit of $%.2f", l.maxCost)
+		return &sessionError{reasonLimit, fmt.Errorf("the Session reached its Agent's cost limit of $%.2f", l.maxCost)}
 	}
 	return nil
 }

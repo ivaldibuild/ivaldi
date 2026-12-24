@@ -67,6 +67,16 @@ func hostSigner(t *testing.T) ssh.Signer {
 	return signer
 }
 
+// certificate is one that a server can offer besides its plain host key.
+func certificate(t *testing.T, key ssh.Signer) ssh.Signer {
+	t.Helper()
+	cert := &ssh.Certificate{Key: key.PublicKey(), CertType: ssh.HostCert, ValidBefore: ssh.CertTimeInfinity}
+	require.NoError(t, cert.SignCert(rand.Reader, key))
+	signer, err := ssh.NewCertSigner(cert, key)
+	require.NoError(t, err)
+	return signer
+}
+
 func TestSSHConnection(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -97,6 +107,7 @@ func TestSSHConnection(t *testing.T) {
 			}
 			return nil, nil
 		}}
+		server.AddHostKey(certificate(t, host))
 		server.AddHostKey(host)
 		return ssh.NewServerConn(raw, server)
 	}

@@ -2,7 +2,7 @@
 
 A worker is the process that runs agent Sessions ([design](../design/sessions.md)). It belongs to a Worker Pool. It needs outbound HTTPS to the control plane, and nothing connects to it except your health probes.
 
-**Workers do not run Sessions yet.** Today a worker enrols, keeps its credential, reports that it is alive, and waits for messages. It tells the control plane that it handles none, so starting a Session is refused until a later release. You can already set up a [sandbox provider](#sandboxes-on-boxd), whose sandboxes the worker does not start yet.
+**Workers do not run Sessions yet.** Today a worker enrols, keeps its credential, reports that it is alive, and waits for messages. It tells the control plane that it handles none, so starting a Session is refused until a later release. You can already set up a sandbox provider, [boxd](#sandboxes-on-boxd) or [exe.dev](#sandboxes-on-exedev), whose sandboxes the worker does not start yet.
 
 ## Create a pool and a token
 
@@ -40,6 +40,7 @@ worker:
 | `mcp_url` | `IVALDI_WORKER_MCP_URL` | The gateway's MCP endpoint, which Sessions use through the worker. Default: `/mcp` under `control_plane_url`. |
 | `model_credentials` | None | The model API keys that Agents can name. See [Model credentials](#model-credentials). |
 | `sandbox.boxd` | `IVALDI_WORKER_BOXD_API_KEY_FILE`, `IVALDI_WORKER_BOXD_API_URL`, `IVALDI_WORKER_BOXD_ORG` | The boxd account that sandboxes run in. See [Sandboxes on boxd](#sandboxes-on-boxd). |
+| `sandbox.exedev` | `IVALDI_WORKER_EXEDEV_API_TOKEN_FILE` | The exe.dev account that sandboxes run in, instead of boxd. See [Sandboxes on exe.dev](#sandboxes-on-exedev). |
 | `health_host`, `health_port` | `IVALDI_WORKER_HEALTH_HOST`, `IVALDI_WORKER_HEALTH_PORT` | Where health probes are served. Default: port 8664 on every address. |
 | `log_file_prefix` | `IVALDI_WORKER_LOG_FILE_PREFIX` | Name prefix for log files. Default `ivaldi-worker`. |
 | `shutdown_timeout` | `IVALDI_WORKER_SHUTDOWN_TIMEOUT` | How long stopping may take. Default `30s`. |
@@ -125,6 +126,38 @@ To make a snapshot, create a machine from the image in your boxd account, instal
 boxd's machines have 1, 2, 4, or 8 vCPUs with 4 GiB of memory each, and always a 100 GiB disk. A Sandbox Profile that asks for a larger disk is refused. An image gets the smallest that covers the Sandbox Profile's `resources`. boxd keeps `/tmp` in memory, so large temporary files count against it.
 
 If a worker dies, boxd deletes its machines itself, 30 minutes after the Session's `max_duration`.
+
+### Sandboxes on exe.dev
+
+Each Session gets a virtual machine of its own at [exe.dev](https://exe.dev), which the worker creates, reaches through exe.dev's SSH proxy, and deletes when the Session ends. Creating one can take a few minutes the first time an image is used.
+
+1. Use an exe.dev account that holds nothing but Ivaldi's machines.
+2. Detach every integration except `reflection` from the account's machines. A machine can use an attached integration without a credential, so the worker refuses a machine that has any other. `reflection` cannot be detached. It tells the machine the account owner's email address.
+3. Create an API token that is limited to machines tagged `ivaldi`, and to the commands the worker runs:
+
+   ```sh
+   ssh exe.dev ssh-key generate-api-key --label=ivaldi-worker --tag=ivaldi --exp=90d \
+     --cmds="new,ls,ssh,rm,share receive-email,ssh-key list,ssh-key add,ssh-key remove"
+   ```
+
+4. Save the token in a file that only the worker can read, and name the file in the worker's configuration:
+
+   ```yaml
+   worker:
+     sandbox:
+       exedev:
+         api_token_file: /etc/ivaldi/exedev/api-token
+   ```
+
+5. Let the worker connect out to `exe.dev` on port 443 and to `vm.exe.xyz` on port 22. The SSH connections do not use `HTTPS_PROXY`.
+
+The worker reads the token again for every request, so replacing it needs no restart. Replace it well before it expires: the SSH key of each machine expires with the token that added it, which would cut off a running Session.
+
+A Sandbox Profile's `base` is an OCI image, such as `ghcr.io/ivaldibuild/ivaldi-sandbox-opencode@sha256:…`, that exe.dev can pull without credentials. It needs `curl`, and the label `exe.dev/login-user=sandbox`. Images built from Ivaldi's have both.
+
+The worker blocks a machine's internet access and turns off its email before anything of the Session is in it. It still reports the pool's outbound access as `open`, because exe.dev puts a control socket in each machine that has not been shown to be no way out.
+
+exe.dev does not delete machines by itself. If a worker dies, delete its machines, which are tagged `ivaldi`, and the SSH keys named after them.
 
 ## With Docker
 

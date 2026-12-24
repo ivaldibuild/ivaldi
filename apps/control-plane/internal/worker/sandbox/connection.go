@@ -117,6 +117,15 @@ func (m *Machine) connection(ctx context.Context) (*sshConn, error) {
 	}
 }
 
+// hostKeyAlgorithms makes a server prove that it holds the pinned key, rather
+// than another key or a certificate that it also offers.
+func hostKeyAlgorithms(key ssh.PublicKey) []string {
+	if key.Type() == ssh.KeyAlgoRSA {
+		return []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}
+	}
+	return []string{key.Type()}
+}
+
 func (m *Machine) serve(ep Endpoint, signer ssh.Signer, proxy http.Handler, timeout time.Duration) error {
 	if ep.HostKey == nil {
 		return ErrHostKey
@@ -126,7 +135,9 @@ func (m *Machine) serve(ep Endpoint, signer ssh.Signer, proxy http.Handler, time
 	}
 	check := ssh.FixedHostKey(ep.HostKey)
 	config := &ssh.ClientConfig{
-		User: ep.User, Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)},
+		User:              ep.User,
+		Auth:              []ssh.AuthMethod{ssh.PublicKeys(signer)},
+		HostKeyAlgorithms: hostKeyAlgorithms(ep.HostKey),
 		HostKeyCallback: func(host string, addr net.Addr, key ssh.PublicKey) error {
 			if check(host, addr, key) != nil {
 				return ErrHostKey

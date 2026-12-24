@@ -3954,6 +3954,8 @@ export interface components {
     };
     ClaimedSession: {
       acceptance_criteria: components['schemas']['Criterion'][];
+      agent_id: string;
+      agent_name: string;
       base_ref: string;
       branch: string;
       description: string;
@@ -8321,7 +8323,14 @@ export interface components {
       body: unknown;
       /** @enum {string} */
       kind:
-        'message' | 'tool_call' | 'tool_result' | 'commit' | 'usage' | 'error' | 'status_changed';
+        | 'message'
+        | 'tool_call'
+        | 'tool_result'
+        | 'commit'
+        | 'usage'
+        | 'error'
+        | 'setup'
+        | 'status_changed';
       /** Format: date-time */
       occurred_at: string;
       /** Format: int64 */

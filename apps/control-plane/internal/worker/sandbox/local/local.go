@@ -19,7 +19,8 @@ import (
 )
 
 const (
-	image = "linuxserver/openssh-server@sha256:a4fbc36e47f31ff1c2283d010e71f8b6579e546b4cba90dde14610eeb710dc05"
+	// Gitea's image is used only because it has both sshd and git.
+	image = "gitea/gitea:1.24@sha256:918955f16b1e91732af6c449bb2db3a34271748dbed1ccfbae48f8a2fb5480b8"
 	label = "build.ivaldi.sandbox.session"
 )
 
@@ -32,7 +33,7 @@ mkdir -m 700 /home/sandbox/.ssh
 printf '%s\n' "$1" > /home/sandbox/.ssh/authorized_keys
 chown -R sandbox:sandbox /home/sandbox/.ssh
 ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/host_key
-exec /usr/sbin/sshd.pam -D -e -f /dev/null -h /etc/ssh/host_key \
+exec /usr/sbin/sshd -D -e -f /dev/null -h /etc/ssh/host_key \
  -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no \
  -o AllowUsers=sandbox -o PermitRootLogin=no -o AllowTcpForwarding=yes \
  -o GatewayPorts=no -o PermitOpen=127.0.0.1:*

@@ -112,7 +112,7 @@ func (s *Service) applyEvent(ctx context.Context, who identity.Caller, run *o.Se
 			return err
 		}
 		return s.recordStatus(ctx, who, run, &before)
-	case "message", "tool_call", "tool_result", "commit", "usage", "error":
+	case "message", "tool_call", "tool_result", "commit", "usage", "error", "setup":
 		return s.d.Store.AppendEvent(ctx, run, e.Kind, e.Body, e.OccurredAt)
 	default:
 		return o.ErrInvalid

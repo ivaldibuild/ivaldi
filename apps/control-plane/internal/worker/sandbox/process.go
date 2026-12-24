@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -30,7 +31,8 @@ func (m *Machine) Start(ctx context.Context, cmd Command) (ProcessID, error) {
 	id := ProcessID(hex.EncodeToString(token[:]))
 	dir := id.dir()
 	child := "sh -c " + quote(script) + "; echo $? > " + dir + "/done"
-	launch := "umask 077; mkdir " + dir + " && : > " + dir + "/log || exit 1\n" +
+	// Only the log directory is private: the command keeps the login's umask.
+	launch := "mask=$(umask); umask 077; mkdir " + dir + " && : > " + dir + "/log || exit 1\numask $mask\n" +
 		"nohup setsid sh -c " + quote(child) + " </dev/null >>" + dir + "/log 2>&1 &"
 	result, err := m.run(ctx, launch, nil)
 	if err != nil {
@@ -42,10 +44,41 @@ func (m *Machine) Start(ctx context.Context, cmd Command) (ProcessID, error) {
 	return id, nil
 }
 
+// ExitCode reads the completion marker. Reading it again is harmless, so a
+// connection dropped meanwhile is retried once it is back.
+func (m *Machine) ExitCode(ctx context.Context, id ProcessID) (int, error) {
+	if !id.valid() {
+		return 0, errors.New("invalid sandbox process")
+	}
+	for attempt := 0; ; attempt++ {
+		result, err := m.run(ctx, "cat "+id.dir()+"/done", nil)
+		if err == nil {
+			code, err := strconv.Atoi(strings.TrimSpace(string(result.Stdout)))
+			if err != nil {
+				return 0, errors.New("the sandbox process has not ended")
+			}
+			return code, nil
+		}
+		if ctx.Err() != nil || attempt == 4 {
+			return 0, fmt.Errorf("read a sandbox process's exit code: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+func (id ProcessID) valid() bool {
+	_, err := hex.DecodeString(string(id))
+	return err == nil && len(id) == 32
+}
+
 // Follow starts at a zero-based byte offset. Bytes count as consumed only
 // once the reader accepts them, including across an interrupted SSH channel.
 func (m *Machine) Follow(ctx context.Context, id ProcessID, offset int64) (io.ReadCloser, error) {
-	if _, err := hex.DecodeString(string(id)); err != nil || len(id) != 32 || offset < 0 {
+	if !id.valid() || offset < 0 {
 		return nil, errors.New("invalid sandbox process or offset")
 	}
 	if err := ctx.Err(); err != nil {

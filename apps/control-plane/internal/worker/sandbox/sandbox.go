@@ -49,6 +49,8 @@ type Sandbox interface {
 	Exec(context.Context, Command) (Result, error)
 	Start(context.Context, Command) (ProcessID, error)
 	Follow(ctx context.Context, id ProcessID, offset int64) (io.ReadCloser, error)
+	// ExitCode is the exit code of a process that Follow has read to its end.
+	ExitCode(context.Context, ProcessID) (int, error)
 	Dial(ctx context.Context, port int) (net.Conn, error)
 	WriteFile(ctx context.Context, path string, data []byte) error
 	ReadFile(ctx context.Context, path string) ([]byte, error)

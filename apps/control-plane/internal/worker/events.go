@@ -23,6 +23,18 @@ func truncateUTF8(s string, limit int) string {
 	return s[:limit]
 }
 
+// lastUTF8 returns the end of s, at most limit bytes of it.
+func lastUTF8(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	start := len(s) - limit
+	for start < len(s) && !utf8.RuneStart(s[start]) {
+		start++
+	}
+	return s[start:]
+}
+
 // PostgreSQL prints a space after each separator and expands exponent
 // notation into decimal digits. Count separators in the decoded structure
 // so punctuation inside strings does not reduce the output budget.
@@ -77,7 +89,7 @@ func eventBody(mask *redact.Masker, event Event) (json.RawMessage, error) {
 		if len(raw)+jsonbExpansion(body) <= maxEventBytes {
 			return raw, nil
 		}
-		if event.Kind != "tool_result" {
+		if event.Kind != "tool_result" && event.Kind != "setup" {
 			return nil, errors.New("Session event too large")
 		}
 		output, ok := body["output"].(string)
@@ -87,7 +99,12 @@ func eventBody(mask *redact.Masker, event Event) (json.RawMessage, error) {
 			return json.RawMessage(`{"output":"","truncated":true}`), nil
 		}
 		// A non-string output has no safe prefix. Keep the other fields.
-		body["output"] = truncateUTF8(output, len(output)/2)
+		if event.Kind == "setup" {
+			// A command's errors come last.
+			body["output"] = lastUTF8(output, len(output)/2)
+		} else {
+			body["output"] = truncateUTF8(output, len(output)/2)
+		}
 		body["truncated"] = true
 	}
 }

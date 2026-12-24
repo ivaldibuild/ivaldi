@@ -61,7 +61,7 @@ func TestSessionEndsAtItsMaximumDuration(t *testing.T) {
 		if strings.HasSuffix(req.URL.Path, "/credentials") {
 			expiry := time.Now().Add(time.Hour)
 			data = w.SessionCredentials{Token: "secret", ExpiresAt: expiry, Git: []w.GitCredential{{ExpiresAt: expiry}}}
-		} else {
+		} else if strings.HasSuffix(req.URL.Path, "/finish") {
 			var finish w.FinishSession
 			assert.NoError(t, json.NewDecoder(req.Body).Decode(&finish))
 			finished <- finish

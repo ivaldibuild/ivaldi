@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/proxy"
@@ -51,33 +52,30 @@ type preparation struct {
 }
 
 // prepare clones the Session's Sources, creates its branch in each, and runs
-// the Sandbox Profile's setup commands. It returns the directory holding the
-// checkouts. The error is a *stepError when a command failed.
-func prepare(ctx context.Context, in Input, mask *redact.Masker, events chan<- Event) (string, error) {
+// the Sandbox Profile's setup commands. The result's dir holds the checkouts. The error is a *stepError when a command failed.
+func prepare(ctx context.Context, in Input, mask *redact.Masker, events chan<- Event) (*preparation, error) {
 	p := &preparation{sandbox: in.Sandbox, session: in.Session, mask: mask, events: events}
 	made, err := p.run(ctx, sandbox.Command{Args: []string{"sh", "-c", `mkdir -p "$HOME/work" && cd "$HOME/work" && pwd`}})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	p.dir = strings.TrimSpace(made.output)
 	if made.exitCode != 0 || !path.IsAbs(p.dir) {
-		return "", fmt.Errorf("create the working directory: exit %d: %s", made.exitCode, made.output)
+		return nil, fmt.Errorf("create the working directory: exit %d: %s", made.exitCode, made.output)
 	}
 	if err := p.checkouts(ctx); err != nil {
-		return "", err
+		return nil, err
 	}
-	proxyURL := "http://" + p.sandbox.ProxyAddr()
 	for _, command := range p.session.Profile.Setup {
 		_, err := p.step(ctx, reasonSetup, map[string]any{"step": "setup", "command": command}, sandbox.Command{
-			Args: []string{"env", "HTTPS_PROXY=" + proxyURL, "https_proxy=" + proxyURL,
-				"NO_PROXY=127.0.0.1,localhost", "no_proxy=127.0.0.1,localhost", "sh", "-c", command},
-			Dir: p.dir,
+			Args: slices.Concat([]string{"env"}, ProxyEnvironment(p.sandbox), []string{"sh", "-c", command}),
+			Dir:  p.dir,
 		})
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 	}
-	return p.dir, nil
+	return p, nil
 }
 
 // checkouts clones every Source before it creates a branch in any, because
@@ -202,12 +200,7 @@ func (p *preparation) emit(ctx context.Context, fields, more map[string]any) err
 			body[key] = value
 		}
 	}
-	select {
-	case p.events <- Event{Kind: "setup", Body: body}:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
+	return send(ctx, p.events, Event{Kind: "setup", Body: body})
 }
 
 type outcome struct {

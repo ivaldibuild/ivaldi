@@ -173,15 +173,17 @@ func (p *sessionPlane) start(t *testing.T, ctx context.Context, h Harness, baseR
 	return sessions, done
 }
 
-// bodies returns the events so far, checking they are all of kind setup.
+// bodies returns the setup events so far.
 func (p *sessionPlane) bodies(t *testing.T) []map[string]any {
 	t.Helper()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var bodies []map[string]any
 	for _, event := range p.events {
-		require.Equal(t, "setup", event.Kind)
 		require.NotContains(t, string(event.Body), "secret")
+		if event.Kind != "setup" {
+			continue
+		}
 		var body map[string]any
 		require.NoError(t, json.Unmarshal(event.Body, &body))
 		bodies = append(bodies, body)
@@ -189,15 +191,13 @@ func (p *sessionPlane) bodies(t *testing.T) []map[string]any {
 	return bodies
 }
 
-type sandboxScript struct {
-	script string
-	output chan sandbox.Result
-}
-
-func (h sandboxScript) Run(ctx context.Context, in Input, _ chan<- Event) (string, error) {
-	result, err := in.Sandbox.Exec(ctx, sandbox.Command{Args: []string{"sh", "-ec", h.script}, Dir: in.WorkDir})
-	h.output <- result
-	return "", err
+// sandboxScript is a harness that runs one script in the sandbox.
+func sandboxScript(script string, output chan<- sandbox.Result) Harness {
+	return harnessFunc(func(ctx context.Context, in Input) (string, error) {
+		result, err := in.Sandbox.Exec(ctx, sandbox.Command{Args: []string{"sh", "-ec", script}, Dir: in.WorkDir})
+		output <- result
+		return "", err
+	})
 }
 
 func TestSessionStartsInPreparedCheckouts(t *testing.T) {
@@ -205,19 +205,23 @@ func TestSessionStartsInPreparedCheckouts(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	p := newSessionPlane(t)
-	h := sandboxScript{output: make(chan sandbox.Result, 1), script: `
+	output := make(chan sandbox.Result, 1)
+	h := sandboxScript(`
 cat acme/app/file acme/lib/file setup
 cd acme/app
 git branch --show-current
 git status --porcelain
 echo changed > file
 git commit -qam "fix: change it"
-git push -q origin HEAD 2>&1`}
+git push -q origin HEAD 2>&1
+cd ../lib
+echo unpushed > file
+git commit -qam "fix: leave it to the worker"`, output)
 	_, done := p.start(t, ctx, h, "release/1",
 		"sleep 5", // longer than the lease
 		`echo "proxy ${HTTPS_PROXY%:*}" > setup; umask >> setup`)
 	require.NoError(t, <-done)
-	result := <-h.output
+	result := <-output
 	require.Zero(t, result.ExitCode, string(result.Stdout)+string(result.Stderr))
 	require.Equal(t, "app release\nlib main\nproxy http://127.0.0.1\n0022\nivaldi/ses_1/fix\n", string(result.Stdout))
 	require.Equal(t, []w.FinishSession{{Status: "succeeded"}}, p.finished)
@@ -228,6 +232,9 @@ git push -q origin HEAD 2>&1`}
 
 	pushed := hostGit(t, filepath.Join(p.repositories, "app.git"), "log", "-2", "--format=%an <%ae> %s", "ivaldi/ses_1/fix")
 	require.Equal(t, "Builder <prn_1@noreply.ivaldi.build> fix: change it\nt <t@example.com> release", pushed)
+
+	saved := hostGit(t, filepath.Join(p.repositories, "lib.git"), "log", "-1", "--format=%s", "ivaldi/ses_1/fix")
+	require.Equal(t, "fix: leave it to the worker", saved, "the worker pushes what the harness did not")
 
 	bodies := p.bodies(t)
 	require.Len(t, bodies, 12, "a start and an end for two clones, two checkouts and two setup commands")
@@ -270,10 +277,11 @@ func TestSessionFailsWhenItCannotBePrepared(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 			defer cancel()
 			p := newSessionPlane(t)
-			h := sandboxScript{output: make(chan sandbox.Result, 1)}
+			output := make(chan sandbox.Result, 1)
+			h := sandboxScript("true", output)
 			_, done := p.start(t, ctx, h, test.baseRef, test.setup...)
 			require.NoError(t, <-done)
-			require.Empty(t, h.output, "the harness must not start")
+			require.Empty(t, output, "the harness must not start")
 			require.Equal(t, []w.FinishSession{{Status: "failed", Reason: test.reason}}, p.finished)
 			bodies := p.bodies(t)
 			require.Equal(t, test.last, bodies[len(bodies)-1])
@@ -286,7 +294,7 @@ func TestStopInterruptsSetup(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	p := newSessionPlane(t)
-	sessions, done := p.start(t, ctx, sandboxScript{}, "", "sleep 600")
+	sessions, done := p.start(t, ctx, sandboxScript("true", nil), "", "sleep 600")
 	for running := false; !running; {
 		select {
 		case <-p.arrived:

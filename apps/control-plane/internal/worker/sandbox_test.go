@@ -20,29 +20,24 @@ import (
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
-type credentialProbe struct{ first chan string }
-
-func (h credentialProbe) Run(_ context.Context, in Input, _ chan<- Event) (string, error) {
-	h.first <- in.Credentials().Token
-	return "", nil
-}
-
 func TestRefreshBeforeHarnessStart(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	var first sync.Once
+	var issued sync.Once
 	api := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
 		var data any
 		switch req.URL.Path {
 		case "/v1/worker/sessions/test/credentials":
 			creds := w.SessionCredentials{Token: "fresh", ExpiresAt: time.Now().Add(time.Hour)}
-			first.Do(func() {
+			issued.Do(func() {
 				creds.Token = "initial"
 				creds.ExpiresAt = time.Now().Add(time.Second)
 			})
 			data = creds
 		case "/v1/worker/sessions/test/finish":
 			data = w.WorkerStatus{ID: "test", Status: "succeeded"}
+		case "/v1/worker/sessions/test/events":
+			data = w.WorkerStatus{ID: "test", Status: "running"}
 		default:
 			t.Errorf("unexpected endpoint %s", req.URL.Path)
 			rw.WriteHeader(404)
@@ -52,7 +47,11 @@ func TestRefreshBeforeHarnessStart(t *testing.T) {
 	}))
 	defer api.Close()
 	run := &Run{owner: NewSessions(Client{BaseURL: api.URL, HTTP: api.Client()}, logging.Nop()), spec: w.ClaimedSession{ID: "test"}}
-	probe := credentialProbe{first: make(chan string, 1)}
+	first := make(chan string, 1)
+	probe := harnessFunc(func(_ context.Context, in Input) (string, error) {
+		first <- in.Credentials().Token
+		return "", nil
+	})
 	config := sandbox.Config{Provider: local.Provider{}, ReconnectTimeout: 10 * time.Second}
 	err := run.ExecuteInSandbox(ctx, probe, config, func(in Input) (http.Handler, error) {
 		initial := in.Credentials()
@@ -62,5 +61,5 @@ func TestRefreshBeforeHarnessStart(t *testing.T) {
 		return http.NotFoundHandler(), nil
 	})
 	require.NoError(t, err)
-	require.Equal(t, "fresh", <-probe.first)
+	require.Equal(t, "fresh", <-first)
 }

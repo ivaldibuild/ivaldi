@@ -33,3 +33,15 @@ func TestToolResultStorageLimit(t *testing.T) {
 		})
 	}
 }
+
+func TestEventBodyCutsTheLongestText(t *testing.T) {
+	body, err := eventBody(redact.NewMasker(), Event{Kind: "tool_call", Body: map[string]any{
+		"tool": "write", "input": map[string]any{"path": "a.go", "content": strings.Repeat("x\x00", 70000)}}})
+	require.NoError(t, err)
+	require.LessOrEqual(t, len(body), maxEventBytes)
+	require.NotContains(t, string(body), `\u0000`, "PostgreSQL refuses it")
+	require.Contains(t, string(body), `"path":"a.go"`)
+	require.Contains(t, string(body), `"tool":"write"`)
+	require.Contains(t, string(body), `"truncated":true`)
+	require.Contains(t, string(body), `"content":"xxx`)
+}

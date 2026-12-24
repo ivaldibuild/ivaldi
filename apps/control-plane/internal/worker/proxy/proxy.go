@@ -105,6 +105,9 @@ func (s *session) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	rw.Header().Del(httplog.RequestIDHeader)
 	path := r.URL.EscapedPath()
 	switch {
+	case r.Method == http.MethodTrace:
+		// An upstream answers TRACE with the headers it got, credential included.
+		http.Error(rw, "TRACE is not allowed", http.StatusMethodNotAllowed)
 	case r.Method == http.MethodConnect:
 		s.connect(rw, r)
 	case r.URL.IsAbs():

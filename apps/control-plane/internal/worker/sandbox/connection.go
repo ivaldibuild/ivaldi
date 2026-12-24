@@ -148,13 +148,15 @@ func (m *Machine) serve(ep Endpoint, signer ssh.Signer, proxy http.Handler, time
 		}
 		// A dropped SSH connection closes the listener. Conversely, if serving
 		// the forward fails, replace the whole connection to restore the tunnel.
-		server := &http.Server{Handler: proxy, BaseContext: func(net.Listener) context.Context { return m.ctx }}
+		// Requests end with their connection. Closing the server does not reach
+		// the ones that took theirs over, as CONNECT does.
+		life, dropped := context.WithCancel(m.ctx)
+		server := &http.Server{Handler: proxy, BaseContext: func(net.Listener) context.Context { return life }}
 		go func() {
 			_ = server.Serve(deadlineListener{forward})
 			_ = client.Close()
 		}()
 		stop := context.AfterFunc(m.ctx, func() { _ = client.Close() })
-		life, dropped := context.WithCancel(m.ctx)
 		m.mu.Lock()
 		m.client = &sshConn{client, life}
 		close(m.ready)

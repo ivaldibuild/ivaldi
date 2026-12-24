@@ -45,6 +45,16 @@ func checkAddress(address string) error {
 
 func normalHost(host string) string { return strings.ToLower(strings.TrimSuffix(host, ".")) }
 
+// fullName is what to dial for a normalized host. The trailing dot keeps the
+// worker's DNS search domains from leading to a host that is not listed, which
+// Kubernetes would otherwise try first.
+func fullName(host string) string {
+	if _, err := netip.ParseAddr(host); err == nil {
+		return host
+	}
+	return host + "."
+}
+
 // connect joins the sandbox to an egress host. TLS stays between the two.
 func (s *session) connect(rw http.ResponseWriter, r *http.Request) {
 	httplog.Annotate(r.Context(), logging.F("host", r.Host))
@@ -53,7 +63,7 @@ func (s *session) connect(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "the Sandbox Profile's egress list does not allow "+r.Host+" (only port 443 of a listed host)", http.StatusForbidden)
 		return
 	}
-	upstream, err := s.dial(r.Context(), "tcp", net.JoinHostPort(normalHost(host), port))
+	upstream, err := s.dial(r.Context(), "tcp", net.JoinHostPort(fullName(normalHost(host)), port))
 	if err != nil {
 		httplog.Annotate(r.Context(), logging.F("error", err))
 		http.Error(rw, "the worker's proxy could not reach "+r.Host, http.StatusBadGateway)

@@ -25,7 +25,18 @@ func TestLocalSandbox(t *testing.T) {
 	provider := local.Provider{}
 	sessionID := fmt.Sprintf("test-%d", time.Now().UnixNano())
 	config := sandbox.Config{Provider: provider, ReconnectTimeout: 8 * time.Second}
+	taken, ended := make(chan struct{}), make(chan struct{})
 	proxy := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodConnect {
+			conn, _, err := http.NewResponseController(w).Hijack()
+			if err == nil {
+				defer conn.Close()
+				close(taken)
+				<-r.Context().Done()
+				close(ended)
+			}
+			return
+		}
 		_, _ = io.WriteString(w, sessionID+r.URL.Path)
 	})
 	m, err := config.Open(ctx, sandbox.Spec{SessionID: sessionID}, proxy)
@@ -91,7 +102,22 @@ func TestLocalSandbox(t *testing.T) {
 	_, err = io.ReadFull(stream, first)
 	require.NoError(t, err)
 	require.Equal(t, "first", string(first))
+	tunnel, err := m.Dial(ctx, p)
+	require.NoError(t, err)
+	defer tunnel.Close()
+	_, err = io.WriteString(tunnel, "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
+	require.NoError(t, err)
+	wait := func(c <-chan struct{}, what string) {
+		t.Helper()
+		select {
+		case <-c:
+		case <-time.After(5 * time.Second):
+			t.Fatal(what)
+		}
+	}
+	wait(taken, "CONNECT did not take over its connection")
 	m.DropTransport()
+	wait(ended, "CONNECT outlived its SSH connection")
 	require.Eventually(t, func() bool { return m.WriteFile(ctx, "/tmp/continue", nil) == nil }, 10*time.Second, 50*time.Millisecond)
 	checkForward()
 	require.Equal(t, addr, m.ProxyAddr())

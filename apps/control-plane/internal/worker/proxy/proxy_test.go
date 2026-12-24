@@ -39,14 +39,16 @@ const (
 type fixture struct {
 	handler http.Handler
 	logs    *loggingtest.Recorder
-	release chan struct{} // lets the model finish its stream
-	tokens  atomic.Int32  // the generation of the Session's credentials
-	git     string        // the Git server's repositories
+	release context.Context // ends when the model may finish its stream
+	finish  context.CancelFunc
+	tokens  atomic.Int32 // the generation of the Session's credentials
+	git     string       // the Git server's repositories
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{logs: loggingtest.NewRecorder(), release: make(chan struct{}), git: t.TempDir()}
+	f := &fixture{logs: loggingtest.NewRecorder(), git: t.TempDir()}
+	f.release, f.finish = context.WithCancel(t.Context())
 	git(t, f.git, "init", "-q", "--bare", "app.git")
 	git(t, filepath.Join(f.git, "app.git"), "config", "http.receivepack", "true")
 	execPath, err := exec.Command("git", "--exec-path").Output()
@@ -64,7 +66,7 @@ func newFixture(t *testing.T) *fixture {
 		rw.Header().Set("Set-Cookie", "a=b")
 		_, _ = fmt.Fprintf(rw, "key=%s auth=%q cookie=%q query=%s\n", r.Header.Get("X-Api-Key"), r.Header.Get("Authorization"), r.Header.Get("Cookie"), r.URL.RawQuery)
 		_ = http.NewResponseController(rw).Flush()
-		<-f.release
+		<-f.release.Done()
 		rest, _ := io.ReadAll(r.Body)
 		_, _ = rw.Write(rest)
 	})
@@ -96,7 +98,7 @@ func newFixture(t *testing.T) *fixture {
 		},
 	}, upstream.Client().Transport).(*proxy)
 	p.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
-		assert.Equal(t, "example.com:443", address)
+		assert.Equal(t, "example.com.:443", address)
 		return (&net.Dialer{}).DialContext(ctx, network, upstream.Listener.Addr().String())
 	}
 	masker := redact.NewMasker()
@@ -161,6 +163,7 @@ func (f *fixture) exercise(t *testing.T, base string) {
 	}
 
 	t.Run("the model gets the worker's key and its answer streams", func(t *testing.T) {
+		defer f.finish()
 		prompt, sender := io.Pipe()
 		defer sender.Close()
 		req, err := http.NewRequest(http.MethodPost, base+"/model/v1/messages?beta=true", prompt)
@@ -176,7 +179,7 @@ func (f *fixture) exercise(t *testing.T, base string) {
 		require.NoError(t, err)
 		assert.Equal(t, "key="+modelKey+` auth="" cookie="" query=beta=true`+"\n", first)
 		assert.Empty(t, resp.Header.Get("Set-Cookie"))
-		close(f.release)
+		f.finish()
 		_, err = io.WriteString(sender, "done")
 		require.NoError(t, err)
 		require.NoError(t, sender.Close())
@@ -193,6 +196,15 @@ func (f *fixture) exercise(t *testing.T, base string) {
 			status, _ := get(path)
 			assert.Equal(t, want, status, path)
 		}
+	})
+
+	t.Run("TRACE cannot reflect a credential", func(t *testing.T) {
+		req, err := http.NewRequest(http.MethodTrace, base+"/ivaldi/mcp", nil)
+		require.NoError(t, err)
+		resp, err := direct.Do(req)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusMethodNotAllowed, resp.StatusCode)
 	})
 
 	t.Run("credentials follow their rotation", func(t *testing.T) {

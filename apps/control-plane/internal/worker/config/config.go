@@ -99,6 +99,9 @@ var headerName = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 // maxModelCredentials is how many names a heartbeat may report.
 const maxModelCredentials = 64
 
+// minKey is the shortest secret that pkg/redact masks in logs.
+const minKey = 4
+
 // ErrModelCredential means that this worker cannot use the model credential
 // that an Agent names.
 var ErrModelCredential = errors.New("model credential not available on this worker")
@@ -115,8 +118,9 @@ func (w Worker) ModelKey(name string) (ModelCredential, string, error) {
 		return c, "", fmt.Errorf("%w: worker.model_credentials.%s: %w", ErrModelCredential, name, err)
 	}
 	key := strings.TrimSpace(string(raw))
-	if key == "" || strings.ContainsAny(key, "\r\n") {
-		return c, "", fmt.Errorf("%w: worker.model_credentials.%s: %s must hold one key", ErrModelCredential, name, c.KeyFile)
+	control := func(r rune) bool { return r < ' ' || r == 0x7f }
+	if len(key) < minKey || strings.ContainsFunc(key, control) {
+		return c, "", fmt.Errorf("%w: worker.model_credentials.%s: %s must hold one key, of at least %d characters", ErrModelCredential, name, c.KeyFile, minKey)
 	}
 	return c, key, nil
 }

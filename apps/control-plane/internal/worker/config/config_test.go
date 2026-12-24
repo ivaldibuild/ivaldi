@@ -65,9 +65,11 @@ worker:
 	assert.Equal(t, "sk-secret", value)
 	assert.Equal(t, "https://ivaldi.example.com/mcp", cfg.Worker.MCPEndpoint())
 
-	require.NoError(t, os.WriteFile(key, []byte("\n"), 0o600))
-	_, err = cfg.Worker.CheckModelCredentials()
-	assert.ErrorIs(t, err, ErrModelCredential)
+	for _, bad := range []string{"\n", "abc", "sk-one\nsk-two", "sk-\x00secret"} {
+		require.NoError(t, os.WriteFile(key, []byte(bad), 0o600))
+		_, err = cfg.Worker.CheckModelCredentials()
+		assert.ErrorIs(t, err, ErrModelCredential, "%q", bad)
+	}
 }
 
 func TestValidateNamesEachKey(t *testing.T) {

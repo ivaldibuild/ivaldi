@@ -1,0 +1,182 @@
+// The part of boxd's published API that Ivaldi calls. Names and field numbers
+// are boxd's, from its Python SDK 0.3.11 (MIT, https://github.com/boxd-sh/sdk).
+// Fields that Ivaldi neither sets nor reads are left out.
+syntax = "proto3";
+
+package boxd.api.v1;
+
+option go_package = "github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox/boxd/boxdapi";
+
+service BoxdApi {
+  rpc CreateVm(CreateVmRequest) returns (CreateVmResponse);
+  rpc CreateVmFromSnapshot(CreateVmFromSnapshotRequest) returns (CreateVmResponse);
+  rpc DestroyVm(DestroyVmRequest) returns (DestroyVmResponse);
+  rpc GetVm(GetVmRequest) returns (GetVmResponse);
+  rpc ListVms(ListVmsRequest) returns (ListVmsResponse);
+  rpc SetVmEgressAllow(SetVmEgressAllowRequest) returns (SetVmEgressAllowResponse);
+  rpc SetAutoHibernateTimeout(SetAutoHibernateTimeoutRequest) returns (SetAutoHibernateTimeoutResponse);
+  rpc ExposePort(ExposePortRequest) returns (ExposePortResponse);
+  rpc Exec(stream ExecChunk) returns (stream ExecChunk);
+
+  // Only the tests against a real account make and delete snapshots.
+  rpc CreateSnapshot(CreateSnapshotRequest) returns (CreateSnapshotResponse);
+  rpc GetSnapshot(GetSnapshotRequest) returns (GetSnapshotResponse);
+  rpc DeleteSnapshot(DeleteSnapshotRequest) returns (DeleteSnapshotResponse);
+}
+
+message CreateVmRequest {
+  string name = 1;
+  string image_ref = 2;
+  string restart_policy = 7;
+  VmConfig config = 8;
+  string org = 9;
+  bool isolated = 12;
+  map<string, string> labels = 14;
+  optional uint64 delete_after_secs = 16;
+}
+
+message CreateVmFromSnapshotRequest {
+  string snapshot = 1;
+  string name = 2;
+  VmConfig config = 3;
+  string org = 4;
+  // Merged over the spec that the snapshot captured. boxd refuses a spec beside
+  // the request's own labels and isolated, which are left out here.
+  MachineSpec spec = 7;
+  optional uint64 delete_after_secs = 8;
+  // Unset is the snapshot's current version.
+  optional uint64 version = 10;
+}
+
+message CreateVmResponse {
+  string vm_id = 1;
+}
+
+message VmConfig {
+  uint32 vcpu = 1;
+  uint64 memory_bytes = 2;
+  uint64 disk_bytes = 3;
+  SrfConfig srf = 4;
+  NetworkConfig network = 5;
+}
+
+message SrfConfig {
+  // Unset is the server's default, and 0 turns it off.
+  optional uint32 auto_suspend_timeout_secs = 1;
+}
+
+message NetworkConfig {
+  // boxd's own SSH access.
+  optional bool ssh = 1;
+}
+
+message MachineSpec {
+  uint32 version = 1;
+  map<string, string> labels = 4;
+  bool isolated = 6;
+  repeated string egress = 7;
+}
+
+message DestroyVmRequest {
+  string vm_id = 1;
+}
+
+message DestroyVmResponse {}
+
+message GetVmRequest {
+  string vm_id = 1;
+}
+
+message GetVmResponse {
+  string vm_id = 1;
+  string name = 2;
+  string status = 5;
+  uint64 disk_bytes = 7;
+  uint32 vcpu = 15;
+  uint64 memory_bytes = 16;
+  bool isolated = 26;
+  repeated string egress_allow = 28;
+  int64 delete_at_ms = 30;
+  map<string, string> labels = 34;
+  bool ssh_disabled = 41;
+  string failure_reason = 47;
+}
+
+message ListVmsRequest {
+  string org = 1;
+  // "key=value", or "key" for any value.
+  repeated string label_selector = 3;
+}
+
+message ListVmsResponse {
+  repeated GetVmResponse vms = 1;
+}
+
+message SetVmEgressAllowRequest {
+  string vm = 1;
+  repeated string entries = 2;
+}
+
+message SetVmEgressAllowResponse {
+  repeated string entries = 1;
+}
+
+message SetAutoHibernateTimeoutRequest {
+  string vm_id = 1;
+  uint32 timeout_secs = 2;
+}
+
+message SetAutoHibernateTimeoutResponse {}
+
+message ExposePortRequest {
+  uint32 vm_port = 2;
+  string protocol = 3;
+  string vm = 4;
+}
+
+message ExposePortResponse {
+  string dns = 2;
+  uint32 public_port = 3;
+}
+
+// The first chunk sent carries the machine and the command. Every chunk
+// received carries exit_code, and the last one's is the command's.
+message ExecChunk {
+  bytes data = 1;
+  bool stdin = 2;
+  string command = 4;
+  string vm_id = 5;
+  int32 exit_code = 6;
+  bool is_stderr = 10;
+}
+
+message CreateSnapshotRequest {
+  string vm = 1;
+  string name = 2;
+}
+
+message CreateSnapshotResponse {
+  string snapshot_id = 1;
+}
+
+message GetSnapshotRequest {
+  string name = 1;
+  string org = 2;
+}
+
+message GetSnapshotResponse {
+  SnapshotInfo snapshot = 1;
+}
+
+message SnapshotInfo {
+  string snapshot_id = 1;
+  string status = 4;
+  string failure_reason = 14;
+}
+
+message DeleteSnapshotRequest {
+  string name = 1;
+  string org = 2;
+}
+
+message DeleteSnapshotResponse {}

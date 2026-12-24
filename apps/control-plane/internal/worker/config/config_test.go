@@ -72,6 +72,27 @@ worker:
 	}
 }
 
+func TestBoxd(t *testing.T) {
+	key := filepath.Join(t.TempDir(), "key")
+	require.NoError(t, os.WriteFile(key, []byte("bxd_secret\n"), 0o600))
+	cfg := load(t, `
+worker:
+  control_plane_url: https://ivaldi.example.com/
+  sandbox:
+    boxd: {api_key_file: `+key+`, org: acme}
+`, nil)
+	require.NoError(t, cfg.Validate())
+	assert.Equal(t, "https://boxd.sh:9443", cfg.Worker.Sandbox.Boxd.APIURL)
+	assert.Equal(t, "acme", cfg.Worker.Sandbox.Boxd.Org)
+	value, err := cfg.Worker.Sandbox.Boxd.APIKey()
+	require.NoError(t, err)
+	assert.Equal(t, "bxd_secret", value)
+
+	require.NoError(t, os.Remove(key))
+	_, err = cfg.Worker.Sandbox.Boxd.APIKey()
+	assert.ErrorContains(t, err, "worker.sandbox.boxd.api_key_file")
+}
+
 func TestValidateNamesEachKey(t *testing.T) {
 	valid := Worker{ControlPlaneURL: "https://ivaldi.example.com", StateFile: "state", HealthPort: 8664, ShutdownTimeout: time.Second}
 	for key, change := range map[string]func(*Worker){
@@ -83,6 +104,9 @@ func TestValidateNamesEachKey(t *testing.T) {
 		"worker.state_file is required":            func(w *Worker) { w.StateFile = "" },
 		"worker.health_port 70000":                 func(w *Worker) { w.HealthPort = 70000 },
 		"worker.mcp_url must use https":            func(w *Worker) { w.MCPURL = "http://gateway/mcp" },
+		"worker.sandbox.boxd.api_url must use https": func(w *Worker) {
+			w.Sandbox.Boxd = Boxd{APIKeyFile: "k", APIURL: "http://boxd.sh"}
+		},
 		"worker.model_credentials.a.base_url must": func(w *Worker) { w.ModelCredentials = map[string]ModelCredential{"a": {KeyFile: "k"}} },
 		"worker.model_credentials.a.key_file is": func(w *Worker) {
 			w.ModelCredentials = map[string]ModelCredential{"a": {BaseURL: "https://x"}}

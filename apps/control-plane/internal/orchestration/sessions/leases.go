@@ -109,11 +109,42 @@ func (s *Service) spec(ctx context.Context, run *o.Session) (*w.ClaimedSession, 
 	if len(agents) == 0 {
 		return nil, errInvalidSpec
 	}
-	p, a := run.SandboxProfile, run.AgentConfig
-	spec := &w.ClaimedSession{ID: run.ID, WorkItemID: item.ID(), Title: item.Title(), Description: item.Description(), Criteria: []w.Criterion{},
-		SystemPrompt: a.SystemPrompt, Instructions: run.Instructions, AgentID: run.AgentID, AgentName: agents[0].DisplayName, Harness: a.Harness, Model: a.Model, ModelCredential: a.ModelCredential, Tools: a.Tools, MaxTurns: a.MaxTurns, MaxCost: a.MaxCost,
-		Profile: w.WorkerProfile{ID: p.ID, Base: p.Base, Setup: p.Setup, Egress: p.Egress, MaxDuration: p.MaxDuration, CPUMillis: p.Resources.CPUMillis, MemoryMiB: p.Resources.MemoryMiB, DiskGiB: p.Resources.DiskGiB},
-		Sources: []w.CloneSource{}, BaseRef: run.BaseRef, Branch: run.Branch, Mode: run.Mode}
+	config, profile := run.AgentConfig, run.SandboxProfile
+	spec := &w.ClaimedSession{
+		ID:   run.ID,
+		Mode: run.Mode,
+
+		WorkItemID:   item.ID(),
+		Title:        item.Title(),
+		Description:  item.Description(),
+		Criteria:     []w.Criterion{},
+		Instructions: run.Instructions,
+
+		AgentID:         run.AgentID,
+		AgentName:       agents[0].DisplayName,
+		SystemPrompt:    config.SystemPrompt,
+		Harness:         config.Harness,
+		Model:           config.Model,
+		ModelCredential: config.ModelCredential,
+		Tools:           config.Tools,
+		MaxTurns:        config.MaxTurns,
+		MaxCost:         config.MaxCost,
+
+		Profile: w.WorkerProfile{
+			ID:          profile.ID,
+			Base:        profile.Base,
+			Setup:       profile.Setup,
+			Egress:      profile.Egress,
+			MaxDuration: profile.MaxDuration,
+			CPUMillis:   profile.Resources.CPUMillis,
+			MemoryMiB:   profile.Resources.MemoryMiB,
+			DiskGiB:     profile.Resources.DiskGiB,
+		},
+
+		Sources: []w.CloneSource{},
+		BaseRef: run.BaseRef,
+		Branch:  run.Branch,
+	}
 	for _, c := range item.AcceptanceCriteria() {
 		spec.Criteria = append(spec.Criteria, w.Criterion{ID: c.ID, Description: c.Description, Met: c.Met})
 	}

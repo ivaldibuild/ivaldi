@@ -45,6 +45,31 @@ worker:
 	assert.NotContains(t, fmt.Sprintf("%v %+v %#v", cfg, cfg, cfg), "iwe_secret")
 }
 
+func TestModelCredentials(t *testing.T) {
+	key := filepath.Join(t.TempDir(), "key")
+	require.NoError(t, os.WriteFile(key, []byte("sk-secret\n"), 0o600))
+	cfg := load(t, `
+worker:
+  control_plane_url: https://ivaldi.example.com/
+  model_credentials:
+    openai: {base_url: https://api.openai.com, key_file: `+key+`}
+    anthropic: {base_url: https://api.anthropic.com, header: x-api-key, key_file: `+key+`}
+`, nil)
+	require.NoError(t, cfg.Validate())
+	names, err := cfg.Worker.CheckModelCredentials()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"anthropic", "openai"}, names)
+	credential, value, err := cfg.Worker.ModelKey("anthropic")
+	require.NoError(t, err)
+	assert.Equal(t, "x-api-key", credential.Header)
+	assert.Equal(t, "sk-secret", value)
+	assert.Equal(t, "https://ivaldi.example.com/mcp", cfg.Worker.MCPEndpoint())
+
+	require.NoError(t, os.WriteFile(key, []byte("\n"), 0o600))
+	_, err = cfg.Worker.CheckModelCredentials()
+	assert.ErrorIs(t, err, ErrModelCredential)
+}
+
 func TestValidateNamesEachKey(t *testing.T) {
 	valid := Worker{ControlPlaneURL: "https://ivaldi.example.com", StateFile: "state", HealthPort: 8664, ShutdownTimeout: time.Second}
 	for key, change := range map[string]func(*Worker){
@@ -55,6 +80,14 @@ func TestValidateNamesEachKey(t *testing.T) {
 		"worker.enrolment_token: set the value or": func(w *Worker) { w.EnrolmentToken, w.EnrolmentTokenFile = "x", "y" },
 		"worker.state_file is required":            func(w *Worker) { w.StateFile = "" },
 		"worker.health_port 70000":                 func(w *Worker) { w.HealthPort = 70000 },
+		"worker.mcp_url must use https":            func(w *Worker) { w.MCPURL = "http://gateway/mcp" },
+		"worker.model_credentials.a.base_url must": func(w *Worker) { w.ModelCredentials = map[string]ModelCredential{"a": {KeyFile: "k"}} },
+		"worker.model_credentials.a.key_file is": func(w *Worker) {
+			w.ModelCredentials = map[string]ModelCredential{"a": {BaseURL: "https://x"}}
+		},
+		"worker.model_credentials.a.header is": func(w *Worker) {
+			w.ModelCredentials = map[string]ModelCredential{"a": {BaseURL: "https://x", KeyFile: "k", Header: "a b"}}
+		},
 		"worker.shutdown_timeout must be positive": func(w *Worker) { w.ShutdownTimeout = 0 },
 	} {
 		cfg := Config{Worker: valid}

@@ -49,6 +49,10 @@ func run(cmd *cobra.Command, version string) error {
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
+	modelCredentials, err := cfg.Worker.CheckModelCredentials()
+	if err != nil {
+		return err
+	}
 	logger, err := newLogger(cfg.Logging, cfg.Worker.LogFilePrefix)
 	if err != nil {
 		return fmt.Errorf("create logger: %w", err)
@@ -71,8 +75,9 @@ func run(cmd *cobra.Command, version string) error {
 		ControlPlane: controlplane.New(cfg.Worker.ControlPlaneURL, creds.Client()),
 		// No handlers yet: advertising Session work needs a harness and a
 		// sandbox provider to run it with.
-		Handlers: worker.NewHandlers(),
-		Logger:   logger,
+		Handlers:         worker.NewHandlers(),
+		Logger:           logger,
+		ModelCredentials: modelCredentials,
 	})
 
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)

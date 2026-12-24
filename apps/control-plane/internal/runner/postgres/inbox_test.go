@@ -39,6 +39,15 @@ func TestInbox(t *testing.T) {
 
 	require.ErrorIs(t, appendMessage(worker, input), runner.ErrUnsupportedContract)
 	require.NoError(t, store.RecordHeartbeat(ctx, worker, heartbeat))
+	reported := func() (row struct{ Outbound, ModelCredentials *string }) {
+		require.NoError(t, db.Raw("SELECT outbound, model_credentials FROM runner.inboxes WHERE principal_id = 'worker1'").Scan(&row).Error)
+		return row
+	}
+	require.Zero(t, reported(), "a worker that does not say is unknown")
+	heartbeat.Outbound, heartbeat.ModelCredentials = "blocked", &[]string{"anthropic"}
+	require.NoError(t, store.RecordHeartbeat(ctx, worker, heartbeat))
+	require.Equal(t, "blocked", *reported().Outbound)
+	require.JSONEq(t, `["anthropic"]`, *reported().ModelCredentials)
 	require.NoError(t, store.RecordHeartbeat(ctx, other, heartbeat))
 	_, err := store.Append(ctx, worker, input)
 	require.ErrorIs(t, err, database.ErrNoTransaction)

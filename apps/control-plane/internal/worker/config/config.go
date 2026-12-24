@@ -4,8 +4,14 @@
 package config
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
+	"maps"
 	"net/url"
+	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -53,8 +59,8 @@ type Logging struct {
 type Worker struct {
 	// ControlPlaneURL is the control plane's external URL.
 	ControlPlaneURL string `yaml:"control_plane_url" env:"IVALDI_WORKER_CONTROL_PLANE_URL"`
-	// AllowInsecureHTTP permits an http:// control plane URL, which sends the
-	// credential in plaintext; for local development only.
+	// AllowInsecureHTTP permits http:// URLs below, which send credentials in
+	// plaintext; for local development only.
 	AllowInsecureHTTP bool `yaml:"allow_insecure_http" env:"IVALDI_WORKER_ALLOW_INSECURE_HTTP"`
 	// CAFile adds CAs to the system's for the control plane's certificate.
 	CAFile string `yaml:"ca_file" env:"IVALDI_WORKER_CA_FILE"`
@@ -64,11 +70,86 @@ type Worker struct {
 	EnrolmentToken     Secret `yaml:"-" env:"IVALDI_WORKER_ENROLMENT_TOKEN"`
 	EnrolmentTokenFile string `yaml:"enrolment_token_file" env:"IVALDI_WORKER_ENROLMENT_TOKEN_FILE"`
 	// StateFile keeps the credential between restarts.
-	StateFile       string        `yaml:"state_file" env:"IVALDI_WORKER_STATE_FILE" envDefault:"/var/lib/ivaldi-worker/state.json"`
+	StateFile string `yaml:"state_file" env:"IVALDI_WORKER_STATE_FILE" envDefault:"/var/lib/ivaldi-worker/state.json"`
+	// ModelCredentials are the credentials Agents name to reach their models,
+	// keyed by that name. The egress proxy adds them; a sandbox never sees one.
+	ModelCredentials map[string]ModelCredential `yaml:"model_credentials"`
+	// MCPURL is the gateway's MCP endpoint. Empty means /mcp under
+	// ControlPlaneURL, which Session tokens are issued for by default.
+	MCPURL          string        `yaml:"mcp_url" env:"IVALDI_WORKER_MCP_URL"`
 	HealthHost      string        `yaml:"health_host" env:"IVALDI_WORKER_HEALTH_HOST"`
 	HealthPort      int           `yaml:"health_port" env:"IVALDI_WORKER_HEALTH_PORT" envDefault:"8664"`
 	LogFilePrefix   string        `yaml:"log_file_prefix" env:"IVALDI_WORKER_LOG_FILE_PREFIX" envDefault:"ivaldi-worker"`
 	ShutdownTimeout time.Duration `yaml:"shutdown_timeout" env:"IVALDI_WORKER_SHUTDOWN_TIMEOUT" envDefault:"30s"`
+}
+
+// ModelCredential is a model provider's API and the key that opens it.
+type ModelCredential struct {
+	// BaseURL is what a sandbox's /model/ path leads to.
+	BaseURL string `yaml:"base_url"`
+	// Header carries the key, such as x-api-key. Empty means Authorization,
+	// the one header where the key follows "Bearer ".
+	Header string `yaml:"header"`
+	// KeyFile holds the key. It is read when a Session starts.
+	KeyFile string `yaml:"key_file"`
+}
+
+var headerName = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
+// maxModelCredentials is how many names a heartbeat may report.
+const maxModelCredentials = 64
+
+// ErrModelCredential means that this worker cannot use the model credential
+// that an Agent names.
+var ErrModelCredential = errors.New("model credential not available on this worker")
+
+// ModelKey returns the named credential with its key, or an error matching
+// ErrModelCredential.
+func (w Worker) ModelKey(name string) (ModelCredential, string, error) {
+	c, ok := w.ModelCredentials[name]
+	if !ok {
+		return c, "", fmt.Errorf("%w: worker.model_credentials has no %q", ErrModelCredential, name)
+	}
+	raw, err := os.ReadFile(c.KeyFile)
+	if err != nil {
+		return c, "", fmt.Errorf("%w: worker.model_credentials.%s: %w", ErrModelCredential, name, err)
+	}
+	key := strings.TrimSpace(string(raw))
+	if key == "" || strings.ContainsAny(key, "\r\n") {
+		return c, "", fmt.Errorf("%w: worker.model_credentials.%s: %s must hold one key", ErrModelCredential, name, c.KeyFile)
+	}
+	return c, key, nil
+}
+
+// CheckModelCredentials returns the credentials' names once each key could
+// be read.
+func (w Worker) CheckModelCredentials() ([]string, error) {
+	names := slices.Sorted(maps.Keys(w.ModelCredentials))
+	for _, name := range names {
+		if _, _, err := w.ModelKey(name); err != nil {
+			return nil, err
+		}
+	}
+	return names, nil
+}
+
+// MCPEndpoint is MCPURL or its default.
+func (w Worker) MCPEndpoint() string {
+	return cmp.Or(w.MCPURL, strings.TrimRight(w.ControlPlaneURL, "/")+"/mcp")
+}
+
+// checkURL says what is wrong with a URL that credentials are sent to.
+func checkURL(raw string, insecure bool) string {
+	u, err := url.Parse(raw)
+	switch {
+	case err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https"):
+		return "must be an absolute https URL"
+	case u.User != nil || u.RawQuery != "" || u.Fragment != "":
+		return "must have no credentials, query, or fragment"
+	case u.Scheme == "http" && !insecure:
+		return "must use https, because the worker sends a credential to it; set worker.allow_insecure_http for local development"
+	}
+	return ""
 }
 
 // ValidationError lists every problem with a configuration.
@@ -86,16 +167,33 @@ func (c *Config) Validate() error {
 	addf := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 	w := c.Worker
 
-	u, err := url.Parse(w.ControlPlaneURL)
-	switch {
-	case w.ControlPlaneURL == "":
+	if w.ControlPlaneURL == "" {
 		addf("worker.control_plane_url is required")
-	case err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https"):
-		addf("worker.control_plane_url must be an absolute https URL")
-	case u.User != nil || u.RawQuery != "" || u.Fragment != "":
-		addf("worker.control_plane_url must have no credentials, query, or fragment")
-	case u.Scheme == "http" && !w.AllowInsecureHTTP:
-		addf("worker.control_plane_url must use https, because the worker sends its credential to it; set worker.allow_insecure_http for local development")
+	} else if problem := checkURL(w.ControlPlaneURL, w.AllowInsecureHTTP); problem != "" {
+		addf("worker.control_plane_url %s", problem)
+	}
+	if w.MCPURL != "" {
+		if problem := checkURL(w.MCPURL, w.AllowInsecureHTTP); problem != "" {
+			addf("worker.mcp_url %s", problem)
+		}
+	}
+	if len(w.ModelCredentials) > maxModelCredentials {
+		addf("worker.model_credentials may hold at most %d", maxModelCredentials)
+	}
+	for _, name := range slices.Sorted(maps.Keys(w.ModelCredentials)) {
+		c := w.ModelCredentials[name]
+		if name == "" || len(name) > 255 {
+			addf("worker.model_credentials: a name must have 1 to 255 bytes")
+		}
+		if problem := checkURL(c.BaseURL, w.AllowInsecureHTTP); problem != "" {
+			addf("worker.model_credentials.%s.base_url %s", name, problem)
+		}
+		if c.Header != "" && !headerName.MatchString(c.Header) {
+			addf("worker.model_credentials.%s.header is not a header name", name)
+		}
+		if c.KeyFile == "" {
+			addf("worker.model_credentials.%s.key_file is required", name)
+		}
 	}
 	if w.EnrolmentToken != "" && w.EnrolmentTokenFile != "" {
 		addf("worker.enrolment_token: set the value or the file, not both")

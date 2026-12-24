@@ -24,7 +24,7 @@ type Machine struct {
 
 	mu        sync.Mutex
 	ready     chan struct{}
-	client    *ssh.Client
+	client    *sshConn
 	proxyAddr string
 }
 
@@ -78,8 +78,22 @@ func (m *Machine) Close() error {
 	return m.deleteErr
 }
 
+// sshConn is one SSH connection. A Machine replaces it when it drops.
+type sshConn struct {
+	*ssh.Client
+	life context.Context
+}
+
+// until returns ctx, ending it when the connection drops too. The SSH library
+// never answers a channel opened just as its connection drops.
+func (c *sshConn) until(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	stop := context.AfterFunc(c.life, func() { cancel(net.ErrClosed) })
+	return ctx, func() { stop(); cancel(nil) }
+}
+
 // Operations wait out an outage. Only Follow can replay a command safely.
-func (m *Machine) connection(ctx context.Context) (*ssh.Client, error) {
+func (m *Machine) connection(ctx context.Context) (*sshConn, error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -136,15 +150,17 @@ func (m *Machine) serve(ep Endpoint, signer ssh.Signer, proxy http.Handler, time
 		// the forward fails, replace the whole connection to restore the tunnel.
 		server := &http.Server{Handler: proxy, BaseContext: func(net.Listener) context.Context { return m.ctx }}
 		go func() {
-			_ = server.Serve(forward)
+			_ = server.Serve(deadlineListener{forward})
 			_ = client.Close()
 		}()
 		stop := context.AfterFunc(m.ctx, func() { _ = client.Close() })
+		life, dropped := context.WithCancel(m.ctx)
 		m.mu.Lock()
-		m.client = client
+		m.client = &sshConn{client, life}
 		close(m.ready)
 		m.mu.Unlock()
 		_ = client.Wait()
+		dropped()
 		stop()
 		m.mu.Lock()
 		m.client = nil

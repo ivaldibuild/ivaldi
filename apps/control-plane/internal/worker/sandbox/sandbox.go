@@ -19,6 +19,9 @@ type Provider interface {
 	Create(context.Context, Spec, ssh.PublicKey) (Endpoint, error)
 	Delete(ctx context.Context, id string) error
 	List(context.Context) ([]Instance, error)
+	// Outbound is workerapi.OutboundBlocked when a sandbox reaches nothing
+	// but the tunnel, and workerapi.OutboundOpen when it also has the internet.
+	Outbound() string
 }
 
 type Spec struct {

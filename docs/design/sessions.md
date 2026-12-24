@@ -109,6 +109,7 @@ stateDiagram-v2
 - `failed` carries a reason:
   - `invalid_spec`: the Work Item or a Source became unavailable before the worker could claim the Session. The claim continues to the next queued Session. Transient lookup errors leave the Session queued.
   - `harness_failed`: the harness failed, or its process exited;
+  - `model_credential_missing`: the worker does not have the model credential the Agent names, or cannot read it. No sandbox is created;
   - `sandbox_failed`: the sandbox could not be created or died;
   - `sandbox_lost`: the worker could not reconnect to the sandbox for `sandbox.reconnect_timeout`, 10 minutes by default;
   - `runner_lost`: the worker stopped renewing its lease for three heartbeat intervals;
@@ -254,7 +255,7 @@ type Sandbox interface {
 
 ### Worker SSH transport
 
-The [sandbox package](../../apps/control-plane/internal/worker/sandbox) implements the worker side. `Run.ExecuteInSandbox` gives the harness a Session-scoped `Sandbox`. The worker supplies an HTTP handler for that Session. SSH allocates a loopback port inside the guest on first connection. `ProxyAddr()` returns that address. The worker requests the same port on every reconnect and serves the handler directly over SSH. The proxy routes and credential injection are tracked in [#171](https://github.com/ivaldibuild/ivaldi/issues/171).
+The [sandbox package](../../apps/control-plane/internal/worker/sandbox) implements the worker side. `Run.ExecuteInSandbox` gives the harness a Session-scoped `Sandbox`. The worker supplies an HTTP handler for that Session. SSH allocates a loopback port inside the guest on first connection. `ProxyAddr()` returns that address. The worker requests the same port on every reconnect and serves the handler directly over SSH. That handler is the egress proxy ([Credentials and egress](#credentials-and-egress)), which the [proxy package](../../apps/control-plane/internal/worker/proxy) builds for each Session.
 
 Providers must return the host key through a trusted control channel. The worker rejects a missing or changed pin. It retries connection failures for up to ten minutes by default. An initial failure reports `sandbox_failed`. Exhausting the reconnect window reports `sandbox_lost`. Closing the Session discards its in-memory Ed25519 key and deletes the machine.
 
@@ -382,6 +383,12 @@ The worker runs an egress proxy for its sandboxes. Each sandbox reaches it throu
 | The Sandbox Profile's `egress` hosts | `HTTPS_PROXY=http://127.0.0.1:<port>`, with `CONNECT` | Nothing. It refuses hosts not on the list |
 
 The proxy does not intercept TLS. Each credentialed destination has its own path on the proxy, which talks HTTPS onward, so the sandbox needs no extra certificate authority, and the proxy never sees the content of the Sandbox Profile's other hosts.
+
+Rules the proxy applies:
+
+- **Git.** Only fetches and pushes pass, and only for the Session's Sources. One ref outside the Session's branches refuses the whole push, and Git shows the reason. A push the proxy cannot read in full, such as a signed or compressed one, is refused.
+- **Egress hosts.** A host matches exactly, without its subdomains, on port 443. A host whose address is loopback or link-local is refused, so an entry cannot lead to the worker's own machine or a cloud metadata service. Private addresses are allowed, for registries on the operator's network. The worker connects directly, not through its own `HTTPS_PROXY`.
+- **Credentials.** Git and Ivaldi tokens are read on every request, because they rotate. The model key is read when the Session starts. Whatever credential headers the sandbox sends are dropped.
 
 **When the provider account cannot block outbound traffic,** such as a boat account below the $500 plan, the sandbox can reach the internet directly as well as through the tunnel. Its credentials are still safe, because it has none. What is lost is control of where code and data can go: the harness, or code it runs, could send the repository anywhere, and the Sandbox Profile's `egress` list no longer binds anything that ignores `HTTPS_PROXY`. The worker reports which it is in its heartbeat (`outbound: blocked` or `open`), and the web app shows it on the pool and on every Session it runs.
 

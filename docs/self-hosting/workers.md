@@ -36,7 +36,9 @@ worker:
 | `enrolment_token_file` | `IVALDI_WORKER_ENROLMENT_TOKEN_FILE` | File holding the enrolment token. `IVALDI_WORKER_ENROLMENT_TOKEN` sets the token directly instead. |
 | `state_file` | `IVALDI_WORKER_STATE_FILE` | Where the worker keeps its credential. Default `/var/lib/ivaldi-worker/state.json`. |
 | `ca_file` | `IVALDI_WORKER_CA_FILE` | PEM bundle trusted besides the system's CAs, for a control plane with a private certificate. |
-| `allow_insecure_http` | `IVALDI_WORKER_ALLOW_INSECURE_HTTP` | Allow an `http://` control plane URL. The worker's credential then travels in plaintext, so use it only for local development. |
+| `allow_insecure_http` | `IVALDI_WORKER_ALLOW_INSECURE_HTTP` | Allow `http://` in `control_plane_url`, `mcp_url` and the model credentials' `base_url`. Credentials then travel in plaintext, so use it only for local development. |
+| `mcp_url` | `IVALDI_WORKER_MCP_URL` | The gateway's MCP endpoint, which Sessions use through the worker. Default: `/mcp` under `control_plane_url`. |
+| `model_credentials` | None | The model API keys that Agents can name. See [Model credentials](#model-credentials). |
 | `health_host`, `health_port` | `IVALDI_WORKER_HEALTH_HOST`, `IVALDI_WORKER_HEALTH_PORT` | Where health probes are served. Default: port 8664 on every address. |
 | `log_file_prefix` | `IVALDI_WORKER_LOG_FILE_PREFIX` | Name prefix for log files. Default `ivaldi-worker`. |
 | `shutdown_timeout` | `IVALDI_WORKER_SHUTDOWN_TIMEOUT` | How long stopping may take. Default `30s`. |
@@ -44,6 +46,34 @@ worker:
 The `logging` section has the same keys as the control plane's. The worker uses `HTTPS_PROXY` and `NO_PROXY` when they are set. A proxy or load balancer on the way must allow requests of at least 30 seconds, because the worker holds one open for 25 seconds while it waits for messages.
 
 **Keep the state file.** The enrolment token is spent once the worker has used it, so a worker that loses its state needs a new one. The file holds the worker's credential: keep it private, and never share it between two workers.
+
+### Model credentials
+
+An Agent's configuration names a model credential, and the key itself stays on the worker. A Session's sandbox never holds it: the worker's egress proxy adds it to requests on their way to the model.
+
+```yaml
+worker:
+  model_credentials:
+    anthropic:
+      base_url: https://api.anthropic.com
+      header: x-api-key
+      key_file: /etc/ivaldi/models/anthropic
+    openai:
+      base_url: https://api.openai.com
+      key_file: /etc/ivaldi/models/openai
+```
+
+| Key | Meaning |
+|---|---|
+| `base_url` | Where the sandbox's model requests go. The path the harness asks for is added to it. Required. |
+| `header` | The header that carries the key. Default `Authorization`, as `Bearer <key>`. Any other header carries the key alone. |
+| `key_file` | File holding the key. Required. The worker does not start if it cannot read it, and reads it again for each Session, so a new key needs no restart. |
+
+The worker reports the credentials' names to the control plane, never the keys.
+
+### What Sessions can reach
+
+A Session reaches the hosts in its Sandbox Profile's `egress` list through the worker, on port 443 only. The worker connects to them directly, even when `HTTPS_PROXY` is set, so its network must allow that.
 
 ## With Docker
 
@@ -123,6 +153,10 @@ For more workers, add another StatefulSet with its own token.
   - `inbox`: it is not polling, or its last poll failed. When only this one is unmet, check for a proxy that cuts requests off before 30 seconds.
 
 A worker that is not ready keeps trying, so do not restart it on `/readyz`.
+
+## Upgrading
+
+Upgrade the control plane before its workers. An older control plane refuses heartbeats that hold fields it does not know, so a newer worker would show as not ready until the control plane catches up.
 
 ## Enrolling again
 

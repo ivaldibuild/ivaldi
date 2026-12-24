@@ -45,7 +45,9 @@ func (m *Machine) Exec(ctx context.Context, cmd Command) (Result, error) {
 // NewSession has no context parameter. Hand the result off on an
 // unbuffered channel so cancellation leaves ownership of a late session
 // with the opener, which closes only that session.
-func openSession(ctx context.Context, client *ssh.Client) (*ssh.Session, error) {
+func openSession(ctx context.Context, client *sshConn) (*ssh.Session, error) {
+	ctx, cancel := client.until(ctx)
+	defer cancel()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -66,9 +68,9 @@ func openSession(ctx context.Context, client *ssh.Client) (*ssh.Session, error) 
 	}()
 	select {
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, context.Cause(ctx)
 	case r := <-opened:
-		if err := ctx.Err(); err != nil {
+		if err := context.Cause(ctx); err != nil {
 			if r.session != nil {
 				_ = r.session.Close()
 			}
@@ -117,7 +119,13 @@ func (m *Machine) Dial(ctx context.Context, port int) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return client.DialContext(ctx, "tcp", "127.0.0.1:"+strconv.Itoa(port))
+	ctx, cancel := client.until(ctx)
+	defer cancel()
+	conn, err := client.DialContext(ctx, "tcp", "127.0.0.1:"+strconv.Itoa(port))
+	if err != nil && ctx.Err() != nil {
+		return nil, context.Cause(ctx)
+	}
+	return conn, err
 }
 
 func (m *Machine) WriteFile(ctx context.Context, path string, data []byte) error {

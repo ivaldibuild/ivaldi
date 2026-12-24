@@ -31,7 +31,15 @@ type Heartbeat struct {
 	FreeSlots        *int32             `json:"free_slots,omitempty" minimum:"0" doc:"Available Session slots. Zero means busy."`
 	WorkerVersion    string             `json:"worker_version" minLength:"1" maxLength:"255"`
 	Contracts        map[string][]int32 `json:"contracts" doc:"Supported positive contract versions keyed by message type"`
+	Outbound         string             `json:"outbound,omitempty" enum:"blocked,open" doc:"Whether the worker's sandboxes reach the internet directly (open) or only through its proxy (blocked). Omitted without a sandbox provider."`
+	ModelCredentials *[]string          `json:"model_credentials,omitempty" maxItems:"64" doc:"Names of the model credentials configured on the worker, never their values"`
 }
+
+// Values of Heartbeat.Outbound.
+const (
+	OutboundBlocked = "blocked"
+	OutboundOpen    = "open"
+)
 
 // RunnerIntervals tells a worker how often to heartbeat and how long to hold
 // an inbox poll.

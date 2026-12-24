@@ -37,6 +37,10 @@ type Options struct {
 	ControlPlane controlplane.Client
 	Handlers     Handlers
 	Logger       logging.Logger
+	// Outbound is the sandbox provider's, or "" without a provider.
+	Outbound string
+	// ModelCredentials names the model credentials configured here.
+	ModelCredentials []string
 }
 
 // New returns a Worker. ControlPlane must authenticate with Credentials.
@@ -44,6 +48,7 @@ func New(o Options) Worker {
 	return &worker{
 		version: o.Version, creds: o.Credentials, cp: o.ControlPlane,
 		handlers: o.Handlers, logger: o.Logger, ready: &readiness{},
+		outbound: o.Outbound, modelCredentials: append([]string{}, o.ModelCredentials...),
 	}
 }
 
@@ -54,6 +59,9 @@ type worker struct {
 	handlers Handlers
 	logger   logging.Logger
 	ready    *readiness
+
+	outbound         string
+	modelCredentials []string
 }
 
 func (k *worker) HealthHandler() http.Handler { return k.ready.handler() }
@@ -111,7 +119,8 @@ func (k *worker) work(ctx context.Context) error {
 func (k *worker) heartbeats(ctx context.Context, inboxWait chan<- time.Duration) {
 	// An explicit empty list lets the leases of Sessions held before a
 	// restart expire. Nothing here runs Sessions yet, so it is always empty.
-	beat := w.Heartbeat{WorkerVersion: k.version, Contracts: k.handlers.Contracts(), ActiveSessionIDs: &[]string{}}
+	beat := w.Heartbeat{WorkerVersion: k.version, Contracts: k.handlers.Contracts(), ActiveSessionIDs: &[]string{},
+		Outbound: k.outbound, ModelCredentials: &k.modelCredentials}
 	interval, retry, first := defaultHeartbeat, retryBase, true
 	for {
 		intervals, err := k.cp.Heartbeat(ctx, beat)

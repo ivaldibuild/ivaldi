@@ -124,7 +124,7 @@ func (w *logWriter) Write(p []byte) (int, error) {
 
 var errLogCommand = errors.New("cannot start sandbox log command")
 
-func snapshot(ctx context.Context, client *ssh.Client, script string, out io.Writer) (int64, error) {
+func snapshot(ctx context.Context, client *sshConn, script string, out io.Writer) (int64, error) {
 	session, err := openSession(ctx, client)
 	if err != nil {
 		return 0, err

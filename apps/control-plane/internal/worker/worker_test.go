@@ -144,7 +144,8 @@ func ready(k Worker) (int, string) {
 // start runs a worker in the test's bubble until the test ends.
 func start(t *testing.T, creds credential.Credentials, cp controlplane.Client, handlers ...Handler) (Worker, *loggingtest.Recorder) {
 	logs := loggingtest.NewRecorder()
-	k := New(Options{Version: "1.2.3", Credentials: creds, ControlPlane: cp, Handlers: NewHandlers(handlers...), Logger: logs})
+	k := New(Options{Version: "1.2.3", Credentials: creds, ControlPlane: cp, Handlers: NewHandlers(handlers...), Logger: logs,
+		Outbound: w.OutboundOpen, ModelCredentials: []string{"anthropic"}})
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- k.Run(ctx) }()
@@ -172,6 +173,7 @@ func TestInboxHandlesMessagesInOrderAndMovesOn(t *testing.T) {
 		assert.Equal(t, []int64{0, 8}, cp.polls())
 		assert.Equal(t, w.Heartbeat{
 			WorkerVersion: "1.2.3", Contracts: map[string][]int32{"test": {1}}, ActiveSessionIDs: &[]string{},
+			Outbound: "open", ModelCredentials: &[]string{"anthropic"},
 		}, cp.heartbeats()[0])
 		code, _ := ready(k)
 		assert.Equal(t, http.StatusNoContent, code)

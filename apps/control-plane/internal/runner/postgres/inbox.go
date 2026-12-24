@@ -12,6 +12,7 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi/pkg/database"
+	"github.com/ivaldibuild/ivaldi/pkg/optional"
 )
 
 type inboxStore struct {
@@ -86,6 +87,15 @@ func (s *inboxStore) RecordHeartbeat(ctx context.Context, to runner.Recipient, h
 		return err
 	}
 	contracts := string(encoded)
+	// NULL when an older worker does not report its credentials.
+	var modelCredentials *string
+	if h.ModelCredentials != nil {
+		names, err := json.Marshal(*h.ModelCredentials)
+		if err != nil {
+			return err
+		}
+		modelCredentials = new(string(names))
+	}
 	return s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		db := database.Conn(ctx, s.db)
 		// The upsert locks the counter and returns the previous contract set.
@@ -93,12 +103,13 @@ func (s *inboxStore) RecordHeartbeat(ctx context.Context, to runner.Recipient, h
 		var previous string
 		var unchanged bool
 		const heartbeat = `
-			INSERT INTO runner.inboxes (organization_id, principal_id, worker_version, heartbeat_at, free_slots)
-			VALUES (?, ?, ?, now(), ?)
+			INSERT INTO runner.inboxes (organization_id, principal_id, worker_version, heartbeat_at, free_slots, outbound, model_credentials)
+			VALUES (?, ?, ?, now(), ?, ?, ?::jsonb)
 			ON CONFLICT (organization_id, principal_id) DO UPDATE
-			  SET worker_version = excluded.worker_version, heartbeat_at = excluded.heartbeat_at, free_slots = excluded.free_slots
+			  SET worker_version = excluded.worker_version, heartbeat_at = excluded.heartbeat_at, free_slots = excluded.free_slots,
+			      outbound = excluded.outbound, model_credentials = excluded.model_credentials
 			RETURNING last_sequence, contracts, contracts = ?::jsonb`
-		err := db.Raw(heartbeat, to.OrganizationID, to.PrincipalID, h.WorkerVersion, h.FreeSlots, contracts).
+		err := db.Raw(heartbeat, to.OrganizationID, to.PrincipalID, h.WorkerVersion, h.FreeSlots, optional.Of(h.Outbound), modelCredentials, contracts).
 			Row().Scan(&last, &previous, &unchanged)
 		if err != nil || unchanged {
 			return err

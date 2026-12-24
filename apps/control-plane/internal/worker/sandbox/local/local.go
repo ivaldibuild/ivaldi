@@ -15,6 +15,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
+	"github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 const (
@@ -104,6 +105,9 @@ func (Provider) List(ctx context.Context) ([]sandbox.Instance, error) {
 	}
 	return result, nil
 }
+
+// Outbound is open: the containers use Docker's default network.
+func (Provider) Outbound() string { return workerapi.OutboundOpen }
 
 func (p Provider) Delete(ctx context.Context, id string) error {
 	// Only remove labelled machines, even when given an unrelated ID.

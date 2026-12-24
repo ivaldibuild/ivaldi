@@ -15,6 +15,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ssh"
+
+	"github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 type testProvider struct {
@@ -38,6 +40,7 @@ func (p *testProvider) Delete(_ context.Context, id string) error {
 	return nil
 }
 func (p *testProvider) List(context.Context) ([]Instance, error) { return nil, nil }
+func (p *testProvider) Outbound() string                         { return workerapi.OutboundBlocked }
 
 func TestMissingPinAndUniqueKeys(t *testing.T) {
 	provider := &testProvider{}

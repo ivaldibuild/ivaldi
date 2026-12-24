@@ -54,12 +54,12 @@ func TestRefreshBeforeHarnessStart(t *testing.T) {
 	run := &Run{owner: NewSessions(Client{BaseURL: api.URL, HTTP: api.Client()}, logging.Nop()), spec: w.ClaimedSession{ID: "test"}}
 	probe := credentialProbe{first: make(chan string, 1)}
 	config := sandbox.Config{Provider: local.Provider{}, ReconnectTimeout: 10 * time.Second}
-	err := run.ExecuteInSandbox(ctx, probe, config, func(in Input) http.Handler {
+	err := run.ExecuteInSandbox(ctx, probe, config, func(in Input) (http.Handler, error) {
 		initial := in.Credentials()
 		assert.Equal(t, "initial", initial.Token)
 		// Hold provisioning until the initial credential is stale.
 		time.Sleep(time.Until(initial.ExpiresAt))
-		return http.NotFoundHandler()
+		return http.NotFoundHandler(), nil
 	})
 	require.NoError(t, err)
 	require.Equal(t, "fresh", <-probe.first)

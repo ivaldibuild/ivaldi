@@ -4120,6 +4120,22 @@
             "minimum": 0,
             "type": "integer"
           },
+          "model_credentials": {
+            "description": "Names of the model credentials configured on the worker, never their values",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          "outbound": {
+            "description": "Whether the worker's sandboxes reach the internet directly (open) or only through its proxy (blocked). Omitted without a sandbox provider.",
+            "enum": [
+              "blocked",
+              "open"
+            ],
+            "type": "string"
+          },
           "worker_version": {
             "maxLength": 255,
             "minLength": 1,

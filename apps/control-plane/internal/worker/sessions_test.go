@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/logging/loggingtest"
@@ -156,13 +157,17 @@ func TestWorkerSessions(t *testing.T) {
 
 	run = handle("failed", "work_available")
 	h = scriptedHarness{started: make(chan struct{})}
-	err := run.ExecuteInSandbox(ctx, h, sandbox.Config{}, func(in Input) http.Handler {
+	err := run.ExecuteInSandbox(ctx, h, sandbox.Config{}, func(in Input) (http.Handler, error) {
 		require.Equal(t, "ses_1", in.Session.ID)
 		require.NotEmpty(t, in.Credentials().Token)
-		return http.NotFoundHandler()
+		return http.NotFoundHandler(), nil
 	})
 	require.Error(t, err)
 	require.Empty(t, h.started)
 	require.Equal(t, w.FinishSession{Status: "failed", Reason: "sandbox_failed"}, <-finishes)
+	run = handle("no credential", "work_available")
+	err = run.ExecuteInSandbox(ctx, h, sandbox.Config{}, func(Input) (http.Handler, error) { return nil, config.ErrModelCredential })
+	require.ErrorIs(t, err, config.ErrModelCredential)
+	require.Equal(t, w.FinishSession{Status: "failed", Reason: "model_credential_missing"}, <-finishes)
 	require.Empty(t, s.ActiveSessionIDs())
 }

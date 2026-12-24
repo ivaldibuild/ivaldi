@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/redact"
@@ -102,6 +103,8 @@ type Input struct {
 	Logger      logging.Logger
 	Steers      <-chan string
 	Credentials func() w.SessionCredentials
+	// Mask hides further secrets in the Session's logs, events and summary.
+	Mask func(secrets ...string)
 }
 
 // Harness must respect context cancellation, including while sending events.
@@ -115,15 +118,23 @@ func (r *Run) Execute(ctx context.Context, h Harness) error {
 	return r.execute(ctx, h, nil)
 }
 
+// NewProxy returns the handler that a Session's sandbox reaches through its
+// tunnel. It passes every credential it loads to the Input's Mask.
+type NewProxy func(Input) (http.Handler, error)
+
 // ExecuteInSandbox binds the proxy to the Session and its rotating credentials.
 // Only the worker calls proxy. The guest gets the reverse tunnel address.
-func (r *Run) ExecuteInSandbox(ctx context.Context, h Harness, config sandbox.Config, proxy func(Input) http.Handler) error {
+func (r *Run) ExecuteInSandbox(ctx context.Context, h Harness, machines sandbox.Config, proxy NewProxy) error {
 	return r.execute(ctx, h, func(ctx context.Context, in Input) (*sandbox.Machine, error) {
 		if proxy == nil {
 			return nil, errors.New("missing Session proxy")
 		}
 		spec := sandbox.Spec{SessionID: in.Session.ID, Profile: in.Session.Profile}
-		return config.Open(ctx, spec, proxy(in))
+		handler, err := proxy(in)
+		if err != nil {
+			return nil, err
+		}
+		return machines.Open(ctx, spec, handler)
 	})
 }
 
@@ -151,13 +162,17 @@ func (r *Run) execute(ctx context.Context, h Harness, open func(context.Context,
 	}
 	renewAt := time.Now().Add(delay)
 
-	in := Input{Session: r.spec, Logger: logger, Steers: r.steers, Credentials: creds.get}
+	in := Input{Session: r.spec, Logger: logger, Steers: r.steers, Credentials: creds.get, Mask: mask.Add}
 	var lost <-chan struct{}
 	var machine *sandbox.Machine
 	if open != nil {
 		machine, err = open(ctx, in)
 		if err != nil {
-			return r.fail(ctx, "sandbox_failed", err)
+			reason := "sandbox_failed"
+			if errors.Is(err, config.ErrModelCredential) {
+				reason = "model_credential_missing"
+			}
+			return r.fail(ctx, reason, err)
 		}
 		defer func() { err = errors.Join(err, machine.Close()) }()
 		in.Sandbox = machine

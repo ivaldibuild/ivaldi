@@ -4837,6 +4837,13 @@ export interface components {
        * @description Available Session slots. Zero means busy.
        */
       free_slots?: number;
+      /** @description Names of the model credentials configured on the worker, never their values */
+      model_credentials?: string[];
+      /**
+       * @description Whether the worker's sandboxes reach the internet directly (open) or only through its proxy (blocked). Omitted without a sandbox provider.
+       * @enum {string}
+       */
+      outbound?: 'blocked' | 'open';
       worker_version: string;
     };
     HeartbeatRequestBody: {

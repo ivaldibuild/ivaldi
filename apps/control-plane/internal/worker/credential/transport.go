@@ -11,8 +11,9 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
 )
 
-// baseTransport trusts the system's CAs and those in caFile.
-func baseTransport(caFile string) (http.RoundTripper, error) {
+// NewTransport trusts the system's CAs and those in caFile. It adds no
+// credential.
+func NewTransport(caFile string) (http.RoundTripper, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	if caFile == "" {

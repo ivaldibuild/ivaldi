@@ -144,7 +144,7 @@ func ready(k Worker) (int, string) {
 // start runs a worker in the test's bubble until the test ends.
 func start(t *testing.T, creds credential.Credentials, cp controlplane.Client, handlers ...Handler) (Worker, *loggingtest.Recorder) {
 	logs := loggingtest.NewRecorder()
-	k := New(Options{Version: "1.2.3", Credentials: creds, ControlPlane: cp, Handlers: NewHandlers(handlers...), Logger: logs,
+	k := New(Options{Version: "1.2.3", Credentials: creds, ControlPlane: cp, Handlers: handlers, Logger: logs,
 		Outbound: w.OutboundOpen, ModelCredentials: []string{"anthropic"}})
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)

@@ -71,7 +71,7 @@ func TestSessionEndsAtItsMaximumDuration(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	run := &Run{owner: NewSessions(Client{BaseURL: server.URL, HTTP: server.Client()}, logging.Nop()),
+	run := &Run{owner: NewSessions(SessionOptions{Client: Client{BaseURL: server.URL, HTTP: server.Client()}, Logger: logging.Nop()}),
 		spec: w.ClaimedSession{ID: "ses_1", Profile: w.WorkerProfile{MaxDuration: "1s"}}}
 	require.ErrorContains(t, run.Execute(ctx, scriptedHarness{started: make(chan struct{})}), "maximum duration")
 	require.Equal(t, w.FinishSession{Status: "failed", Reason: "timed_out"}, <-finished)

@@ -76,13 +76,17 @@ type Worker struct {
 	ModelCredentials map[string]ModelCredential `yaml:"model_credentials"`
 	// Sandbox is where Sessions' sandboxes run.
 	Sandbox Sandbox `yaml:"sandbox"`
+	// MaxSessions is how many Sessions run at once, each in its own sandbox.
+	MaxSessions int `yaml:"max_sessions" env:"IVALDI_WORKER_MAX_SESSIONS" envDefault:"4"`
 	// MCPURL is the gateway's MCP endpoint. Empty means /mcp under
 	// ControlPlaneURL, which Session tokens are issued for by default.
-	MCPURL          string        `yaml:"mcp_url" env:"IVALDI_WORKER_MCP_URL"`
-	HealthHost      string        `yaml:"health_host" env:"IVALDI_WORKER_HEALTH_HOST"`
-	HealthPort      int           `yaml:"health_port" env:"IVALDI_WORKER_HEALTH_PORT" envDefault:"8664"`
-	LogFilePrefix   string        `yaml:"log_file_prefix" env:"IVALDI_WORKER_LOG_FILE_PREFIX" envDefault:"ivaldi-worker"`
-	ShutdownTimeout time.Duration `yaml:"shutdown_timeout" env:"IVALDI_WORKER_SHUTDOWN_TIMEOUT" envDefault:"30s"`
+	MCPURL        string `yaml:"mcp_url" env:"IVALDI_WORKER_MCP_URL"`
+	HealthHost    string `yaml:"health_host" env:"IVALDI_WORKER_HEALTH_HOST"`
+	HealthPort    int    `yaml:"health_port" env:"IVALDI_WORKER_HEALTH_PORT" envDefault:"8664"`
+	LogFilePrefix string `yaml:"log_file_prefix" env:"IVALDI_WORKER_LOG_FILE_PREFIX" envDefault:"ivaldi-worker"`
+	// ShutdownTimeout covers pushing the commits of the Sessions that stopping
+	// ends, and deleting their sandboxes.
+	ShutdownTimeout time.Duration `yaml:"shutdown_timeout" env:"IVALDI_WORKER_SHUTDOWN_TIMEOUT" envDefault:"2m"`
 }
 
 // Sandbox holds the sandbox providers. A worker uses the one that is set up.
@@ -268,6 +272,9 @@ func (c *Config) Validate() error {
 	}
 	if w.HealthPort <= 0 || w.HealthPort > 65535 {
 		addf("worker.health_port %d must be between 1 and 65535", w.HealthPort)
+	}
+	if w.MaxSessions <= 0 {
+		addf("worker.max_sessions must be at least 1")
 	}
 	if w.ShutdownTimeout <= 0 {
 		addf("worker.shutdown_timeout must be positive")

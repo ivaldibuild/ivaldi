@@ -76,6 +76,8 @@ const (
 	reasonLimit   = "limit_reached"
 	reasonMode    = "unsupported_mode"
 	reasonPush    = "push_failed"
+	reasonUnknown = "unsupported_harness"
+	reasonStopped = "worker_stopped"
 )
 
 const (

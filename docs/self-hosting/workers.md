@@ -2,7 +2,9 @@
 
 A worker is the process that runs agent Sessions ([design](../design/sessions.md)). It belongs to a Worker Pool. It needs outbound HTTPS to the control plane, and nothing connects to it except your health probes.
 
-**Workers do not run Sessions yet.** Today a worker enrols, keeps its credential, reports that it is alive, and waits for messages. It tells the control plane that it handles none, so starting a Session is refused until a later release. You can already set up a sandbox provider, [boxd](#sandboxes-on-boxd) or [exe.dev](#sandboxes-on-exedev), whose sandboxes the worker does not start yet.
+A worker runs Sessions once it has a sandbox provider, [exe.dev](#sandboxes-on-exedev) or [boxd](#sandboxes-on-boxd). Without one it enrols and reports that it is alive, but takes no work.
+
+A Session pushes its commits to a branch of its own. It cannot open a pull request yet, because the tools that Ivaldi gives Sessions are not built ([#176](https://github.com/ivaldibuild/ivaldi/issues/176)). Open one from the branch.
 
 ## Create a pool and a token
 
@@ -19,6 +21,39 @@ curl -sS -X POST https://ivaldi.example.com/v1/worker-pools/wpl_…/enrolments \
 ```
 
 The second response holds `data.token`. It works once, for one worker, and expires after an hour by default. Create one for each worker.
+
+## Start a Session
+
+Besides an enrolled worker, a Session needs:
+
+1. **An Agent** with a `model` and a `model_credential` that the worker has (see [Model credentials](#model-credentials)). It must hold a role on the Project, such as `member`, directly or through a Team.
+2. **A Sandbox Profile** in the Project, whose `base` is what the pool's provider starts from:
+
+   ```sh
+   curl -sS -X POST https://ivaldi.example.com/v1/projects/prj_…/sandbox-profiles \
+     -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+     -d '{"name": "Default", "base": "ghcr.io/ivaldibuild/ivaldi-sandbox-opencode@sha256:…"}'
+   ```
+
+3. **Two settings** that name the profile and the pool, `orchestration.default_sandbox_profile` and `orchestration.worker_pool`. Set them on the Project as below. The pool can also be set for a whole Workspace or Organization, by leaving out `project_id` or both.
+
+   ```sh
+   curl -sS -X PUT "https://ivaldi.example.com/v1/settings/orchestration.worker_pool?workspace_id=wsp_…&project_id=prj_…" \
+     -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+     -d '{"value": "wpl_…", "expected_version": 0}'
+   ```
+
+Then start it from a Work Item, and follow its events:
+
+```sh
+curl -sS -X POST https://ivaldi.example.com/v1/work-items/wki_…/sessions \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"agent_id": "prn_…", "sources": ["src_…"]}'
+
+curl -sSN "https://ivaldi.example.com/v1/sessions/ses_…/events?stream=true" -H "Authorization: Bearer $TOKEN"
+```
+
+Starting a Session is refused with 409 when no worker in the pool has room. A worker reports its free slots with each heartbeat, so a slot that has just become free can take one interval, 30 seconds by default, to count.
 
 ## Configure it
 
@@ -41,9 +76,10 @@ worker:
 | `model_credentials` | None | The model API keys that Agents can name. See [Model credentials](#model-credentials). |
 | `sandbox.boxd` | `IVALDI_WORKER_BOXD_API_KEY_FILE`, `IVALDI_WORKER_BOXD_API_URL`, `IVALDI_WORKER_BOXD_ORG` | The boxd account that sandboxes run in. See [Sandboxes on boxd](#sandboxes-on-boxd). |
 | `sandbox.exedev` | `IVALDI_WORKER_EXEDEV_API_TOKEN_FILE` | The exe.dev account that sandboxes run in, instead of boxd. See [Sandboxes on exe.dev](#sandboxes-on-exedev). |
+| `max_sessions` | `IVALDI_WORKER_MAX_SESSIONS` | How many Sessions the worker runs at once, each in a sandbox of its own. Default 4. |
 | `health_host`, `health_port` | `IVALDI_WORKER_HEALTH_HOST`, `IVALDI_WORKER_HEALTH_PORT` | Where health probes are served. Default: port 8664 on every address. |
 | `log_file_prefix` | `IVALDI_WORKER_LOG_FILE_PREFIX` | Name prefix for log files. Default `ivaldi-worker`. |
-| `shutdown_timeout` | `IVALDI_WORKER_SHUTDOWN_TIMEOUT` | How long stopping may take. Default `30s`. |
+| `shutdown_timeout` | `IVALDI_WORKER_SHUTDOWN_TIMEOUT` | How long [stopping](#stopping-a-worker) may take. Default `2m`. |
 
 The `logging` section has the same keys as the control plane's. The worker uses `HTTPS_PROXY` and `NO_PROXY` when they are set. A proxy or load balancer on the way must allow requests of at least 30 seconds, because the worker holds one open for 25 seconds while it waits for messages.
 
@@ -87,6 +123,8 @@ An Agent with a `max_cost` needs a model that OpenCode knows the price of. Its S
 A Session reaches the hosts in its Sandbox Profile's `egress` list through the worker, on port 443 only. The worker connects to them directly, even when `HTTPS_PROXY` is set, so its network must allow that.
 
 ### Sandboxes on boxd
+
+**Do not run Sessions on boxd yet, except to try it.** Any user in a boxd machine can connect to the port through which boxd runs commands as root, and it is not known whether that port checks who is calling. If it does not, a Session could become root in its own machine. We have asked boxd.
 
 Each Session gets a virtual machine of its own at [boxd](https://boxd.sh), which the worker creates, reaches over SSH, and deletes when the Session ends. The machine cannot reach the internet, only the worker's proxy.
 
@@ -162,7 +200,7 @@ exe.dev does not delete machines by itself. If a worker dies, delete its machine
 ## With Docker
 
 ```sh
-docker run -d --name ivaldi-worker --restart unless-stopped \
+docker run -d --name ivaldi-worker --restart unless-stopped --stop-timeout 130 \
   -v ivaldi-worker:/var/lib/ivaldi-worker \
   -e IVALDI_WORKER_CONTROL_PLANE_URL=https://ivaldi.example.com \
   -e IVALDI_WORKER_ENROLMENT_TOKEN \
@@ -195,7 +233,7 @@ spec:
       labels: { app: ivaldi-worker }
     spec:
       automountServiceAccountToken: false
-      terminationGracePeriodSeconds: 40
+      terminationGracePeriodSeconds: 130 # more than worker.shutdown_timeout
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -238,7 +276,15 @@ For more workers, add another StatefulSet with its own token.
 
 A worker that is not ready keeps trying, so do not restart it on `/readyz`.
 
+## Stopping a worker
+
+A worker that is stopped ends the Sessions it runs. It interrupts each one, pushes what was committed, reports the Session as failed with the reason `worker_stopped`, and deletes the sandbox. Work that was not committed is lost, and the Session does not move to another worker. Give the process more time than `shutdown_timeout` before you kill it, as the examples above do. A second `SIGTERM` or `Ctrl-C` ends it at once.
+
+A worker that dies instead leaves its Sessions to fail as `runner_lost`, three heartbeat intervals later.
+
 ## Upgrading
+
+Upgrading a worker [stops](#stopping-a-worker) its Sessions, so do it when it runs none. A running Session outlives a restart of the control plane that takes less than three heartbeat intervals, 90 seconds by default.
 
 Upgrade the control plane before its workers. An older control plane refuses heartbeats that hold fields it does not know, so a newer worker would show as not ready until the control plane catches up.
 

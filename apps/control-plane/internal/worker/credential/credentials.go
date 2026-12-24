@@ -31,7 +31,7 @@ type Config struct {
 
 // New returns Credentials for cfg. It makes no request.
 func New(cfg Config) (Credentials, error) {
-	base, err := baseTransport(cfg.CAFile)
+	base, err := NewTransport(cfg.CAFile)
 	if err != nil {
 		return nil, err
 	}

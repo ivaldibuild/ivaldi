@@ -5,9 +5,11 @@
 package local
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -20,18 +22,23 @@ import (
 
 const (
 	// Gitea's image is used only because it has both sshd and git.
-	image = "gitea/gitea:1.24@sha256:918955f16b1e91732af6c449bb2db3a34271748dbed1ccfbae48f8a2fb5480b8"
-	label = "build.ivaldi.sandbox.session"
+	defaultImage = "gitea/gitea:1.24@sha256:918955f16b1e91732af6c449bb2db3a34271748dbed1ccfbae48f8a2fb5480b8"
+	label        = "build.ivaldi.sandbox.session"
 )
+
+// ImageVariable names another image to use, such as the sandbox image that
+// Ivaldi publishes.
+const ImageVariable = "IVALDI_TEST_SANDBOX_IMAGE"
 
 // Start the daemon with fresh keys and a non-root login. Only the public
 // login key is passed to the container. The host key stays in the container.
 const boot = `set -eu
-adduser -D sandbox
+id sandbox >/dev/null 2>&1 || adduser -D sandbox
 passwd -d sandbox
 mkdir -m 700 /home/sandbox/.ssh
 printf '%s\n' "$1" > /home/sandbox/.ssh/authorized_keys
 chown -R sandbox:sandbox /home/sandbox/.ssh
+mkdir -p /run/sshd
 ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/host_key
 exec /usr/sbin/sshd -D -e -f /dev/null -h /etc/ssh/host_key \
  -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no \
@@ -56,11 +63,13 @@ func docker(ctx context.Context, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+func image() string { return cmp.Or(os.Getenv(ImageVariable), defaultImage) }
+
 func (p Provider) Create(ctx context.Context, spec sandbox.Spec, key ssh.PublicKey) (sandbox.Endpoint, error) {
 	if spec.SessionID == "" || strings.ContainsAny(spec.SessionID, " \t\r\n") {
 		return sandbox.Endpoint{}, errors.New("invalid Session label")
 	}
-	id, err := docker(ctx, "run", "--detach", "--publish", "127.0.0.1::22", "--label", label+"="+spec.SessionID, "--entrypoint", "/bin/sh", image, "-c", boot, "sshd", string(ssh.MarshalAuthorizedKey(key)))
+	id, err := docker(ctx, "run", "--detach", "--publish", "127.0.0.1::22", "--label", label+"="+spec.SessionID, "--entrypoint", "/bin/sh", image(), "-c", boot, "sshd", string(ssh.MarshalAuthorizedKey(key)))
 	if err != nil {
 		return sandbox.Endpoint{}, err
 	}

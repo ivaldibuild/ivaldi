@@ -167,7 +167,7 @@ Bodies are capped at 64 KB. In a larger body the longest text is cut, and the ev
 
 Belongs to a Project, which names one as its default with the setting `orchestration.default_sandbox_profile`. A Sandbox Profile holds:
 
-- `base`: what the sandbox starts from, in the pool's provider's terms: an OCI image by digest for exe.dev, or a saved snapshot for boat, which does not boot from images. It must contain the harness. Ivaldi publishes an OCI image with each supported harness, and documents how to make a boat snapshot from it.
+- `base`: what the sandbox starts from, in the pool's provider's terms: an OCI image by digest for exe.dev, or a saved snapshot for boat, which does not boot from images. It must contain the harness. Ivaldi publishes an OCI image with each supported harness (see [The sandbox image](#the-sandbox-image)).
 - `resources`: CPU, memory, and disk.
 - `setup`: commands run once after cloning, such as installing dependencies. They run in the directory that holds every checkout, so one starts with `cd acme/checkout`.
 - `egress`: hosts the Session may reach beyond the model, Git, and Ivaldi, such as a package registry. An empty list reaches nothing else.
@@ -288,6 +288,17 @@ These commands run detached from the SSH connection, so a dropped connection doe
 
 Git LFS and submodules are not supported: the proxy's Git path refuses the one and cannot reach the other.
 
+### The sandbox image
+
+`ghcr.io/ivaldibuild/ivaldi-sandbox-opencode` is what a sandbox starts from when its harness is OpenCode ([Dockerfile](../../deploy/sandbox/opencode/Dockerfile)). It is Ubuntu with Git, a C toolchain, common command-line tools, and the one OpenCode version that the worker accepts.
+
+- **The worker signs in as `sandbox`,** which has no password and no `sudo`. The image names that user in the label that exe.dev reads. It has an SSH server for providers that do not bring their own, and no host keys, so two sandboxes never share one.
+- **It has no language toolchains.** A project adds its own in an image built from this one, or in its Sandbox Profile's `setup` commands.
+- **It follows OpenCode's version, not a component's release.** CI runs the worker's tests in the image, OpenCode included, and publishes that same image from `main`, as `sha-<commit>` and as the OpenCode version. The version tag moves when the image is rebuilt with newer packages, so a Sandbox Profile names it by digest.
+- **It is built for `linux/amd64` only.**
+
+It has not been booted by exe.dev yet, and there is no boat snapshot of it. Both come with those providers.
+
 ### Production providers
 
 Every provider must:
@@ -381,7 +392,7 @@ OpenCode runs as a server inside the sandbox, and the worker uses its HTTP API t
 Four things in OpenCode shape the adapter:
 
 - **Its event stream keeps nothing.** Events sent while the worker is disconnected, or while it reads too slowly, are lost, and the worker would have to read the messages to recover them. So it reads only the messages, and one path serves both cases. Messages and their parts have IDs, so an event is never uploaded twice. People see a message when it is finished, not while it is written.
-- **Its API is marked experimental, and v2 renamed its fields and paths.** The adapter accepts one OpenCode version, which it checks with `GET /api/info`. It is `Version` in the adapter, and CI runs the adapter's tests against that release with a fake model.
+- **Its API is marked experimental, and v2 renamed its fields and paths.** The adapter accepts one OpenCode version, which it checks with `GET /api/info`. It is `Version` in the adapter, which the sandbox image pins too, and CI runs the adapter's tests against that release with a fake model.
 - **It can ask the person itself**, when an action needs permission or the model asks a question. The configuration prevents both. If one happens anyway, the Session fails rather than wait for an answer nobody can give.
 - **It knows prices only for the models in its catalog.** Any other costs nothing in its reports, so a Session whose Agent has a `max_cost` and such a model fails at the start.
 

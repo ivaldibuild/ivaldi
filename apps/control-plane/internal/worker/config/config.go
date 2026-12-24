@@ -74,6 +74,8 @@ type Worker struct {
 	// ModelCredentials are the credentials Agents name to reach their models,
 	// keyed by that name. The egress proxy adds them; a sandbox never sees one.
 	ModelCredentials map[string]ModelCredential `yaml:"model_credentials"`
+	// Sandbox is where Sessions' sandboxes run.
+	Sandbox Sandbox `yaml:"sandbox"`
 	// MCPURL is the gateway's MCP endpoint. Empty means /mcp under
 	// ControlPlaneURL, which Session tokens are issued for by default.
 	MCPURL          string        `yaml:"mcp_url" env:"IVALDI_WORKER_MCP_URL"`
@@ -81,6 +83,31 @@ type Worker struct {
 	HealthPort      int           `yaml:"health_port" env:"IVALDI_WORKER_HEALTH_PORT" envDefault:"8664"`
 	LogFilePrefix   string        `yaml:"log_file_prefix" env:"IVALDI_WORKER_LOG_FILE_PREFIX" envDefault:"ivaldi-worker"`
 	ShutdownTimeout time.Duration `yaml:"shutdown_timeout" env:"IVALDI_WORKER_SHUTDOWN_TIMEOUT" envDefault:"30s"`
+}
+
+// Sandbox holds the sandbox providers. A worker uses the one that is set up.
+type Sandbox struct {
+	Boxd Boxd `yaml:"boxd"`
+}
+
+// Boxd is an account at boxd.sh. It is set up when it has a key file.
+type Boxd struct {
+	// APIKeyFile holds the API key. It is read again for every request, so a
+	// new key needs no restart.
+	APIKeyFile string `yaml:"api_key_file" env:"IVALDI_WORKER_BOXD_API_KEY_FILE"`
+	// APIURL chooses the region that the machines run in.
+	APIURL string `yaml:"api_url" env:"IVALDI_WORKER_BOXD_API_URL" envDefault:"https://boxd.sh:9443"`
+	// Org is the boxd organization that owns the machines. Empty is the key's.
+	Org string `yaml:"org" env:"IVALDI_WORKER_BOXD_ORG"`
+}
+
+// APIKey reads the API key.
+func (b Boxd) APIKey() (string, error) {
+	key, err := readKey(b.APIKeyFile)
+	if err != nil {
+		return "", fmt.Errorf("worker.sandbox.boxd.api_key_file: %w", err)
+	}
+	return key, nil
 }
 
 // ModelCredential is a model provider's API and the key that opens it.
@@ -113,16 +140,25 @@ func (w Worker) ModelKey(name string) (ModelCredential, string, error) {
 	if !ok {
 		return c, "", fmt.Errorf("%w: worker.model_credentials has no %q", ErrModelCredential, name)
 	}
-	raw, err := os.ReadFile(c.KeyFile)
+	key, err := readKey(c.KeyFile)
 	if err != nil {
 		return c, "", fmt.Errorf("%w: worker.model_credentials.%s: %w", ErrModelCredential, name, err)
+	}
+	return c, key, nil
+}
+
+// readKey reads a file that holds one key.
+func readKey(path string) (string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
 	}
 	key := strings.TrimSpace(string(raw))
 	control := func(r rune) bool { return r < ' ' || r == 0x7f }
 	if len(key) < minKey || strings.ContainsFunc(key, control) {
-		return c, "", fmt.Errorf("%w: worker.model_credentials.%s: %s must hold one key, of at least %d characters", ErrModelCredential, name, c.KeyFile, minKey)
+		return "", fmt.Errorf("%s must hold one key, of at least %d characters", path, minKey)
 	}
-	return c, key, nil
+	return key, nil
 }
 
 // CheckModelCredentials returns the credentials' names once each key could
@@ -197,6 +233,11 @@ func (c *Config) Validate() error {
 		}
 		if c.KeyFile == "" {
 			addf("worker.model_credentials.%s.key_file is required", name)
+		}
+	}
+	if w.Sandbox.Boxd.APIKeyFile != "" {
+		if problem := checkURL(w.Sandbox.Boxd.APIURL, w.AllowInsecureHTTP); problem != "" {
+			addf("worker.sandbox.boxd.api_url %s", problem)
 		}
 	}
 	if w.EnrolmentToken != "" && w.EnrolmentTokenFile != "" {

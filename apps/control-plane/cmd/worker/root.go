@@ -18,6 +18,8 @@ import (
 	workerconfig "github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/credential"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox/boxd"
 	"github.com/ivaldibuild/ivaldi/pkg/env"
 	"github.com/ivaldibuild/ivaldi/pkg/httplog"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
@@ -53,6 +55,14 @@ func run(cmd *cobra.Command, version string) error {
 	if err != nil {
 		return err
 	}
+	provider, err := newProvider(cfg.Worker.Sandbox)
+	if err != nil {
+		return err
+	}
+	outbound := ""
+	if provider != nil {
+		outbound = provider.Outbound()
+	}
 	logger, err := newLogger(cfg.Logging, cfg.Worker.LogFilePrefix)
 	if err != nil {
 		return fmt.Errorf("create logger: %w", err)
@@ -73,16 +83,28 @@ func run(cmd *cobra.Command, version string) error {
 		Version:      version,
 		Credentials:  creds,
 		ControlPlane: controlplane.New(cfg.Worker.ControlPlaneURL, creds.Client()),
-		// No handlers yet: advertising Session work needs a harness and a
-		// sandbox provider to run it with.
+		// No handlers yet: nothing joins the harness and the sandbox provider
+		// to the inbox.
 		Handlers:         worker.NewHandlers(),
 		Logger:           logger,
 		ModelCredentials: modelCredentials,
+		Outbound:         outbound,
 	})
 
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return serve(ctx, w, cfg.Worker, logger)
+}
+
+// newProvider returns the sandbox provider that is set up, or nil.
+func newProvider(cfg workerconfig.Sandbox) (sandbox.Provider, error) {
+	if cfg.Boxd.APIKeyFile == "" {
+		return nil, nil
+	}
+	if _, err := cfg.Boxd.APIKey(); err != nil {
+		return nil, err
+	}
+	return boxd.New(boxd.Config{APIURL: cfg.Boxd.APIURL, Org: cfg.Boxd.Org, Key: cfg.Boxd.APIKey})
 }
 
 // serve runs the worker beside its health server until ctx ends or either fails.

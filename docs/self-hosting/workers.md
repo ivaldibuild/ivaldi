@@ -2,7 +2,7 @@
 
 A worker is the process that runs agent Sessions ([design](../design/sessions.md)). It belongs to a Worker Pool. It needs outbound HTTPS to the control plane, and nothing connects to it except your health probes.
 
-**Workers do not run Sessions yet.** Today a worker enrols, keeps its credential, reports that it is alive, and waits for messages. It tells the control plane that it handles none, so starting a Session is refused until a later release adds a sandbox provider.
+**Workers do not run Sessions yet.** Today a worker enrols, keeps its credential, reports that it is alive, and waits for messages. It tells the control plane that it handles none, so starting a Session is refused until a later release. You can already set up a [sandbox provider](#sandboxes-on-boxd), whose sandboxes the worker does not start yet.
 
 ## Create a pool and a token
 
@@ -11,7 +11,7 @@ You need `worker_pool.manage` on the Organization. `$TOKEN` is an access token o
 ```sh
 curl -sS -X POST https://ivaldi.example.com/v1/worker-pools \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"display_name": "Main", "sandbox_provider": "exedev"}'
+  -d '{"display_name": "Main", "sandbox_provider": "boxd"}'
 
 # With the pool's ID from the response:
 curl -sS -X POST https://ivaldi.example.com/v1/worker-pools/wpl_…/enrolments \
@@ -39,6 +39,7 @@ worker:
 | `allow_insecure_http` | `IVALDI_WORKER_ALLOW_INSECURE_HTTP` | Allow `http://` in `control_plane_url`, `mcp_url` and the model credentials' `base_url`. Credentials then travel in plaintext, so use it only for local development. |
 | `mcp_url` | `IVALDI_WORKER_MCP_URL` | The gateway's MCP endpoint, which Sessions use through the worker. Default: `/mcp` under `control_plane_url`. |
 | `model_credentials` | None | The model API keys that Agents can name. See [Model credentials](#model-credentials). |
+| `sandbox.boxd` | `IVALDI_WORKER_BOXD_API_KEY_FILE`, `IVALDI_WORKER_BOXD_API_URL`, `IVALDI_WORKER_BOXD_ORG` | The boxd account that sandboxes run in. See [Sandboxes on boxd](#sandboxes-on-boxd). |
 | `health_host`, `health_port` | `IVALDI_WORKER_HEALTH_HOST`, `IVALDI_WORKER_HEALTH_PORT` | Where health probes are served. Default: port 8664 on every address. |
 | `log_file_prefix` | `IVALDI_WORKER_LOG_FILE_PREFIX` | Name prefix for log files. Default `ivaldi-worker`. |
 | `shutdown_timeout` | `IVALDI_WORKER_SHUTDOWN_TIMEOUT` | How long stopping may take. Default `30s`. |
@@ -83,6 +84,41 @@ An Agent with a `max_cost` needs a model that OpenCode knows the price of. Its S
 ### What Sessions can reach
 
 A Session reaches the hosts in its Sandbox Profile's `egress` list through the worker, on port 443 only. The worker connects to them directly, even when `HTTPS_PROXY` is set, so its network must allow that.
+
+### Sandboxes on boxd
+
+Each Session gets a virtual machine of its own at [boxd](https://boxd.sh), which the worker creates, reaches over SSH, and deletes when the Session ends. The machine cannot reach the internet, only the worker's proxy.
+
+1. Create an API key in the [boxd console](https://app.boxd.sh) and save it in a file that only the worker can read. The key can manage every machine in its account, so use an account or an organization that holds nothing else.
+2. Name the file in the worker's configuration:
+
+   ```yaml
+   worker:
+     sandbox:
+       boxd:
+         api_key_file: /etc/ivaldi/boxd/api-key
+   ```
+
+3. Let the worker connect out to `boxd.sh` on port 9443, and to the TCP ports that boxd forwards to the machines, whose numbers boxd chooses. The SSH connections do not use `HTTPS_PROXY`.
+
+| Key under `worker.sandbox.boxd` | Meaning |
+|---|---|
+| `api_key_file` | File holding the API key. The worker reads it again for every request, so replacing the key needs no restart. |
+| `api_url` | boxd's API in the region the machines run in. Default `https://boxd.sh:9443`. |
+| `org` | The boxd organization that owns the machines. Default: the API key's own. |
+
+A Sandbox Profile's `base` is one of:
+
+- **An OCI image,** such as `ghcr.io/ivaldibuild/ivaldi-sandbox-opencode@sha256:…`. boxd must be able to pull it without credentials.
+- **A boxd snapshot,** written `snapshot:<name>`, or `snapshot:<name>@<version>` to pin one. It starts faster.
+
+Either must have a user named `sandbox`, `/usr/sbin/sshd`, `ssh-keygen`, and `usermod`, and run commands as root. Images built from Ivaldi's do.
+
+To make a snapshot, create a machine from the image in your boxd account, install what your project needs, and save it. Give that machine no egress allow-list: boxd adds its hosts to a sandbox's, and Ivaldi refuses to use a sandbox that can reach any. A snapshot also fixes the machine's size, so the Sandbox Profile's `resources` must not ask for more.
+
+boxd's machines have 1, 2, 4, or 8 vCPUs with 4 GiB of memory each. An image gets the smallest that covers the Sandbox Profile's `resources`.
+
+If a worker dies, boxd deletes its machines itself, 30 minutes after the Session's `max_duration`.
 
 ## With Docker
 

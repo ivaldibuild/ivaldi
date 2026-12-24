@@ -13,7 +13,7 @@ Most of what a Session needs around it already exists:
 - Provenance records Changes that name a Session.
 - `orchestration` stores Agent configuration, Sandbox Profiles, Sessions and their event logs.
 
-IAM creates a Session identity, issues its credentials and revokes them. The control plane queues Sessions, leases them to workers, and routes steering and cancellation through the runner inbox. `ivaldi worker` enrols, heartbeats, and polls its inbox ([running workers](../self-hosting/workers.md)). Its Session handlers run only against a scripted harness in tests: until it has a harness and a sandbox provider, it advertises no contracts, so the control plane sends it no Sessions.
+IAM creates a Session identity, issues its credentials and revokes them. The control plane queues Sessions, leases them to workers, and routes steering and cancellation through the runner inbox. `ivaldi worker` enrols, heartbeats, and polls its inbox ([running workers](../self-hosting/workers.md)). It has an [OpenCode adapter](#opencode-first), but its Session handlers run only in tests: until it has a sandbox provider for production, it advertises no contracts, so the control plane sends it no Sessions.
 
 ## Decisions this design is built on
 
@@ -26,7 +26,7 @@ IAM creates a Session identity, issues its credentials and revokes them. The con
 - **The sandbox holds no credentials.** The model API key, the Git token, and the Session's Ivaldi token stay in the worker. The sandbox reaches the model, Git, and Ivaldi through the worker's egress proxy, which adds the credentials on the way out (see [Credentials and egress](#credentials-and-egress)). Whatever the harness or the code it runs does, it cannot read a credential it never had.
 - **The Session pushes only to its own branches.** The egress proxy refuses any ref update outside `ivaldi/<session ID>/…`. Merging into any other branch is a Change being released, which [ADR 0007](../adr/0007-teams-and-agent-identity.md) gives to people and to policy.
 - **Harnesses and sandboxes sit behind Ivaldi-owned interfaces.** They vary for real: OpenCode, Claude Code, and Codex differ in how they are started and what they emit, and sandboxes can be hosted VMs or Kubernetes Pods. Both interfaces live in the worker, so the control plane sees only Ivaldi's own Session events.
-- **OpenCode is the first harness.** It runs as a server inside the sandbox with an HTTP API, so the worker sends prompts, steers, and interrupts with requests and reads events from a stream, rather than writing to a process's input.
+- **OpenCode is the first harness.** It runs as a server inside the sandbox with an HTTP API, so the worker sends prompts, steers, and interrupts, and reads what it did, with requests rather than through a process's input and output.
 - **Hosted VMs are the first sandboxes: boat and exe.dev.** A self-hosted operator gives the worker a provider's API token and runs nothing else for sandboxes. Running sandboxes on the operator's own Kubernetes cluster comes later (see [Sandboxes](#sandboxes)).
 - **The worker reaches each sandbox over SSH, and the sandbox reaches the worker back through the same connection.** The worker runs commands, copies files, and talks to the harness's server over SSH. It opens a reverse tunnel in that connection, so the sandbox reaches the worker's egress proxy at an address on its own loopback interface. The proxy needs no public address, and the provider only has to block other outbound traffic.
 - **Ivaldi's tools reach the harness through MCP.** The harness calls Ivaldi, to read the Work Item, update its plan, record a check, or open a pull request, through the gateway's MCP module ([ADR 0002](../adr/0002-gateway-integration-ingress.md)) with the Session's token. The gateway never forwards that token. It trades it for a token of its own for the same Session (see [Authorization](#authorization)). Every call is authorized by the single authorizer and audited.
@@ -105,10 +105,13 @@ stateDiagram-v2
     waiting --> cancelled
 ```
 
-- `succeeded` means the harness finished its work. The worker decides that, not the harness. A server harness such as OpenCode waits for more input after every turn, so a Session in `direct` mode succeeds when a turn ends with no steer queued (see [OpenCode first](#opencode-first)). It does not mean the Work Item is done: the Work Item's acceptance criteria and its review decide that.
+- `succeeded` means the harness finished its work. The worker decides that, not the harness. A server harness such as OpenCode waits for more input after every turn, so a Session in `direct` mode succeeds when a turn ends with no steer queued and no command running in the background (see [OpenCode first](#opencode-first)). It does not mean the Work Item is done: the Work Item's acceptance criteria and its review decide that.
 - `failed` carries a reason:
   - `invalid_spec`: the Work Item or a Source became unavailable before the worker could claim the Session. The claim continues to the next queued Session. Transient lookup errors leave the Session queued.
   - `harness_failed`: the harness failed, or its process exited;
+  - `limit_reached`: the harness would have gone on past the Agent's `max_turns` or `max_cost`;
+  - `push_failed`: the harness finished, but its commits could not be pushed;
+  - `unsupported_mode`: the worker cannot run the Session's mode. This version runs only `direct` Sessions;
   - `credentials_failed`: the worker could not get or renew the Session's credentials;
   - `clone_failed`: a Source could not be cloned, or no Source has the base ref;
   - `setup_failed`: one of the Sandbox Profile's setup commands failed;
@@ -118,6 +121,7 @@ stateDiagram-v2
   - `runner_lost`: the worker stopped renewing its lease for three heartbeat intervals;
   - `timed_out`: the Session ran past its Sandbox Profile's maximum duration, 4 hours by default;
   - `unanswered`: it waited for a person past `waiting_timeout`, 24 hours by default.
+- Before it deletes the sandbox, the worker pushes the Session's branch in each Source where it has commits that the remote lacks. It does so when the Session failed too, but not when a person stopped it or the sandbox is lost. Work that was not committed is gone.
 - A lost worker is not retried in another sandbox. Anything not pushed is gone. A person can start a Session that continues the branch.
 - Ending a Session, in any final status, revokes its `agent_session` principal and its Git token, and asks the worker to destroy the sandbox.
 
@@ -133,21 +137,21 @@ The worker numbers its own inputs separately, starting at 1. Send up to 64 event
 |---|---|---|
 | `status_changed` | control plane | status, reason |
 | `message` | harness | role (`assistant` or `user`), text |
-| `tool_call` | harness | tool name, input |
-| `tool_result` | harness | tool name, output, whether it failed |
+| `tool_call` | harness | the call's ID, tool name, input |
+| `tool_result` | harness | the call's ID, tool name, output, whether it failed |
 | `plan_updated` | Ivaldi tool | the plan |
 | `check` | Ivaldi tool | command, exit code, summary, and the acceptance criterion it is evidence for, if any |
 | `commit` | worker | SHA, branch, message |
 | `pull_request` | Ivaldi tool | URL, the Change recorded |
 | `question` | Ivaldi tool | what it asks a person |
 | `steer` | person | the message, and who sent it |
-| `usage` | harness | tokens in and out, model |
+| `usage` | harness | tokens in and out, tokens read from and written to the cache, cost, model |
 | `setup` | worker | a command that prepares the sandbox (see [Preparing the sandbox](#preparing-the-sandbox)) |
 | `error` | worker | what failed |
 
 Session events are not domain events. They are the Session's own record, like a Deployment's reports, and are not written to the outbox. A Session's status changes are domain events (`orchestration.v1.session.*`).
 
-Bodies are capped at 64 KB. A larger tool output is cut, and the event says so. A `setup` event keeps the end of its output, at most 32 KB, rather than the start. What the bodies may contain, and so where they may be stored, is an open question for bring-your-own-compute (see [What leaves the data plane](#what-leaves-the-data-plane)).
+Bodies are capped at 64 KB. In a larger body the longest text is cut, and the event says so. A `setup` event keeps the end of its output, at most 32 KB, rather than the start. What the bodies may contain, and so where they may be stored, is an open question for bring-your-own-compute (see [What leaves the data plane](#what-leaves-the-data-plane)).
 
 ### Agent configuration
 
@@ -198,7 +202,7 @@ A Project names its pool with the setting `orchestration.worker_pool`, which the
    It holds no credentials. Other workers' claims find nothing and go back to waiting.
 4. **The worker asks for its credentials.** `POST /v1/worker/sessions/{id}/credentials` returns the Session's Ivaldi access token, 15 minutes, and a Git token for its Sources: for GitHub, an installation token limited to those repositories with `contents: write` and `pull_requests: read`, for at most an hour. The worker refreshes both on the same path while the Session runs. Each issuance is audited on the Session ([ADR 0004](../adr/0004-credentials-and-keys.md)). The worker keeps them in memory only.
 5. **The worker provisions the sandbox.** It creates the sandbox from the Sandbox Profile with an SSH key it generated for this sandbox alone, connects over SSH, and opens the reverse tunnel to its egress proxy. It clones each Source through the tunnel, creates the branch, and runs the setup commands. Their output goes up as events (see [Preparing the sandbox](#preparing-the-sandbox)).
-6. **The worker starts the harness.** It writes the harness's configuration into the sandbox, pointing the model, Git, and Ivaldi's MCP server at the tunnel, and starts the harness's server. It sends the first prompt: the system prompt, the Work Item, and the instructions. The Session moves to `running`. In `plan_first` mode the harness is told to call `session_update_plan` and stop. The Session waits until a person approves the plan with a `steer`.
+6. **The worker starts the harness.** It gives the harness its configuration, pointing the model, Git, and Ivaldi's MCP server at the tunnel, and starts the harness's server. It sends the first prompt: the system prompt, the Work Item, and the instructions. The Session moves to `running`. In `plan_first` mode the harness is told to call `session_update_plan` and stop. The Session waits until a person approves the plan with a `steer`.
 7. **While it runs:**
    - the worker turns the harness's output into Session events and uploads them in batches, `POST /v1/worker/sessions/{id}/events`, every 500 ms or 64 events;
    - it renews its lease in the same request;
@@ -207,7 +211,8 @@ A Project names its pool with the setting `orchestration.worker_pool`, which the
    - `POST /v1/sessions/{id}/stop` does the same with `stop`.
 8. **It opens a pull request.** The harness calls the `open_pull_request` tool. The control plane checks that the branch is the Session's and that every commit on it is new to the base. It opens the pull request through the Source's Connection and records one Change for the Session's commits, with the Session, the Work Item, and the pull request as its `external_ref`. That is [#49](https://github.com/ivaldibuild/ivaldi/issues/49). In the same transaction it moves the Work Item to `in_review`. The Session continues if the harness has more to do.
 9. **It ends.**
-   - The worker decides the harness is done: a turn ended with no steer queued, a person stopped it, or a limit was reached.
+   - The worker decides the harness is done: a turn ended with nothing left to do, a person stopped it, or a limit was reached.
+   - The worker pushes the commits that the harness did not.
    - The worker reports the result: `POST /v1/worker/sessions/{id}/finish` with the status and a summary.
    - The control plane ends the Session and revokes its principal.
    - The worker destroys the sandbox.
@@ -340,47 +345,45 @@ For operators who want sandboxes on their own cluster. The worker creates one Po
 
 ## Harness adapters
 
-The worker drives a harness through an interface:
+The worker drives a harness through an interface, in [`harness.go`](../../apps/control-plane/internal/worker/harness.go):
 
 ```go
 // Harness starts one coding tool in a sandbox and turns its output into
-// Ivaldi's Session events.
+// Session events. It translates and decides nothing: limits are the worker's.
 type Harness interface {
-	Start(ctx context.Context, sb sandbox.Sandbox, run Run) (Running, error)
+	Start(ctx context.Context, in Input) (Running, error)
 }
 
 type Running interface {
-	Events() <-chan Event        // message, tool_call, tool_result, usage, error
+	Events() <-chan Event // message, tool_call, tool_result, usage, error
 	Steer(ctx context.Context, text string) error
-	Interrupt(ctx context.Context) error // stop the current turn, keep the Session
-	Wait() (Result, error)
+	Interrupt(ctx context.Context) error // stop the current turn, keep the conversation
+	Wait(ctx context.Context) (Result, error)
 }
 ```
 
+`Wait` returns when the harness has nothing left to do. If a steer arrived meanwhile, the worker passes it on and waits again.
+
 ### OpenCode first
 
-OpenCode runs as a server inside the sandbox, and the worker uses its HTTP API through `Sandbox.Dial`:
+OpenCode runs as a server inside the sandbox, and the worker uses its HTTP API through `Sandbox.Dial`. The adapter is [`worker/opencode`](../../apps/control-plane/internal/worker/opencode):
 
-1. **Configure.** The worker writes `opencode.json` into the sandbox:
-   - the model provider's `settings.baseURL` at the tunnel's `/model/` path;
+1. **Configure.** The configuration is passed in `OPENCODE_CONFIG_CONTENT`, because a repository's own `opencode.json` wins over a file in the home directory but not over that variable. The repository's `AGENTS.md` still applies. It sets:
+   - the model provider's `settings.baseURL` at the tunnel's `/model/v1`. The Agent's model is written `provider/model`. Anthropic and OpenAI use their own APIs, and any other provider is called through the API that is compatible with OpenAI's;
    - Ivaldi's MCP server as a `remote` server at the tunnel's `/ivaldi/mcp` path, with `oauth: false` and no headers, because the proxy adds the token, and `codemode: false`. OpenCode's v2 API reaches MCP servers through its Code Mode by default, so without it Ivaldi's tools would not be offered to the model as tools;
-   - `permissions` allowing every action, because the sandbox and the proxy are the boundary, and Ivaldi's tools are authorized on each call.
-2. **Start.** It runs `opencode serve` in the background, on localhost, with `OPENCODE_PASSWORD` set to a random password it keeps, and waits for `GET /api/info` to answer.
-3. **Run.** It creates a session, `POST /api/session`, and sends the first prompt, `POST /api/session/{id}/prompt`. Both take IDs the caller chooses and return what already exists for an ID they have seen, so the worker derives the IDs from the Session and a retry creates nothing twice.
-4. **Follow.** It reads `GET /api/event` and maps OpenCode's events to Session events:
-   - `session.text.*` to `message`, sent whole when the text part ends;
-   - `session.tool.called` to `tool_call`, and `session.tool.success` and `.failed` to `tool_result`. The `session.tool.input.*` and `.progress` events are dropped;
-   - `session.usage.updated` to `usage`;
-   - `session.execution.failed` and `session.step.failed` to `error`;
-   - `session.execution.succeeded` and `.interrupted` to the end of a turn.
+   - `permissions` allowing every action, because the sandbox and the proxy are the boundary, and Ivaldi's tools are authorized on each call. Three tools are denied, which also hides them from the model: `subagent`, because a subagent in the background outlives its parent's turn and its cost is missing from the parent's; `question`, because nobody can answer it; and `websearch`, because it sends queries to a third party the Sandbox Profile did not name.
+2. **Start.** It runs `opencode serve --port 0` in the background, on localhost, with `OPENCODE_PASSWORD` set to a random password it keeps. It reads the port that OpenCode chose from its log. With one Source, OpenCode opens in its checkout. With several, it opens in the directory above them.
+3. **Run.** It creates a session, `POST /api/session`, and sends the first prompt, `POST /api/session/{id}/prompt`. Both take IDs the caller chooses and return what already exists for an ID they have seen, so a retry creates nothing twice.
+4. **Follow.** Every second it reads the session's newest messages, `GET /api/session/{id}/message`, and turns what is new and final in them into Session events: `message`, `tool_call`, `tool_result`, and `usage`, which has the tokens and cost of one call to the model.
 5. **Steer and interrupt.** A person's steer is another prompt, which OpenCode queues until the running turn's next step. Stopping a turn is `POST /api/session/{id}/interrupt`.
-6. **End.** OpenCode has no event that says the work is done: after each turn it waits for more input. When a turn ends with no steer queued, the worker ends a `direct` Session as `succeeded`, and moves a `plan_first` Session that has reported its plan to `waiting`. If the `opencode serve` process exits, the Session fails as `harness_failed`.
+6. **End.** An `idle` message ends each turn and says how it went. The harness is done when the turn succeeded, no prompt is queued, and no command still runs in the background. OpenCode starts another turn by itself when such a command ends, so the adapter waits up to 10 minutes for it. If the turn or the `opencode serve` process fails, or the model has not answered for 10 minutes, the Session fails as `harness_failed`.
 
-Three things in OpenCode shape the adapter:
+Four things in OpenCode shape the adapter:
 
-- **The event stream keeps nothing.** Events sent while the worker is disconnected, or while it reads too slowly, are lost. After reconnecting, the worker reads the session's messages, `GET /api/session/{id}/message`, and uploads what it has not yet seen. Messages and their parts have IDs, so an event is never uploaded twice.
-- **Its API is marked experimental, and v2 renamed its fields and paths.** The adapter is written against one OpenCode version, which Ivaldi's base image pins. The worker checks the version `GET /api/info` reports, and refuses a sandbox whose OpenCode it does not support.
-- **OpenCode can ask the person itself.** It raises `permission.asked` when an action needs permission, and `form.created` when the model asks a question. With every action allowed, `permission.asked` should not happen. `form.created` competes with Ivaldi's `question` tool. In the first version the adapter treats both as an `error` and interrupts the turn. Later, `form.created` can become a `question`, answered with `session.form.reply` when a person steers.
+- **Its event stream keeps nothing.** Events sent while the worker is disconnected, or while it reads too slowly, are lost, and the worker would have to read the messages to recover them. So it reads only the messages, and one path serves both cases. Messages and their parts have IDs, so an event is never uploaded twice. People see a message when it is finished, not while it is written.
+- **Its API is marked experimental, and v2 renamed its fields and paths.** The adapter accepts one OpenCode version, which it checks with `GET /api/info`. It is `Version` in the adapter, and CI runs the adapter's tests against that release with a fake model.
+- **It can ask the person itself**, when an action needs permission or the model asks a question. The configuration prevents both. If one happens anyway, the Session fails rather than wait for an answer nobody can give.
+- **It knows prices only for the models in its catalog.** Any other costs nothing in its reports, so a Session whose Agent has a `max_cost` and such a model fails at the start.
 
 ### Next: Claude Code and Codex
 
@@ -389,7 +392,8 @@ Claude Code runs headless with streamed JSON in and out, and Codex non-interacti
 ### For every harness
 
 - **Adapters translate, they do not decide.** An adapter maps the harness's output to Session events and passes steering in. It never decides whether a tool call is allowed. That is the sandbox's, the proxy's, and the authorizer's job.
-- **Limits are the worker's.** The worker counts turns and tokens from the events, and interrupts and stops the harness at the Agent's `max_turns` and `max_cost`. It does not trust the harness to stop itself.
+- **Limits are the worker's.** The worker counts turns and tokens from the events, and interrupts and stops the harness at the Agent's `max_turns` and `max_cost`. It does not trust the harness to stop itself. A harness that reaches a limit with its last call has finished, so its Session succeeds.
+  - The cost is what the harness reports. A limit is checked after each call to the model, so a Session can go over it by one call. Code in the sandbox can also call the model through the proxy directly, which the harness does not see. Counting in the proxy would close that gap.
 
 ## Credentials and egress
 

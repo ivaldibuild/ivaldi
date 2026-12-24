@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"iter"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -63,7 +66,56 @@ func jsonbExpansion(value any) int {
 	return extra
 }
 
-// Mask before truncation so a cut cannot expose a credential prefix.
+// minCut is the shortest text that is cut to make a body fit, so a tool's name
+// or a command's ID survives.
+const minCut = 256
+
+// longest returns the longest string in value, and a function to replace it.
+func longest(value any, replace func(string)) (string, func(string)) {
+	switch v := value.(type) {
+	case string:
+		return v, replace
+	case map[string]any:
+		return longestOf(maps.All(v), func(key string, s string) { v[key] = s })
+	case []any:
+		return longestOf(slices.All(v), func(i int, s string) { v[i] = s })
+	}
+	return "", replace
+}
+
+func longestOf[K any](children iter.Seq2[K, any], set func(K, string)) (string, func(string)) {
+	var most string
+	var replace func(string)
+	for key, child := range children {
+		text, change := longest(child, func(s string) { set(key, s) })
+		if len(text) > len(most) {
+			most, replace = text, change
+		}
+	}
+	return most, replace
+}
+
+// dropNUL removes what PostgreSQL cannot store in JSON.
+func dropNUL(value any) any {
+	switch v := value.(type) {
+	case string:
+		return strings.ReplaceAll(v, "\x00", "")
+	case map[string]any:
+		clean := make(map[string]any, len(v))
+		for key, child := range v {
+			clean[strings.ReplaceAll(key, "\x00", "")] = dropNUL(child)
+		}
+		return clean
+	case []any:
+		for i := range v {
+			v[i] = dropNUL(v[i])
+		}
+	}
+	return value
+}
+
+// eventBody masks a body before cutting it to size, so a cut cannot expose a
+// credential's prefix.
 func eventBody(mask *redact.Masker, event Event) (json.RawMessage, error) {
 	// Normalize typed tool payloads (including RawMessage) before walking
 	// strings. Keep numbers intact when serializing the masked body.
@@ -80,7 +132,7 @@ func eventBody(mask *redact.Masker, event Event) (json.RawMessage, error) {
 	if fields == nil {
 		return nil, errors.New("Session event requires a body")
 	}
-	body := mask.MaskAny(fields).(map[string]any)
+	body := mask.MaskAny(dropNUL(fields)).(map[string]any)
 	for {
 		raw, err := json.Marshal(body)
 		if err != nil {
@@ -89,21 +141,21 @@ func eventBody(mask *redact.Masker, event Event) (json.RawMessage, error) {
 		if len(raw)+jsonbExpansion(body) <= maxEventBytes {
 			return raw, nil
 		}
-		if event.Kind != "tool_result" && event.Kind != "setup" {
-			return nil, errors.New("Session event too large")
-		}
-		output, ok := body["output"].(string)
-		if ok && len(output) == 0 {
-			// Even the metadata is too large. Emit a marker in place of
-			// the result so the rest of the batch can still be delivered.
-			return json.RawMessage(`{"output":"","truncated":true}`), nil
-		}
-		// A non-string output has no safe prefix. Keep the other fields.
-		if event.Kind == "setup" {
+		text, replace := longest(body, nil)
+		_, isText := body["output"].(string)
+		switch {
+		case len(text) >= minCut && event.Kind == "setup":
 			// A command's errors come last.
-			body["output"] = lastUTF8(output, len(output)/2)
-		} else {
-			body["output"] = truncateUTF8(output, len(output)/2)
+			replace(lastUTF8(text, len(text)/2))
+		case len(text) >= minCut:
+			replace(truncateUTF8(text, len(text)/2))
+		case body["output"] != nil && !isText:
+			// A non-string output has no safe prefix. Keep the other fields.
+			body["output"] = ""
+		default:
+			// Even the metadata is too large. Emit a marker so the rest of
+			// the batch can still be delivered.
+			return json.RawMessage(`{"truncated":true}`), nil
 		}
 		body["truncated"] = true
 	}

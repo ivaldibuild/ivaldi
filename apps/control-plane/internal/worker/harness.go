@@ -1,0 +1,242 @@
+package worker
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
+	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
+)
+
+// Harness starts one coding tool in a sandbox and turns its output into
+// Session events. It translates and decides nothing: limits are the worker's.
+type Harness interface {
+	// Start returns once the harness is working on in.Prompt.
+	Start(ctx context.Context, in Input) (Running, error)
+}
+
+// Running is a started harness. Everything it does ends with Start's context.
+type Running interface {
+	// Events are sent only while Wait runs, and Wait returns only once every
+	// event before its result has been received.
+	Events() <-chan Event
+	// Steer gives the harness another message. The harness reads it at its
+	// next step, or starts working again if it had finished.
+	Steer(ctx context.Context, text string) error
+	// Interrupt stops the current turn and keeps the conversation.
+	Interrupt(ctx context.Context) error
+	// Wait returns when the harness has nothing left to do, or has failed. It
+	// may be called again after a Steer, but only once at a time.
+	Wait(ctx context.Context) (Result, error)
+}
+
+type Result struct {
+	Summary string
+}
+
+// Input is what a harness works on.
+type Input struct {
+	Sandbox sandbox.Sandbox
+	// WorkDir is the directory in the sandbox that holds each Source's
+	// checkout, at the Source's path and on the Session's branch.
+	WorkDir     string
+	Session     w.ClaimedSession
+	Prompt      string
+	Logger      logging.Logger
+	Credentials func() w.SessionCredentials
+	// Mask hides further secrets in the Session's logs, events and summary.
+	Mask func(secrets ...string)
+}
+
+type Event struct {
+	Kind string
+	Body map[string]any
+	// Usage is set on events of kind usage, for the Agent's limits.
+	Usage *Usage
+}
+
+// Usage is what one call to the model used.
+type Usage struct {
+	CostUSD float64
+	// Turn is false for a call the harness made for itself, such as one that
+	// shortens the conversation.
+	Turn bool
+	// Continues reports that the harness will call the model again.
+	Continues bool
+}
+
+const (
+	reasonHarness = "harness_failed"
+	reasonLimit   = "limit_reached"
+	reasonMode    = "unsupported_mode"
+	reasonPush    = "push_failed"
+)
+
+const (
+	interruptTimeout = 10 * time.Second
+	// publishTimeout bounds pushing what the Session committed, which may
+	// happen after its maximum duration has passed.
+	publishTimeout = 2 * time.Minute
+)
+
+// drive runs the harness until it has nothing left to do and no steer waits,
+// passing on its events and enforcing the Agent's limits.
+func drive(ctx context.Context, h Harness, in Input, steers <-chan string, output chan<- Event) (Result, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	running, err := h.Start(ctx, in)
+	if err != nil {
+		return Result{}, err
+	}
+	if err := send(ctx, output, Event{Kind: "status_changed", Body: map[string]any{"status": "running"}}); err != nil {
+		return Result{}, err
+	}
+	limits := limits{maxTurns: in.Session.MaxTurns, maxCost: in.Session.MaxCost}
+	type outcome struct {
+		Result
+		err error
+	}
+	for {
+		done := make(chan outcome, 1)
+		go func() {
+			result, err := running.Wait(ctx)
+			done <- outcome{result, err}
+		}()
+		steered := false
+		steer := func(text string) error {
+			steered = true
+			if err := running.Steer(ctx, text); err != nil {
+				return fmt.Errorf("steer the harness: %w", err)
+			}
+			return nil
+		}
+		for waiting := true; waiting; {
+			select {
+			case event := <-running.Events():
+				if err := send(ctx, output, event); err != nil {
+					return Result{}, err
+				}
+				if err := limits.add(event.Usage); err != nil {
+					stopping, stopped := context.WithTimeout(ctx, interruptTimeout)
+					if failed := running.Interrupt(stopping); failed != nil {
+						in.Logger.Warn("could not interrupt the harness", logging.F("error", failed))
+					}
+					stopped()
+					return Result{}, &sessionError{reasonLimit, err}
+				}
+			case text := <-steers:
+				if err := steer(text); err != nil {
+					return Result{}, err
+				}
+			case ended := <-done:
+				if ended.err != nil {
+					return Result{}, ended.err
+				}
+				// A steer may have arrived as the harness finished.
+				select {
+				case text := <-steers:
+					if err := steer(text); err != nil {
+						return Result{}, err
+					}
+				default:
+				}
+				if !steered {
+					return ended.Result, nil
+				}
+				waiting = false
+			}
+		}
+	}
+}
+
+func send(ctx context.Context, output chan<- Event, event Event) error {
+	select {
+	case output <- event:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// limits stops a harness that would go on past its Agent's limits. One that
+// reaches them with its last call has finished, so it is left to succeed.
+type limits struct {
+	maxTurns int32
+	maxCost  float64
+	turns    int32
+	cost     float64
+}
+
+func (l *limits) add(usage *Usage) error {
+	if usage == nil {
+		return nil
+	}
+	l.cost += usage.CostUSD
+	if usage.Turn {
+		l.turns++
+	}
+	switch {
+	case !usage.Continues:
+		return nil
+	case l.maxTurns > 0 && l.turns >= l.maxTurns:
+		return fmt.Errorf("the Session reached its Agent's limit of %d turns", l.maxTurns)
+	case l.maxCost > 0 && l.cost >= l.maxCost:
+		return fmt.Errorf("the Session reached its Agent's cost limit of $%.2f", l.maxCost)
+	}
+	return nil
+}
+
+// prompt is the first message to the harness.
+func prompt(s w.ClaimedSession) string {
+	var b strings.Builder
+	section := func(title, text string) {
+		if text = strings.TrimSpace(text); text != "" {
+			fmt.Fprintf(&b, "# %s\n\n%s\n\n", title, text)
+		}
+	}
+	if system := strings.TrimSpace(s.SystemPrompt); system != "" {
+		b.WriteString(system + "\n\n")
+	}
+	section("Work Item: "+s.Title, cmp.Or(strings.TrimSpace(s.Description), "It has no description."))
+	var criteria strings.Builder
+	for _, c := range s.Criteria {
+		mark := " "
+		if c.Met {
+			mark = "x"
+		}
+		fmt.Fprintf(&criteria, "- [%s] %s\n", mark, c.Description)
+	}
+	section("Acceptance criteria", criteria.String())
+	section("Instructions", s.Instructions)
+	var where strings.Builder
+	for _, source := range s.Sources {
+		fmt.Fprintf(&where, "- %s\n", source.Path)
+	}
+	if where.Len() > 0 {
+		section("Repositories", where.String()+
+			"\nEach is checked out on the branch "+s.Branch+". Commit your work there. "+
+			"The branch is pushed when you finish, and anything not committed is lost.")
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// ProxyEnvironment is the environment that sends a command's HTTPS requests
+// through the sandbox's tunnel, as NAME=value pairs.
+func ProxyEnvironment(sb sandbox.Sandbox) []string {
+	proxy := "http://" + sb.ProxyAddr()
+	const direct = "127.0.0.1,localhost"
+	return []string{"HTTPS_PROXY=" + proxy, "https_proxy=" + proxy, "NO_PROXY=" + direct, "no_proxy=" + direct}
+}
+
+// reasonOf is the reason a Session reports when its harness failed with err.
+func reasonOf(err error) string {
+	if ended, ok := errors.AsType[*sessionError](err); ok {
+		return ended.reason
+	}
+	return reasonHarness
+}

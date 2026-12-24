@@ -20,28 +20,55 @@ import (
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
+// scriptedHarness sends its script, then waits for one steer and repeats it.
 type scriptedHarness struct {
 	script  []Event
 	started chan struct{}
 	suffix  string
 }
 
-func (h scriptedHarness) Run(ctx context.Context, in Input, out chan<- Event) (string, error) {
+type scriptedRun struct {
+	scriptedHarness
+	token  string
+	events chan Event
+	steers chan string
+	result *Result
+}
+
+func (h scriptedHarness) Start(_ context.Context, in Input) (Running, error) {
 	creds := in.Credentials()
 	in.Logger.Info("using "+creds.Token, logging.F("git", creds.Git[0].Token))
-	for _, e := range h.script {
+	return &scriptedRun{scriptedHarness: h, token: creds.Token, events: make(chan Event), steers: make(chan string, 1)}, nil
+}
+
+func (r *scriptedRun) Events() <-chan Event            { return r.events }
+func (r *scriptedRun) Interrupt(context.Context) error { return nil }
+func (r *scriptedRun) Steer(_ context.Context, text string) error {
+	r.steers <- text
+	return nil
+}
+
+func (r *scriptedRun) Wait(ctx context.Context) (Result, error) {
+	for _, e := range r.script {
 		select {
-		case out <- e:
+		case r.events <- e:
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return Result{}, ctx.Err()
 		}
 	}
-	close(h.started)
+	if r.script = nil; r.started != nil {
+		close(r.started)
+		r.started = nil
+	}
+	if r.result != nil {
+		return *r.result, nil
+	}
 	select {
-	case message := <-in.Steers:
-		return message + " " + creds.Token + h.suffix, nil
+	case text := <-r.steers:
+		r.result = &Result{Summary: text + " " + r.token + r.suffix}
+		return *r.result, nil
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return Result{}, ctx.Err()
 	}
 }
 
@@ -92,11 +119,10 @@ func TestWorkerSessions(t *testing.T) {
 		return run
 	}
 	h := scriptedHarness{started: make(chan struct{})}
-	h.script = append(h.script, Event{"status_changed", map[string]any{"status": "running"}})
 	for range 63 {
-		h.script = append(h.script, Event{"message", map[string]any{"text": "session-secret and repository-secret", "nested": map[string]string{"key": "repository-secret"}, "usage": 123}})
+		h.script = append(h.script, Event{Kind: "message", Body: map[string]any{"text": "session-secret and repository-secret", "nested": map[string]string{"key": "repository-secret"}, "usage": 123}})
 	}
-	h.script = append(h.script, Event{"tool_result", map[string]any{"output": strings.Repeat("x", 70000)}})
+	h.script = append(h.script, Event{Kind: "tool_result", Body: map[string]any{"output": strings.Repeat("x", 70000)}})
 	done := make(chan error, 1)
 	run := handle("available", "work_available")
 	require.Equal(t, []string{"ses_1"}, s.ActiveSessionIDs())

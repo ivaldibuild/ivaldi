@@ -2,7 +2,7 @@
 
 A worker is the process that runs agent Sessions ([design](../design/sessions.md)). It belongs to a Worker Pool. It needs outbound HTTPS to the control plane, and nothing connects to it except your health probes.
 
-**Workers do not run Sessions yet.** Today a worker enrols, keeps its credential, reports that it is alive, and waits for messages. It tells the control plane that it handles none, so starting a Session is refused until a later release adds a harness and a sandbox provider.
+**Workers do not run Sessions yet.** Today a worker enrols, keeps its credential, reports that it is alive, and waits for messages. It tells the control plane that it handles none, so starting a Session is refused until a later release adds a sandbox provider.
 
 ## Create a pool and a token
 
@@ -70,6 +70,15 @@ worker:
 | `key_file` | File holding the key. Required. The worker does not start if it cannot read it, and reads it again for each Session, so a new key needs no restart. |
 
 The worker reports the credentials' names to the control plane, never the keys.
+
+The Agent's configuration also names the model, as `provider/model`, such as `anthropic/claude-sonnet-5-5`:
+
+- **`anthropic/…` and `openai/…`** use those providers' own APIs.
+- **Any other provider**, such as `openrouter/…` or your own server, is called through the API that is compatible with OpenAI's.
+
+The harness asks for paths under `/v1`, such as `/v1/messages`, so `base_url` is the part before it: `https://openrouter.ai/api` for OpenRouter.
+
+An Agent with a `max_cost` needs a model that OpenCode knows the price of. Its Sessions fail at the start otherwise.
 
 ### What Sessions can reach
 

@@ -153,6 +153,13 @@ jobs:
           key: go-${{ runner.os }}-test-${{ matrix.module }}-${{ hashFiles('**/go.mod', '**/go.sum', 'go.work', 'go.work.sum') }}
           restore-keys: |
             go-${{ runner.os }}-test-${{ matrix.module }}-
+      # The version is opencode.Version in internal/worker/opencode, whose tests
+      # refuse any other.
+      - name: Install OpenCode for the harness tests
+        if: matrix.module == 'control-plane'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/opencode" @opencode/cli@2.6.7
+          echo "IVALDI_TEST_OPENCODE=$RUNNER_TEMP/opencode/node_modules/.bin/opencode" >> "$GITHUB_ENV"
       - name: Test ${{ matrix.module }}
         run: go test -race -count=1 -timeout 20m ${{ matrix.packages }}
       - name: Test SSH sandbox against OpenSSH

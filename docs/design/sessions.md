@@ -297,7 +297,7 @@ Git LFS and submodules are not supported: the proxy's Git path refuses the one a
 - **It follows OpenCode's version, not a component's release.** CI runs the worker's tests in the image, OpenCode included, and publishes that same image from `main`, as `sha-<commit>` and as the OpenCode version. The version tag moves when the image is rebuilt with newer packages, so a Sandbox Profile names it by digest.
 - **It is built for `linux/amd64` only.**
 
-boxd boots it, but two things need handling there (see [What the test found](#what-the-test-found)): the `sandbox` account is locked, and `sshd` has to be kept running. exe.dev has not booted it yet.
+exe.dev boots it and signs in as `sandbox`. boxd boots it too, but two things need handling there (see [What the test found](#what-the-test-found)): the `sandbox` account is locked, and `sshd` has to be kept running.
 
 ### Production providers
 
@@ -313,26 +313,27 @@ Every provider must:
 | | boxd | exe.dev |
 |---|---|---|
 | Creating and deleting | gRPC API with a published proto | `POST https://exe.dev/exec` with the CLI's command as its body (`new`, `ls --json`, `rm`) |
-| Its API token | An API key | An `exe1.…` token limited to `new`, `ls`, `ssh`, and `rm`, Ivaldi's tag, and an expiry |
-| SSH | Our own `sshd`, started over boxd's exec API with a host key made in the sandbox, and reached through a raw TCP port forward. boxd's own SSH is turned off, because it takes only account-wide keys | Through exe.dev's SSH proxy, as `vm+<name>@vm.exe.xyz`, with a key added for that VM only |
+| Its API token | An API key | An `exe1.…` token limited to the commands the worker needs, including `ssh-key add` and `ssh-key remove`, with an expiry |
+| SSH | Our own `sshd`, started over boxd's exec API with a host key made in the sandbox, and reached through a raw TCP port forward. boxd's own SSH is turned off, because it takes only account-wide keys | Through exe.dev's SSH proxy, as `vm+<name>@vm.exe.xyz`, with a key added for that VM only. The proxy's host key is pinned by the fingerprint exe.dev [publishes](https://exe.dev/docs/faq/host-key) |
 | What a sandbox starts from | An OCI image, or a snapshot | An OCI image (`new --image`) |
-| Blocking outbound traffic | The allow-list `none`, on every plan. **Verified** that the port forward and the tunnel keep working under it | `--egress=integrations` blocks the internet. **Not yet verified** that SSH and the tunnel still work under it: test before relying on it |
-| Ending a sandbox | A delete-after timer, set to the Session's maximum duration plus a margin; the worker deletes it at the end | Nothing deletes it but `rm`, so the reaper matters most here |
-| Notes | Machines are created `isolated`, with a label naming the Session. The allow-list cannot yet be set in the same call as a custom image | Creating a VM can take up to nine minutes, which the Session shows as `provisioning` |
+| Blocking outbound traffic | The allow-list `none`, on every plan. **Verified** that the port forward and the tunnel keep working under it | `--egress=integrations` blocks the internet. **Verified** that SSH and the tunnel keep working under it. The account's integrations stay reachable (see [What the test found](#what-the-test-found)) |
+| Ending a sandbox | A delete-after timer, set to the Session's maximum duration plus a margin; the worker deletes it at the end | Nothing found deletes it but `rm`, so the reaper matters most here. The VM's SSH key has to be removed as well |
+| Notes | Machines are created `isolated`, with a label naming the Session. The allow-list cannot yet be set in the same call as a custom image | exe.dev's documentation says creating a VM can take up to nine minutes, which the Session shows as `provisioning`. In the test it took seconds |
 
 A self-hosted operator chooses one per Worker Pool and gives its workers the provider's API token as a named credential. Their network must allow the worker outbound connections to boxd's API and its forwarded TCP ports, or SSH to `vm.exe.xyz`.
 
 #### What the test found
 
-boxd and boat were tested on 2026-12-24 ([#159](https://github.com/ivaldibuild/ivaldi/issues/159)) with [`check-sandbox-tunnel.sh`](../../scripts/check-sandbox-tunnel.sh), run from a laptop. exe.dev has not been tested.
+boxd, boat, and exe.dev were tested on 2026-12-24 ([#159](https://github.com/ivaldibuild/ivaldi/issues/159)) with [`check-sandbox-tunnel.sh`](../../scripts/check-sandbox-tunnel.sh), run from a laptop.
 
-| | boxd, allow-list `none` | boat, outbound open |
-|---|---|---|
-| SSH with the sandbox's own key and a pinned host key | Pass | Pass |
-| Reverse tunnel, and a fetch through it | Pass | Pass |
-| Drop the connection and reopen the tunnel on the same port | Pass, 1 s | Pass, 6 s |
-| Direct HTTPS, TCP, and DNS to the internet fail | Pass | Not testable: `outbound: deny` was refused with `plan_required` |
-| Time until ready | 0.6 s with boxd's image; 22 s and 37 s with Ivaldi's | About 2 s |
+| | boxd, allow-list `none` | exe.dev, `--egress=integrations` | boat, outbound open |
+|---|---|---|---|
+| SSH with the sandbox's own key and a pinned host key | Pass | Pass | Pass |
+| Reverse tunnel, and a fetch through it | Pass | Pass | Pass |
+| Drop the connection and reopen the tunnel on the same port | Pass, 1 s | Pass, 0 to 1 s | Pass, 6 s |
+| Direct HTTPS, TCP, and DNS to the internet fail | Pass | Pass | Not testable: `outbound: deny` was refused with `plan_required` |
+| The metadata address `169.254.169.254` does not answer | Pass | **Fail**: it leads to the account's integrations | Pass |
+| Time to create a machine | 0.6 s with boxd's image; 22 s and 37 s with Ivaldi's | 1.3 s with exe.dev's image; 11.2 s with Ivaldi's | About 2 s |
 
 boxd ran in its Frankfurt region, through its Python SDK 0.3.11, with both its default image and `ivaldi-sandbox-opencode:2.6.7`. Its New York region was not tested. The delete-after timer, filtering by label, and turning off its own SSH all work.
 
@@ -341,6 +342,16 @@ The boxd provider has to handle:
 - **A possible open window with a custom image.** `none` applies from the first boot only through a machine spec, and a spec cannot be combined with an image. The test set the allow-list just after the create call returned, before the machine reported ready, and did not show whether anything could get out before that. boxd's documentation says a snapshot of a machine made with the spec keeps the block, so starting from a snapshot should close the window. That is not tested.
 - **`sshd` ending with the exec call.** On Ivaldi's image, whatever an exec starts ends when the call does. The test kept `sshd` in an exec that stayed open. Giving it as the machine's start command had no effect, for a reason not found. A worker that restarts or loses that call would lose `sshd` too, so the provider needs a better way.
 - **A locked account.** `sshd` with `UsePAM no` refuses the `sandbox` user, whose account is locked. `usermod -p '*' sandbox` allows key sign-in and still no password.
+
+exe.dev ran in its London region, with its default image and with `ivaldi-sandbox-opencode:2.6.7`, twice each. On the default image, a probe started about a second after boot found the internet already blocked. First boot was not probed on Ivaldi's image. Switching the VM to open egress made every blocked check fail, and switching it back blocked them again.
+
+The exe.dev provider has to handle:
+
+- **Integrations that stay reachable.** `--egress=integrations` leaves the exe.dev account's integrations open to anything in the VM, without a credential. `reflection` returns the account owner's email address and the VM's tags. `llm` is a model gateway, which listed its models; no model was called, so whether a Session could spend the account's credit, or send code out that way, is not known. `notify` and `bug` were attached too, and were not called. exe.dev's documentation says `reflection` and `llm` are attached to every VM by default. The way to close this is probably an exe.dev account used only for Ivaldi, with every integration detached. That is not tested, and until it is, an exe.dev pool must not report its outbound traffic as `blocked`.
+- **SSH keys that outlive their VM.** Deleting a VM leaves its key on the account, so the provider and the reaper remove both. A key also takes on the expiry of the API token that added it, so a Session must not outlast the worker's token.
+- **Finding its VMs.** `new --tag` works, but `ls` has no filter by tag. `ls` shows tags with `--group=tag`, and accepts a name pattern.
+
+A key added for one VM was refused by another VM and by exe.dev's own commands. Tokens are held to their list of commands. Limiting a token to a tag was not tested.
 
 boat is not one of the first providers because blocking outbound traffic there needs its $500/month plan. Its SSH and tunnel work. The VM's own address was a private one, so the worker would connect to the `sshEndpoint` that boat returns. Its auto-stop keeps the disk rather than deleting the sandbox, so the reaper would still have to delete it.
 
@@ -370,7 +381,7 @@ Evaluated on 2026-12-20 from each provider's own documentation and pricing. This
 - **Railway** cannot block outbound traffic.
 - **boxd** meets the SSH and egress requirements in testing, apart from a possible open window with a custom image, and unlike boat it blocks outbound traffic on every plan. Its own SSH proxy accepts only keys linked to the boxd account, not to one machine, and does not document remote forwarding. A boxd provider would therefore turn boxd's SSH off and run its own `sshd` in the sandbox, set up over boxd's exec API and reached through a raw TCP port forward. That keeps one key per sandbox, a host key the worker generates and pins, and `-R`. It would create each machine `isolated`, which leaves out boxd's in-machine CLI, metadata endpoint, credential helpers, and agent logins, with the allow-list `none` in its machine spec, a label naming the Session, and a delete-after timer. boxd's operators keep support access to isolated machines. A raw port forward still accepts connections under `none` (see [What the test found](#what-the-test-found)). Its self-hosted edition is a second way, beside E2B, for an operator to run sandboxes in their own cloud.
 
-Sources: [E2B security](https://docs.e2b.dev/faq/security-and-compliance), [E2B internet access](https://docs.e2b.dev/network/internet-access), [E2B BYOC](https://docs.e2b.dev/byoc), [Daytona network limits](https://www.daytona.io/docs/en/network-limits), [Daytona isolation](https://www.daytona.io/docs/en/isolation), [AgentCore commands](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-execute-command.html), [AgentCore limits](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/bedrock-agentcore-limits.html), [AgentCore VPC](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agentcore-vpc.html), [DigitalOcean Harness Runtime egress](https://docs.digitalocean.com/products/managed-agents/agent-harness-runtime/concepts/egress/), [Cloudflare outbound traffic](https://developers.cloudflare.com/containers/configuration/outbound-traffic/), [Cloudflare sandbox lifetime](https://developers.cloudflare.com/sandbox/concepts/lifetime/), [Railway Sandboxes HTTP API](https://docs.railway.com/sandboxes/http-api), [boat outbound network policy](https://docs.boat.dev/network-policy/outbound), [boat SSH access](https://docs.boat.dev/ssh-access), [exe.dev internet access](https://exe.dev/docs/internet-access), [exe.dev SSH destinations](https://exe.dev/docs/faq/ssh-destination), [exe.dev HTTPS API](https://exe.dev/docs/https-api), [boxd sandboxes](https://docs.boxd.sh/use-cases/sandboxes), [boxd egress allow-list](https://docs.boxd.sh/guides/egress-allowlist), [boxd port forwarding](https://docs.boxd.sh/guides/port-forwarding), [boxd CLI and SSH](https://docs.boxd.sh/cli/commands), [boxd gRPC API](https://docs.boxd.sh/reference/grpc-api), [boxd pricing](https://boxd.sh/pricing/), [boxd self-hosting](https://boxd.sh/self-hosting/), [OpenCode server](https://opencode.ai/docs/cli/web/), [OpenCode API](https://opencode.ai/docs/build/api/).
+Sources: [E2B security](https://docs.e2b.dev/faq/security-and-compliance), [E2B internet access](https://docs.e2b.dev/network/internet-access), [E2B BYOC](https://docs.e2b.dev/byoc), [Daytona network limits](https://www.daytona.io/docs/en/network-limits), [Daytona isolation](https://www.daytona.io/docs/en/isolation), [AgentCore commands](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-execute-command.html), [AgentCore limits](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/bedrock-agentcore-limits.html), [AgentCore VPC](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agentcore-vpc.html), [DigitalOcean Harness Runtime egress](https://docs.digitalocean.com/products/managed-agents/agent-harness-runtime/concepts/egress/), [Cloudflare outbound traffic](https://developers.cloudflare.com/containers/configuration/outbound-traffic/), [Cloudflare sandbox lifetime](https://developers.cloudflare.com/sandbox/concepts/lifetime/), [Railway Sandboxes HTTP API](https://docs.railway.com/sandboxes/http-api), [boat outbound network policy](https://docs.boat.dev/network-policy/outbound), [boat SSH access](https://docs.boat.dev/ssh-access), [exe.dev internet access](https://exe.dev/docs/internet-access), [exe.dev SSH destinations](https://exe.dev/docs/faq/ssh-destination), [exe.dev HTTPS API](https://exe.dev/docs/https-api), [exe.dev host keys](https://exe.dev/docs/faq/host-key), [boxd sandboxes](https://docs.boxd.sh/use-cases/sandboxes), [boxd egress allow-list](https://docs.boxd.sh/guides/egress-allowlist), [boxd port forwarding](https://docs.boxd.sh/guides/port-forwarding), [boxd CLI and SSH](https://docs.boxd.sh/cli/commands), [boxd gRPC API](https://docs.boxd.sh/reference/grpc-api), [boxd pricing](https://boxd.sh/pricing/), [boxd self-hosting](https://boxd.sh/self-hosting/), [OpenCode server](https://opencode.ai/docs/cli/web/), [OpenCode API](https://opencode.ai/docs/build/api/).
 
 ### Later: the Kubernetes provider
 
@@ -545,8 +556,8 @@ Later: autonomous Sessions and their triggers, Claude Code and Codex, the Kubern
 - **Git for Connections whose lookups run in the data plane** ([ADR 0008](../adr/0008-reaching-customer-systems.md)). The control plane cannot mint a token for a self-hosted Git server it cannot reach. The worker could mint it, with a credential configured on it.
 - **Checks as evidence.** A `check` event is what the harness says it ran. Stronger evidence is CI on the pull request, which needs the CI integration. Until then, a Session only proposes an acceptance criterion as met, naming the check it relied on, and a person decides.
 - **Cost limits across Sessions.** `max_cost` limits one Session. A budget per Project or Organization needs usage to be priced, which needs model prices Ivaldi does not keep.
-- **exe.dev with the internet blocked.** Its documentation does not say whether SSH into a VM, and a reverse tunnel, still work under `--egress=integrations`. Test it before the exe.dev provider is built. If they do not, exe.dev pools run with outbound traffic `open`.
-- **Pools that cannot block outbound traffic.** exe.dev may turn out to be one, and boat is one below its $500/month plan. Decide whether Ivaldi allows that by default, or only when the operator says so.
+- **exe.dev without its integrations.** Check that an account with every integration detached leaves a VM with nothing to reach under `--egress=integrations`. If it does not, exe.dev pools run with outbound traffic `open`.
+- **Pools that cannot block outbound traffic.** exe.dev is one unless its integrations can be detached, and boat is one below its $500/month plan. Decide whether Ivaldi allows that by default, or only when the operator says so.
 - **boxd's allow-list from the first boot.** Check that a snapshot of Ivaldi's image keeps the allow-list `none`, so a sandbox never starts with the internet open, and how `sshd` starts in it.
 - **OpenCode's API changing under us.** Its server API is marked experimental. Pinning the version in the base image contains it, but each upgrade needs the adapter checked against the new version.
 - **Which provider the managed cloud runs.** The same hosted providers, E2B, or Ivaldi's own Kubernetes provider. Decide once Sessions have run on boxd and exe.dev.

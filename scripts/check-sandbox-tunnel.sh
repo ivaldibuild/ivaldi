@@ -9,7 +9,7 @@
 # not from ssh-keyscan. It makes no change to the sandbox and needs python3
 # here, and bash and curl in the sandbox.
 set -uo pipefail
-[ $# -eq 5 ] || { sed -n "2,11p" "$0"; exit 2; }
+[ $# -eq 5 ] || { sed -n "2,10p" "$0"; exit 2; }
 host=$1 port=$2 user=$3 key=$4 known=$5
 
 work=$(mktemp -d)

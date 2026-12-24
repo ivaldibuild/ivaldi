@@ -37,6 +37,7 @@ const (
 // fixture is a Session's proxy in front of a fake model API and gateway, a
 // real Git server, and an egress host, all served by one TLS server.
 type fixture struct {
+	proxy   *proxy
 	handler http.Handler
 	logs    *loggingtest.Recorder
 	release context.Context // ends when the model may finish its stream
@@ -101,6 +102,7 @@ func newFixture(t *testing.T) *fixture {
 		assert.Equal(t, "example.com.:443", address)
 		return (&net.Dialer{}).DialContext(ctx, network, upstream.Listener.Addr().String())
 	}
+	f.proxy = p
 	masker := redact.NewMasker()
 	f.handler, err = p.Session(Session{
 		Spec: w.ClaimedSession{
@@ -276,6 +278,32 @@ func (f *fixture) exercise(t *testing.T, base string) {
 	assert.Contains(t, logs, "example.org:443")
 	assert.Contains(t, logs, "refs/heads/main")
 	assert.NotContains(t, logs, "secret")
+}
+
+func TestRefusedPushIsLimited(t *testing.T) {
+	f := newFixture(t)
+	f.proxy.refusedBytes, f.proxy.refusedTime = 1<<10, 200*time.Millisecond
+	server := httptest.NewServer(f.handler)
+	defer server.Close()
+	oid := strings.Repeat("a", 40)
+	head := string(appendPacket(nil, oid+" "+oid+" refs/heads/main\x00report-status")) + "0000"
+	// It announces more than it sends, as a stalled upload does.
+	push := func(pack string, missing int) string {
+		conn, err := net.Dial("tcp", server.Listener.Addr().String())
+		require.NoError(t, err)
+		defer conn.Close()
+		require.NoError(t, conn.SetDeadline(time.Now().Add(10*time.Second)))
+		_, err = fmt.Fprintf(conn, "POST /git/src_1/git-receive-pack HTTP/1.1\r\nHost: proxy\r\nConnection: close\r\nContent-Length: %d\r\n\r\n%s%s",
+			len(head+pack)+missing, head, pack)
+		require.NoError(t, err)
+		answer, err := io.ReadAll(conn)
+		assert.NotErrorIs(t, err, os.ErrDeadlineExceeded, "the proxy must end the connection itself")
+		return string(answer)
+	}
+
+	assert.Contains(t, push("PACK", 0), "ng refs/heads/main this Session may push only to")
+	assert.Empty(t, push(strings.Repeat("x", 2<<10), 1), "too large")
+	assert.Empty(t, push("PACK", 1), "too slow")
 }
 
 func TestSessionNeedsItsModelCredential(t *testing.T) {

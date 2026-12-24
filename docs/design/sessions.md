@@ -386,7 +386,7 @@ The proxy does not intercept TLS. Each credentialed destination has its own path
 
 Rules the proxy applies:
 
-- **Git.** Only fetches and pushes pass, and only for the Session's Sources. One ref outside the Session's branches refuses the whole push, and Git shows the reason. A push the proxy cannot read in full, such as a signed or compressed one, is refused.
+- **Git.** Only fetches and pushes pass, and only for the Session's Sources. One ref outside the Session's branches refuses the whole push, and Git shows the reason. A refused push over 256 MiB, or that takes longer than a minute to send, has its connection closed instead. A push the proxy cannot read in full, such as a signed or compressed one, is refused.
 - **Egress hosts.** A host matches exactly, without its subdomains, on port 443. It must be a full name: the worker's DNS search domains are not applied. A host whose address is loopback or link-local is refused, so an entry cannot lead to the worker's own machine or a cloud metadata service. Private addresses are allowed, for registries on the operator's network. The worker connects directly, not through its own `HTTPS_PROXY`.
 - **Credentials.** Git and Ivaldi tokens are read on every request, because they rotate. The model key is read when the Session starts. Whatever credential headers the sandbox sends are dropped.
 

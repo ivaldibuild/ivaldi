@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ivaldibuild/ivaldi/pkg/httplog"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
@@ -84,9 +85,9 @@ func (s *session) checkPush(rw http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	httplog.Annotate(r.Context(), logging.F("refused_refs", refused))
-	// Git reads the answer only after sending the whole pack.
-	if _, err := io.Copy(io.Discard, r.Body); err != nil {
-		return false
+	if err := s.discard(rw, r.Body); err != nil {
+		httplog.Annotate(r.Context(), logging.F("error", err))
+		panic(http.ErrAbortHandler) // closes the connection
 	}
 	reason := "this Session may push only to " + strings.TrimPrefix(s.branches, "refs/heads/")
 	if !push.has("report-status") && !push.has("report-status-v2") {
@@ -97,6 +98,23 @@ func (s *session) checkPush(rw http.ResponseWriter, r *http.Request) bool {
 	rw.Header().Set("Cache-Control", "no-cache")
 	_, _ = rw.Write(push.refusal(reason))
 	return false
+}
+
+// discard reads the rest of a refused push, because Git reads the answer only
+// after sending the whole pack. Past its limits it returns an error.
+func (s *session) discard(rw http.ResponseWriter, body io.Reader) error {
+	control := http.NewResponseController(rw)
+	if err := control.SetReadDeadline(time.Now().Add(s.refusedTime)); err != nil {
+		return err
+	}
+	n, err := io.Copy(io.Discard, io.LimitReader(body, s.refusedBytes+1))
+	if err != nil {
+		return fmt.Errorf("read a refused push: %w", err)
+	}
+	if n > s.refusedBytes {
+		return errors.New("read a refused push: it is too large")
+	}
+	return control.SetReadDeadline(time.Time{})
 }
 
 func (s *session) mayPush(ref string) bool {
@@ -113,6 +131,11 @@ const (
 	maxPacket = 65520
 	// maxRef is far above what GitHub allows for a ref's name.
 	maxRef = 4096
+
+	// A refused push larger or slower than this loses its connection instead
+	// of getting the reason.
+	maxRefusedBytes = 256 << 20
+	maxRefusedTime  = time.Minute
 )
 
 var (

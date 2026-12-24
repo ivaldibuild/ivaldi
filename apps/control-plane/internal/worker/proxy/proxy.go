@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
 	"github.com/ivaldibuild/ivaldi/pkg/httplog"
@@ -46,12 +47,16 @@ type proxy struct {
 	config    config.Worker
 	transport http.RoundTripper
 	dial      dialFunc
+	// How much of a refused push is read, and for how long.
+	refusedBytes int64
+	refusedTime  time.Duration
 }
 
 // New returns a Proxy. The transport carries every request but CONNECT, so
 // it must trust worker.ca_file for a gateway with a private certificate.
 func New(cfg config.Worker, transport http.RoundTripper) Proxy {
-	return &proxy{config: cfg, transport: transport, dial: dialPublic}
+	return &proxy{config: cfg, transport: transport, dial: dialPublic,
+		refusedBytes: maxRefusedBytes, refusedTime: maxRefusedTime}
 }
 
 type session struct {

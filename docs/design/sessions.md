@@ -295,6 +295,7 @@ Git LFS and submodules are not supported: the proxy's Git path refuses the one a
 - **The worker signs in as `sandbox`,** which has no password and no `sudo`. The image names that user in the label that exe.dev reads. It has an SSH server for providers that do not bring their own, and no host keys, so two sandboxes never share one.
 - **It has no language toolchains.** A project adds its own in an image built from this one, or in its Sandbox Profile's `setup` commands.
 - **It follows OpenCode's version, not a component's release.** CI runs the worker's tests in the image, OpenCode included, and publishes that same image from `main`, as `sha-<commit>` and as the OpenCode version. The version tag moves when the image is rebuilt with newer packages, so a Sandbox Profile names it by digest.
+- **It starts systemd.** A VM needs a first process that keeps running (see [The boxd provider](#the-boxd-provider)). The distribution's own SSH server is masked, so only the provider's runs.
 - **It is built for `linux/amd64` only.**
 
 boxd boots it, but two things need handling there (see [What the test found](#what-the-test-found)): the `sandbox` account is locked, and `sshd` has to be kept running. exe.dev has not booted it yet.
@@ -343,6 +344,15 @@ The boxd provider has to handle:
 - **A locked account.** `sshd` with `UsePAM no` refuses the `sandbox` user, whose account is locked. `usermod -p '*' sandbox` allows key sign-in and still no password.
 
 boat is not one of the first providers because blocking outbound traffic there needs its $500/month plan. Its SSH and tunnel work. The VM's own address was a private one, so the worker would connect to the `sshEndpoint` that boat returns. Its auto-stop keeps the disk rather than deleting the sandbox, so the reaper would still have to delete it.
+
+#### The boxd provider
+
+`internal/worker/sandbox/boxd` was built after that test ([#174](https://github.com/ivaldibuild/ivaldi/issues/174)). It settles what the test left open:
+
+- **A snapshot starts with the internet blocked.** The provider sends the allow-list `none` in the machine spec of the call that starts it. A snapshot keeps the processes of the machine it was made from, so a probe that was reaching the internet when the snapshot was made carried on in each machine started from it. In eight starts it never reached the internet again, trying four to eight times a second. A shorter opening would not have been seen.
+- **An image starts with the internet open for a moment.** boxd refuses a spec together with an image, so the provider sets the allow-list right after the create call returns. The Session's work, key, and tokens reach the machine only later, once the worker has read back that the allow-list is `none`. A Sandbox Profile that must have no such moment uses a snapshot.
+- **`sshd` needs an image that starts something lasting.** boxd runs the image's `CMD` as the machine's first process. Ivaldi's image used to start a shell, which ended, and boxd then gave each exec a process namespace of its own that ended with it. With systemd as the `CMD`, `sshd` and what a Session starts outlive the exec. The provider checks that `sshd` still runs after the exec returned, and refuses the machine if not.
+- **It deletes what it cannot vouch for.** After a start it reads the machine back. If the allow-list is not exactly `none`, the machine is not isolated, boxd's own SSH is on, or the machine is smaller than the Sandbox Profile asks for, it deletes the machine and the Session fails.
 
 ### Other providers
 
@@ -547,7 +557,6 @@ Later: autonomous Sessions and their triggers, Claude Code and Codex, the Kubern
 - **Cost limits across Sessions.** `max_cost` limits one Session. A budget per Project or Organization needs usage to be priced, which needs model prices Ivaldi does not keep.
 - **exe.dev with the internet blocked.** Its documentation does not say whether SSH into a VM, and a reverse tunnel, still work under `--egress=integrations`. Test it before the exe.dev provider is built. If they do not, exe.dev pools run with outbound traffic `open`.
 - **Pools that cannot block outbound traffic.** exe.dev may turn out to be one, and boat is one below its $500/month plan. Decide whether Ivaldi allows that by default, or only when the operator says so.
-- **boxd's allow-list from the first boot.** Check that a snapshot of Ivaldi's image keeps the allow-list `none`, so a sandbox never starts with the internet open, and how `sshd` starts in it.
 - **OpenCode's API changing under us.** Its server API is marked experimental. Pinning the version in the base image contains it, but each upgrade needs the adapter checked against the new version.
 - **Which provider the managed cloud runs.** The same hosted providers, E2B, or Ivaldi's own Kubernetes provider. Decide once Sessions have run on boxd and exe.dev.
 - **Warm sandboxes.** Starting from a prepared image with dependencies installed would make Sessions start faster, but it means images per Project. Measure how long setup takes first.

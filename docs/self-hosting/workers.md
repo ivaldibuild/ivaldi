@@ -110,9 +110,15 @@ Each Session gets a virtual machine of its own at [boxd](https://boxd.sh), which
 A Sandbox Profile's `base` is one of:
 
 - **An OCI image,** such as `ghcr.io/ivaldibuild/ivaldi-sandbox-opencode@sha256:…`. boxd must be able to pull it without credentials.
-- **A boxd snapshot,** written `snapshot:<name>`, or `snapshot:<name>@<version>` to pin one. It starts faster.
+- **A boxd snapshot,** written `snapshot:<name>`, or `snapshot:<name>@<version>` to pin one. It starts faster, and with the internet already blocked. A machine started from an image can reach the internet for a moment, before anything of the Session is in it.
 
-Either must have a user named `sandbox`, `/usr/sbin/sshd`, `ssh-keygen`, and `usermod`, and run commands as root. Images built from Ivaldi's do.
+Either must have:
+
+- a user named `sandbox`, `/usr/sbin/sshd`, `ssh-keygen`, and `usermod`;
+- commands that run as root;
+- a `CMD` that keeps running, such as `/usr/lib/systemd/systemd`. boxd otherwise stops the SSH server as soon as it has started, and the worker refuses the machine.
+
+Images built from Ivaldi's have all of these, unless they set a `CMD` or `ENTRYPOINT` of their own.
 
 To make a snapshot, create a machine from the image in your boxd account, install what your project needs, and save it. Give that machine no egress allow-list: boxd adds its hosts to a sandbox's, and Ivaldi refuses to use a sandbox that can reach any. A snapshot also fixes the machine's size, so the Sandbox Profile's `resources` must not ask for more.
 

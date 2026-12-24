@@ -86,6 +86,17 @@ type WorkerStatus struct {
 	ID     string `json:"id"`
 	Status string `json:"status"`
 }
+
+// Ended reports whether the Session is over, which it never leaves.
+func (s WorkerStatus) Ended() bool {
+	switch s.Status {
+	case "succeeded", "failed", "cancelled":
+		return true
+	default:
+		return false
+	}
+}
+
 type StatusQuery struct {
 	IDs []string `json:"session_ids" minItems:"1" maxItems:"100"`
 }

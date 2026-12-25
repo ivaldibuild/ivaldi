@@ -11,6 +11,7 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/credential"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
@@ -49,6 +50,11 @@ type Options struct {
 	Sessions *Sessions
 	// ModelCredentials names the model credentials configured here.
 	ModelCredentials []string
+	// Sandboxes is the sandbox provider, whose sandboxes of ended Sessions the
+	// worker deletes. It is nil without a provider.
+	Sandboxes sandbox.Provider
+	// SessionStatuses says which Sessions have ended. Sandboxes requires it.
+	SessionStatuses SessionStatuses
 }
 
 // New returns a Worker. ControlPlane must authenticate with Credentials.
@@ -69,6 +75,14 @@ func New(o Options) Worker {
 		handlers = slices.Concat(handlers, o.Sessions.handlers())
 		k.activeSessionIDs = o.Sessions.ActiveSessionIDs
 	}
+	if o.Sandboxes != nil {
+		k.reaper = &reaper{
+			sandboxes:        o.Sandboxes,
+			statuses:         o.SessionStatuses,
+			activeSessionIDs: k.activeSessionIDs,
+			logger:           o.Logger,
+		}
+	}
 	k.handlers = NewHandlers(handlers...)
 	return k
 }
@@ -85,6 +99,8 @@ type worker struct {
 	sessions         *Sessions // or nil
 	activeSessionIDs func() []string
 	modelCredentials []string
+	// reaper is nil without a sandbox provider.
+	reaper *reaper
 }
 
 func (k *worker) HealthHandler() http.Handler { return k.ready.handler() }
@@ -120,8 +136,8 @@ func (k *worker) Run(ctx context.Context) error {
 	}
 }
 
-// work keeps the credential, heartbeats, and reads the inbox until ctx ends
-// or the credential is lost.
+// work keeps the credential, heartbeats, reads the inbox, and deletes sandboxes
+// left behind, until ctx ends or the credential is lost.
 func (k *worker) work(ctx context.Context) error {
 	k.ready.setEnrolled(true)
 	defer k.ready.reset()
@@ -133,6 +149,9 @@ func (k *worker) work(ctx context.Context) error {
 	inboxWait := make(chan time.Duration, 1)
 	group.Go(func() error { return k.creds.Maintain(ctx) })
 	group.Go(func() error { k.heartbeats(ctx, inboxWait); return nil })
+	if k.reaper != nil {
+		group.Go(func() error { k.reaper.run(ctx); return nil })
+	}
 	group.Go(func() error {
 		select {
 		case <-ctx.Done():

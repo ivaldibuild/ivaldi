@@ -88,8 +88,11 @@ func run(cmd *cobra.Command, version string) error {
 	if provider == nil {
 		logger.Warn("this worker runs no Sessions, because worker.sandbox sets up no provider")
 	} else {
+		client := worker.Client{BaseURL: cfg.Worker.ControlPlaneURL, HTTP: creds.Client()}
 		options.Outbound = provider.Outbound()
-		if options.Sessions, err = newSessions(cfg.Worker, provider, creds.Client(), logger); err != nil {
+		options.Sandboxes = provider
+		options.SessionStatuses = client
+		if options.Sessions, err = newSessions(cfg.Worker, provider, client, logger); err != nil {
 			return fmt.Errorf("worker: %w", err)
 		}
 	}
@@ -103,7 +106,7 @@ func run(cmd *cobra.Command, version string) error {
 
 // newSessions joins what running a Session takes. client authenticates as the
 // worker.
-func newSessions(cfg workerconfig.Worker, provider sandbox.Provider, client *http.Client, logger logging.Logger) (*worker.Sessions, error) {
+func newSessions(cfg workerconfig.Worker, provider sandbox.Provider, client worker.Client, logger logging.Logger) (*worker.Sessions, error) {
 	// The proxy adds each Session's own credentials, never the worker's.
 	transport, err := credential.NewTransport(cfg.CAFile)
 	if err != nil {
@@ -111,7 +114,7 @@ func newSessions(cfg workerconfig.Worker, provider sandbox.Provider, client *htt
 	}
 	proxies := proxy.New(cfg, transport)
 	return worker.NewSessions(worker.SessionOptions{
-		Client:    worker.Client{BaseURL: cfg.ControlPlaneURL, HTTP: client},
+		Client:    client,
 		Logger:    logger,
 		Harnesses: map[string]worker.Harness{"opencode": opencode.New()},
 		Machines:  sandbox.Config{Provider: provider},

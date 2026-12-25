@@ -195,7 +195,15 @@ A Sandbox Profile's `base` is an OCI image, such as `ghcr.io/ivaldibuild/ivaldi-
 
 The worker blocks a machine's internet access and turns off its email before anything of the Session is in it. It still reports the pool's outbound access as `open`, because exe.dev puts a control socket in each machine that has not been shown to be no way out.
 
-exe.dev does not delete machines by itself. If a worker dies, delete its machines, which are tagged `ivaldi`, and the SSH keys named after them.
+exe.dev does not delete machines by itself. If a worker dies, [another in its pool](#sandboxes-left-behind) deletes its machines and their SSH keys.
+
+### Sandboxes left behind
+
+A worker that dies cannot delete its sandboxes. When it starts, and every five minutes after, each worker looks for sandboxes of Sessions in its Worker Pool that have ended, and deletes them. It logs each one as `deleted the sandbox of an ended Session`.
+
+This needs a running worker in the same pool, set up with the same provider account. Before you retire a pool, wait until its Sessions have ended and their sandboxes are gone. Otherwise delete them yourself: on exe.dev, the machines tagged `ivaldi` and the SSH keys named after them. boxd deletes its machines in any case.
+
+Workers never delete a sandbox whose Session they don't find in their own pool, so pools can share a provider account.
 
 ## With Docker
 

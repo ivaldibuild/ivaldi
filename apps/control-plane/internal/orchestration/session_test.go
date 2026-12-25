@@ -6,7 +6,16 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
+
+// A worker deletes the sandbox of a Session whose status it reads as ended.
+func TestWorkersAgreeOnWhichStatusesEndASession(t *testing.T) {
+	for _, status := range []SessionStatus{Queued, Provisioning, Running, Waiting, Succeeded, Failed, Cancelled} {
+		require.Equal(t, status.Terminal(), workerapi.WorkerStatus{Status: string(status)}.Ended(), status)
+	}
+}
 
 func TestSessionTransitions(t *testing.T) {
 	s := Session{Status: Queued}

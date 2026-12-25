@@ -90,6 +90,8 @@ func run(cmd *cobra.Command, version string) error {
 		Logger:           logger,
 		ModelCredentials: modelCredentials,
 		Outbound:         outbound,
+		Sandboxes:        provider,
+		SessionStatuses:  worker.Client{BaseURL: cfg.Worker.ControlPlaneURL, HTTP: creds.Client()},
 	})
 
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)

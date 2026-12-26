@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -40,7 +41,10 @@ func withRequest(logger logging.Logger) func(huma.Context, func(huma.Context)) {
 // internals, such as SQL. Capabilities' error mappings return it for any
 // error they do not recognize.
 func InternalError(ctx context.Context, err error) huma.StatusError {
-	if r, ok := ctx.Value(requestKey{}).(request); ok {
+	// A client that goes away, such as a stopping worker that was waiting for
+	// messages, is not a failure.
+	gone := errors.Is(ctx.Err(), context.Canceled) && errors.Is(err, context.Canceled)
+	if r, ok := ctx.Value(requestKey{}).(request); ok && !gone {
 		r.logger.Error("request failed",
 			logging.F("method", r.method),
 			logging.F("path", r.path),

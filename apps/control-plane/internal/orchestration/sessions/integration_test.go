@@ -460,7 +460,8 @@ func TestSessionLifecycle(t *testing.T) {
 		{Kind: "status_changed", Body: json.RawMessage(`{"status":"running"}`), OccurredAt: time.Now(), Sequence: 1},
 		{Kind: "message", Body: json.RawMessage(`{"text":"hello"}`), OccurredAt: time.Now(), Sequence: 3},
 	}}
-	upload := func(code int) { post(first.ID+"/events", string(must(json.Marshal(batch))), code) }
+	uploadTo := func(session string, code int) { post(session+"/events", string(must(json.Marshal(batch))), code) }
+	upload := func(code int) { uploadTo(first.ID, code) }
 	upload(422)
 	require.Equal(t, o.Provisioning, readRun(first.ID).Status)
 	batch.Events[1].Sequence = 2
@@ -487,6 +488,23 @@ func TestSessionLifecycle(t *testing.T) {
 	require.Equal(t, "message", events[4].Kind)
 	require.Contains(t, string(post("status", `{"session_ids":["`+first.ID+`"]}`, 200)), "succeeded")
 	must(svc.Cancel(ctx, caller, second.ID))
+	// Its worker learns from a refusal that it was cancelled, and may then only
+	// add what the harness did last.
+	batch = w.EventBatch{Events: []w.WorkerEvent{
+		{Kind: "status_changed", Body: json.RawMessage(`{"status":"running"}`), OccurredAt: time.Now(), Sequence: 1},
+		{Kind: "usage", Body: json.RawMessage(`{"cost_usd":0.5}`), OccurredAt: time.Now(), Sequence: 2},
+	}}
+	uploadTo(second.ID, 409)
+	batch.Stopped = true
+	uploadTo(second.ID, 200)
+	uploadTo(second.ID, 200)
+	uploadTo(first.ID, 409)
+	require.Equal(t, o.Cancelled, readRun(second.ID).Status)
+	require.Nil(t, readRun(second.ID).LeaseExpiresAt)
+	events = must(store.Events(ctx, org.ID(), second.ID, 0, 100))
+	require.Equal(t, "usage", events[len(events)-1].Kind)
+	require.Equal(t, "status_changed", events[len(events)-2].Kind)
+	require.Contains(t, string(events[len(events)-2].Body), "cancelled")
 	var commands []string
 	for _, message := range must(inbox.Read(ctx, recipient, 0)) {
 		if message.Type == o.WorkAvailable {

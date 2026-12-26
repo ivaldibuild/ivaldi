@@ -153,6 +153,8 @@ func newFakeModel(t *testing.T) *fakeModel {
 			shell(fmt.Sprintf(`{"command":"echo %d"}`, results))
 		case strings.Contains(asked, "run once") && results == 0:
 			shell(`{"command":"echo hello; pwd"}`)
+		case strings.Contains(asked, "run long") && results == 0:
+			shell(`{"command":"sleep 60"}`)
 		case strings.Contains(asked, "in the background") && results == 0:
 			shell(`{"command":"sleep 2; echo built","background":true}`)
 		case strings.Contains(asked, "slowly"):
@@ -326,6 +328,26 @@ func TestOpenCodeIsInterrupted(t *testing.T) {
 	require.NoError(t, running.Interrupt(t.Context()))
 	_, _, err = wait(t, running)
 	require.ErrorContains(t, err, "interrupted")
+}
+
+// A stopped Session still says what the call to the model cost whose command
+// was running.
+func TestOpenCodeReportsUsageWhenInterrupted(t *testing.T) {
+	t.Parallel()
+	running, _, err := start(t, w.ClaimedSession{}, "run long", nil)
+	require.NoError(t, err)
+	done := make(chan error, 1)
+	go func() {
+		_, err := running.Wait(t.Context())
+		done <- err
+	}()
+	require.Equal(t, "tool_call", (<-running.Events()).Kind)
+	require.NoError(t, running.Interrupt(t.Context()))
+	require.Equal(t, "tool_result", (<-running.Events()).Kind)
+	usage := <-running.Events()
+	require.Equal(t, "usage", usage.Kind)
+	require.Equal(t, int64(1000), usage.Body["input_tokens"])
+	require.ErrorContains(t, <-done, "interrupted")
 }
 
 func TestOpenCodeFails(t *testing.T) {

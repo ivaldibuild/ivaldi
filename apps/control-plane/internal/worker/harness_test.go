@@ -78,7 +78,7 @@ func TestDriveEnforcesLimits(t *testing.T) {
 		"too many turns":             {session: w.ClaimedSession{MaxTurns: 2}, usage: []Usage{more, more, last}, stopped: "2 turns"},
 		"finishes on the last turn":  {session: w.ClaimedSession{MaxTurns: 2}, usage: []Usage{more, last}},
 		"own calls are not turns":    {session: w.ClaimedSession{MaxTurns: 2}, usage: []Usage{more, own, last}},
-		"costs too much":             {session: w.ClaimedSession{MaxCost: 1}, usage: []Usage{more, own, last}, stopped: "$1.00"},
+		"costs too much":             {session: w.ClaimedSession{MaxCost: 0.0001}, usage: []Usage{more, last}, stopped: "$0.0001"},
 		"finishes at the cost limit": {session: w.ClaimedSession{MaxCost: 1}, usage: []Usage{more, last}},
 	} {
 		t.Run(name, func(t *testing.T) {

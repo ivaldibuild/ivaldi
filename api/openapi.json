@@ -3867,6 +3867,10 @@
             "maxItems": 64,
             "minItems": 1,
             "type": "array"
+          },
+          "stopped": {
+            "description": "The worker has stopped this cancelled Session's harness, and sends its last events.",
+            "type": "boolean"
           }
         },
         "required": [

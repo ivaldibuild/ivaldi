@@ -25,6 +25,20 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
+// workloadCredentials authenticates workloads by name, and passes every other
+// credential on.
+type workloadCredentials struct {
+	identity.Verifier
+	workloads map[string]string
+}
+
+func (c workloadCredentials) Verify(ctx context.Context, raw string) (*identity.Claims, error) {
+	if id, ok := c.workloads[raw]; ok {
+		return &identity.Claims{Subject: id, Kind: identity.ActorWorkload}, nil
+	}
+	return c.Verifier.Verify(ctx, raw)
+}
+
 func TestSessionCredentials(t *testing.T) {
 	const api, gateway = "https://api.example.com", "https://gateway.example.com/mcp"
 	w := newAccessWorld(t, outboxmigrations.FS, auditmigrations.FS)
@@ -100,6 +114,42 @@ func TestSessionCredentials(t *testing.T) {
 	require.Equal(t, authorization.OutcomeAllow, canRead(w.env))
 	require.Equal(t, authorization.OutcomeDeny, canRead("missing"))
 	require.Equal(t, authorization.OutcomeDeny, canRead(w.org), "both grants cover the Organization, but the Session does not")
+	gatewayWorkload := must(iam.NewPlatformWorkload("gateway", iam.ComponentGateway))
+	require.NoError(t, NewWorkloadRepository(w.db).Write(w.ctx, gatewayWorkload))
+	exchange := must(sessions.NewTokenExchange(svc, workloadCredentials{Verifier: v, workloads: map[string]string{
+		"gateway": gatewayWorkload.ID(),
+		"worker":  "prn_worker",
+	}}, authz))
+	trade := func(client, subject string) (*iam.TokenExchangeResponse, string) {
+		t.Helper()
+		out, err := exchange.ExchangeSessionToken(w.ctx, client, iam.TokenExchangeRequest{SubjectToken: subject, SubjectTokenType: iam.TokenTypeAccessToken})
+		if err == nil {
+			return out, ""
+		}
+		var refusal *iam.OAuthError
+		require.ErrorAs(t, err, &refusal)
+		return nil, refusal.Code
+	}
+	traded, _ := trade("gateway", first.Value)
+	require.InDelta(t, 300, traded.ExpiresIn, 1)
+	tradedClaims := must(v.Verify(w.ctx, traded.AccessToken))
+	require.Equal(t, claims.Actor(), tradedClaims.Actor())
+	require.Equal(t, []string{api}, tradedClaims.Audience)
+	notASession := *claims
+	notASession.Kind = identity.ActorUser
+	for name, c := range map[string]struct{ client, subject, code string }{
+		"an unknown client":         {"nobody", first.Value, iam.OAuthInvalidClient},
+		"a client not allowed to":   {"worker", first.Value, iam.OAuthUnauthorizedClient},
+		"a token already traded":    {"gateway", traded.AccessToken, iam.OAuthInvalidGrant},
+		"a person's token":          {"gateway", must(keys.Sign(notASession)), iam.OAuthInvalidGrant},
+		"an internal credential":    {"gateway", identity.WorkloadKeyCredential("x"), iam.OAuthInvalidGrant},
+		"a token that was not ours": {"gateway", "x", iam.OAuthInvalidGrant},
+	} {
+		_, code := trade(c.client, c.subject)
+		require.Equal(t, c.code, code, name)
+	}
+	require.Equal(t, 1, w.count(t, `SELECT count(*) FROM audit.records WHERE type = 'agent_session.token_exchanged'
+		AND actor_principal_id = ? AND decision_id IS NOT NULL AND after->>'token_id' = ?`, gatewayWorkload.ID(), tradedClaims.ID))
 	checkSuspended := func() {
 		t.Helper()
 		_, err := v.Verify(w.ctx, first.Value)
@@ -156,7 +206,9 @@ func TestSessionCredentials(t *testing.T) {
 	require.Equal(t, 1, w.count(t, `SELECT count(*) FROM audit.records
 		WHERE type = 'agent_session.revoked' AND resource_id = ? AND actor_principal_id = ?
 		  AND decision_id IS NOT NULL AND before->>'revoked_at' IS NULL AND after->>'revoked_at' IS NOT NULL`, session.ID(), w.ada))
-	require.Equal(t, 4, w.count(t, "SELECT count(*) FROM audit.records"))
+	require.Equal(t, 4, w.count(t, "SELECT count(*) FROM audit.records WHERE type <> 'agent_session.token_exchanged'"))
+	_, code := trade("gateway", refreshed.Value)
+	require.Equal(t, iam.OAuthInvalidGrant, code, "the Session has ended")
 	for _, tok := range []token.Token{first, refreshed} {
 		_, err = v.Verify(w.ctx, tok.Value)
 		require.ErrorIs(t, err, identity.ErrInvalidToken)

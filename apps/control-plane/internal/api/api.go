@@ -350,6 +350,20 @@ func requestCredential(ctx huma.Context) (string, error) {
 	return "", errNoCredential
 }
 
+// WorkloadKeyCredential returns the assertion a platform workload signed the
+// request with, as a credential for the verifier. It is for handlers outside
+// the API's operations that accept only that kind of credential.
+func WorkloadKeyCredential(r *http.Request) (string, bool) {
+	token, ok := bearerToken(r.Header.Get("Authorization"))
+	if !ok || identity.HasInternalCredentialPrefix(token) {
+		return "", false
+	}
+	if !strings.EqualFold(r.Header.Get(identity.CredentialHeader), identity.CredentialHeaderWorkloadKey) {
+		return "", false
+	}
+	return identity.WorkloadKeyCredential(token), true
+}
+
 // bearerToken returns the token from an Authorization header (RFC 6750).
 func bearerToken(header string) (string, bool) {
 	scheme, token, ok := strings.Cut(header, " ")

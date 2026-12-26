@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/api"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
@@ -155,6 +156,10 @@ func (h *handlers) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := r.PostForm
+	if f.Get("grant_type") == iam.GrantTypeTokenExchange && h.exchange != nil {
+		h.exchangeToken(w, r)
+		return
+	}
 	resp, err := h.oauth.Exchange(r.Context(), iam.TokenRequest{
 		GrantType:    f.Get("grant_type"),
 		ClientID:     f.Get("client_id"),
@@ -166,18 +171,45 @@ func (h *handlers) token(w http.ResponseWriter, r *http.Request) {
 		Scope:        f.Get("scope"),
 	})
 	if err != nil {
-		var oe *iam.OAuthError
-		if !errors.As(err, &oe) {
-			h.logger.Error("token endpoint", logging.F("error", err))
-			oe = &iam.OAuthError{Code: iam.OAuthServerError}
-		}
-		writeOAuthError(w, oe)
+		h.tokenError(w, err)
 		return
 	}
 	h.renewSignIn(w, r, f.Get("grant_type"), resp)
+	writeTokens(w, resp)
+}
+
+// exchangeToken answers a token exchange (RFC 8693). Its client is a
+// platform workload, which signs the request with its key.
+func (h *handlers) exchangeToken(w http.ResponseWriter, r *http.Request) {
+	credential, ok := api.WorkloadKeyCredential(r)
+	if !ok {
+		writeOAuthError(w, &iam.OAuthError{Code: iam.OAuthInvalidClient, Description: "a platform workload's signed assertion is required"})
+		return
+	}
+	resp, err := h.exchange.ExchangeSessionToken(r.Context(), credential, iam.TokenExchangeRequest{
+		SubjectToken:     r.PostForm.Get("subject_token"),
+		SubjectTokenType: r.PostForm.Get("subject_token_type"),
+	})
+	if err != nil {
+		h.tokenError(w, err)
+		return
+	}
+	writeTokens(w, resp)
+}
+
+func (h *handlers) tokenError(w http.ResponseWriter, err error) {
+	var oe *iam.OAuthError
+	if !errors.As(err, &oe) {
+		h.logger.Error("token endpoint", logging.F("error", err))
+		oe = &iam.OAuthError{Code: iam.OAuthServerError}
+	}
+	writeOAuthError(w, oe)
+}
+
+func writeTokens(w http.ResponseWriter, tokens any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
-	writeJSON(w, http.StatusOK, resp)
+	writeJSON(w, http.StatusOK, tokens)
 }
 
 // renewSignIn keeps the browser signed in to the authorization server while

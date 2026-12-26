@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/api"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol"
@@ -51,7 +50,7 @@ func (c *Controller) RegisterHandlers(mux *http.ServeMux) {
 }
 
 func (c *Controller) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	credential, ok := workloadKeyCredential(r)
+	credential, ok := api.WorkloadKeyCredential(r)
 	if !ok {
 		unauthorized(w, "a platform workload's signed assertion is required")
 		return
@@ -102,21 +101,6 @@ func (c *Controller) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Provider:       connection.Provider(),
 		HostURL:        connection.HostURL(),
 	})
-}
-
-// workloadKeyCredential returns the request's workload key assertion as a
-// credential for the verifier. Only that kind of credential is accepted
-// here, and a bearer token already in an internal encoding is refused.
-func workloadKeyCredential(r *http.Request) (string, bool) {
-	scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
-	token = strings.TrimSpace(token)
-	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" || identity.HasInternalCredentialPrefix(token) {
-		return "", false
-	}
-	if !strings.EqualFold(r.Header.Get(identity.CredentialHeader), identity.CredentialHeaderWorkloadKey) {
-		return "", false
-	}
-	return identity.WorkloadKeyCredential(token), true
 }
 
 func unauthorized(w http.ResponseWriter, message string) {

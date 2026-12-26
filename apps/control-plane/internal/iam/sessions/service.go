@@ -87,21 +87,30 @@ func (s *Service) Issue(ctx context.Context, actor identity.Actor, org, principa
 	if err := s.sessions.CheckParticipants(ctx, session); err != nil {
 		return token.Token{}, err
 	}
-	issued, err := s.issuer.Issue(ctx, token.Subject{
-		OrganizationID: session.OrganizationID(), PrincipalID: session.ID(), Kind: identity.ActorAgentSession,
-		Audience: s.audiences, SessionID: session.SessionID(), SessionExpiresAt: session.ExpiresAt(),
+	return s.issue(ctx, actor, iam.EventAgentSessionTokenIssued, token.Subject{
+		OrganizationID:   session.OrganizationID(),
+		PrincipalID:      session.ID(),
+		Kind:             identity.ActorAgentSession,
+		Audience:         s.audiences,
+		SessionID:        session.SessionID(),
+		SessionExpiresAt: session.ExpiresAt(),
 	})
+}
+
+// issue signs a token and audits it.
+func (s *Service) issue(ctx context.Context, actor identity.Actor, event string, subject token.Subject) (token.Token, error) {
+	issued, err := s.issuer.Issue(ctx, subject)
 	if err != nil {
 		return token.Token{}, err
 	}
 	// Only record the token ID and its binding. The bearer value stays secret.
 	err = s.writer.AuditRecord(ctx, audit.Event{
-		Type: iam.EventAgentSessionTokenIssued, OrganizationID: org, ResourceID: session.ID(), Actor: actor,
+		Type: event, OrganizationID: subject.OrganizationID, ResourceID: subject.PrincipalID, Actor: actor,
 		After: struct {
 			SessionID string    `json:"session_id"`
 			TokenID   string    `json:"token_id"`
 			ExpiresAt time.Time `json:"expires_at"`
-		}{session.SessionID(), issued.ID, issued.ExpiresAt},
+		}{subject.SessionID, issued.ID, issued.ExpiresAt},
 	})
 	if err != nil {
 		return token.Token{}, err

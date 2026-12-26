@@ -1,6 +1,6 @@
 # Installing Ivaldi on Kubernetes
 
-The `ivaldi` Helm chart installs the control plane, which serves the API and the web app on one origin ([ADR 0016](../adr/0016-control-plane-serves-the-web-app.md)), and optionally the integration gateway, which receives GitHub's webhooks. Clusters Ivaldi deploys *to* run the runtime agent, which has its own chart ([The Kubernetes runtime agent](kubernetes-agent.md)).
+The `ivaldi` Helm chart installs the control plane, which serves the API and the web app on one origin ([ADR 0016](../adr/0016-control-plane-serves-the-web-app.md)), and optionally the integration gateway, which receives GitHub's webhooks and serves Ivaldi's tools to agent Sessions. Clusters Ivaldi deploys *to* run the runtime agent, which has its own chart ([The Kubernetes runtime agent](kubernetes-agent.md)).
 
 For a PaaS such as Railway, where configuration and secrets come from environment variables instead of mounted files, see [Deploying Ivaldi on a PaaS](paas.md).
 
@@ -128,6 +128,16 @@ gateway:
 ```
 
 The chart gives the gateway the private key and lists the public key in the control plane's `platform.workloads`, so the two always agree. The Ingress and HTTPRoute send `/webhooks` on the same host to the gateway, so the GitHub App's webhook URL is `https://ivaldi.example.com/webhooks/github`, and its webhook secret is the value in `ivaldi-github-webhook`.
+
+The gateway also serves [Ivaldi's tools](workers.md#ivaldis-tools) to agent Sessions, once you turn that on:
+
+```yaml
+config:
+  gateway:
+    mcp: { enabled: true }
+```
+
+The Ingress and HTTPRoute then send `/mcp` to the gateway too. A gateway that serves only the tools needs no webhook secret: set `config.gateway.webhooks.enabled: false`.
 
 ## Runtime agents in the same cluster
 

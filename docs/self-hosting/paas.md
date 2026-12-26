@@ -20,9 +20,9 @@ A complete deployment has two services when GitHub webhooks are needed:
 | Service | Command | Listens on | Public | Purpose |
 | --- | --- | --- | --- | --- |
 | Control plane | `ivaldi serve` | 8660, `/healthz` | Yes | API, web app, sign-in, migrations, and the relay and consumers |
-| Gateway | `ivaldi gateway` | 8663, `/healthz` | Yes, for GitHub webhooks | Receives GitHub webhooks and publishes them to Redis |
+| Gateway | `ivaldi gateway` | 8663, `/healthz` | Yes, for GitHub webhooks and workers | Receives GitHub webhooks and publishes them to Redis. Serves Ivaldi's tools to agent Sessions |
 
-The gateway is optional if you do not connect GitHub. It reaches the control plane over the platform's private network; the control plane does not need to call the gateway.
+The gateway is optional if you do not connect GitHub or run agent Sessions. It reaches the control plane over the platform's private network; the control plane does not need to call the gateway.
 
 ## Configuration
 
@@ -73,6 +73,16 @@ IVALDI_PLATFORM_GATEWAY_PUBLIC_KEYS="$(cat gateway-public-key.pem)"
 ```
 
 The gateway has its own public domain. GitHub sends webhooks to `https://<gateway-domain>/webhooks/github`; the GitHub App's callback and sign-in URLs stay on the control plane domain.
+
+To serve [Ivaldi's tools](workers.md#ivaldis-tools) to agent Sessions, set these. The gateway's domain differs from the control plane's, so all three processes must name the same address:
+
+| Process | Variable | Value |
+| --- | --- | --- |
+| Gateway | `IVALDI_GATEWAY_MCP_ENABLED` | `true` |
+| Gateway | `IVALDI_EXTERNAL_URL` | The control plane's public URL, the same value as on the control plane |
+| Gateway | `IVALDI_GATEWAY_MCP_RESOURCE` | `https://<gateway-domain>/mcp` |
+| Control plane | `IVALDI_AUTH_SESSION_TOKEN_AUDIENCES` | `https://<gateway-domain>/mcp` |
+| Worker | `IVALDI_WORKER_MCP_URL` | `https://<gateway-domain>/mcp` |
 
 ## Secrets
 

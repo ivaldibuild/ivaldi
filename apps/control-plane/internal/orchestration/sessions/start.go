@@ -156,8 +156,13 @@ func (s *Service) advance(ctx context.Context, w *workitem.WorkItem) error {
 	if w.Status() != workitem.StatusOpen && w.Status() != workitem.StatusReady {
 		return nil
 	}
+	return s.moveWorkItem(ctx, w, workitem.StatusInProgress)
+}
+
+// moveWorkItem moves a locked Work Item forward as the system.
+func (s *Service) moveWorkItem(ctx context.Context, w *workitem.WorkItem, to workitem.Status) error {
 	before := w.Snapshot()
-	if err := w.ChangeStatus(workitem.StatusInProgress, ""); err != nil {
+	if err := w.ChangeStatus(to, ""); err != nil {
 		return err
 	}
 	if err := s.d.Items.UpdateWorkItem(ctx, w); err != nil {

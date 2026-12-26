@@ -47,6 +47,9 @@ const (
 const (
 	PermissionOrganizationRead   = "organization.read"
 	PermissionOrganizationManage = "organization.manage"
+	// PermissionSessionTokenExchange trades an agent Session's token for one
+	// the API accepts. Only the gateway holds it, as a platform workload.
+	PermissionSessionTokenExchange = "iam.session_token.exchange"
 	// PermissionUserRead lists the Organization's people, with their emails.
 	PermissionUserRead = "user.read"
 	// PermissionPrincipalRead names principals by ID, whatever their kind,
@@ -110,12 +113,13 @@ const (
 	EventWorkloadEnrollmentRedeemed = "workload_enrollment.redeemed"
 	// EventWorkloadEnrollmentRefused records a redeem refused because the
 	// workload identity already serves another Cluster.
-	EventWorkloadEnrollmentRefused = "workload_enrollment.refused"
-	EventWorkloadCredentialRenewed = "workload_credential.renewed"
-	EventAgentUpdated              = "agent.updated"
-	EventAgentSuspended            = "agent.suspended"
-	EventAgentReactivated          = "agent.reactivated"
-	EventAgentSessionCreated       = "agent_session.created"
-	EventAgentSessionTokenIssued   = "agent_session.token_issued"
-	EventAgentSessionRevoked       = "agent_session.revoked"
+	EventWorkloadEnrollmentRefused  = "workload_enrollment.refused"
+	EventWorkloadCredentialRenewed  = "workload_credential.renewed"
+	EventAgentUpdated               = "agent.updated"
+	EventAgentSuspended             = "agent.suspended"
+	EventAgentReactivated           = "agent.reactivated"
+	EventAgentSessionCreated        = "agent_session.created"
+	EventAgentSessionTokenIssued    = "agent_session.token_issued"
+	EventAgentSessionRevoked        = "agent_session.revoked"
+	EventAgentSessionTokenExchanged = "agent_session.token_exchanged"
 )

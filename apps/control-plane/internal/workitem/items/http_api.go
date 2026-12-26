@@ -50,7 +50,7 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 	register(h, "move-work-item-criterion", http.MethodPut, criterion+"/position", "Move an acceptance criterion", 0, c.moveWorkItemCriterion)
 	register(h, "remove-work-item-criterion", http.MethodDelete, criterion, "Remove an acceptance criterion", 0, c.removeWorkItemCriterion)
 	register(h, "mark-work-item-criterion-met", http.MethodPut, criterion+"/met", "Mark an acceptance criterion met with evidence", 0, c.markWorkItemCriterionMet)
-	register(h, "mark-work-item-criterion-unmet", http.MethodDelete, criterion+"/met", "Mark an acceptance criterion unmet and clear its evidence", 0, c.markWorkItemCriterionUnmet)
+	register(h, "mark-work-item-criterion-unmet", http.MethodDelete, criterion+"/met", "Mark an acceptance criterion unmet, clearing its evidence and any proposal", 0, c.markWorkItemCriterionUnmet)
 }
 
 func operation(id, method, path, summary string, status int) huma.Operation {

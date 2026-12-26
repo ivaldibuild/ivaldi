@@ -53,6 +53,36 @@ type AuthorizationServer interface {
 	Metadata() AuthorizationServerMetadata
 }
 
+// GrantTypeTokenExchange is the grant that trades one token for another, and
+// TokenTypeAccessToken names the only kind of token traded (RFC 8693).
+const (
+	GrantTypeTokenExchange = "urn:ietf:params:oauth:grant-type:token-exchange"
+	TokenTypeAccessToken   = "urn:ietf:params:oauth:token-type:access_token"
+)
+
+// SessionTokenExchange trades an agent Session's token, which a client such
+// as the gateway received, for one that the API accepts.
+type SessionTokenExchange interface {
+	// ExchangeSessionToken authenticates the client by its credential, in the
+	// verifier's encoding. Its refusals are *OAuthError.
+	ExchangeSessionToken(ctx context.Context, clientCredential string, req TokenExchangeRequest) (*TokenExchangeResponse, error)
+}
+
+// TokenExchangeRequest is a token exchange request's parameters.
+type TokenExchangeRequest struct {
+	SubjectToken     string
+	SubjectTokenType string
+}
+
+// TokenExchangeResponse is a successful token exchange response (RFC 8693
+// section 2.2.1).
+type TokenExchangeResponse struct {
+	AccessToken     string `json:"access_token"`
+	IssuedTokenType string `json:"issued_token_type"`
+	TokenType       string `json:"token_type"`
+	ExpiresIn       int    `json:"expires_in"`
+}
+
 // AuthorizeRequest is an authorization request's parameters.
 type AuthorizeRequest struct {
 	ResponseType        string

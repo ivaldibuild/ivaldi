@@ -76,6 +76,9 @@ type VerifierConfig struct {
 
 const maxLeeway = time.Minute
 
+// DefaultLeeway is the clock skew each deployable allows for.
+const DefaultLeeway = 30 * time.Second
+
 type verifier struct {
 	cfg VerifierConfig
 }

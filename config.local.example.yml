@@ -49,7 +49,7 @@ runners:
 # The integration gateway. Only the gateway reads this section; it calls the
 # control plane as the platform workload above, signing with its private
 # key. The top level is shared by the gateway's modules; each module
-# (webhooks, later MCP) has its own section, and a disabled module needs
+# (webhooks and MCP) has its own section, and a disabled module needs
 # none of its settings. Uncomment this section and run `make local_gateway`
 # (or `ivaldi gateway --config config.local.yml`) to receive GitHub webhooks
 # locally. The GitHub App's webhook secret must be the value in
@@ -69,6 +69,13 @@ runners:
 #     github:
 #       secret_file: .local/github-webhook-secret
 #       path: /webhooks/github
+#   # Ivaldi's own tools for agent Sessions. Locally the gateway has its own
+#   # address, so auth.session_token_audiences must name the resource too, and
+#   # a worker needs it as worker.mcp_url.
+#   mcp:
+#     enabled: true
+#     path: /mcp
+#     resource: http://localhost:8663/mcp
 
 # The relay publishes the control plane's domain events to this stream. It is
 # separate from the gateway's events stream.

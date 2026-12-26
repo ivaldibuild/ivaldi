@@ -302,6 +302,12 @@ func (s *service) RemoveCriterion(ctx context.Context, actor identity.Actor, org
 	})
 }
 
+func (s *service) ProposeCriterionMet(ctx context.Context, actor identity.Actor, organizationID, itemID string, criterionID string, kind workitem.EvidenceKind, reference string) (*workitem.WorkItem, error) {
+	return s.change(ctx, actor, organizationID, itemID, workitem.EventWorkItemCriterionProposed, func(_ context.Context, w *workitem.WorkItem) error {
+		return w.ProposeCriterionMet(criterionID, kind, reference, actor.SessionID, actor.PrincipalID)
+	})
+}
+
 func (s *service) MarkCriterionMet(ctx context.Context, actor identity.Actor, organizationID, itemID string, criterionID string, kind workitem.EvidenceKind, reference string) (*workitem.WorkItem, error) {
 	return s.change(ctx, actor, organizationID, itemID, workitem.EventWorkItemCriterionMet, func(_ context.Context, w *workitem.WorkItem) error {
 		return w.MarkCriterionMet(criterionID, kind, reference, actor.PrincipalID)

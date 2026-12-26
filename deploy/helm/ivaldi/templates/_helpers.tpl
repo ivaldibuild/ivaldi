@@ -140,14 +140,32 @@ so a file is configured exactly when it is mounted.
 {{- end }}
 
 {{/*
+Which modules the gateway serves, as its own configuration says: "true" or
+empty, with the gateway's defaults.
+*/}}
+{{- define "ivaldi.webhooksEnabled" -}}
+{{- if and .Values.gateway.enabled (dig "gateway" "webhooks" "enabled" true (.Values.config | default dict)) }}true{{ end }}
+{{- end }}
+
+{{- define "ivaldi.mcpEnabled" -}}
+{{- if and .Values.gateway.enabled (dig "gateway" "mcp" "enabled" false (.Values.config | default dict)) }}true{{ end }}
+{{- end }}
+
+{{- define "ivaldi.mcpPath" -}}
+{{- dig "gateway" "mcp" "path" "/mcp" (.Values.config | default dict) }}
+{{- end }}
+
+{{/*
 The files mounted into the gateway.
 */}}
 {{- define "ivaldi.gatewayFiles" -}}
 {{- $files := include "ivaldi.redisFiles" . | fromYaml }}
 {{- $key := .Values.gateway.key }}
 {{- $_ := set $files "gateway-private-key.pem" (dict "secretName" (required "gateway.key.secretName is required with gateway.enabled" $key.secretName) "key" $key.privateKey) }}
+{{- if include "ivaldi.webhooksEnabled" . }}
 {{- $webhook := .Values.gateway.githubWebhookSecret }}
-{{- $_ := set $files "github-webhook-secret" (dict "secretName" (required "gateway.githubWebhookSecret.secretName is required with gateway.enabled" $webhook.secretName) "key" $webhook.key) }}
+{{- $_ := set $files "github-webhook-secret" (dict "secretName" (required "gateway.githubWebhookSecret.secretName is required unless config.gateway.webhooks.enabled is false" $webhook.secretName) "key" $webhook.key) }}
+{{- end }}
 {{- toYaml $files }}
 {{- end }}
 
@@ -297,11 +315,13 @@ owns set over it.
 {{- $_ := set $gateway "port" 8663 }}
 {{- $_ := set $gateway "control_plane_url" (printf "http://%s:%v" (include "ivaldi.fullname" .) .Values.controlPlane.service.port) }}
 {{- $_ := set $gateway "identity" (dict "private_key_file" (printf "%s/gateway-private-key.pem" $dir)) }}
+{{- if include "ivaldi.webhooksEnabled" . }}
 {{- $webhooks := get $gateway "webhooks" | default dict }}
 {{- $github := get $webhooks "github" | default dict }}
 {{- $_ := set $github "secret_file" (printf "%s/github-webhook-secret" $dir) }}
 {{- $_ := set $webhooks "github" $github }}
 {{- $_ := set $gateway "webhooks" $webhooks }}
+{{- end }}
 {{- $_ := set $cfg "gateway" $gateway }}
 {{- end }}
 

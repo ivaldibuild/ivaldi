@@ -146,8 +146,10 @@ controlPlane:
   affinity: {}
   topologySpreadConstraints: []
 
-# `ivaldi gateway`: receives GitHub's webhooks and calls the control plane as
-# a platform workload (ADR 0015).
+# `ivaldi gateway`: receives GitHub's webhooks and, with
+# config.gateway.mcp.enabled, serves Ivaldi's own tools to agent Sessions at
+# externalURL + /mcp. It calls the control plane as a platform workload (ADR
+# 0015).
 gateway:
   enabled: false
   replicaCount: 1
@@ -179,7 +181,8 @@ gateway:
     secretName: ""
     privateKey: private.pem
     publicKey: public.pem
-  # -- The GitHub App's webhook secret, the same value as in the App.
+  # -- The GitHub App's webhook secret, the same value as in the App. Not
+  # needed with config.gateway.webhooks.enabled false.
   githubWebhookSecret:
     secretName: ""
     key: secret
@@ -203,7 +206,7 @@ migrations:
       memory: 256Mi
 
 # -- An Ingress for externalURL's host, sending everything to the control
-# plane, and the webhook path to the gateway when it is enabled.
+# plane, and the gateway's paths to the gateway when it is enabled.
 ingress:
   enabled: false
   className: ""

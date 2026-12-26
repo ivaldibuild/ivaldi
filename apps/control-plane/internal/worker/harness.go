@@ -5,11 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
+	"github.com/ivaldibuild/ivaldi/pkg/sessionapi"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
@@ -276,7 +278,29 @@ func prompt(s w.ClaimedSession) string {
 			"\nEach is checked out on the branch "+s.Branch+". Commit your work there. "+
 			"The branch is pushed when you finish, and anything not committed is lost.")
 	}
+	section("Ivaldi's tools", toolGuide(s))
 	return strings.TrimSpace(b.String())
+}
+
+// toolGuide says when to call each of Ivaldi's own tools that the Agent may
+// use. The harness lists them to the model with their arguments.
+func toolGuide(s w.ClaimedSession) string {
+	var guide strings.Builder
+	add := func(tool, when string) {
+		if slices.Contains(s.Tools, tool) {
+			fmt.Fprintf(&guide, "- `%s`: %s\n", tool, when)
+		}
+	}
+	add(sessionapi.ToolGetWorkItem, "read the Work Item again, with the IDs of its acceptance criteria.")
+	add(sessionapi.ToolUpdatePlan, "report your plan before you start, and again whenever it changes.")
+	add(sessionapi.ToolProposeCriterionMet, "propose that an acceptance criterion is met once you have evidence. A person confirms it.")
+	if len(s.Sources) > 0 {
+		add(sessionapi.ToolOpenPullRequest, "open a pull request when your work is ready for review. Commit it and run `git push origin HEAD` first.")
+	}
+	if guide.Len() == 0 {
+		return ""
+	}
+	return "Ivaldi, which runs this Session, gives you these tools:\n\n" + guide.String()
 }
 
 // ProxyEnvironment is the environment that sends a command's HTTPS requests

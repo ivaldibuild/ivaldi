@@ -88,3 +88,40 @@ func TestCriterionEvidence(t *testing.T) {
 	assert.Nil(t, w.AcceptanceCriteria()[0].Evidence)
 	assert.Equal(t, []aggregate.Event{WorkItemCriterionUpdated{w.Snapshot(), c.ID}}, w.PullEvents())
 }
+
+func TestCriterionProposal(t *testing.T) {
+	w := newItem(t)
+	c, err := w.AddCriterion("Sort results")
+	require.NoError(t, err)
+	w.PullEvents()
+	now := clock.Now()
+	clock.Fix(t, now)
+	require.NoError(t, w.ProposeCriterionMet(c.ID, EvidenceCheck, "go test ./...", "ses_1", principal))
+	proposed := w.Snapshot()
+	got := proposed.AcceptanceCriteria[0]
+	assert.False(t, got.Met, "only a person marks a criterion met")
+	assert.Nil(t, got.Evidence)
+	assert.Equal(t, &Proposal{Kind: EvidenceCheck, Reference: "go test ./...", SessionID: "ses_1", ProposedByPrincipalID: principal, ProposedAt: now}, got.Proposal)
+
+	clock.Fix(t, now.Add(time.Hour))
+	require.NoError(t, w.ProposeCriterionMet(c.ID, EvidenceCheck, "go test ./...", "ses_1", principal))
+	require.ErrorIs(t, w.ProposeCriterionMet(c.ID, EvidenceCheck, " ", "ses_1", principal), ErrInvalid)
+	require.ErrorIs(t, w.ProposeCriterionMet(c.ID, EvidenceCheck, "x", "", principal), ErrInvalid)
+	assert.Equal(t, proposed, w.Snapshot())
+
+	require.NoError(t, w.MarkCriterionMet(c.ID, EvidenceCheck, "go test ./...", principal))
+	assert.Nil(t, w.AcceptanceCriteria()[0].Proposal, "marking it met settles the proposal")
+	met := w.Snapshot()
+	require.ErrorIs(t, w.ProposeCriterionMet(c.ID, EvidenceCommit, "abc", "ses_1", principal), ErrCriterionMet)
+	assert.Equal(t, []aggregate.Event{WorkItemCriterionProposed{proposed, c.ID}, WorkItemCriterionMet{met, c.ID}}, w.PullEvents())
+
+	for name, clear := range map[string]func() error{
+		"turning it down":          func() error { return w.MarkCriterionUnmet(c.ID) },
+		"changing the description": func() error { return w.UpdateCriterion(c.ID, "Sort by date") },
+	} {
+		require.NoError(t, w.MarkCriterionUnmet(c.ID))
+		require.NoError(t, w.ProposeCriterionMet(c.ID, EvidenceCommit, "abc", "ses_1", principal))
+		require.NoError(t, clear())
+		assert.Nil(t, w.AcceptanceCriteria()[0].Proposal, name)
+	}
+}

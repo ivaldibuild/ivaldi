@@ -102,7 +102,8 @@ services:
     restart: unless-stopped
 
   # The integration gateway (`ivaldi gateway`): it receives GitHub webhooks on
-  # http://localhost:8663/webhooks/github and calls the control plane as the
+  # http://localhost:8663/webhooks/github, serves agent Sessions' tools on /mcp
+  # when config.local.yml enables them, and calls the control plane as the
   # platform workload config.local.yml lists (ADR 0015). GitHub cannot reach
   # localhost, so expose it with `tailscale funnel --bg 8663` (see
   # docs/self-hosting/version-control.md).

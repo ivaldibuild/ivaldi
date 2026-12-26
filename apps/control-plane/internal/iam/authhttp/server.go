@@ -55,6 +55,12 @@ func WithAuthentication(a iam.Authentication) Option { return func(h *handlers) 
 func WithAuthorizationServer(s iam.AuthorizationServer) Option {
 	return func(h *handlers) { h.oauth = s }
 }
+
+// WithSessionTokenExchange serves the token exchange grant at the token
+// endpoint. Without it, the grant is unsupported.
+func WithSessionTokenExchange(e iam.SessionTokenExchange) Option {
+	return func(h *handlers) { h.exchange = e }
+}
 func WithCodec(c session.Codec) Option { return func(h *handlers) { h.codec = c } }
 
 // WithOnboarding lets people sign up for the managed cloud with a platform
@@ -74,6 +80,7 @@ type handlers struct {
 	logger     logging.Logger
 	auth       iam.Authentication
 	oauth      iam.AuthorizationServer
+	exchange   iam.SessionTokenExchange
 	codec      session.Codec
 	onboarding iam.Onboarding
 	providers  []Provider

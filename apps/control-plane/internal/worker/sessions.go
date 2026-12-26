@@ -268,7 +268,7 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 		}
 	}()
 	if r.spec.Mode == "plan_first" {
-		// Reporting a plan needs Ivaldi's own tools, which do not exist yet.
+		// The worker cannot yet stop at the plan and wait for a person.
 		return r.fail(session, session, reasonMode, errors.New("this worker cannot run plan_first Sessions"))
 	}
 	if h == nil {

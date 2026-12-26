@@ -48,6 +48,11 @@ type WorkItemCriterionRemoved struct {
 	CriterionID string           `json:"criterion_id"`
 }
 
+type WorkItemCriterionProposed struct {
+	WorkItem    WorkItemSnapshot `json:"work_item"`
+	CriterionID string           `json:"criterion_id"`
+}
+
 type WorkItemCriterionMet struct {
 	WorkItem    WorkItemSnapshot `json:"work_item"`
 	CriterionID string           `json:"criterion_id"`
@@ -68,5 +73,8 @@ func (WorkItemCriterionAdded) EventName() string   { return "workitem.v1.work_it
 func (WorkItemCriterionUpdated) EventName() string { return "workitem.v1.work_item.criterion_updated" }
 func (WorkItemCriterionMoved) EventName() string   { return "workitem.v1.work_item.criterion_moved" }
 func (WorkItemCriterionRemoved) EventName() string { return "workitem.v1.work_item.criterion_removed" }
-func (WorkItemCriterionMet) EventName() string     { return "workitem.v1.work_item.criterion_met" }
-func (WorkItemCriterionUnmet) EventName() string   { return "workitem.v1.work_item.criterion_unmet" }
+func (WorkItemCriterionProposed) EventName() string {
+	return "workitem.v1.work_item.criterion_proposed"
+}
+func (WorkItemCriterionMet) EventName() string   { return "workitem.v1.work_item.criterion_met" }
+func (WorkItemCriterionUnmet) EventName() string { return "workitem.v1.work_item.criterion_unmet" }

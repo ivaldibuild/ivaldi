@@ -344,6 +344,30 @@ func (e MarkWorkItemCriterionMetRequestBodyKind) Valid() bool {
 	}
 }
 
+// Defines values for ProposalKind.
+const (
+	ProposalKindCheck       ProposalKind = "check"
+	ProposalKindCommit      ProposalKind = "commit"
+	ProposalKindNote        ProposalKind = "note"
+	ProposalKindPullRequest ProposalKind = "pull_request"
+)
+
+// Valid indicates whether the value is a known member of the ProposalKind enum.
+func (e ProposalKind) Valid() bool {
+	switch e {
+	case ProposalKindCheck:
+		return true
+	case ProposalKindCommit:
+		return true
+	case ProposalKindNote:
+		return true
+	case ProposalKindPullRequest:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReleaseSource.
 const (
 	ReleaseSourceCreated  ReleaseSource = "created"
@@ -785,6 +809,7 @@ type AcceptanceCriterionSnapshot struct {
 	Id          string    `json:"id"`
 	Met         bool      `json:"met"`
 	Position    int64     `json:"position"`
+	Proposal    *Proposal `json:"proposal"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
@@ -1382,6 +1407,18 @@ type ProjectSnapshot struct {
 	UpdatedAt            time.Time  `json:"updated_at"`
 	WorkspaceId          string     `json:"workspace_id"`
 }
+
+// Proposal defines model for Proposal.
+type Proposal struct {
+	Kind                  ProposalKind `json:"kind"`
+	ProposedAt            time.Time    `json:"proposed_at"`
+	ProposedByPrincipalId string       `json:"proposed_by_principal_id"`
+	Reference             string       `json:"reference"`
+	SessionId             string       `json:"session_id"`
+}
+
+// ProposalKind defines model for Proposal.Kind.
+type ProposalKind string
 
 // RecordChangeRequestBody defines model for RecordChangeRequestBody.
 type RecordChangeRequestBody struct {
@@ -2828,7 +2865,7 @@ type ClientInterface interface {
 	// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id} (the `UpdateWorkItemCriterion` operationId).
 	UpdateWorkItemCriterion(ctx context.Context, workItemId string, criterionId string, body UpdateWorkItemCriterionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// MarkWorkItemCriterionUnmet Mark an acceptance criterion unmet and clear its evidence
+	// MarkWorkItemCriterionUnmet Mark an acceptance criterion unmet, clearing its evidence and any proposal
 	//
 	// Corresponds with DELETE /v1/work-items/{work_item_id}/criteria/{criterion_id}/met (the `MarkWorkItemCriterionUnmet` operationId).
 	MarkWorkItemCriterionUnmet(ctx context.Context, workItemId string, criterionId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4156,7 +4193,7 @@ func (c *Client) UpdateWorkItemCriterion(ctx context.Context, workItemId string,
 	return c.Client.Do(req)
 }
 
-// MarkWorkItemCriterionUnmet Mark an acceptance criterion unmet and clear its evidence
+// MarkWorkItemCriterionUnmet Mark an acceptance criterion unmet, clearing its evidence and any proposal
 //
 // Corresponds with DELETE /v1/work-items/{work_item_id}/criteria/{criterion_id}/met (the `MarkWorkItemCriterionUnmet` operationId).
 func (c *Client) MarkWorkItemCriterionUnmet(ctx context.Context, workItemId string, criterionId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -8163,7 +8200,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/work-items/{work_item_id}/criteria/{criterion_id} (the `UpdateWorkItemCriterion` operationId).
 	UpdateWorkItemCriterionWithResponse(ctx context.Context, workItemId string, criterionId string, body UpdateWorkItemCriterionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkItemCriterionResponse, error)
 
-	// MarkWorkItemCriterionUnmetWithResponse Mark an acceptance criterion unmet and clear its evidence
+	// MarkWorkItemCriterionUnmetWithResponse Mark an acceptance criterion unmet, clearing its evidence and any proposal
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -12274,7 +12311,7 @@ func (c *ClientWithResponses) UpdateWorkItemCriterionWithResponse(ctx context.Co
 	return ParseUpdateWorkItemCriterionResponse(rsp)
 }
 
-// MarkWorkItemCriterionUnmetWithResponse Mark an acceptance criterion unmet and clear its evidence
+// MarkWorkItemCriterionUnmetWithResponse Mark an acceptance criterion unmet, clearing its evidence and any proposal
 //
 // Returns a wrapper object for the known response body format(s).
 //

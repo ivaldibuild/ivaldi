@@ -9,8 +9,9 @@ import "slices"
 // names belong to the capabilities that ask about them.
 var platformPermissions = map[WorkloadComponent][]string{
 	// The gateway resolves webhook route keys before it knows which
-	// Organization a delivery belongs to.
-	ComponentGateway: {"version_control.webhook_route.resolve"},
+	// Organization a delivery belongs to, and exchanges the tokens of the
+	// Sessions that call its MCP endpoint.
+	ComponentGateway: {"version_control.webhook_route.resolve", PermissionSessionTokenExchange},
 }
 
 // PlatformComponentAllows reports whether a platform workload of the

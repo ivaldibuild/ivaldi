@@ -18,6 +18,9 @@ config:
       app_id: 1
       slug: ivaldi-example
       client_id: Iv1.example
+  gateway:
+    mcp:
+      enabled: true
   notifications:
     email:
       smtp_address: smtp.example.com:587

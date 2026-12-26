@@ -2276,6 +2276,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/sessions/{session_id}/criteria/{criterion_id}/proposals': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Propose that an acceptance criterion of the calling Session's Work Item is met */
+    post: operations['propose-session-criterion-met'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/sessions/{session_id}/events': {
     parameters: {
       query?: never;
@@ -2310,6 +2327,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/sessions/{session_id}/plan': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Report the calling Session's plan */
+    put: operations['update-session-plan'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/sessions/{session_id}/pull-requests': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Open a pull request from the calling Session's branch */
+    post: operations['open-session-pull-request'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/sessions/{session_id}/stop': {
     parameters: {
       query?: never;
@@ -2321,6 +2372,23 @@ export interface paths {
     put?: never;
     /** Cancel a Session */
     post: operations['cancel-session'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/sessions/{session_id}/work-item': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the calling Session's Work Item */
+    get: operations['get-session-work-item'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2843,7 +2911,7 @@ export interface paths {
     /** Mark an acceptance criterion met with evidence */
     put: operations['mark-work-item-criterion-met'];
     post?: never;
-    /** Mark an acceptance criterion unmet and clear its evidence */
+    /** Mark an acceptance criterion unmet, clearing its evidence and any proposal */
     delete: operations['mark-work-item-criterion-unmet'];
     options?: never;
     head?: never;
@@ -3421,6 +3489,7 @@ export interface components {
       met: boolean;
       /** Format: int64 */
       position: number;
+      proposal: components['schemas']['Proposal'];
       /** Format: date-time */
       updated_at: string;
     };
@@ -4097,6 +4166,7 @@ export interface components {
       system_prompt?: string;
       /** @description The active Team the Agent joins first */
       team_id: string;
+      /** @description Ivaldi's own tools that the Agent's Sessions may call: get_work_item, update_plan, propose_criterion_met, open_pull_request */
       tools?: string[];
     };
     CreateAgentRequestBody: {
@@ -4553,6 +4623,17 @@ export interface components {
       description: string;
       id: string;
       met: boolean;
+    };
+    CriterionProposal: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/CriterionProposal.json
+       */
+      readonly $schema?: string;
+      /** @enum {string} */
+      kind: 'check' | 'commit' | 'pull_request' | 'note';
+      reference: string;
     };
     DeploymentApproval: {
       exempt: boolean;
@@ -5293,6 +5374,15 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
     };
+    Plan: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/Plan.json
+       */
+      readonly $schema?: string;
+      plan: string;
+    };
     Principal: {
       display_name: string;
       id: string;
@@ -5356,6 +5446,15 @@ export interface components {
       updated_at: string;
       workspace_id: string;
     };
+    Proposal: {
+      /** @enum {string} */
+      kind: 'check' | 'commit' | 'pull_request' | 'note';
+      /** Format: date-time */
+      proposed_at: string;
+      proposed_by_principal_id: string;
+      reference: string;
+      session_id: string;
+    } | null;
     ProviderOption: {
       /** @description The provider, such as github */
       kind: string;
@@ -5363,6 +5462,26 @@ export interface components {
       name: string;
       /** @description Where to send the browser to sign in with the provider */
       start_url: string;
+    };
+    PullRequest: {
+      base: string;
+      change_id: string;
+      commits: string[];
+      /** Format: int64 */
+      number: number;
+      source_id: string;
+      url: string;
+    };
+    PullRequestInput: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/PullRequestInput.json
+       */
+      readonly $schema?: string;
+      body?: string;
+      repository?: string;
+      title: string;
     };
     RecordChangeRequestBody: {
       /**
@@ -6381,6 +6500,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponsePlan: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponsePlan.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['Plan'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseProjectSnapshot: {
       /**
        * Format: uri
@@ -6390,6 +6523,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['ProjectSnapshot'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponsePullRequest: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponsePullRequest.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['PullRequest'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -7565,6 +7712,8 @@ export interface components {
         'queued' | 'provisioning' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled';
       status_reason?: string;
       summary?: string;
+      /** @description Ivaldi's own tools that the Session may call */
+      tools: string[];
       trigger: string;
       work_item_id: string;
       worker_pool_id: string;
@@ -7931,6 +8080,7 @@ export interface components {
       model_credential?: string;
       /** @description New system prompt; an empty string clears it */
       system_prompt?: string;
+      /** @description Ivaldi's own tools that the Agent's Sessions may call: get_work_item, update_plan, propose_criterion_met, open_pull_request */
       tools?: string[];
     };
     UpdateApplicationRequestBody: {
@@ -14074,6 +14224,42 @@ export interface operations {
       };
     };
   };
+  'propose-session-criterion-met': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+        criterion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CriterionProposal'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
   'list-session-events': {
     parameters: {
       query?: {
@@ -14148,6 +14334,76 @@ export interface operations {
       };
     };
   };
+  'update-session-plan': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Plan'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponsePlan'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'open-session-pull-request': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PullRequestInput'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponsePullRequest'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
   'cancel-session': {
     parameters: {
       query?: never;
@@ -14166,6 +14422,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseSession'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'get-session-work-item': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseWorkItemSnapshot'];
         };
       };
       /** @description Error */

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
+	"github.com/ivaldibuild/ivaldi/pkg/optional"
 	"github.com/ivaldibuild/ivaldi/pkg/redisconn"
 )
 
@@ -50,10 +51,13 @@ func resolveSecret(name string, value Secret, file string) (Secret, error) {
 }
 
 // Config is the gateway's configuration. It reads the same file as the
-// control plane: logging, redis, events.stream, and
+// control plane: external_url, logging, redis, events.stream, and
 // version_control.github.web_url are shared, and gateway.* carries the
 // gateway's own settings.
 type Config struct {
+	// ExternalURL is the control plane's address, as Session tokens name
+	// their issuer.
+	ExternalURL    string         `yaml:"external_url" env:"IVALDI_EXTERNAL_URL" envDefault:"http://localhost:8660"`
 	Logging        Logging        `yaml:"logging"`
 	Redis          Redis          `yaml:"redis"`
 	Events         Events         `yaml:"events"`
@@ -176,7 +180,7 @@ func (g GitHub) Host() string {
 
 // Gateway is the gateway's own configuration. Its top level holds what every
 // module shares: the listener, shutdown, logging, and the control plane's
-// address. Each module, such as webhooks and later MCP, has its own section.
+// address. Each module, webhooks and MCP, has its own section.
 type Gateway struct {
 	Host            string        `yaml:"host" env:"IVALDI_GATEWAY_HOST"`
 	Port            int           `yaml:"port" env:"IVALDI_GATEWAY_PORT" envDefault:"8663"`
@@ -185,6 +189,28 @@ type Gateway struct {
 	ControlPlaneURL string        `yaml:"control_plane_url" env:"IVALDI_GATEWAY_CONTROL_PLANE_URL" envDefault:"http://localhost:8660"`
 	Identity        Identity      `yaml:"identity"`
 	Webhooks        Webhooks      `yaml:"webhooks"`
+	MCP             MCP           `yaml:"mcp"`
+}
+
+// MCP configures the module that serves Ivaldi's own tools to agent Sessions.
+type MCP struct {
+	Enabled bool   `yaml:"enabled" env:"IVALDI_GATEWAY_MCP_ENABLED" envDefault:"false"`
+	Path    string `yaml:"path" env:"IVALDI_GATEWAY_MCP_PATH" envDefault:"/mcp"`
+	// Resource is the endpoint's public URL, which Session tokens name as an
+	// audience. Empty means path under external_url. Another URL must also be
+	// in the control plane's auth.session_token_audiences.
+	Resource string `yaml:"resource" env:"IVALDI_GATEWAY_MCP_RESOURCE"`
+}
+
+// Issuer is what Session tokens name as their issuer.
+func (c *Config) Issuer() string { return strings.TrimRight(c.ExternalURL, "/") }
+
+// MCPResource is gateway.mcp.resource or its default.
+func (c *Config) MCPResource() string {
+	if c.Gateway.MCP.Resource != "" {
+		return c.Gateway.MCP.Resource
+	}
+	return c.Issuer() + c.Gateway.MCP.Path
 }
 
 // Identity is who the gateway is when it calls the control plane: a platform
@@ -201,8 +227,10 @@ type Identity struct {
 // Webhooks configures the provider webhook module.
 type Webhooks struct {
 	// Enabled serves provider webhooks. A gateway with it off, such as one
-	// serving only MCP, needs none of the settings below, nor Redis.
-	Enabled       bool          `yaml:"enabled" env:"IVALDI_GATEWAY_WEBHOOKS_ENABLED" envDefault:"true"`
+	// serving only MCP, needs none of the settings below, nor Redis. It is a
+	// pointer so that false in the YAML file is not mistaken for unset. Read
+	// it with IsEnabled.
+	Enabled       *bool         `yaml:"enabled" env:"IVALDI_GATEWAY_WEBHOOKS_ENABLED" envDefault:"true"`
 	RouteCacheTTL time.Duration `yaml:"route_cache_ttl" env:"IVALDI_GATEWAY_WEBHOOKS_ROUTE_CACHE_TTL" envDefault:"5m"`
 	MaxBodyBytes  int64         `yaml:"max_body_bytes" env:"IVALDI_GATEWAY_WEBHOOKS_MAX_BODY_BYTES" envDefault:"26214400"`
 	// RequestTimeout bounds one webhook delivery: reading it, resolving its
@@ -210,6 +238,12 @@ type Webhooks struct {
 	// other modules keep long-lived connections.
 	RequestTimeout time.Duration  `yaml:"request_timeout" env:"IVALDI_GATEWAY_WEBHOOKS_REQUEST_TIMEOUT" envDefault:"30s"`
 	GitHub         WebhooksGitHub `yaml:"github"`
+}
+
+// IsEnabled reports whether the gateway serves provider webhooks, which it does
+// unless told not to.
+func (w Webhooks) IsEnabled() bool {
+	return optional.Or(w.Enabled, true)
 }
 
 // WebhooksGitHub configures GitHub's webhooks.
@@ -283,10 +317,19 @@ func (c *Config) Validate() error {
 	if g.ShutdownTimeout <= 0 {
 		v.addf("gateway.shutdown_timeout must be positive")
 	}
-	if !g.Webhooks.Enabled {
-		v.addf("no gateway module is enabled: set gateway.webhooks.enabled")
+	if !g.Webhooks.IsEnabled() && !g.MCP.Enabled {
+		v.addf("no gateway module is enabled: set gateway.webhooks.enabled or gateway.mcp.enabled")
 	} else {
+		v.absoluteURL("gateway.control_plane_url", g.ControlPlaneURL)
+		if _, err := c.Signer(); err != nil {
+			v.addf("%v", err)
+		}
+	}
+	if g.Webhooks.IsEnabled() {
 		c.validateWebhooks(v)
+	}
+	if g.MCP.Enabled {
+		c.validateMCP(v)
 	}
 
 	if len(v.problems) > 0 {
@@ -295,9 +338,22 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-// validateWebhooks checks what the webhook module needs: its own settings,
-// the control plane it resolves routes with, and the Redis stream it
-// publishes to.
+func (c *Config) validateMCP(v *validator) {
+	v.absoluteURL("external_url", c.ExternalURL)
+	path := c.Gateway.MCP.Path
+	switch {
+	case !strings.HasPrefix(path, "/") || strings.ContainsAny(path, "{} "):
+		v.addf("gateway.mcp.path %q must start with / and hold no braces or spaces", path)
+	case path == "/" || path == "/healthz" || (c.Gateway.Webhooks.IsEnabled() && path == c.Gateway.Webhooks.GitHub.Path):
+		v.addf("gateway.mcp.path %q is already used", path)
+	}
+	if c.Gateway.MCP.Resource != "" {
+		v.absoluteURL("gateway.mcp.resource", c.Gateway.MCP.Resource)
+	}
+}
+
+// validateWebhooks checks what only the webhook module needs: its own
+// settings, and the Redis stream it publishes to.
 func (c *Config) validateWebhooks(v *validator) {
 	g := c.Gateway
 	if g.Webhooks.RouteCacheTTL <= 0 {
@@ -312,11 +368,7 @@ func (c *Config) validateWebhooks(v *validator) {
 	if g.Webhooks.GitHub.Path == "" || !strings.HasPrefix(g.Webhooks.GitHub.Path, "/") {
 		v.addf("gateway.webhooks.github.path %q must start with /", g.Webhooks.GitHub.Path)
 	}
-	v.absoluteURL("gateway.control_plane_url", g.ControlPlaneURL)
 	v.httpsURL("version_control.github.web_url", c.VersionControl.GitHub.Host())
-	if _, err := c.Signer(); err != nil {
-		v.addf("%v", err)
-	}
 	if _, err := c.WebhookSecret(); err != nil {
 		v.addf("%v", err)
 	}

@@ -39,7 +39,7 @@ func init() {
 		server.NewServeCommand(VERSION),
 		server.NewOpenAPICommand(),
 		migrate.NewMigrateCommand(),
-		gateway.NewGatewayCommand(),
+		gateway.NewGatewayCommand(VERSION),
 		indexer.NewIndexerCommand(),
 		worker.NewWorkerCommand(VERSION),
 	)

@@ -196,7 +196,8 @@ func replaceCriteria(tx *gorm.DB, rows workItemRows) error {
 		Columns: []clause.Column{{Name: "id"}},
 		DoUpdates: clause.AssignmentColumns([]string{
 			"position", "description", "met", "evidence_kind", "evidence_reference",
-			"met_by_principal_id", "met_at", "updated_at",
+			"met_by_principal_id", "met_at", "proposal_kind", "proposal_reference",
+			"proposal_session_id", "proposed_by_principal_id", "proposed_at", "updated_at",
 		}),
 		Where: clause.Where{Exprs: []clause.Expression{gorm.Expr(`
 			work_item_acceptance_criteria.organization_id = excluded.organization_id

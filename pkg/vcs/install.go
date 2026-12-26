@@ -24,6 +24,15 @@ type Installer interface {
 	// InstallURL returns where to send a person to install Ivaldi's app.
 	// The provider sends state back with the result.
 	InstallURL(state string) string
+	// AuthorizeURL returns where to send a person to say who they are at the
+	// provider without installing anything, for an account where the app is
+	// already installed. The provider sends back state and an authorization
+	// code for Installations, but no installation ID.
+	AuthorizeURL(state string) string
+	// Installations exchanges the authorization code the provider sent back,
+	// and returns the app's installations that the person who authorized can
+	// access. It returns ErrUnauthorized when the provider refuses the code.
+	Installations(ctx context.Context, code string) ([]Installation, error)
 	// VerifyInstallation exchanges the authorization code the provider sent
 	// back, and returns the installation when the person who authorized can
 	// access it. It returns ErrUnauthorized when the provider refuses the

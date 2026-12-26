@@ -2074,6 +2074,39 @@
         },
         "type": "object"
       },
+      "ConnectInstallationRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ConnectInstallationRequestBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "installation_id": {
+            "description": "The installation to connect, one of those listed with the proof",
+            "type": "string"
+          },
+          "proof": {
+            "description": "The proof from list-connection-installations",
+            "type": "string"
+          },
+          "provider": {
+            "description": "The provider the person authorized at",
+            "enum": [
+              "github"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "proof",
+          "installation_id"
+        ],
+        "type": "object"
+      },
       "ConnectionSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -4370,9 +4403,65 @@
         ],
         "type": "object"
       },
+      "InstallationChoicesSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "description": "When the proof stops working",
+            "format": "date-time",
+            "type": "string"
+          },
+          "installations": {
+            "items": {
+              "$ref": "#/components/schemas/InstallationSnapshot"
+            },
+            "type": "array"
+          },
+          "proof": {
+            "description": "Proves the caller can access these installations; pass it to connect-installation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "installations",
+          "proof",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "InstallationSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "account_name": {
+            "description": "The account's name, such as the GitHub organization login",
+            "type": "string"
+          },
+          "connected": {
+            "description": "Whether an Organization, this one or another, already has a Connection to it",
+            "type": "boolean"
+          },
+          "host_url": {
+            "type": "string"
+          },
+          "installation_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "installation_id",
+          "account_name",
+          "host_url",
+          "connected"
+        ],
+        "type": "object"
+      },
       "InstallationStartSnapshot": {
         "additionalProperties": false,
         "properties": {
+          "authorize_url": {
+            "description": "Where to send the person instead when the app is already installed on the account; list-connection-installations takes what the provider sends back",
+            "type": "string"
+          },
           "expires_at": {
             "description": "When the install must be completed by",
             "format": "date-time",
@@ -4385,6 +4474,7 @@
         },
         "required": [
           "url",
+          "authorize_url",
           "expires_at"
         ],
         "type": "object"
@@ -4589,6 +4679,39 @@
         },
         "required": [
           "source_id"
+        ],
+        "type": "object"
+      },
+      "ListInstallationsRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ListInstallationsRequestBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "The authorization code the provider sent back",
+            "type": "string"
+          },
+          "provider": {
+            "description": "The provider the person authorized at",
+            "enum": [
+              "github"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "The state the provider sent back, from start-connection-installation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "state",
+          "code"
         ],
         "type": "object"
       },
@@ -7437,6 +7560,35 @@
           },
           "data": {
             "$ref": "#/components/schemas/GrantsView",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponseInstallationChoicesSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseInstallationChoicesSnapshot.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/InstallationChoicesSnapshot",
             "description": "Response payload, always present: an empty list is [], not omitted"
           },
           "message": {
@@ -17947,6 +18099,98 @@
           }
         ],
         "summary": "Connect the account an app installation covers, once the provider confirms the caller can access it",
+        "tags": [
+          "version-control"
+        ]
+      }
+    },
+    "/v1/connections/installations/connect": {
+      "post": {
+        "operationId": "connect-installation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectInstallationRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseConnectionSnapshot"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Connect an account where the app is already installed, chosen from those listed",
+        "tags": [
+          "version-control"
+        ]
+      }
+    },
+    "/v1/connections/installations/list": {
+      "post": {
+        "operationId": "list-connection-installations",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListInstallationsRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseInstallationChoicesSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the installations of a provider's app that the provider confirms the caller can access",
         "tags": [
           "version-control"
         ]

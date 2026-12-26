@@ -45,6 +45,11 @@ const (
 // from the provider.
 const InstallationTTL = 30 * time.Minute
 
+// InstallationChoiceTTL bounds how long a person can take to choose one of
+// the installations the provider confirmed they can access. It is short
+// because their access can change meanwhile.
+const InstallationChoiceTTL = 10 * time.Minute
+
 // Permissions this capability asks the authorizer about. Connections belong
 // to the Organization; Sources are resources under their Project.
 const (

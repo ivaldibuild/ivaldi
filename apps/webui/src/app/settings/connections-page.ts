@@ -26,7 +26,9 @@ const providerNames: Record<ConnectionProvider, string> = {
 /**
  * The Organisation's version-control Connections. Owners and admins connect a GitHub account by
  * installing Ivaldi's GitHub App there; GitHub then sends them to the install callback page,
- * which finishes the Connection and comes back here with `?connected=<account>`.
+ * which finishes the Connection and comes back here with `?connected=<account>`. Where the App is
+ * already installed, GitHub's install page has nothing to save and never sends them back, so they
+ * authorize the App instead and choose the account on the callback page.
  */
 @Component({
   selector: 'app-connections-page',
@@ -54,8 +56,8 @@ export class ConnectionsPage {
   /** The account just connected, when the install callback sent the person back here. */
   protected readonly connected = inject(ActivatedRoute).snapshot.queryParamMap.get('connected');
 
-  // Starting an install, which leaves for GitHub.
-  protected readonly starting = signal(false);
+  // Connecting an account, which leaves for GitHub: to install the App, or to authorize it.
+  protected readonly starting = signal<'install' | 'authorize' | null>(null);
   protected readonly startError = signal<string | null>(null);
 
   // Archiving one Connection at a time.
@@ -81,15 +83,15 @@ export class ConnectionsPage {
     return connection.external_account_name ?? connection.external_account_id;
   }
 
-  /** Sends the person to GitHub to install the App on an account. */
-  protected async connectGitHub(): Promise<void> {
-    this.starting.set(true);
+  /** Sends the person to GitHub, to install the App or to authorize it where it is installed. */
+  protected async connectGitHub(route: 'install' | 'authorize'): Promise<void> {
+    this.starting.set(route);
     this.startError.set(null);
     try {
       const start = await this.api.startInstallation('github');
-      this.location.assign(start.url);
+      this.location.assign(route === 'install' ? start.url : start.authorize_url);
     } catch (e) {
-      this.starting.set(false);
+      this.starting.set(null);
       this.startError.set(
         e instanceof ApiError && e.status === 422
           ? "GitHub isn't set up for this Ivaldi installation yet. Ask whoever runs Ivaldi to configure its GitHub App."

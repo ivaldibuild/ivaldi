@@ -2,16 +2,21 @@ import { inject, Service } from '@angular/core';
 import { ApiClient } from './api-client';
 import {
   CompleteInstallation,
+  ConnectInstallation,
   Connection,
   InstallableProvider,
+  InstallationChoices,
   InstallationStart,
+  ListInstallations,
   Repository,
 } from './models';
 
 /**
  * The Organisation's version-control Connections. An app installation is connected only by
  * installing the app at the provider: `startInstallation` gives the page to send the person to,
- * and the callback page passes what the provider sent back to `completeInstallation`.
+ * and the callback page passes what the provider sent back to `completeInstallation`. Where the
+ * app is already installed, its `authorize_url` takes the person instead: the callback page then
+ * asks `listInstallations` which ones they can access, and they choose one to `connectInstallation`.
  */
 @Service()
 export class ConnectionsApi {
@@ -36,5 +41,13 @@ export class ConnectionsApi {
 
   completeInstallation(body: CompleteInstallation): Promise<Connection> {
     return this.api.send('POST', '/connections/installations/complete', body);
+  }
+
+  listInstallations(body: ListInstallations): Promise<InstallationChoices> {
+    return this.api.send('POST', '/connections/installations/list', body);
+  }
+
+  connectInstallation(body: ConnectInstallation): Promise<Connection> {
+    return this.api.send('POST', '/connections/installations/connect', body);
   }
 }

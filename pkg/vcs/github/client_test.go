@@ -247,6 +247,38 @@ func TestVerifyInstallation(t *testing.T) {
 	})
 }
 
+func TestInstallationsListsThisAppsInstallations(t *testing.T) {
+	server := installServer(t, `{"installations":[
+		{"id": 42, "app_id": 7, "account": {"login": "acme"}},
+		{"id": 43, "app_id": 8, "account": {"login": "another-app"}},
+		{"id": 44, "app_id": 7, "account": {"login": "northwind"}}
+	]}`)
+	defer server.Close()
+	client := testClient(t, server)
+
+	installations, err := client.Installations(context.Background(), "good-code")
+	require.NoError(t, err)
+	assert.Equal(t, []vcs.Installation{
+		{Provider: vcs.ProviderGitHub, HostURL: server.URL, InstallationID: "42", AccountName: "acme"},
+		{Provider: vcs.ProviderGitHub, HostURL: server.URL, InstallationID: "44", AccountName: "northwind"},
+	}, installations)
+
+	_, err = client.Installations(context.Background(), "stolen-code")
+	assert.ErrorIs(t, err, vcs.ErrUnauthorized)
+}
+
+func TestAuthorizeURL(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	defer server.Close()
+	client := testClient(t, server)
+	assert.Equal(t, server.URL+"/login/oauth/authorize?client_id=Iv1.test&state=s%2B1", client.AuthorizeURL("s+1"))
+
+	client.callbackURL = "https://web.test/callback"
+	assert.Equal(t,
+		server.URL+"/login/oauth/authorize?client_id=Iv1.test&redirect_uri=https%3A%2F%2Fweb.test%2Fcallback&state=s%2B1",
+		client.AuthorizeURL("s+1"))
+}
+
 func TestInstallURL(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	defer server.Close()

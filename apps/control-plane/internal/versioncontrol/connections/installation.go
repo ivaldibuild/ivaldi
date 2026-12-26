@@ -15,12 +15,40 @@ import (
 // sealed value can be replayed as one.
 const installStateName = "versioncontrol/installation"
 
+// installProofName does the same for the installations a person was
+// confirmed to have access to.
+const installProofName = "versioncontrol/installation-choices"
+
 // installState is what an install flow carries through the provider: who
 // started it, for which Organization and provider.
 type installState struct {
 	OrganizationID string           `json:"o"`
 	PrincipalID    string           `json:"p"`
 	Provider       vcs.ProviderKind `json:"k"`
+}
+
+// installProof is which installations the provider confirmed a person can
+// access, bound to them, the Organization, and the provider.
+type installProof struct {
+	installState
+	Installations []vcs.Installation `json:"i"`
+}
+
+// boundTo reports whether the actor started this flow, for this Organization
+// and provider.
+func (st installState) boundTo(actor identity.Actor, organizationID string, provider vcs.ProviderKind) bool {
+	return actor.PrincipalID != "" &&
+		st.PrincipalID == actor.PrincipalID &&
+		st.OrganizationID == organizationID &&
+		st.Provider == provider
+}
+
+func (s *service) checkState(actor identity.Actor, organizationID string, provider vcs.ProviderKind, sealed string) error {
+	var state installState
+	if err := s.states.Decode(installStateName, sealed, &state); err != nil || !state.boundTo(actor, organizationID, provider) {
+		return versioncontrol.NewErrInvalidInput("the install expired or was started by someone else; start it again")
+	}
+	return nil
 }
 
 func (s *service) installer(provider vcs.ProviderKind) (vcs.Installer, error) {
@@ -46,8 +74,9 @@ func (s *service) StartInstallation(_ context.Context, actor identity.Actor, org
 		return nil, fmt.Errorf("seal install state: %w", err)
 	}
 	return &versioncontrol.InstallationStart{
-		URL:       installer.InstallURL(state),
-		ExpiresAt: clock.Now().Add(versioncontrol.InstallationTTL),
+		URL:          installer.InstallURL(state),
+		AuthorizeURL: installer.AuthorizeURL(state),
+		ExpiresAt:    clock.Now().Add(versioncontrol.InstallationTTL),
 	}, nil
 }
 
@@ -60,19 +89,85 @@ func (s *service) CompleteInstallation(ctx context.Context, actor identity.Actor
 	if err != nil {
 		return nil, err
 	}
-	var state installState
-	if err := s.states.Decode(installStateName, in.State, &state); err != nil ||
-		actor.PrincipalID == "" ||
-		state.OrganizationID != in.OrganizationID ||
-		state.PrincipalID != actor.PrincipalID ||
-		state.Provider != in.Provider {
-		return nil, versioncontrol.NewErrInvalidInput("the install expired or was started by someone else; start it again")
+	if err := s.checkState(actor, in.OrganizationID, in.Provider, in.State); err != nil {
+		return nil, err
 	}
 	installation, err := installer.VerifyInstallation(ctx, in.Code, in.InstallationID)
 	if err != nil {
-		return nil, translateInstallError(err, in.InstallationID)
+		return nil, translateInstallError(err, "the provider did not confirm that you can access installation "+in.InstallationID)
 	}
-	c, err := versioncontrol.NewInstalledConnection(in.OrganizationID, &actor.PrincipalID, installation)
+	return s.connectInstallation(ctx, actor, in.OrganizationID, installation)
+}
+
+// ListInstallations checks that the state is the actor's own before it spends
+// the code, then seals what the provider confirmed so the actor can choose.
+func (s *service) ListInstallations(ctx context.Context, actor identity.Actor, in versioncontrol.ListInstallationsInput) (*versioncontrol.InstallationChoices, error) {
+	installer, err := s.installer(in.Provider)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkState(actor, in.OrganizationID, in.Provider, in.State); err != nil {
+		return nil, err
+	}
+	installations, err := installer.Installations(ctx, in.Code)
+	if err != nil {
+		return nil, translateInstallError(err, "the provider refused the authorization; start again")
+	}
+	choices := make([]versioncontrol.InstallationChoice, 0, len(installations))
+	for _, installation := range installations {
+		connected, err := s.installationConnected(ctx, installation)
+		if err != nil {
+			return nil, err
+		}
+		choices = append(choices, versioncontrol.InstallationChoice{Installation: installation, Connected: connected})
+	}
+	proof, err := s.states.Encode(installProofName, installProof{
+		installState: installState{
+			OrganizationID: in.OrganizationID,
+			PrincipalID:    actor.PrincipalID,
+			Provider:       in.Provider,
+		},
+		Installations: installations,
+	}, versioncontrol.InstallationChoiceTTL)
+	if err != nil {
+		return nil, fmt.Errorf("seal installation choices: %w", err)
+	}
+	return &versioncontrol.InstallationChoices{
+		Installations: choices,
+		Proof:         proof,
+		ExpiresAt:     clock.Now().Add(versioncontrol.InstallationChoiceTTL),
+	}, nil
+}
+
+func (s *service) installationConnected(ctx context.Context, installation vcs.Installation) (bool, error) {
+	routeKey := vcs.ProviderKey(installation.Provider, installation.HostURL, installation.InstallationID)
+	_, err := s.connections.GetConnectionByWebhookRouteKey(ctx, routeKey)
+	if errors.Is(err, versioncontrol.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("find the installation's connection: %w", err)
+	}
+	return true, nil
+}
+
+// ConnectInstallation connects only an installation in the actor's own proof,
+// so naming another installation's ID gets nowhere.
+func (s *service) ConnectInstallation(ctx context.Context, actor identity.Actor, in versioncontrol.ConnectInstallationInput) (*versioncontrol.Connection, error) {
+	var proof installProof
+	if err := s.states.Decode(installProofName, in.Proof, &proof); err != nil || !proof.boundTo(actor, in.OrganizationID, in.Provider) {
+		return nil, versioncontrol.NewErrInvalidInput("the choice expired or was someone else's; start again")
+	}
+	for _, installation := range proof.Installations {
+		if installation.InstallationID == in.InstallationID {
+			return s.connectInstallation(ctx, actor, in.OrganizationID, installation)
+		}
+	}
+	return nil, versioncontrol.NewErrInvalidInput("the provider did not confirm that you can access installation " + in.InstallationID)
+}
+
+func (s *service) connectInstallation(ctx context.Context, actor identity.Actor, organizationID string, installation vcs.Installation) (*versioncontrol.Connection, error) {
+	c, err := versioncontrol.NewInstalledConnection(organizationID, &actor.PrincipalID, installation)
 	if err != nil {
 		return nil, err
 	}
@@ -82,10 +177,12 @@ func (s *service) CompleteInstallation(ctx context.Context, actor identity.Actor
 	return c, nil
 }
 
-func translateInstallError(err error, installationID string) error {
+// translateInstallError turns a provider error into a domain one; refused is
+// what to tell a person the provider turned down.
+func translateInstallError(err error, refused string) error {
 	switch {
 	case errors.Is(err, vcs.ErrUnauthorized):
-		return versioncontrol.NewErrInvalidInput(fmt.Sprintf("the provider did not confirm that you can access installation %s", installationID))
+		return versioncontrol.NewErrInvalidInput(refused)
 	case errors.Is(err, vcs.ErrUnsupportedProvider):
 		return fmt.Errorf("%w: %w", versioncontrol.ErrProviderUnsupported, err)
 	default:

@@ -31,6 +31,8 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 	register(h, "create-connection", http.MethodPost, "/connections", "Connect a version-control provider account that does not use an app installation", http.StatusCreated, c.CreateConnection)
 	register(h, "start-connection-installation", http.MethodPost, "/connections/installations", "Start installing a provider's app to connect an account", 0, c.StartInstallation)
 	register(h, "complete-connection-installation", http.MethodPost, "/connections/installations/complete", "Connect the account an app installation covers, once the provider confirms the caller can access it", http.StatusCreated, c.CompleteInstallation)
+	register(h, "list-connection-installations", http.MethodPost, "/connections/installations/list", "List the installations of a provider's app that the provider confirms the caller can access", 0, c.ListInstallations)
+	register(h, "connect-installation", http.MethodPost, "/connections/installations/connect", "Connect an account where the app is already installed, chosen from those listed", http.StatusCreated, c.ConnectInstallation)
 	register(h, "list-connections", http.MethodGet, "/connections", "List the Organization's version-control connections", 0, c.ListConnections)
 	register(h, "get-connection", http.MethodGet, "/connections/{connection_id}", "Get a version-control connection", 0, c.GetConnection)
 	register(h, "list-connection-repositories", http.MethodGet, "/connections/{connection_id}/repositories", "List the repositories a connection's account lets Ivaldi read", 0, c.ListRepositories)
@@ -136,7 +138,7 @@ func (c *Controller) StartInstallation(ctx context.Context, req *StartInstallati
 		return nil, translateToHttpError(ctx, err)
 	}
 	return &InstallationStartResponse{Body: api.SuccessResponse(nil, InstallationStartSnapshot{
-		URL: start.URL, ExpiresAt: start.ExpiresAt,
+		URL: start.URL, AuthorizeURL: start.AuthorizeURL, ExpiresAt: start.ExpiresAt,
 	})}, nil
 }
 
@@ -146,6 +148,30 @@ func (c *Controller) CompleteInstallation(ctx context.Context, req *CompleteInst
 		return nil, err
 	}
 	connection, err := c.service.CompleteInstallation(ctx, who.Actor, req.input(who.OrganizationID))
+	if err != nil {
+		return nil, translateToHttpError(ctx, err)
+	}
+	return connectionResponse(connection), nil
+}
+
+func (c *Controller) ListInstallations(ctx context.Context, req *ListInstallationsRequest) (*InstallationChoicesResponse, error) {
+	who, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	choices, err := c.service.ListInstallations(ctx, who.Actor, req.input(who.OrganizationID))
+	if err != nil {
+		return nil, translateToHttpError(ctx, err)
+	}
+	return installationChoicesResponse(choices), nil
+}
+
+func (c *Controller) ConnectInstallation(ctx context.Context, req *ConnectInstallationRequest) (*ConnectionResponse, error) {
+	who, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	connection, err := c.service.ConnectInstallation(ctx, who.Actor, req.input(who.OrganizationID))
 	if err != nil {
 		return nil, translateToHttpError(ctx, err)
 	}

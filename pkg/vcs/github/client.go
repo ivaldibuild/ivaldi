@@ -47,6 +47,10 @@ type Config struct {
 	// installation.
 	ClientID     string
 	ClientSecret string
+	// CallbackURL is where GitHub returns a person who authorizes the App
+	// for an account where it is already installed. It must be one of the
+	// App's callback URLs. When it is empty, GitHub uses the first of them.
+	CallbackURL string
 	// WebURL is the GitHub the App is registered with. Leave it empty for
 	// github.com; set it for GitHub Enterprise Server. Connections must name
 	// this host.
@@ -66,6 +70,7 @@ type Client struct {
 	slug         string
 	clientID     string
 	clientSecret string
+	callbackURL  string
 	webURL       string
 	webHost      string
 	apiURL       string
@@ -121,6 +126,7 @@ func New(cfg Config) (*Client, error) {
 		slug:         cfg.Slug,
 		clientID:     cfg.ClientID,
 		clientSecret: cfg.ClientSecret,
+		callbackURL:  cfg.CallbackURL,
 		webURL:       webURL,
 		webHost:      strings.ToLower(web.Host),
 		apiURL:       apiURL,

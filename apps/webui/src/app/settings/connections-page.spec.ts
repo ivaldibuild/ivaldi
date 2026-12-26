@@ -101,6 +101,17 @@ describe('ConnectionsPage', () => {
     expect(assign).toHaveBeenCalledWith('https://github.com/apps/ivaldi/installations/new?state=S');
   });
 
+  it('sends an admin to authorize the App where it is already installed', async () => {
+    const { fixture, el } = await render('admin');
+    button(el, 'App already installed')!.click();
+    await settle(fixture);
+    http
+      .expectOne(`${v1}/connections/installations`)
+      .flush(ok({ url: 'https://gh.test/install', authorize_url: 'https://gh.test/authorize' }));
+    await settle(fixture);
+    expect(assign).toHaveBeenCalledWith('https://gh.test/authorize');
+  });
+
   it('says when GitHub is not configured', async () => {
     const { fixture, el } = await render('owner');
     button(el, 'Connect GitHub')!.click();

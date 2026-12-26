@@ -28,14 +28,53 @@ func snapshots(connections []*versioncontrol.Connection) []versioncontrol.Connec
 }
 
 // InstallationStartSnapshot tells the frontend where to send the person to
-// install the provider's app.
+// connect a provider account.
 type InstallationStartSnapshot struct {
-	URL       string    `json:"url" doc:"Where to send the person to install the app"`
-	ExpiresAt time.Time `json:"expires_at" doc:"When the install must be completed by"`
+	URL          string    `json:"url" doc:"Where to send the person to install the app"`
+	AuthorizeURL string    `json:"authorize_url" doc:"Where to send the person instead when the app is already installed on the account; list-connection-installations takes what the provider sends back"`
+	ExpiresAt    time.Time `json:"expires_at" doc:"When the install must be completed by"`
 }
 
 type InstallationStartResponse struct {
 	Body api.Response[InstallationStartSnapshot]
+}
+
+// InstallationSnapshot is an installation of the provider's app that the
+// caller can access.
+type InstallationSnapshot struct {
+	InstallationID string `json:"installation_id"`
+	AccountName    string `json:"account_name" doc:"The account's name, such as the GitHub organization login"`
+	HostURL        string `json:"host_url"`
+	Connected      bool   `json:"connected" doc:"Whether an Organization, this one or another, already has a Connection to it"`
+}
+
+// InstallationChoicesSnapshot is what the caller can connect, and the proof
+// connect-installation takes.
+type InstallationChoicesSnapshot struct {
+	Installations []InstallationSnapshot `json:"installations"`
+	Proof         string                 `json:"proof" doc:"Proves the caller can access these installations; pass it to connect-installation"`
+	ExpiresAt     time.Time              `json:"expires_at" doc:"When the proof stops working"`
+}
+
+type InstallationChoicesResponse struct {
+	Body api.Response[InstallationChoicesSnapshot]
+}
+
+func installationChoicesResponse(choices *versioncontrol.InstallationChoices) *InstallationChoicesResponse {
+	installations := make([]InstallationSnapshot, 0, len(choices.Installations))
+	for _, choice := range choices.Installations {
+		installations = append(installations, InstallationSnapshot{
+			InstallationID: choice.Installation.InstallationID,
+			AccountName:    choice.Installation.AccountName,
+			HostURL:        choice.Installation.HostURL,
+			Connected:      choice.Connected,
+		})
+	}
+	return &InstallationChoicesResponse{Body: api.SuccessResponse(nil, InstallationChoicesSnapshot{
+		Installations: installations,
+		Proof:         choices.Proof,
+		ExpiresAt:     choices.ExpiresAt,
+	})}
 }
 
 // RepositorySnapshot is a repository a Connection's account lets Ivaldi

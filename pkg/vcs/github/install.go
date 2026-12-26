@@ -23,37 +23,64 @@ func (c *Client) InstallURL(state string) string {
 	return c.webURL + apps + url.PathEscape(c.slug) + "/installations/new?" + url.Values{"state": {state}}.Encode()
 }
 
-// VerifyInstallation exchanges the authorization code for the person's
-// user token, and returns the installation only if it is one of this App's
-// installations that the person can access. The installation ID in the
-// callback comes through the browser, so it proves nothing on its own.
-func (c *Client) VerifyInstallation(ctx context.Context, code, installationID string) (vcs.Installation, error) {
-	if code == "" || installationID == "" {
-		return vcs.Installation{}, fmt.Errorf("%w: an authorization code and an installation ID are required", vcs.ErrUnauthorized)
+// AuthorizeURL returns the page where a person authorizes the App, for an
+// account where it is already installed: GitHub's install page has nothing to
+// save there, so it never sends the person back.
+func (c *Client) AuthorizeURL(state string) string {
+	query := url.Values{"client_id": {c.clientID}, "state": {state}}
+	if c.callbackURL != "" {
+		query.Set("redirect_uri", c.callbackURL)
+	}
+	return c.webURL + "/login/oauth/authorize?" + query.Encode()
+}
+
+// Installations exchanges the authorization code for the person's user token,
+// and returns this App's installations that the person can access.
+func (c *Client) Installations(ctx context.Context, code string) ([]vcs.Installation, error) {
+	if code == "" {
+		return nil, fmt.Errorf("%w: an authorization code is required", vcs.ErrUnauthorized)
 	}
 	userToken, err := c.exchangeCode(ctx, code)
 	if err != nil {
-		return vcs.Installation{}, err
+		return nil, err
 	}
+	var installations []vcs.Installation
 	next := c.apiURL + "/user/installations?per_page=100"
 	for next != "" {
 		var page userInstallationsResponse
 		header, err := c.getWithHeader(ctx, userToken, next, &page)
 		if err != nil {
-			return vcs.Installation{}, err
+			return nil, err
 		}
 		for _, inst := range page.Installations {
-			if strconv.FormatInt(inst.ID, 10) == installationID && inst.AppID == c.appID {
-				return vcs.Installation{
-					Provider:       vcs.ProviderGitHub,
-					HostURL:        c.webURL,
-					InstallationID: installationID,
-					AccountName:    inst.Account.Login,
-				}, nil
+			if inst.AppID != c.appID {
+				continue
 			}
+			installations = append(installations, vcs.Installation{
+				Provider:       vcs.ProviderGitHub,
+				HostURL:        c.webURL,
+				InstallationID: strconv.FormatInt(inst.ID, 10),
+				AccountName:    inst.Account.Login,
+			})
 		}
 		if next, err = c.next(header); err != nil {
-			return vcs.Installation{}, err
+			return nil, err
+		}
+	}
+	return installations, nil
+}
+
+// VerifyInstallation returns the installation only if it is one of this
+// App's installations that the person can access. The installation ID in the
+// callback comes through the browser, so it proves nothing on its own.
+func (c *Client) VerifyInstallation(ctx context.Context, code, installationID string) (vcs.Installation, error) {
+	installations, err := c.Installations(ctx, code)
+	if err != nil {
+		return vcs.Installation{}, err
+	}
+	for _, inst := range installations {
+		if inst.InstallationID == installationID {
+			return inst, nil
 		}
 	}
 	return vcs.Installation{}, fmt.Errorf("%w: the GitHub user cannot access installation %s", vcs.ErrUnauthorized, installationID)

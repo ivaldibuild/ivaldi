@@ -110,6 +110,7 @@ func gitHubClient(cfg *config.Config) (*github.Client, error) {
 		Slug:          app.Slug,
 		ClientID:      app.ClientID,
 		ClientSecret:  secret.Reveal(),
+		CallbackURL:   cfg.GitHubInstallCallbackURL(),
 		WebURL:        app.WebURL,
 		APIURL:        app.APIURL,
 	})

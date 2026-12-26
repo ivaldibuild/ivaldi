@@ -57,6 +57,40 @@ type CompleteInstallationRequest struct {
 	}
 }
 
+type ListInstallationsRequest struct {
+	Body struct {
+		Provider string `json:"provider" required:"true" enum:"github" doc:"The provider the person authorized at"`
+		State    string `json:"state" required:"true" doc:"The state the provider sent back, from start-connection-installation"`
+		Code     string `json:"code" required:"true" doc:"The authorization code the provider sent back"`
+	}
+}
+
+func (r *ListInstallationsRequest) input(organizationID string) versioncontrol.ListInstallationsInput {
+	return versioncontrol.ListInstallationsInput{
+		OrganizationID: organizationID,
+		Provider:       vcs.ProviderKind(r.Body.Provider),
+		State:          r.Body.State,
+		Code:           r.Body.Code,
+	}
+}
+
+type ConnectInstallationRequest struct {
+	Body struct {
+		Provider       string `json:"provider" required:"true" enum:"github" doc:"The provider the person authorized at"`
+		Proof          string `json:"proof" required:"true" doc:"The proof from list-connection-installations"`
+		InstallationID string `json:"installation_id" required:"true" doc:"The installation to connect, one of those listed with the proof"`
+	}
+}
+
+func (r *ConnectInstallationRequest) input(organizationID string) versioncontrol.ConnectInstallationInput {
+	return versioncontrol.ConnectInstallationInput{
+		OrganizationID: organizationID,
+		Provider:       vcs.ProviderKind(r.Body.Provider),
+		Proof:          r.Body.Proof,
+		InstallationID: r.Body.InstallationID,
+	}
+}
+
 func (r *CompleteInstallationRequest) input(organizationID string) versioncontrol.CompleteInstallationInput {
 	return versioncontrol.CompleteInstallationInput{
 		OrganizationID: organizationID,

@@ -168,8 +168,18 @@ func NewConnection(props NewConnectionProps, connectionID *string) (*Connection,
 // NewInstalledConnection returns a Connection to a provider account the
 // provider confirmed the creator can access, through an install flow. Its
 // webhook route key is unique across the platform, so the account cannot be
-// connected to a second Organization.
+// connected to a second Organization. Only an owner of the account may connect
+// it, because the Connection reaches every repository the installation covers,
+// not just those its creator can.
 func NewInstalledConnection(organizationID string, createdByPrincipalID *string, in vcs.Installation) (*Connection, error) {
+	switch in.Access {
+	case vcs.AccessOwner:
+	case vcs.AccessMember:
+		return nil, NewErrInvalidInput(fmt.Sprintf("only an owner of %s can connect it", in.AccountName))
+	default:
+		return nil, NewErrInvalidInput(fmt.Sprintf(
+			"the provider did not let Ivaldi check that you own %s; its app needs permission to read the account's members", in.AccountName))
+	}
 	routeKey := vcs.ProviderKey(in.Provider, in.HostURL, in.InstallationID)
 	return NewConnection(NewConnectionProps{
 		OrganizationID:       organizationID,

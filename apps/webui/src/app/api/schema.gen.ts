@@ -924,6 +924,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/connections/installations/connect': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Connect an account where the app is already installed, chosen from those listed */
+    post: operations['connect-installation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/connections/installations/list': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** List the installations of a provider's app that the provider confirms the caller can access */
+    post: operations['list-connection-installations'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/connections/{connection_id}': {
     parameters: {
       query?: never;
@@ -4106,6 +4140,23 @@ export interface components {
       /** @description How Releases are applied there; omitting it makes Deployments there tracked only */
       apply_config?: components['schemas']['ApplyConfigBody'];
     };
+    ConnectInstallationRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ConnectInstallationRequestBody.json
+       */
+      readonly $schema?: string;
+      /** @description The installation to connect, one of those listed with the proof */
+      installation_id: string;
+      /** @description The proof from list-connection-installations */
+      proof: string;
+      /**
+       * @description The provider the person authorized at
+       * @enum {string}
+       */
+      provider: 'github';
+    };
     ConnectionSnapshot: {
       /** @enum {string} */
       auth_kind: 'app_installation' | 'oauth' | 'access_token';
@@ -4981,7 +5032,32 @@ export interface components {
       credential_kinds: ('bearer' | 'mtls' | 'kubernetes')[];
       server_url: string;
     };
+    InstallationChoicesSnapshot: {
+      /**
+       * Format: date-time
+       * @description When the proof stops working
+       */
+      expires_at: string;
+      installations: components['schemas']['InstallationSnapshot'][];
+      /** @description Proves the caller can access these installations; pass it to connect-installation */
+      proof: string;
+    };
+    InstallationSnapshot: {
+      /**
+       * @description What the caller is to the account; only an owner can connect it. unverified means the provider did not let Ivaldi check
+       * @enum {string}
+       */
+      access: 'owner' | 'member' | 'unverified';
+      /** @description The account's name, such as the GitHub organization login */
+      account_name: string;
+      /** @description Whether an Organization, this one or another, already has a Connection to it */
+      connected: boolean;
+      host_url: string;
+      installation_id: string;
+    };
     InstallationStartSnapshot: {
+      /** @description Where to send the person instead when the app is already installed on the account; list-connection-installations takes what the provider sends back */
+      authorize_url: string;
       /**
        * Format: date-time
        * @description When the install must be completed by
@@ -5050,6 +5126,23 @@ export interface components {
       readonly $schema?: string;
       /** @description The Source the application is built from; empty removes it */
       source_id: string;
+    };
+    ListInstallationsRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ListInstallationsRequestBody.json
+       */
+      readonly $schema?: string;
+      /** @description The authorization code the provider sent back */
+      code: string;
+      /**
+       * @description The provider the person authorized at
+       * @enum {string}
+       */
+      provider: 'github';
+      /** @description The state the provider sent back, from start-connection-installation */
+      state: string;
     };
     LoginRequestOutputBody: {
       /**
@@ -6075,6 +6168,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['GrantsView'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseInstallationChoicesSnapshot: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseInstallationChoicesSnapshot.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['InstallationChoicesSnapshot'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -10958,6 +11065,72 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseConnectionSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'connect-installation': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConnectInstallationRequestBody'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseConnectionSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'list-connection-installations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ListInstallationsRequestBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseInstallationChoicesSnapshot'];
         };
       };
       /** @description Error */

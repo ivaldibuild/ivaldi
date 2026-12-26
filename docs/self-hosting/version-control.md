@@ -1,6 +1,6 @@
 # Connecting GitHub
 
-Ivaldi reads repositories and commit history from GitHub through a GitHub App that you register. Organizations connect their GitHub accounts by installing the App. Before Ivaldi records an installation, GitHub confirms that the person installing it can access it, so one Organization cannot connect another's account by guessing its installation ID.
+Ivaldi reads repositories and commit history from GitHub through a GitHub App that you register. Organizations connect their GitHub accounts by installing the App. Before Ivaldi records an installation, GitHub confirms that the person connecting it owns the account: it is their own user account, or an organization they are an owner of. So one Organization cannot connect another's account by guessing its installation ID, and someone who can reach only some of an account's repositories cannot connect all of them.
 
 Without this configuration the control plane still starts, but connecting GitHub and creating Sources fail with a clear error.
 
@@ -8,10 +8,11 @@ Without this configuration the control plane still starts, but connecting GitHub
 
 On github.com, or on your GitHub Enterprise Server, create a GitHub App with:
 
-- **Callback URL**: `<web app URL>/settings/connections/github/callback`, such as `https://ivaldi.example.com/settings/connections/github/callback`. This is the web app's address, not the control plane's. If the same App also signs people in (`auth.providers.github`), keep its sign-in callback too, in any order. GitHub returns from an install to the first callback URL in the list, and its settings sort the list themselves; when that is the sign-in callback, the control plane sends the install on to the web app's page. Leave **Setup URL** empty: GitHub disables it and ignores it while user authorization during installation is on.
-- **Redirect on update** (optional): on, so someone can connect an account where the App is already installed by choosing it on GitHub's install page, rather than uninstalling and installing again.
+- **Callback URL**, which GitHub's settings may label **Redirect URI**: `<web app URL>/settings/connections/github/callback`, such as `https://ivaldi.example.com/settings/connections/github/callback`. This is the web app's address, not the control plane's. If the same App also signs people in (`auth.providers.github`), keep its sign-in callback too, in any order. GitHub returns from an install to the first callback URL in the list, and its settings sort the list themselves; when that is the sign-in callback, the control plane sends the install on to the web app's page. Leave **Setup URL** empty: GitHub disables it and ignores it while user authorization during installation is on.
+- **Redirect on update** (optional): on, so someone who changes an installation's repositories on GitHub's install page comes back to Ivaldi. It isn't needed to connect an account where the App is already installed; see [below](#connect-an-account-where-the-app-is-already-installed).
 - **Request user authorization (OAuth) during installation**: on. GitHub then sends the person back to the callback URL with an authorization code, which Ivaldi uses to check they can access the installation.
 - **Repository permissions**: Metadata (read), Contents (read and write), and Pull requests (read and write). Sessions push their branches and open pull requests with the write permissions. If you add a permission to an App that is already installed, GitHub asks the owner of each installation to accept it, and until then it does not apply. Without Sessions, Contents (read) is enough and Pull requests is not needed.
+- **Organization permissions**: Members (read). Ivaldi uses it only to check that the person connecting an organization is one of its owners. Without it, nobody can connect an organization; user accounts don't need it. If your App was registered without it, add it, and an owner of each organization must accept it on GitHub before connecting. Connections made earlier keep working either way.
 
 Generate a private key and a client secret for the App, and note its App ID, client ID, and slug (the name in its URL, as in `https://github.com/apps/<slug>`).
 
@@ -31,6 +32,12 @@ Generate a private key and a client secret for the App, and note its App ID, cli
 If any of these is set, the control plane refuses to start until the required ones are all set. Secrets are never read from the YAML file. Ivaldi contacts only this one GitHub host: a Connection that names any other host cannot be used.
 
 Install state is sealed with keys derived from `auth.signing_key_files`, so every replica must have the same signing keys.
+
+## Connect an account where the App is already installed
+
+GitHub's install page has nothing to save for such an account, so it never sends the person back to Ivaldi. On **Settings → Connections**, choose **App already installed** instead of **Connect GitHub**. GitHub asks the person to authorize the App, then Ivaldi lists the App's installations that GitHub says they can access, and they choose one they own. Ivaldi uses the authorization once, to read that list, and does not keep it. The choice must be made within 10 minutes.
+
+GitHub returns the person to `version_control.github.install_callback_url`, or its default, so that address must be one of the App's callback URLs exactly. Otherwise GitHub shows a "redirect_uri" error.
 
 ## Receiving webhooks
 

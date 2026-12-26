@@ -4,21 +4,42 @@
     [trail]="(user.organization()?.display_name ?? 'Organisation') + ' / Organisation settings'"
   >
     @if (user.canManageOrganization()) {
-      <button pageActions hlmBtn type="button" [disabled]="starting()" (click)="connectGitHub()">
-        @if (starting()) {
-          <hlm-spinner aria-hidden="true" /> Opening GitHub…
-        } @else {
-          <ng-icon name="lucidePlus" aria-hidden="true" /> Connect GitHub
-        }
-      </button>
+      <div pageActions class="flex flex-wrap gap-2">
+        <button
+          hlmBtn
+          variant="outline"
+          type="button"
+          [disabled]="starting() !== null"
+          (click)="connectGitHub('authorize')"
+        >
+          @if (starting() === 'authorize') {
+            <hlm-spinner aria-hidden="true" /> Opening GitHub…
+          } @else {
+            App already installed
+          }
+        </button>
+        <button
+          hlmBtn
+          type="button"
+          [disabled]="starting() !== null"
+          (click)="connectGitHub('install')"
+        >
+          @if (starting() === 'install') {
+            <hlm-spinner aria-hidden="true" /> Opening GitHub…
+          } @else {
+            <ng-icon name="lucidePlus" aria-hidden="true" /> Connect GitHub
+          }
+        </button>
+      </div>
     }
   </app-page-header>
 
   <p class="text-foreground max-w-205 text-base leading-relaxed">
     Connections are how Ivaldi reaches the accounts that hold the Organisation's repositories. To
-    connect a GitHub organisation or user, install Ivaldi's GitHub App there. GitHub confirms you
-    can access the account before Ivaldi connects it, and each account can be connected to one
-    Organisation at a time.
+    connect a GitHub organisation or user, install Ivaldi's GitHub App there. If the App is already
+    on the account, choose <strong>App already installed</strong> instead: GitHub's install page has
+    nothing to save, so it won't bring you back here. Only an owner of the account can connect it,
+    and each account can be connected to one Organisation at a time.
   </p>
 
   @if (connected) {

@@ -211,6 +211,16 @@ func installServer(t *testing.T, installations string) *httptest.Server {
 		case "/user/installations":
 			assert.Equal(t, "Bearer user-token", r.Header.Get("Authorization"))
 			_, _ = w.Write([]byte(installations))
+		case "/user":
+			_, _ = w.Write([]byte(`{"id": 1, "login": "ada"}`))
+		case "/user/memberships/orgs/acme":
+			_, _ = w.Write([]byte(`{"state": "active", "role": "admin"}`))
+		case "/user/memberships/orgs/northwind":
+			_, _ = w.Write([]byte(`{"state": "active", "role": "member"}`))
+		case "/user/memberships/orgs/invited":
+			_, _ = w.Write([]byte(`{"state": "pending", "role": "admin"}`))
+		case "/user/memberships/orgs/no-permission":
+			w.WriteHeader(http.StatusForbidden)
 		default:
 			http.NotFound(w, r)
 		}
@@ -220,7 +230,7 @@ func installServer(t *testing.T, installations string) *httptest.Server {
 func TestVerifyInstallation(t *testing.T) {
 	server := installServer(t, `{"installations":[
 		{"id": 41, "app_id": 7, "account": {"login": "other"}},
-		{"id": 42, "app_id": 7, "account": {"login": "acme"}},
+		{"id": 42, "app_id": 7, "account": {"login": "acme", "type": "Organization"}},
 		{"id": 43, "app_id": 8, "account": {"login": "another-app"}}
 	]}`)
 	defer server.Close()
@@ -230,7 +240,7 @@ func TestVerifyInstallation(t *testing.T) {
 	inst, err := client.VerifyInstallation(ctx, "good-code", "42")
 	require.NoError(t, err)
 	assert.Equal(t, vcs.Installation{
-		Provider: vcs.ProviderGitHub, HostURL: server.URL, InstallationID: "42", AccountName: "acme",
+		Provider: vcs.ProviderGitHub, HostURL: server.URL, InstallationID: "42", AccountName: "acme", Access: vcs.AccessOwner,
 	}, inst)
 
 	t.Run("an installation the person cannot access", func(t *testing.T) {
@@ -245,6 +255,54 @@ func TestVerifyInstallation(t *testing.T) {
 		_, err := client.VerifyInstallation(ctx, "stolen-code", "42")
 		assert.ErrorIs(t, err, vcs.ErrUnauthorized)
 	})
+}
+
+func TestInstallationsSaysWhoOwnsEachAccount(t *testing.T) {
+	server := installServer(t, `{"installations":[
+		{"id": 42, "app_id": 7, "account": {"login": "acme", "type": "Organization"}},
+		{"id": 43, "app_id": 8, "account": {"login": "another-app", "type": "Organization"}},
+		{"id": 44, "app_id": 7, "account": {"login": "northwind", "type": "Organization"}},
+		{"id": 45, "app_id": 7, "account": {"login": "invited", "type": "Organization"}},
+		{"id": 46, "app_id": 7, "account": {"login": "not-a-member", "type": "Organization"}},
+		{"id": 47, "app_id": 7, "account": {"login": "no-permission", "type": "Organization"}},
+		{"id": 48, "app_id": 7, "account": {"id": 1, "login": "ada", "type": "User"}},
+		{"id": 49, "app_id": 7, "account": {"id": 2, "login": "grace", "type": "User"}},
+		{"id": 50, "app_id": 7, "account": {"login": "big-co", "type": "Enterprise"}}
+	]}`)
+	defer server.Close()
+	client := testClient(t, server)
+
+	installations, err := client.Installations(context.Background(), "good-code")
+	require.NoError(t, err)
+	access := map[string]vcs.Access{}
+	for _, inst := range installations {
+		access[inst.AccountName] = inst.Access
+	}
+	assert.Equal(t, map[string]vcs.Access{
+		"acme":          vcs.AccessOwner,
+		"northwind":     vcs.AccessMember,
+		"invited":       vcs.AccessMember,
+		"not-a-member":  vcs.AccessMember,
+		"no-permission": vcs.AccessUnverified,
+		"ada":           vcs.AccessOwner,
+		"grace":         vcs.AccessMember,
+		"big-co":        vcs.AccessUnverified,
+	}, access)
+
+	_, err = client.Installations(context.Background(), "stolen-code")
+	assert.ErrorIs(t, err, vcs.ErrUnauthorized)
+}
+
+func TestAuthorizeURL(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	defer server.Close()
+	client := testClient(t, server)
+	assert.Equal(t, server.URL+"/login/oauth/authorize?client_id=Iv1.test&state=s%2B1", client.AuthorizeURL("s+1"))
+
+	client.callbackURL = "https://web.test/callback"
+	assert.Equal(t,
+		server.URL+"/login/oauth/authorize?client_id=Iv1.test&redirect_uri=https%3A%2F%2Fweb.test%2Fcallback&state=s%2B1",
+		client.AuthorizeURL("s+1"))
 }
 
 func TestInstallURL(t *testing.T) {

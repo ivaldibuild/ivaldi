@@ -113,10 +113,15 @@ type StateSealer interface {
 	Decode(name, value string, v any) error
 }
 
-// InstallationStart is where to send a person to install Ivaldi's app.
+// InstallationStart is where to send a person to connect a provider account.
 type InstallationStart struct {
-	URL       string
-	ExpiresAt time.Time
+	// URL is where to install Ivaldi's app on the account.
+	URL string
+	// AuthorizeURL is where to go instead when the app is already installed
+	// there: the provider returns the person without an installation ID, and
+	// ListInstallations gives the ones they can choose from.
+	AuthorizeURL string
+	ExpiresAt    time.Time
 }
 
 // CompleteInstallationInput is what the provider sent back to the frontend
@@ -127,6 +132,40 @@ type CompleteInstallationInput struct {
 	Provider       vcs.ProviderKind
 	State          string
 	Code           string
+	InstallationID string
+}
+
+// ListInstallationsInput is what the provider sent back to the frontend
+// after the person authorized at InstallationStart.AuthorizeURL.
+type ListInstallationsInput struct {
+	OrganizationID string
+	Provider       vcs.ProviderKind
+	State          string
+	Code           string
+}
+
+// InstallationChoices are the app's installations a person can access, and
+// the sealed proof of it that ConnectInstallation takes. The authorization
+// code works only once, so the proof is what lets them choose afterwards.
+type InstallationChoices struct {
+	Installations []InstallationChoice
+	Proof         string
+	ExpiresAt     time.Time
+}
+
+// InstallationChoice is one installation a person can access.
+type InstallationChoice struct {
+	Installation vcs.Installation
+	// Connected says an Organization, this one or another, already has an
+	// active Connection to it.
+	Connected bool
+}
+
+// ConnectInstallationInput chooses one of the InstallationChoices.
+type ConnectInstallationInput struct {
+	OrganizationID string
+	Provider       vcs.ProviderKind
+	Proof          string
 	InstallationID string
 }
 
@@ -161,11 +200,18 @@ type ConnectionService interface {
 	// what a Source can connect.
 	ListRepositories(ctx context.Context, actor identity.Actor, organizationID, connectionID string) ([]AvailableRepository, error)
 	// StartInstallation returns where to send the actor to install Ivaldi's
-	// app, with state bound to the actor and the Organization.
+	// app, or to authorize it where it is already installed, with state
+	// bound to the actor and the Organization.
 	StartInstallation(ctx context.Context, actor identity.Actor, organizationID string, provider vcs.ProviderKind) (*InstallationStart, error)
 	// CompleteInstallation creates the Connection once the provider
 	// confirms the actor can access the installation.
 	CompleteInstallation(ctx context.Context, actor identity.Actor, in CompleteInstallationInput) (*Connection, error)
+	// ListInstallations returns the app's installations that the provider
+	// confirms the actor can access.
+	ListInstallations(ctx context.Context, actor identity.Actor, in ListInstallationsInput) (*InstallationChoices, error)
+	// ConnectInstallation creates the Connection for one of the
+	// installations ListInstallations returned to the actor.
+	ConnectInstallation(ctx context.Context, actor identity.Actor, in ConnectInstallationInput) (*Connection, error)
 }
 
 // SourceService manages the Sources under a Project.

@@ -187,10 +187,16 @@ export type IssuedApiToken = Schemas['IssuedToken'];
 /** How the Organisation reaches one version-control account, such as a GitHub App installation. */
 export type Connection = Schemas['ConnectionSnapshot'];
 export type ConnectionProvider = Connection['provider'];
-/** Where to send someone to install a provider's app, from `POST /v1/connections/installations`. */
+/** Where to send someone to install a provider's app, or to authorize it where it is already installed, from `POST /v1/connections/installations`. */
 export type InstallationStart = Schemas['InstallationStartSnapshot'];
 /** What the provider sent back after an install, for `POST /v1/connections/installations/complete`. */
 export type CompleteInstallation = Omit<Schemas['CompleteInstallationRequestBody'], '$schema'>;
+/** What the provider sent back after someone authorized an app that is already installed. */
+export type ListInstallations = Omit<Schemas['ListInstallationsRequestBody'], '$schema'>;
+/** The app's installations someone can access, and the proof that lets them connect one. */
+export type InstallationChoices = Schemas['InstallationChoicesSnapshot'];
+/** An installation chosen from `InstallationChoices`, with its proof. */
+export type ConnectInstallation = Omit<Schemas['ConnectInstallationRequestBody'], '$schema'>;
 /** A repository a Connection's account lets Ivaldi read, which can become a Source. */
 export type Repository = Schemas['RepositorySnapshot'];
 /** A repository connected to a Project through a Connection. */

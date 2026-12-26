@@ -107,13 +107,34 @@ func (a *authorized) StartInstallation(ctx context.Context, actor identity.Actor
 	return a.next.StartInstallation(ctx, actor, organizationID, provider)
 }
 
-// CompleteInstallation proposes the provider and installation, never the
-// authorization code or the state, which are credentials.
+// ListInstallations is part of connecting an account, so it needs the same
+// permission as starting to.
+func (a *authorized) ListInstallations(ctx context.Context, actor identity.Actor, in versioncontrol.ListInstallationsInput) (*versioncontrol.InstallationChoices, error) {
+	ctx, err := a.decide(ctx, actor, versioncontrol.PermissionConnectionManage, in.OrganizationID, versioncontrol.ActionConnectionInstall, in.Provider)
+	if err != nil {
+		return nil, err
+	}
+	return a.next.ListInstallations(ctx, actor, in)
+}
+
+// installationProposal is what connecting an installation proposes: never
+// the authorization code, state, or proof, which are credentials.
+type installationProposal struct {
+	Provider       vcs.ProviderKind `json:"provider"`
+	InstallationID string           `json:"installation_id"`
+}
+
+func (a *authorized) ConnectInstallation(ctx context.Context, actor identity.Actor, in versioncontrol.ConnectInstallationInput) (*versioncontrol.Connection, error) {
+	proposal := installationProposal{in.Provider, in.InstallationID}
+	ctx, err := a.decide(ctx, actor, versioncontrol.PermissionConnectionManage, in.OrganizationID, versioncontrol.ActionConnectionCreate, proposal)
+	if err != nil {
+		return nil, err
+	}
+	return a.next.ConnectInstallation(ctx, actor, in)
+}
+
 func (a *authorized) CompleteInstallation(ctx context.Context, actor identity.Actor, in versioncontrol.CompleteInstallationInput) (*versioncontrol.Connection, error) {
-	proposal := struct {
-		Provider       vcs.ProviderKind `json:"provider"`
-		InstallationID string           `json:"installation_id"`
-	}{in.Provider, in.InstallationID}
+	proposal := installationProposal{in.Provider, in.InstallationID}
 	ctx, err := a.decide(ctx, actor, versioncontrol.PermissionConnectionManage, in.OrganizationID, versioncontrol.ActionConnectionCreate, proposal)
 	if err != nil {
 		return nil, err

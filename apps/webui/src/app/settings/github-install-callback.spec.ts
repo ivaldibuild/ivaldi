@@ -117,6 +117,113 @@ describe('GitHubInstallCallback', () => {
     expect(assign).toHaveBeenCalledWith('https://github.com/apps/ivaldi/installations/new?state=T');
   });
 
+  const fromAuthorizing = { code: 'C', state: 'S' };
+  const choices = {
+    installations: [
+      {
+        installation_id: '42',
+        account_name: 'northwind',
+        host_url: 'https://github.com',
+        access: 'owner',
+        connected: false,
+      },
+      {
+        installation_id: '44',
+        account_name: 'acme',
+        host_url: 'https://github.com',
+        access: 'owner',
+        connected: true,
+      },
+    ],
+    proof: 'P',
+    expires_at: '',
+  };
+
+  function button(fixture: ComponentFixture<unknown>, label: string): HTMLButtonElement {
+    return [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-label') === label || b.textContent?.includes(label),
+    )!;
+  }
+
+  it('lets the person choose an account where the App is already installed', async () => {
+    const fixture = await render(fromAuthorizing);
+    const list = http.expectOne(`${v1}/connections/installations/list`);
+    expect(list.request.body).toEqual({ provider: 'github', state: 'S', code: 'C' });
+    list.flush(ok(choices));
+    await settle(fixture);
+    expect(text(fixture)).toContain('Already connected');
+    expect(button(fixture, 'Connect acme')).toBeUndefined();
+
+    button(fixture, 'Connect northwind').click();
+    await settle(fixture);
+    const connect = http.expectOne(`${v1}/connections/installations/connect`);
+    expect(connect.request.body).toEqual({
+      provider: 'github',
+      proof: 'P',
+      installation_id: '42',
+    });
+    connect.flush(ok(connection));
+    await settle(fixture);
+    expect(navigate).toHaveBeenCalledWith(['/settings/connections'], {
+      queryParams: { connected: 'northwind' },
+      replaceUrl: true,
+    });
+  });
+
+  it('offers no way to connect an account the person is not known to own', async () => {
+    const fixture = await render(fromAuthorizing);
+    const [northwind] = choices.installations;
+    http.expectOne(`${v1}/connections/installations/list`).flush(
+      ok({
+        ...choices,
+        installations: [
+          { ...northwind, access: 'member' },
+          { ...northwind, installation_id: '45', account_name: 'globex', access: 'unverified' },
+        ],
+      }),
+    );
+    await settle(fixture);
+    expect(button(fixture, 'Connect northwind')).toBeUndefined();
+    expect(button(fixture, 'Connect globex')).toBeUndefined();
+    expect(text(fixture)).toContain('Only its owners can connect it');
+    expect(text(fixture)).toContain('Members organisation permission');
+  });
+
+  it('offers to install the App when it is on no account the person can access', async () => {
+    const fixture = await render(fromAuthorizing);
+    http
+      .expectOne(`${v1}/connections/installations/list`)
+      .flush(ok({ ...choices, installations: [] }));
+    await settle(fixture);
+    expect(text(fixture)).toContain("isn't installed on any account you can access");
+
+    button(fixture, 'Install the App').click();
+    await settle(fixture);
+    http
+      .expectOne(`${v1}/connections/installations`)
+      .flush(ok({ url: 'https://gh.test/install', authorize_url: 'https://gh.test/authorize' }));
+    await settle(fixture);
+    expect(assign).toHaveBeenCalledWith('https://gh.test/install');
+  });
+
+  it('starts authorizing again when GitHub refuses the code', async () => {
+    const fixture = await render(fromAuthorizing);
+    http
+      .expectOne(`${v1}/connections/installations/list`)
+      .flush(
+        { detail: 'the provider refused the authorization; start again' },
+        { status: 422, statusText: 'Unprocessable Entity' },
+      );
+    await settle(fixture);
+    button(fixture, 'Start again').click();
+    await settle(fixture);
+    http
+      .expectOne(`${v1}/connections/installations`)
+      .flush(ok({ url: 'https://gh.test/install', authorize_url: 'https://gh.test/authorize' }));
+    await settle(fixture);
+    expect(assign).toHaveBeenCalledWith('https://gh.test/authorize');
+  });
+
   it('says when the account is already connected', async () => {
     const fixture = await render(fromGitHub);
     http

@@ -117,7 +117,7 @@ func TestConnectionAndSourceRepositories(t *testing.T) {
 func TestAnInstallationConnectsToOneOrganization(t *testing.T) {
 	f := newFixture(t)
 	installation := vcs.Installation{
-		Provider: vcs.ProviderGitHub, HostURL: "https://github.com", InstallationID: "42", AccountName: "acme",
+		Provider: vcs.ProviderGitHub, HostURL: "https://github.com", InstallationID: "42", AccountName: "acme", Access: vcs.AccessOwner,
 	}
 	first := must(versioncontrol.NewInstalledConnection(orgA, nil, installation))
 	require.NoError(t, f.connections.CreateConnection(f.ctx, first))

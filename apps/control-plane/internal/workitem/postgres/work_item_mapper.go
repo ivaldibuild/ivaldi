@@ -49,6 +49,13 @@ func (workItemMapper) ToPersistence(item *workitem.WorkItem) workItemRows {
 			row.MetByPrincipalID = &e.MetByPrincipalID
 			row.MetAt = &e.MetAt
 		}
+		if p := c.Proposal; p != nil {
+			row.ProposalKind = new(string(p.Kind))
+			row.ProposalReference = &p.Reference
+			row.ProposalSessionID = &p.SessionID
+			row.ProposedByPrincipalID = &p.ProposedByPrincipalID
+			row.ProposedAt = &p.ProposedAt
+		}
 		rows.criteria = append(rows.criteria, row)
 	}
 	return rows
@@ -72,6 +79,16 @@ func (workItemMapper) ToDomain(rows workItemRows) (*workitem.WorkItem, error) {
 				Reference:        *c.EvidenceReference,
 				MetByPrincipalID: *c.MetByPrincipalID,
 				MetAt:            c.MetAt.UTC(),
+			}
+		}
+		// chk_work_item_criteria_proposal sets all five fields or none.
+		if c.ProposedAt != nil {
+			criteria[i].Proposal = &workitem.Proposal{
+				Kind:                  workitem.EvidenceKind(*c.ProposalKind),
+				Reference:             *c.ProposalReference,
+				SessionID:             *c.ProposalSessionID,
+				ProposedByPrincipalID: *c.ProposedByPrincipalID,
+				ProposedAt:            c.ProposedAt.UTC(),
 			}
 		}
 	}

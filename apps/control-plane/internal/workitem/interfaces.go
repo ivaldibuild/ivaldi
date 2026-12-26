@@ -72,6 +72,9 @@ type WorkItemService interface {
 	UpdateCriterion(ctx context.Context, actor identity.Actor, organizationID, itemID, criterionID, description string) (*WorkItem, error)
 	MoveCriterion(ctx context.Context, actor identity.Actor, organizationID, itemID, criterionID string, position int) (*WorkItem, error)
 	RemoveCriterion(ctx context.Context, actor identity.Actor, organizationID, itemID, criterionID string) (*WorkItem, error)
+	// ProposeCriterionMet records an agent Session's claim for a person to
+	// confirm. Only an agent Session may propose.
+	ProposeCriterionMet(ctx context.Context, actor identity.Actor, organizationID, itemID, criterionID string, kind EvidenceKind, reference string) (*WorkItem, error)
 	MarkCriterionMet(ctx context.Context, actor identity.Actor, organizationID, itemID, criterionID string, kind EvidenceKind, reference string) (*WorkItem, error)
 	MarkCriterionUnmet(ctx context.Context, actor identity.Actor, organizationID, itemID, criterionID string) (*WorkItem, error)
 }

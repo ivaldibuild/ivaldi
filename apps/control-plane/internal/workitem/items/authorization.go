@@ -154,6 +154,21 @@ func (a *authorized) RemoveCriterion(ctx context.Context, actor identity.Actor, 
 	return a.next.RemoveCriterion(ctx, actor, organizationID, itemID, criterionID)
 }
 
+func (a *authorized) ProposeCriterionMet(ctx context.Context, actor identity.Actor, organizationID, itemID string, criterionID string, kind workitem.EvidenceKind, reference string) (*workitem.WorkItem, error) {
+	if !actor.IsAgent() {
+		return nil, authorization.ErrDenied
+	}
+	ctx, err := a.manage(ctx, actor, organizationID, itemID, workitem.ActionWorkItemProposeCriterion, struct {
+		CriterionID string
+		Kind        workitem.EvidenceKind
+		Reference   string
+	}{criterionID, kind, reference})
+	if err != nil {
+		return nil, err
+	}
+	return a.next.ProposeCriterionMet(ctx, actor, organizationID, itemID, criterionID, kind, reference)
+}
+
 func (a *authorized) MarkCriterionMet(ctx context.Context, actor identity.Actor, organizationID, itemID string, criterionID string, kind workitem.EvidenceKind, reference string) (*workitem.WorkItem, error) {
 	if !actor.IsUser() {
 		return nil, authorization.ErrDenied

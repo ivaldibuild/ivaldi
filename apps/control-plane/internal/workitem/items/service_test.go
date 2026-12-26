@@ -125,4 +125,6 @@ func TestDeniedCallsStopAtProjectAuthorization(t *testing.T) {
 	assert.ErrorIs(t, err, authorization.ErrDenied)
 	_, err = s.MarkCriterionMet(t.Context(), session, org, w.ID(), "criterion", workitem.EvidenceNote, "verified")
 	assert.ErrorIs(t, err, authorization.ErrDenied)
+	_, err = s.ProposeCriterionMet(t.Context(), user, org, w.ID(), "criterion", workitem.EvidenceNote, "verified")
+	assert.ErrorIs(t, err, authorization.ErrDenied)
 }

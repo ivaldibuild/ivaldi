@@ -114,6 +114,7 @@ func TestWorkItemRoundTrip(t *testing.T) {
 	require.NoError(t, item.RemoveCriterion(c))
 	added, err := item.AddCriterion("Limit results")
 	require.NoError(t, err)
+	require.NoError(t, item.ProposeCriterionMet(added.ID, workitem.EvidenceNote, "Tried it", "ses_1", reviewer))
 	clock.Fix(t, t0.Add(2*time.Minute))
 	require.NoError(t, item.ChangeStatus(workitem.StatusBlocked, "Waiting for review"))
 	require.NoError(t, item.Update(workitem.UpdateWorkItemProps{

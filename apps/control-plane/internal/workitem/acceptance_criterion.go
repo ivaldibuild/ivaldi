@@ -18,6 +18,7 @@ type AcceptanceCriterion struct {
 	aggregate.Entity
 	description string
 	evidence    *Evidence
+	proposal    *Proposal
 	createdAt   time.Time
 	updatedAt   time.Time
 }
@@ -34,13 +35,35 @@ type Evidence struct {
 }
 
 func (e Evidence) validate() error {
-	if !slices.Contains(evidenceKinds, e.Kind) {
-		return fmt.Errorf("%w: unknown evidence kind %q", ErrInvalid, e.Kind)
+	return validateEvidence(e.Kind, e.Reference, e.MetByPrincipalID, e.MetAt)
+}
+
+func validateEvidence(kind EvidenceKind, reference, principalID string, at time.Time) error {
+	if !slices.Contains(evidenceKinds, kind) {
+		return fmt.Errorf("%w: unknown evidence kind %q", ErrInvalid, kind)
 	}
-	if strings.TrimSpace(e.Reference) == "" || e.MetAt.IsZero() {
+	if strings.TrimSpace(reference) == "" || at.IsZero() {
 		return fmt.Errorf("%w: evidence needs a reference and a time", ErrInvalid)
 	}
-	return validatePrincipal(e.MetByPrincipalID)
+	return validatePrincipal(principalID)
+}
+
+// Proposal is an agent Session's claim that a criterion is met, and the
+// evidence it names. The criterion stays unmet until a person marks it met.
+type Proposal struct {
+	_                     struct{}     `nullable:"true"` // Most criteria have none.
+	Kind                  EvidenceKind `json:"kind" enum:"check,commit,pull_request,note"`
+	Reference             string       `json:"reference"`
+	SessionID             string       `json:"session_id"`
+	ProposedByPrincipalID string       `json:"proposed_by_principal_id"`
+	ProposedAt            time.Time    `json:"proposed_at"`
+}
+
+func (p Proposal) validate() error {
+	if p.SessionID == "" {
+		return fmt.Errorf("%w: a proposal needs its Session", ErrInvalid)
+	}
+	return validateEvidence(p.Kind, p.Reference, p.ProposedByPrincipalID, p.ProposedAt)
 }
 
 type AcceptanceCriterionSnapshot struct {
@@ -49,6 +72,7 @@ type AcceptanceCriterionSnapshot struct {
 	Description string    `json:"description"`
 	Met         bool      `json:"met"`
 	Evidence    *Evidence `json:"evidence"`
+	Proposal    *Proposal `json:"proposal"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
@@ -59,6 +83,7 @@ type NewAcceptanceCriterionProps struct {
 	ID          *string
 	Description string
 	Evidence    *Evidence
+	Proposal    *Proposal
 	CreatedAt   *time.Time
 	UpdatedAt   *time.Time
 }
@@ -77,10 +102,16 @@ func newCriterion(p NewAcceptanceCriterionProps, now time.Time) (*AcceptanceCrit
 			return nil, err
 		}
 	}
+	if p.Proposal != nil {
+		if err := p.Proposal.validate(); err != nil {
+			return nil, err
+		}
+	}
 	return &AcceptanceCriterion{
 		Entity:      entity,
 		description: description,
 		evidence:    pointers.Copy(p.Evidence),
+		proposal:    pointers.Copy(p.Proposal),
 		createdAt:   optional.Or(p.CreatedAt, now),
 		updatedAt:   optional.Or(p.UpdatedAt, now),
 	}, nil
@@ -93,6 +124,7 @@ func (c *AcceptanceCriterion) snapshot(position int) AcceptanceCriterionSnapshot
 		Description: c.description,
 		Met:         c.evidence != nil,
 		Evidence:    pointers.Copy(c.evidence),
+		Proposal:    pointers.Copy(c.proposal),
 		CreatedAt:   c.createdAt,
 		UpdatedAt:   c.updatedAt,
 	}
@@ -133,7 +165,8 @@ func (w *WorkItem) AddCriterion(description string) (AcceptanceCriterionSnapshot
 	return c.snapshot(len(w.criteria) - 1), nil
 }
 
-// UpdateCriterion clears evidence because it supported the previous description.
+// UpdateCriterion clears the evidence and any proposal, because they supported
+// the previous description.
 func (w *WorkItem) UpdateCriterion(id, description string) error {
 	i, err := w.criterionIndex(id)
 	if err != nil {
@@ -147,7 +180,7 @@ func (w *WorkItem) UpdateCriterion(id, description string) error {
 	if c.description == description {
 		return nil
 	}
-	c.description, c.evidence = description, nil
+	c.description, c.evidence, c.proposal = description, nil, nil
 	c.updatedAt = clock.Now()
 	w.updatedAt = c.updatedAt
 	w.RecordEvent(WorkItemCriterionUpdated{WorkItem: w.Snapshot(), CriterionID: id})
@@ -184,8 +217,43 @@ func (w *WorkItem) RemoveCriterion(id string) error {
 	return nil
 }
 
-// MarkCriterionMet replaces any previous evidence. Retrying the same mark
-// preserves the original time.
+// ProposeCriterionMet records an agent Session's claim that a criterion is
+// met, replacing any earlier proposal. It never marks the criterion met.
+// Retrying the same proposal preserves the original time.
+func (w *WorkItem) ProposeCriterionMet(id string, kind EvidenceKind, reference, sessionID, principalID string) error {
+	i, err := w.criterionIndex(id)
+	if err != nil {
+		return err
+	}
+	p := Proposal{
+		Kind:                  kind,
+		Reference:             strings.TrimSpace(reference),
+		SessionID:             sessionID,
+		ProposedByPrincipalID: principalID,
+		ProposedAt:            clock.Now(),
+	}
+	if err := p.validate(); err != nil {
+		return err
+	}
+	c := w.criteria[i]
+	if c.evidence != nil {
+		return ErrCriterionMet
+	}
+	if prev := c.proposal; prev != nil {
+		same := p
+		same.ProposedAt = prev.ProposedAt
+		if *prev == same {
+			return nil
+		}
+	}
+	c.proposal, c.updatedAt = &p, p.ProposedAt
+	w.updatedAt = p.ProposedAt
+	w.RecordEvent(WorkItemCriterionProposed{WorkItem: w.Snapshot(), CriterionID: id})
+	return nil
+}
+
+// MarkCriterionMet replaces any previous evidence and settles any proposal.
+// Retrying the same mark preserves the original time.
 func (w *WorkItem) MarkCriterionMet(id string, kind EvidenceKind, reference, principalID string) error {
 	i, err := w.criterionIndex(id)
 	if err != nil {
@@ -199,22 +267,23 @@ func (w *WorkItem) MarkCriterionMet(id string, kind EvidenceKind, reference, pri
 	if prev := c.evidence; prev != nil && prev.Kind == e.Kind && prev.Reference == e.Reference && prev.MetByPrincipalID == principalID {
 		return nil
 	}
-	c.evidence, c.updatedAt = &e, e.MetAt
+	c.evidence, c.proposal, c.updatedAt = &e, nil, e.MetAt
 	w.updatedAt = e.MetAt
 	w.RecordEvent(WorkItemCriterionMet{WorkItem: w.Snapshot(), CriterionID: id})
 	return nil
 }
 
+// MarkCriterionUnmet clears the evidence, and turns down any proposal.
 func (w *WorkItem) MarkCriterionUnmet(id string) error {
 	i, err := w.criterionIndex(id)
 	if err != nil {
 		return err
 	}
 	c := w.criteria[i]
-	if c.evidence == nil {
+	if c.evidence == nil && c.proposal == nil {
 		return nil
 	}
-	c.evidence, c.updatedAt = nil, clock.Now()
+	c.evidence, c.proposal, c.updatedAt = nil, nil, clock.Now()
 	w.updatedAt = c.updatedAt
 	w.RecordEvent(WorkItemCriterionUnmet{WorkItem: w.Snapshot(), CriterionID: id})
 	return nil

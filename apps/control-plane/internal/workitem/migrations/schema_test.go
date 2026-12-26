@@ -54,4 +54,12 @@ func TestWorkItemConstraints(t *testing.T) {
 	err = db.Exec(update + "met = false WHERE id = 'a'").Error
 	constraint, _ = database.CheckViolation(err)
 	require.Equal(t, "chk_work_item_criteria_evidence", constraint)
+
+	const proposal = `proposal_kind = 'note', proposal_reference = 'Tried it', proposal_session_id = 'session', proposed_by_principal_id = 'agent'`
+	for _, set := range []string{proposal + " WHERE id = 'b'", proposal + ", proposed_at = now() WHERE id = 'a'"} {
+		err = db.Exec(update + set).Error
+		constraint, _ = database.CheckViolation(err)
+		require.Equal(t, "chk_work_item_criteria_proposal", constraint, "a partial proposal, or one on a met criterion")
+	}
+	require.NoError(t, db.Exec(update+proposal+", proposed_at = now() WHERE id = 'b'").Error)
 }

@@ -10,4 +10,5 @@ var (
 	ErrInvalidAssignee = errors.New("the assignee must be an active user or Agent in this Organization")
 	ErrAgentAccess     = errors.New("the Agent needs work_item.read on this Project")
 	ErrConflict        = errors.New("work item conflict")
+	ErrCriterionMet    = errors.New("the acceptance criterion is already met")
 )

@@ -21,8 +21,9 @@ func TestSnapshotJSONKeys(t *testing.T) {
 			"title", "description", "kind", "priority", "labels", "status", "started_at", "completed_at",
 			"blocked_reason", "owner_team_id", "assignee_principal_id", "acceptance_criteria",
 			"created_at", "updated_at", "archived_at"}},
-		{AcceptanceCriterionSnapshot{}, []string{"id", "position", "description", "met", "evidence", "created_at", "updated_at"}},
+		{AcceptanceCriterionSnapshot{}, []string{"id", "position", "description", "met", "evidence", "proposal", "created_at", "updated_at"}},
 		{Evidence{}, []string{"kind", "reference", "met_by_principal_id", "met_at"}},
+		{Proposal{}, []string{"kind", "reference", "session_id", "proposed_by_principal_id", "proposed_at"}},
 	} {
 		b, err := json.Marshal(tt.snapshot)
 		require.NoError(t, err)
@@ -47,6 +48,7 @@ func TestEventNames(t *testing.T) {
 		{WorkItemCriterionUpdated{}, "criterion_updated"},
 		{WorkItemCriterionRemoved{}, "criterion_removed"},
 		{WorkItemCriterionMoved{}, "criterion_moved"},
+		{WorkItemCriterionProposed{}, "criterion_proposed"},
 		{WorkItemCriterionMet{}, "criterion_met"},
 		{WorkItemCriterionUnmet{}, "criterion_unmet"},
 	} {

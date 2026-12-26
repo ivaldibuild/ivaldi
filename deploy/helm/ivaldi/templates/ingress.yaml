@@ -1,7 +1,7 @@
 {{- if .Values.ingress.enabled }}
 # Everything goes to the control plane, which serves the API and the web app
-# on one origin (docs/self-hosting/web-app.md); only the gateway's webhook
-# path goes elsewhere.
+# on one origin (docs/self-hosting/web-app.md); only the gateway's paths
+# go elsewhere.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -26,7 +26,7 @@ spec:
     - host: {{ include "ivaldi.host" . | quote }}
       http:
         paths:
-          {{- if .Values.gateway.enabled }}
+          {{- if include "ivaldi.webhooksEnabled" . }}
           - path: {{ .Values.gateway.ingressPath }}
             pathType: Prefix
             backend:
@@ -34,6 +34,18 @@ spec:
                 name: {{ include "ivaldi.gatewayFullname" . }}
                 port:
                   name: http
+          {{- end }}
+          {{- if include "ivaldi.mcpEnabled" . }}
+          {{- $path := include "ivaldi.mcpPath" . }}
+          {{- range list $path (printf "/.well-known/oauth-protected-resource%s" $path) }}
+          - path: {{ . }}
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "ivaldi.gatewayFullname" $ }}
+                port:
+                  name: http
+          {{- end }}
           {{- end }}
           - path: /
             pathType: Prefix

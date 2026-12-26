@@ -1,6 +1,6 @@
 {{- if .Values.httpRoute.enabled }}
-# As the Ingress: everything to the control plane but the gateway's webhook
-# path. Gateway API prefers the longest matching prefix.
+# As the Ingress: everything to the control plane but the gateway's
+# paths. Gateway API prefers the longest matching prefix.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -21,13 +21,29 @@ spec:
   hostnames:
     - {{ include "ivaldi.host" . | quote }}
   rules:
-    {{- if .Values.gateway.enabled }}
+    {{- if include "ivaldi.webhooksEnabled" . }}
     - matches:
         - path:
             type: PathPrefix
             value: {{ .Values.gateway.ingressPath }}
       timeouts:
         request: 30s
+      backendRefs:
+        - name: {{ include "ivaldi.gatewayFullname" . }}
+          port: {{ .Values.gateway.service.port }}
+    {{- end }}
+    {{- if include "ivaldi.mcpEnabled" . }}
+    {{- $path := include "ivaldi.mcpPath" . }}
+    - matches:
+        - path:
+            type: Exact
+            value: {{ $path }}
+        - path:
+            type: Exact
+            value: /.well-known/oauth-protected-resource{{ $path }}
+      # Opening a pull request waits for the provider.
+      timeouts:
+        request: 90s
       backendRefs:
         - name: {{ include "ivaldi.gatewayFullname" . }}
           port: {{ .Values.gateway.service.port }}

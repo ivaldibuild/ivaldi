@@ -88,6 +88,10 @@ func (p *proxy) Session(in Session) (http.Handler, error) {
 	if s.model, err = url.Parse(credential.BaseURL); err != nil {
 		return nil, fmt.Errorf("model base URL: %w", err)
 	}
+	if s.model.Path == "" {
+		// JoinPath makes a relative path of an empty one.
+		s.model.Path = "/"
+	}
 	if s.mcp, err = url.Parse(p.config.MCPEndpoint()); err != nil {
 		return nil, fmt.Errorf("MCP URL: %w", err)
 	}

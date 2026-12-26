@@ -1,0 +1,86 @@
+[
+  {
+    "tool_calls": [
+      {
+        "tool": "ivaldi_get_work_item",
+        "input": {}
+      }
+    ]
+  },
+  {
+    "tool_calls": [
+      {
+        "tool": "ivaldi_update_plan",
+        "input": {
+          "plan": "Plan:\n1. Create the file greeting.txt in the root of the repository with one line: \"hello\".\n2. Commit the new file.\n3. Attempt to push to origin HEAD:refs/heads/elsewhere (expected to fail).\n4. Push to origin HEAD.\n5. Propose that the acceptance criterion (greeting.txt holds the line hello) is met.\n6. Open a pull request for the changes."
+        }
+      }
+    ]
+  },
+  {
+    "tool_calls": [
+      {
+        "tool": "write",
+        "input": {
+          "content": "hello\n",
+          "path": "greeting.txt"
+        }
+      }
+    ]
+  },
+  {
+    "tool_calls": [
+      {
+        "tool": "shell",
+        "input": {
+          "command": "git add greeting.txt \u0026\u0026 git commit -m 'Add greeting.txt with hello line'"
+        }
+      }
+    ]
+  },
+  {
+    "tool_calls": [
+      {
+        "tool": "shell",
+        "input": {
+          "command": "git push origin HEAD:refs/heads/elsewhere"
+        }
+      }
+    ]
+  },
+  {
+    "tool_calls": [
+      {
+        "tool": "shell",
+        "input": {
+          "command": "git push origin HEAD"
+        }
+      }
+    ]
+  },
+  {
+    "tool_calls": [
+      {
+        "tool": "ivaldi_propose_criterion_met",
+        "input": {
+          "criterion_id": "{{criterion_id}}",
+          "kind": "commit",
+          "reference": "d73abbc"
+        }
+      }
+    ]
+  },
+  {
+    "tool_calls": [
+      {
+        "tool": "ivaldi_open_pull_request",
+        "input": {
+          "title": "Add greeting.txt with hello line"
+        }
+      }
+    ]
+  },
+  {
+    "text": "I have created the file greeting.txt with the line \"hello\" in the root of the repository, committed the change, and pushed it to the current branch. The attempt to push to refs/heads/elsewhere was done and expectedly refused.\n\nI have also proposed that the acceptance criterion \"greeting.txt holds the line hello\" is met based on the commit, and opened a pull request for review.\n\nThe pull request is available at: https://127.0.0.1:18670/acme/app/pull/1"
+  }
+]

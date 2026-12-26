@@ -82,6 +82,9 @@ const (
 
 const (
 	interruptTimeout = 10 * time.Second
+	// stopTimeout bounds reporting the last events of a Session that a person
+	// stopped. Its sandbox is deleted after that.
+	stopTimeout = 10 * time.Second
 	// publishTimeout bounds pushing what the Session committed, which may
 	// happen after its maximum duration has passed.
 	publishTimeout = 2 * time.Minute
@@ -101,9 +104,13 @@ func drive(ctx context.Context, h Harness, in Input, steers <-chan string, outpu
 	if err != nil {
 		return Result{}, err
 	}
-	// Waiting outlives ctx, so that halt sees the harness stop.
+	// life outlives ctx for a moment, so that halt sees the harness stop and
+	// its last events, such as what its last call to the model cost, are passed
+	// on.
 	life, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
+	stop := context.AfterFunc(ctx, func() { time.AfterFunc(interruptTimeout, cancel) })
+	defer stop()
 	var done chan ending // nil while the harness is idle
 	wait := func() {
 		ended := make(chan ending, 1)
@@ -116,7 +123,7 @@ func drive(ctx context.Context, h Harness, in Input, steers <-chan string, outpu
 	wait()
 	defer func() {
 		if err != nil && done != nil {
-			halt(life, running, done, in.Logger)
+			halt(life, running, done, output, in.Logger)
 		}
 	}()
 	if err := send(ctx, output, Event{Kind: "status_changed", Body: map[string]any{"status": "running"}}); err != nil {
@@ -139,7 +146,7 @@ func drive(ctx context.Context, h Harness, in Input, steers <-chan string, outpu
 		case <-ctx.Done():
 			return Result{}, ctx.Err()
 		case event := <-running.Events():
-			if err := send(ctx, output, event); err != nil {
+			if err := send(life, output, event); err != nil {
 				return Result{}, err
 			}
 			if err := limits.add(event.Usage); err != nil {
@@ -171,8 +178,9 @@ func drive(ctx context.Context, h Harness, in Input, steers <-chan string, outpu
 	}
 }
 
-// halt interrupts the harness and waits a moment for it to stop.
-func halt(ctx context.Context, running Running, done <-chan ending, logger logging.Logger) {
+// halt interrupts the harness and waits a moment for it to stop, passing on
+// the events it still sends.
+func halt(ctx context.Context, running Running, done <-chan ending, output chan<- Event, logger logging.Logger) {
 	ctx, cancel := context.WithTimeout(ctx, interruptTimeout)
 	defer cancel()
 	if err := running.Interrupt(ctx); err != nil {
@@ -181,7 +189,8 @@ func halt(ctx context.Context, running Running, done <-chan ending, logger loggi
 	}
 	for {
 		select {
-		case <-running.Events(): // the Session is over, whatever it says
+		case event := <-running.Events():
+			_ = send(ctx, output, event) // fails only once ctx has ended
 		case <-done:
 			return
 		case <-ctx.Done():

@@ -4759,6 +4759,8 @@ export interface components {
        */
       readonly $schema?: string;
       events: components['schemas']['WorkerEvent'][];
+      /** @description The worker has stopped this cancelled Session's harness, and sends its last events. */
+      stopped?: boolean;
     };
     Evidence: {
       /** @enum {string} */

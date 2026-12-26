@@ -104,8 +104,8 @@ func (c Client) credentials(ctx context.Context, id string) (w.SessionCredential
 	return result, err
 }
 
-func (c Client) upload(ctx context.Context, id string, batch []w.WorkerEvent) error {
-	return c.post(ctx, url.PathEscape(id)+"/events", w.EventBatch{Events: batch}, &w.WorkerStatus{})
+func (c Client) upload(ctx context.Context, id string, batch w.EventBatch) error {
+	return c.post(ctx, url.PathEscape(id)+"/events", batch, &w.WorkerStatus{})
 }
 
 func (c Client) finish(ctx context.Context, id string, result w.FinishSession) error {

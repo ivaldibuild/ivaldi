@@ -13,7 +13,7 @@ Most of what a Session needs around it already exists:
 - Provenance records Changes that name a Session.
 - `orchestration` stores Agent configuration, Sandbox Profiles, Sessions and their event logs.
 
-IAM creates a Session identity, issues its credentials and revokes them. The control plane queues Sessions, leases them to workers, and routes steering and cancellation through the runner inbox. `ivaldi worker` enrols, heartbeats, and polls its inbox ([running workers](../self-hosting/workers.md)). It has an [OpenCode adapter](#opencode-first), but its Session handlers run only in tests: until it has a sandbox provider for production, it advertises no contracts, so the control plane sends it no Sessions.
+IAM creates a Session identity, issues its credentials and revokes them. The control plane queues Sessions, leases them to workers, and routes steering and cancellation through the runner inbox. `ivaldi worker` enrols, heartbeats, and polls its inbox ([running workers](../self-hosting/workers.md)). With a sandbox provider set up, it runs Sessions in [OpenCode](#opencode-first). Without one it advertises no contracts, so the control plane sends it no Sessions.
 
 ## Decisions this design is built on
 
@@ -559,7 +559,7 @@ Workers use, besides the inbox and heartbeat ([ADR 0020](../adr/0020-runner-chan
 
 A claim returns `data.session` when work is available and an empty `data` object otherwise. Only the holder can upload, finish or refresh credentials. Each accepted upload or heartbeat extends a live lease to three heartbeat intervals. Send `active_session_ids` on heartbeats, including an empty array after restarting, so abandoned leases can expire. Omitting the field renews all live leases belonging to that worker.
 
-Advertise `work_available`, [`steer`](../../schemas/steer.v1.json) and [`stop`](../../schemas/stop.v1.json) at version 1. The worker claims on a work notification and routes controls by Session ID. The claim transaction forwards steering messages submitted before a worker held the lease. Cancellation revokes the Session identity even if a downgraded worker no longer supports `stop`.
+Advertise `work_available`, [`steer`](../../schemas/steer.v1.json) and [`stop`](../../schemas/stop.v1.json) at version 1. The worker claims on a work notification and routes controls by Session ID. The claim transaction forwards steering messages submitted before a worker held the lease. Cancellation ends the Session at once. The worker then interrupts the harness and sends its last events in a batch marked `stopped`, the only one a cancelled Session accepts, so the log still shows what the last call to the model cost. A call that is interrupted while the model still answers reports no usage. Cancellation revokes the Session identity even if a downgraded worker no longer supports `stop`.
 
 GitHub credentials are issued separately for each Connection and identify their Source IDs. They expire within an hour. The control plane revokes the Ivaldi identity on termination and blocks further Git credential requests. An already issued GitHub token stays valid until its provider expiry.
 

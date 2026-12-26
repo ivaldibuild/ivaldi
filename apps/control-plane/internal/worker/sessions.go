@@ -254,6 +254,8 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 		switch {
 		case session.Err() != nil:
 			logger.Info("the Session was stopped")
+		case err != nil && reasonOf(err) == reasonStopped:
+			logger.Info("the Session ended because the worker was stopped")
 		case err != nil:
 			logger.Error("the Session failed", logging.F("error", err))
 		}
@@ -310,9 +312,10 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 	var lost <-chan struct{}
 	var machine *sandbox.Machine
 	if open != nil {
-		// ctx ends the opening, but not the machine: commits are still pushed
-		// from it when the Session has failed.
-		life, release := context.WithCancel(session)
+		// ctx ends the opening, but not the machine: the harness in it is still
+		// interrupted, and commits are pushed from it when the Session has
+		// failed.
+		life, release := context.WithCancel(context.WithoutCancel(session))
 		defer release()
 		opened := context.AfterFunc(ctx, release)
 		machine, err = open(life, in)
@@ -342,14 +345,20 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	var sequence int64
-	batch := make([]w.WorkerEvent, 0, w.MaxBatch)
+	var batch []w.WorkerEvent
 	flush := func(ctx context.Context) error {
-		if len(batch) == 0 {
-			return nil
+		for len(batch) > 0 {
+			next := batch[:min(len(batch), w.MaxBatch)]
+			err := r.owner.Client.upload(ctx, r.spec.ID, w.EventBatch{Events: next, Stopped: session.Err() != nil})
+			if err != nil && ctx.Err() != nil {
+				return err // abort sends these again, or later ones would be refused
+			}
+			batch = batch[len(next):]
+			if err != nil {
+				return err
+			}
 		}
-		err := r.owner.Client.upload(ctx, r.spec.ID, batch)
-		batch = batch[:0]
-		return err
+		return nil
 	}
 	add := func(event Event) error {
 		sequence++
@@ -374,16 +383,34 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 			return nil
 		}
 	}
-	// abort stops the work first, so that nothing is committed after the push.
+	// drain keeps the work's last events until it has ended.
+	drain := func() (err error) {
+		for {
+			select {
+			case event := <-output:
+				err = errors.Join(err, add(event))
+			case <-done:
+				return err
+			}
+		}
+	}
+	// abort stops the work first, so that nothing is committed after the push
+	// and the last call to the model is counted.
 	abort := func(cause error) error {
 		end(cause)
-		if session.Err() == nil {
-			<-done
-			_ = save() // the Session fails for cause, whatever saving does
-			// Show what was running, even when the Session ran out of time.
-			cause = errors.Join(cause, flush(session))
+		drained := drain()
+		if session.Err() != nil {
+			// The control plane has already ended the Session.
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(session), stopTimeout)
+			defer cancel()
+			if err := errors.Join(drained, flush(ctx)); err != nil {
+				logger.Warn("could not report the end of a stopped Session, such as its last cost", logging.F("error", err))
+			}
+			return session.Err()
 		}
-		return fail(reasonHarness, cause)
+		_ = save() // the Session fails for cause, whatever saving does
+		// Show what was running, even when the Session ran out of time.
+		return fail(reasonHarness, errors.Join(cause, drained, flush(session)))
 	}
 	for {
 		select {
@@ -442,8 +469,8 @@ func work(ctx context.Context, h Harness, in Input, mask *redact.Masker, steers 
 	if err != nil {
 		if ctx.Err() == nil { // otherwise what ended ctx is logged
 			in.Logger.Error("Session harness failed", logging.F("error", err))
+			_ = send(ctx, output, errorEvent(err)) // fails only once the Session is ending
 		}
-		_ = send(ctx, output, errorEvent(err)) // fails only once the Session is ending
 		return w.FinishSession{Status: "failed", Reason: reasonOf(err)}
 	}
 	return w.FinishSession{Status: "succeeded", Summary: truncateUTF8(mask.Mask(result.Summary), w.MaxSummaryBytes)}
@@ -471,5 +498,9 @@ func (r *Run) fail(session, ctx context.Context, reason string, cause error) err
 	if ended, ok := errors.AsType[*sessionError](context.Cause(ctx)); ok {
 		reason, cause = ended.reason, ended
 	}
-	return errors.Join(cause, r.owner.Client.finish(session, r.spec.ID, w.FinishSession{Status: "failed", Reason: reason}))
+	err := r.owner.Client.finish(session, r.spec.ID, w.FinishSession{Status: "failed", Reason: reason})
+	if err != nil {
+		r.owner.Logger.Error("could not report that the Session failed", logging.F("session_id", r.spec.ID), logging.F("reason", reason), logging.F("error", err))
+	}
+	return errors.Join(cause, err)
 }

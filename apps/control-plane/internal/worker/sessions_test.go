@@ -26,6 +26,8 @@ type scriptedHarness struct {
 	script  []Event
 	started chan struct{}
 	suffix  string
+	// last is sent once the harness is interrupted.
+	last []Event
 }
 
 type scriptedRun struct {
@@ -71,6 +73,9 @@ func (r *scriptedRun) Wait(ctx context.Context) (Result, error) {
 		r.result = &Result{Summary: text + " " + r.token + r.suffix}
 		return *r.result, nil
 	case <-r.interrupted:
+		for _, e := range r.last {
+			r.events <- e
+		}
 		return Result{}, errors.New("interrupted")
 	case <-ctx.Done():
 		return Result{}, ctx.Err()
@@ -175,8 +180,12 @@ func TestWorkerSessions(t *testing.T) {
 	require.NoError(t, run.Execute(ctx, h))
 	require.Equal(t, w.FinishSession{Status: "succeeded", Summary: "continue ****" + strings.TrimSuffix(h.suffix, "€")}, <-finishes)
 
+	// The last call to the model of a Session that a person stops is counted.
+	for len(uploads) > 0 {
+		<-uploads
+	}
 	run = claim()
-	h = scriptedHarness{started: make(chan struct{})}
+	h = scriptedHarness{started: make(chan struct{}), last: []Event{{Kind: "usage", Body: map[string]any{"cost_usd": 0.5}}}}
 	require.Equal(t, []string{"ses_1"}, s.ActiveSessionIDs())
 	go func() { done <- run.Execute(ctx, h) }()
 	select {
@@ -188,11 +197,34 @@ func TestWorkerSessions(t *testing.T) {
 	control("stop", "stop")
 	require.ErrorIs(t, <-done, context.Canceled)
 	require.Empty(t, finishes)
+	for last := false; !last; {
+		batch = w.EventBatch{}
+		require.NoError(t, json.Unmarshal(receive(), &batch))
+		last = batch.Stopped
+	}
+	require.Equal(t, "usage", batch.Events[len(batch.Events)-1].Kind)
+
+	// So is that of one that the stopping worker ends.
+	stopping := NewSessions(s.SessionOptions)
+	run, err := stopping.claim(ctx)
+	require.NoError(t, err)
+	h.started = make(chan struct{})
+	go func() { done <- run.Execute(ctx, h) }()
+	<-h.started
+	close(stopping.quit)
+	require.Error(t, <-done)
+	require.Equal(t, w.FinishSession{Status: "failed", Reason: "worker_stopped"}, <-finishes)
+	kinds := ""
+	for len(uploads) > 0 {
+		kinds += string(<-uploads)
+	}
+	require.Contains(t, kinds, "usage")
+	require.NotContains(t, kinds, `"stopped"`)
 	require.Equal(t, []string{}, s.ActiveSessionIDs())
 
 	run = claim()
 	h = scriptedHarness{started: make(chan struct{})}
-	err := run.ExecuteInSandbox(ctx, h, sandbox.Config{}, func(in Input) (http.Handler, error) {
+	err = run.ExecuteInSandbox(ctx, h, sandbox.Config{}, func(in Input) (http.Handler, error) {
 		require.Equal(t, "ses_1", in.Session.ID)
 		require.NotEmpty(t, in.Credentials().Token)
 		return http.NotFoundHandler(), nil

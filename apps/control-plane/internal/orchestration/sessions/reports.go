@@ -72,7 +72,8 @@ func (s *Service) Upload(ctx context.Context, who identity.Caller, id string, in
 		return nil, o.ErrInvalid
 	}
 	return s.report(ctx, who, id, func(ctx context.Context, run *o.Session) error {
-		if run.Status.Terminal() {
+		stopped := in.Stopped && run.Status == o.Cancelled
+		if run.Status.Terminal() && !stopped {
 			return o.ErrConflict
 		}
 		for _, event := range in.Events {
@@ -85,12 +86,18 @@ func (s *Service) Upload(ctx context.Context, who identity.Caller, id string, in
 			if event.Sequence != run.LastWorkerSequence+1 {
 				return o.NewErrInvalidInput("missing worker event sequence")
 			}
+			if stopped && event.Kind == "status_changed" {
+				run.LastWorkerSequence = event.Sequence // the Session stays cancelled
+				continue
+			}
 			if err := s.applyEvent(ctx, who, run, event); err != nil {
 				return err
 			}
 			run.LastWorkerSequence = event.Sequence
 		}
-		s.extend(run)
+		if !stopped {
+			s.extend(run)
+		}
 		return s.d.Store.UpdateStatus(ctx, run)
 	})
 }

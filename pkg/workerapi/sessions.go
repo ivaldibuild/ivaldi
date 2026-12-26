@@ -70,6 +70,10 @@ type GitCredential struct {
 
 type EventBatch struct {
 	Events []WorkerEvent `json:"events" minItems:"1" maxItems:"64"`
+	// Stopped says that the worker has stopped a cancelled Session's harness
+	// and sends what it did last. Without it, events for a Session that has
+	// ended are refused, which tells the worker to stop.
+	Stopped bool `json:"stopped,omitempty" doc:"The worker has stopped this cancelled Session's harness, and sends its last events."`
 }
 type WorkerEvent struct {
 	Sequence   int64           `json:"sequence" minimum:"1"`

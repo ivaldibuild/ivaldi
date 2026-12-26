@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
@@ -71,6 +71,10 @@ interface Failure {
                 <span class="text-heading font-semibold">{{ installation.account_name }}</span>
                 @if (installation.connected) {
                   <span class="text-muted-foreground text-sm">Already connected</span>
+                } @else if (installation.access === 'member') {
+                  <span class="text-muted-foreground text-sm">Only its owners can connect it</span>
+                } @else if (installation.access === 'unverified') {
+                  <span class="text-muted-foreground text-sm">Ivaldi can't check who owns it</span>
                 } @else {
                   <button
                     hlmBtn
@@ -90,6 +94,13 @@ interface Failure {
               </li>
             }
           </ul>
+          @if (unverified()) {
+            <p class="text-foreground text-sm leading-relaxed">
+              To check who owns an organisation, Ivaldi's GitHub App needs the
+              <strong>Members</strong> organisation permission (read-only). Ask whoever runs Ivaldi
+              to add it, and an owner of the organisation to accept it on GitHub. Then start again.
+            </p>
+          }
         }
         @if (restartError(); as message) {
           <p class="text-destructive text-sm" role="alert">{{ message }}</p>
@@ -130,6 +141,10 @@ export class GitHubInstallCallback {
 
   /** What the person can connect, when the App was already installed. */
   protected readonly choices = signal<InstallationChoices | null>(null);
+  /** Whether GitHub kept Ivaldi from checking who owns an account the person could connect. */
+  protected readonly unverified = computed(() =>
+    this.choices()?.installations.some((i) => !i.connected && i.access === 'unverified'),
+  );
   /** The installation being connected. */
   protected readonly connecting = signal<string | null>(null);
 

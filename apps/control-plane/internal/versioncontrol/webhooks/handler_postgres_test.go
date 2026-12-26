@@ -58,7 +58,7 @@ func newPGFixture(t *testing.T, wrap func(versioncontrol.SourceRepository) versi
 
 	connection, err := versioncontrol.NewInstalledConnection(orgID, nil, vcs.Installation{
 		Provider: vcs.ProviderGitHub, HostURL: "https://github.com",
-		InstallationID: "42", AccountName: "acme",
+		InstallationID: "42", AccountName: "acme", Access: vcs.AccessOwner,
 	})
 	require.NoError(t, err)
 	connection.PullEvents()

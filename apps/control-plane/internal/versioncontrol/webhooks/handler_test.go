@@ -138,7 +138,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	connection, err := versioncontrol.NewInstalledConnection(orgID, nil, vcs.Installation{
 		Provider: vcs.ProviderGitHub, HostURL: "https://github.com",
-		InstallationID: "42", AccountName: "acme",
+		InstallationID: "42", AccountName: "acme", Access: vcs.AccessOwner,
 	})
 	require.NoError(t, err)
 	connection.PullEvents()

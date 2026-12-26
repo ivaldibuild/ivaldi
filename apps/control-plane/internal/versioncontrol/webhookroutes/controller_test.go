@@ -72,7 +72,7 @@ func testConnection(t *testing.T) *versioncontrol.Connection {
 		"org_01ARZ3NDEKTSV4RRFFQ69G5FAV", nil,
 		vcs.Installation{
 			Provider: vcs.ProviderGitHub, HostURL: "https://github.com",
-			InstallationID: "42", AccountName: "acme",
+			InstallationID: "42", AccountName: "acme", Access: vcs.AccessOwner,
 		},
 	)
 	require.NoError(t, err)

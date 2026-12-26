@@ -124,12 +124,14 @@ describe('GitHubInstallCallback', () => {
         installation_id: '42',
         account_name: 'northwind',
         host_url: 'https://github.com',
+        access: 'owner',
         connected: false,
       },
       {
         installation_id: '44',
         account_name: 'acme',
         host_url: 'https://github.com',
+        access: 'owner',
         connected: true,
       },
     ],
@@ -166,6 +168,25 @@ describe('GitHubInstallCallback', () => {
       queryParams: { connected: 'northwind' },
       replaceUrl: true,
     });
+  });
+
+  it('offers no way to connect an account the person is not known to own', async () => {
+    const fixture = await render(fromAuthorizing);
+    const [northwind] = choices.installations;
+    http.expectOne(`${v1}/connections/installations/list`).flush(
+      ok({
+        ...choices,
+        installations: [
+          { ...northwind, access: 'member' },
+          { ...northwind, installation_id: '45', account_name: 'globex', access: 'unverified' },
+        ],
+      }),
+    );
+    await settle(fixture);
+    expect(button(fixture, 'Connect northwind')).toBeUndefined();
+    expect(button(fixture, 'Connect globex')).toBeUndefined();
+    expect(text(fixture)).toContain('Only its owners can connect it');
+    expect(text(fixture)).toContain('Members organisation permission');
   });
 
   it('offers to install the App when it is on no account the person can access', async () => {

@@ -105,7 +105,17 @@ func (s *sealer) Decode(name, value string, v any) error {
 // installer confirms only the installations its person can access.
 type installer struct {
 	accessible map[string]string
-	verified   int
+	// access is what the person is to each installation's account; owner
+	// when it says nothing.
+	access   map[string]vcs.Access
+	verified int
+}
+
+func (i *installer) accessTo(installationID string) vcs.Access {
+	if access, ok := i.access[installationID]; ok {
+		return access
+	}
+	return vcs.AccessOwner
 }
 
 func (i *installer) InstallURL(state string) string {
@@ -124,7 +134,7 @@ func (i *installer) Installations(_ context.Context, code string) ([]vcs.Install
 	var out []vcs.Installation
 	for _, id := range slices.Sorted(maps.Keys(i.accessible)) {
 		out = append(out, vcs.Installation{
-			Provider: vcs.ProviderGitHub, HostURL: "https://github.com", InstallationID: id, AccountName: i.accessible[id],
+			Provider: vcs.ProviderGitHub, HostURL: "https://github.com", InstallationID: id, AccountName: i.accessible[id], Access: i.accessTo(id),
 		})
 	}
 	return out, nil
@@ -137,7 +147,7 @@ func (i *installer) VerifyInstallation(_ context.Context, code, installationID s
 		return vcs.Installation{}, vcs.ErrUnauthorized
 	}
 	return vcs.Installation{
-		Provider: vcs.ProviderGitHub, HostURL: "https://github.com", InstallationID: installationID, AccountName: account,
+		Provider: vcs.ProviderGitHub, HostURL: "https://github.com", InstallationID: installationID, AccountName: account, Access: i.accessTo(installationID),
 	}, nil
 }
 
@@ -284,6 +294,47 @@ func TestConnectingAnAppThatIsAlreadyInstalled(t *testing.T) {
 	assert.Equal(t, "42", c.ExternalAccountID())
 	assert.Equal(t, "acme", *c.ExternalAccountName())
 	assert.Equal(t, "github:github.com:42", *c.WebhookRouteKey())
+}
+
+func TestOnlyAnOwnerConnectsAnAccount(t *testing.T) {
+	ctx := context.Background()
+	for _, access := range []vcs.Access{vcs.AccessMember, vcs.AccessUnverified, ""} {
+		t.Run("access "+string(access), func(t *testing.T) {
+			store := &connectionStore{}
+			service := newService(t, store, &installer{
+				accessible: map[string]string{"42": "acme"},
+				access:     map[string]vcs.Access{"42": access},
+			})
+			start, err := service.StartInstallation(ctx, ada, orgID, vcs.ProviderGitHub)
+			require.NoError(t, err)
+			state := stateOf(t, start)
+
+			_, err = service.CompleteInstallation(ctx, ada, versioncontrol.CompleteInstallationInput{
+				OrganizationID: orgID,
+				Provider:       vcs.ProviderGitHub,
+				State:          state,
+				Code:           "good-code",
+				InstallationID: "42",
+			})
+			assert.ErrorIs(t, err, versioncontrol.ErrInvalid, "after an install")
+
+			choices, err := service.ListInstallations(ctx, ada, versioncontrol.ListInstallationsInput{
+				OrganizationID: orgID,
+				Provider:       vcs.ProviderGitHub,
+				State:          state,
+				Code:           "good-code",
+			})
+			require.NoError(t, err)
+			_, err = service.ConnectInstallation(ctx, ada, versioncontrol.ConnectInstallationInput{
+				OrganizationID: orgID,
+				Provider:       vcs.ProviderGitHub,
+				Proof:          choices.Proof,
+				InstallationID: "42",
+			})
+			assert.ErrorIs(t, err, versioncontrol.ErrInvalid, "after choosing it")
+			assert.Empty(t, store.created)
+		})
+	}
 }
 
 func TestCreateConnectionRefusesAnAppInstallation(t *testing.T) {

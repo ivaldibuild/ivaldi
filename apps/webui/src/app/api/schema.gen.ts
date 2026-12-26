@@ -5043,6 +5043,11 @@ export interface components {
       proof: string;
     };
     InstallationSnapshot: {
+      /**
+       * @description What the caller is to the account; only an owner can connect it. unverified means the provider did not let Ivaldi check
+       * @enum {string}
+       */
+      access: 'owner' | 'member' | 'unverified';
       /** @description The account's name, such as the GitHub organization login */
       account_name: string;
       /** @description Whether an Organization, this one or another, already has a Connection to it */

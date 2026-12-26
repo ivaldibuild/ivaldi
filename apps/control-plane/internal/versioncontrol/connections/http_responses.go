@@ -45,6 +45,7 @@ type InstallationSnapshot struct {
 	InstallationID string `json:"installation_id"`
 	AccountName    string `json:"account_name" doc:"The account's name, such as the GitHub organization login"`
 	HostURL        string `json:"host_url"`
+	Access         string `json:"access" enum:"owner,member,unverified" doc:"What the caller is to the account; only an owner can connect it. unverified means the provider did not let Ivaldi check"`
 	Connected      bool   `json:"connected" doc:"Whether an Organization, this one or another, already has a Connection to it"`
 }
 
@@ -67,6 +68,7 @@ func installationChoicesResponse(choices *versioncontrol.InstallationChoices) *I
 			InstallationID: choice.Installation.InstallationID,
 			AccountName:    choice.Installation.AccountName,
 			HostURL:        choice.Installation.HostURL,
+			Access:         string(choice.Installation.Access),
 			Connected:      choice.Connected,
 		})
 	}

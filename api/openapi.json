@@ -4432,6 +4432,15 @@
       "InstallationSnapshot": {
         "additionalProperties": false,
         "properties": {
+          "access": {
+            "description": "What the caller is to the account; only an owner can connect it. unverified means the provider did not let Ivaldi check",
+            "enum": [
+              "owner",
+              "member",
+              "unverified"
+            ],
+            "type": "string"
+          },
           "account_name": {
             "description": "The account's name, such as the GitHub organization login",
             "type": "string"
@@ -4451,6 +4460,7 @@
           "installation_id",
           "account_name",
           "host_url",
+          "access",
           "connected"
         ],
         "type": "object"

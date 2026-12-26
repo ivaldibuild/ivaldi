@@ -127,7 +127,7 @@ bootstrap:
 
 # GitHub, through a GitHub App (docs/self-hosting/version-control.md).
 # Organizations connect GitHub accounts by installing the App; GitHub confirms
-# the person installing can access the installation before Ivaldi records it.
+# the person connecting owns the account before Ivaldi records it.
 # The private key and client secret stay in files.
 version_control:
   github:

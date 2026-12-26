@@ -14,7 +14,25 @@ type Installation struct {
 	// AccountName is the account's name, such as the GitHub organization
 	// login.
 	AccountName string
+	// Access is what the person is to the account. Being able to reach some
+	// of its repositories is enough for the provider to list it, so only
+	// AccessOwner may connect it.
+	Access Access
 }
+
+// Access is what a person is to a provider account.
+type Access string
+
+const (
+	// AccessOwner means the account is theirs, or they own the organization.
+	AccessOwner Access = "owner"
+	// AccessMember means they can reach some of the account's repositories
+	// but do not own it.
+	AccessMember Access = "member"
+	// AccessUnverified means the provider did not let Ivaldi check, such as
+	// when the app may not read the organization's members.
+	AccessUnverified Access = "unverified"
+)
 
 // Installer connects a provider account through an install flow that a
 // person completes at the provider. The provider, not the caller, vouches

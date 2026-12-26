@@ -274,7 +274,7 @@ Providers must return the host key through a trusted control channel. The worker
 
 Commands take an argument vector and an optional working directory. Invoke `sh -c` explicitly for shell syntax. Background commands require `nohup`, `setsid` and `tail -c` in the guest. `Follow` reads their combined stdout and stderr from a zero-based byte offset. On reconnect it resumes at the first unread byte. The worker never replays `Exec` or `Start`, since the command might already have run.
 
-For tests, run `go test -race -count=1 -tags local ./apps/control-plane/internal/worker/...` with Docker available. The `local` build tag enables a disposable OpenSSH container that publishes SSH only on host loopback. It shares the host kernel and is for trusted test commands only. Production providers must meet the requirements below.
+For tests, run `go test -race -count=1 -tags local ./apps/control-plane/internal/worker/...` with Docker available. The `local` build tag enables a disposable OpenSSH container that publishes SSH only on host loopback. An `ivaldi` built with that tag runs Sessions in such containers when no other provider is set up, from the Sandbox Profile's `base` image; the end-to-end test uses it. It shares the host kernel and is for trusted test commands only. Production providers must meet the requirements below.
 
 ### Preparing the sandbox
 
@@ -583,7 +583,7 @@ Each step is a pull request that leaves `main` working. [#158](https://github.co
 6. **The OpenCode adapter**, steering, stopping, and the live event stream.
 7. **Ivaldi's MCP tools in the gateway**, `open_pull_request`, and recording the Change ([#176](https://github.com/ivaldibuild/ivaldi/issues/176), [#49](https://github.com/ivaldibuild/ivaldi/issues/49)).
 8. **The web app:** start a Session from a Work Item, watch it, steer it, and approve its plan. Then edit an Agent's harness, model, and limits ([#179](https://github.com/ivaldibuild/ivaldi/issues/179)), and notify the person who started a Session when it waits for them ([#180](https://github.com/ivaldibuild/ivaldi/issues/180)).
-9. **End-to-end test.** A worker, the `local` SSH provider, a Git server, and a fake model API that replays a recorded OpenCode run, beside the control plane the runtime agent's end-to-end test already starts. A real model and a real provider run only when their keys are set, as the Doppler tests do.
+9. **End-to-end test.** A worker, the `local` SSH provider, a Git server, and a fake model API that replays a recorded OpenCode run, beside the control plane the runtime agent's end-to-end test already starts. A real model and a real provider run only when their keys are set, as the Doppler tests do. It is `TestSessionOpensAPullRequest` in `apps/k8s-agent/e2e`, run by `make k8s_agent_e2e` and in CI; [`run.sh`](../../apps/k8s-agent/e2e/run.sh) lists the variables for a real model, a real provider, and a new recording ([#178](https://github.com/ivaldibuild/ivaldi/issues/178)).
 
 [#205](https://github.com/ivaldibuild/ivaldi/issues/205) joined steps 2 to 6 in `ivaldi worker`, which runs Sessions once it has a sandbox provider.
 

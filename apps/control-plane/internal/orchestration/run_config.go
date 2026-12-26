@@ -23,7 +23,7 @@ type RunOptions struct {
 	Harness         *string   `json:"harness,omitempty" enum:"opencode"`
 	Model           *string   `json:"model,omitempty" maxLength:"255"`
 	ModelCredential *string   `json:"model_credential,omitempty" maxLength:"255" doc:"Credential name on the worker"`
-	Tools           *[]string `json:"tools,omitempty" maxItems:"128"`
+	Tools           *[]string `json:"tools,omitempty" maxItems:"128" doc:"Ivaldi's own tools that the Agent's Sessions may call: get_work_item, update_plan, propose_criterion_met, open_pull_request"`
 	MaxTurns        *int32    `json:"max_turns,omitempty" minimum:"0" doc:"Turn limit, zero for no limit"`
 	MaxCost         *float64  `json:"max_cost,omitempty" minimum:"0" doc:"Cost limit in USD, zero for no limit"`
 }

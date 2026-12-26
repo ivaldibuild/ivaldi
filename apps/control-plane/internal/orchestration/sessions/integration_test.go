@@ -29,6 +29,9 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/sessions"
 	outboxm "github.com/ivaldibuild/ivaldi-control-plane/internal/outbox/migrations"
 	outboxpg "github.com/ivaldibuild/ivaldi-control-plane/internal/outbox/postgres"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/provenance/changes"
+	provenancem "github.com/ivaldibuild/ivaldi-control-plane/internal/provenance/migrations"
+	provenancepg "github.com/ivaldibuild/ivaldi-control-plane/internal/provenance/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	channel "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/inbox"
 	runnerm "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/migrations"
@@ -37,6 +40,7 @@ import (
 	vcm "github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol/migrations"
 	vcpg "github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
+	itemservice "github.com/ivaldibuild/ivaldi-control-plane/internal/workitem/items"
 	itemm "github.com/ivaldibuild/ivaldi-control-plane/internal/workitem/migrations"
 	itempg "github.com/ivaldibuild/ivaldi-control-plane/internal/workitem/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
@@ -99,7 +103,7 @@ func (p projectLookup) LookupProject(_ context.Context, org, project string) (*w
 
 func TestSessionLifecycle(t *testing.T) {
 	ctx := t.Context()
-	db := databasetest.New(t, iamm.FS, migrations.FS, itemm.FS, runnerm.FS, vcm.FS, auditm.FS, outboxm.FS)
+	db := databasetest.New(t, iamm.FS, migrations.FS, itemm.FS, runnerm.FS, vcm.FS, provenancem.FS, auditm.FS, outboxm.FS)
 	org := must(iam.NewOrganization(iam.NewOrganizationProps{Slug: "org", DisplayName: "Org"}, nil))
 	require.NoError(t, iampg.NewOrganizationRepository(db).Write(ctx, org))
 	account := must(iam.NewAccount(iam.NewAccountProps{Email: "ada@example.com", DisplayName: "Ada"}, nil))
@@ -153,7 +157,15 @@ func TestSessionLifecycle(t *testing.T) {
 	writer := change.Writer{Tx: database.NewTransactor(db), Outbox: outboxpg.NewRepository(db), Audit: auditpg.NewRecorder(db)}
 	issuer := must(token.NewIssuer(must(token.NewEphemeralKeyRing()), "https://example.com", 15*time.Minute))
 	minter := &gitMinter{t: t}
-	deps := sessions.Dependencies{Connections: vcpg.NewConnectionRepository(db), GitTokens: minter, Store: store, Items: items, Projects: projectLookup{project}, Sources: vcpg.NewSourceRepository(db),
+	provider := &fakeProvider{}
+	workItems := must(itemservice.NewService(
+		itemservice.WithWorkItemRepo(items), itemservice.WithProjects(projectLookup{project}), itemservice.WithTeams(activeTeams{}),
+		itemservice.WithPrincipals(iampg.NewPrincipalRepository(db)), itemservice.WithAccessRepo(access), itemservice.WithAuthorizer(authz),
+		itemservice.WithTransactor(writer.Tx), itemservice.WithOutboxRecorder(writer.Outbox), itemservice.WithAuditRecorder(writer.Audit)))
+	recordedChanges := must(changes.NewChangeService(
+		changes.WithChangeRepo(provenancepg.NewChangeRepository(db)), changes.WithAuthorizer(authz),
+		changes.WithTransactor(writer.Tx), changes.WithOutboxRecorder(writer.Outbox), changes.WithAuditRecorder(writer.Audit)))
+	deps := sessions.Dependencies{Connections: vcpg.NewConnectionRepository(db), GitTokens: minter, PullRequests: provider, WorkItems: workItems, Changes: recordedChanges, Store: store, Items: items, Projects: projectLookup{project}, Sources: vcpg.NewSourceRepository(db),
 		Settings: must(workspace.NewSettingResolver(settings, defs, settings)), Configs: configs, Access: access, Identities: must(identities.NewService(repo, issuer, "https://example.com", nil, writer)),
 		Pools: pools, Workers: workers, Principals: iampg.NewPrincipalReader(db), Inbox: inbox, HeartbeatInterval: time.Minute, Authorizer: authz, Writer: writer}
 	svc := must(sessions.NewService(deps))
@@ -515,6 +527,30 @@ func TestSessionLifecycle(t *testing.T) {
 		commands = append(commands, message.Type+" "+control.SessionID+" "+control.Message)
 	}
 	require.Equal(t, []string{"steer " + first.ID + " before", "steer " + first.ID + " during", "stop " + second.ID + " "}, commands)
+
+	t.Run("a Session calls Ivaldi's own tools", func(t *testing.T) {
+		require.NoError(t, resources.RegisterResource(ctx, iam.Resource{ID: src.ID(), OrganizationID: org.ID(), Type: iam.ResourceSource, ParentID: project.ID()}))
+		grant(agent.ID(), iam.RoleMember)
+		beat()
+		testTools(t, toolFixture{
+			service:  svc,
+			provider: provider,
+			db:       db,
+			person:   caller,
+			worker:   holder,
+			items:    items,
+			itemID:   item.ID(),
+			changes:  recordedChanges,
+			start: func(tools ...string) *o.Session {
+				_, err := cfg.Update("Build", o.RunConfig{Harness: "opencode", Tools: tools})
+				require.NoError(t, err)
+				require.NoError(t, configs.Upsert(ctx, cfg))
+				run := startRun(src.ID())
+				require.Equal(t, run.ID, claim().ID)
+				return run
+			},
+		})
+	})
 
 	// A transient read failure must leave the head queued and the identity live.
 	invalid := startRun(src.ID())

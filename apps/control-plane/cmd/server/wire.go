@@ -7,7 +7,6 @@ import (
 	"os"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
@@ -104,6 +103,7 @@ type app struct {
 	keys              token.KeyRing
 	sessionIdentities *sessions.Service
 	gitTokens         runs.GitTokens
+	pullRequests      runs.PullRequests
 	// federation signs the JWTs federated Secret Stores trust; nil when
 	// the installation has no federation keys.
 	federation federation.Issuer
@@ -129,9 +129,6 @@ type app struct {
 	changes  provenance.Lookup
 	handlers []api.Handlers
 }
-
-// tokenLeeway allows for clock skew between replicas verifying tokens.
-const tokenLeeway = 30 * time.Second
 
 // iamRepositories are IAM's PostgreSQL repositories, shared by its services.
 type iamRepositories struct {
@@ -212,7 +209,7 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 		Issuer:   cfg.IssuerURL(),
 		Audience: cfg.IssuerURL(),
 		Keys:     identity.NewStaticKeySource(a.keys.PublicKeys()...),
-		Leeway:   tokenLeeway,
+		Leeway:   identity.DefaultLeeway,
 	})
 	if err != nil {
 		return nil, nil, err
@@ -296,6 +293,16 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 		return nil, nil, fmt.Errorf("bootstrap: %w", err)
 	}
 
+	sessionIssuer, err := token.NewIssuer(a.keys, cfg.IssuerURL(), cfg.Auth.SessionCredentialTTL)
+	if err != nil {
+		return nil, nil, err
+	}
+	a.sessionIdentities, err = sessions.NewService(a.iam.sessions,
+		sessionIssuer, cfg.IssuerURL(), cfg.Auth.SessionTokenAudiences,
+		change.Writer{Tx: a.tx, Outbox: a.outbox, Audit: a.audit})
+	if err != nil {
+		return nil, nil, err
+	}
 	if err := a.wireSignIn(cfg, logger, passwords); err != nil {
 		return nil, nil, err
 	}
@@ -308,16 +315,6 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	}
 	workItems := workitempg.NewWorkItemRepository(a.db)
 	a.workItems = workitem.NewLookup(workItems)
-	sessionIssuer, err := token.NewIssuer(a.keys, cfg.IssuerURL(), cfg.Auth.SessionCredentialTTL)
-	if err != nil {
-		return nil, nil, err
-	}
-	a.sessionIdentities, err = sessions.NewService(a.iam.sessions,
-		sessionIssuer, cfg.IssuerURL(), cfg.Auth.SessionTokenAudiences,
-		change.Writer{Tx: a.tx, Outbox: a.outbox, Audit: a.audit})
-	if err != nil {
-		return nil, nil, err
-	}
 	if err := a.wireTeams(); err != nil {
 		return nil, nil, err
 	}
@@ -770,6 +767,10 @@ func (a *app) wireSignIn(cfg *config.Config, logger logging.Logger, passwords ha
 	if err != nil {
 		return err
 	}
+	exchange, err := sessions.NewTokenExchange(a.sessionIdentities, a.verifier, a.authz)
+	if err != nil {
+		return err
+	}
 	authServer, err := authhttp.New(append([]authhttp.Option{
 		authhttp.WithSettings(authhttp.Settings{
 			Issuer:          cfg.IssuerURL(),
@@ -780,6 +781,7 @@ func (a *app) wireSignIn(cfg *config.Config, logger logging.Logger, passwords ha
 		authhttp.WithLogger(logger),
 		authhttp.WithAuthentication(a.auth),
 		authhttp.WithAuthorizationServer(a.oauth),
+		authhttp.WithSessionTokenExchange(exchange),
 		authhttp.WithCodec(codec),
 		authhttp.WithProviders(providers...),
 	}, extra...)...)

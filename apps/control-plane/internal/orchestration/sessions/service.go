@@ -61,10 +61,14 @@ type Workers interface {
 }
 
 type Dependencies struct {
-	Connections       Connections
-	GitTokens         GitTokens
-	Store             Store
-	Items             workitem.WorkItemRepository
+	Connections Connections
+	GitTokens   GitTokens
+	Store       Store
+	Items       workitem.WorkItemRepository
+	WorkItems   WorkItems
+	Changes     Changes
+	// PullRequests is nil when no version-control provider is configured.
+	PullRequests      PullRequests
 	Projects          Projects
 	Sources           Sources
 	Settings          workspace.SettingResolver
@@ -83,7 +87,7 @@ type Dependencies struct {
 type Service struct{ d Dependencies }
 
 func NewService(d Dependencies) (*Service, error) {
-	if d.Store == nil || d.Items == nil || d.Projects == nil || d.Sources == nil || d.Settings == nil || d.Configs == nil ||
+	if d.Store == nil || d.Items == nil || d.WorkItems == nil || d.Changes == nil || d.Projects == nil || d.Sources == nil || d.Settings == nil || d.Configs == nil ||
 		d.Access == nil || d.Identities == nil || d.Pools == nil || d.Workers == nil || d.Principals == nil || d.Inbox == nil || d.HeartbeatInterval <= 0 || d.Authorizer == nil {
 		return nil, errors.New("sessions: missing service dependency or invalid heartbeat interval")
 	}

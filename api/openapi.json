@@ -99,6 +99,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "proposal": {
+            "$ref": "#/components/schemas/Proposal"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -110,6 +113,7 @@
           "description",
           "met",
           "evidence",
+          "proposal",
           "created_at",
           "updated_at"
         ],
@@ -2237,6 +2241,7 @@
             "type": "string"
           },
           "tools": {
+            "description": "Ivaldi's own tools that the Agent's Sessions may call: get_work_item, update_plan, propose_criterion_met, open_pull_request",
             "items": {
               "type": "string"
             },
@@ -3245,6 +3250,37 @@
           "id",
           "description",
           "met"
+        ],
+        "type": "object"
+      },
+      "CriterionProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/CriterionProposal.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "check",
+              "commit",
+              "pull_request",
+              "note"
+            ],
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "reference"
         ],
         "type": "object"
       },
@@ -5459,6 +5495,27 @@
         ],
         "type": "object"
       },
+      "Plan": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/Plan.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "plan": {
+            "maxLength": 16384,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "type": "object"
+      },
       "Principal": {
         "additionalProperties": false,
         "nullable": true,
@@ -5680,6 +5737,42 @@
         ],
         "type": "object"
       },
+      "Proposal": {
+        "additionalProperties": false,
+        "nullable": true,
+        "properties": {
+          "kind": {
+            "enum": [
+              "check",
+              "commit",
+              "pull_request",
+              "note"
+            ],
+            "type": "string"
+          },
+          "proposed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "proposed_by_principal_id": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "reference",
+          "session_id",
+          "proposed_by_principal_id",
+          "proposed_at"
+        ],
+        "type": "object"
+      },
       "ProviderOption": {
         "additionalProperties": false,
         "properties": {
@@ -5700,6 +5793,71 @@
           "kind",
           "name",
           "start_url"
+        ],
+        "type": "object"
+      },
+      "PullRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "change_id": {
+            "type": "string"
+          },
+          "commits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "number",
+          "base",
+          "source_id",
+          "change_id",
+          "commits"
+        ],
+        "type": "object"
+      },
+      "PullRequestInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/PullRequestInput.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "body": {
+            "maxLength": 32768,
+            "type": "string"
+          },
+          "repository": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
         ],
         "type": "object"
       },
@@ -8226,6 +8384,35 @@
         ],
         "type": "object"
       },
+      "ResponsePlan": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponsePlan.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Plan",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ResponseProjectSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -8238,6 +8425,35 @@
           },
           "data": {
             "$ref": "#/components/schemas/ProjectSnapshot",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponsePullRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponsePullRequest.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PullRequest",
             "description": "Response payload, always present: an empty list is [], not omitted"
           },
           "message": {
@@ -11394,6 +11610,13 @@
           "summary": {
             "type": "string"
           },
+          "tools": {
+            "description": "Ivaldi's own tools that the Session may call",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "trigger": {
             "type": "string"
           },
@@ -11429,6 +11652,7 @@
           "sandbox_profile_id",
           "harness",
           "model",
+          "tools",
           "status",
           "created_at"
         ],
@@ -12478,6 +12702,7 @@
             "type": "string"
           },
           "tools": {
+            "description": "Ivaldi's own tools that the Agent's Sessions may call: get_work_item, update_plan, propose_criterion_met, open_pull_request",
             "items": {
               "type": "string"
             },
@@ -23085,6 +23310,70 @@
         ]
       }
     },
+    "/v1/sessions/{session_id}/criteria/{criterion_id}/proposals": {
+      "post": {
+        "operationId": "propose-session-criterion-met",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "criterion_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CriterionProposal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseWorkItemSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose that an acceptance criterion of the calling Session's Work Item is met",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
     "/v1/sessions/{session_id}/events": {
       "get": {
         "operationId": "list-session-events",
@@ -23230,6 +23519,118 @@
         ]
       }
     },
+    "/v1/sessions/{session_id}/plan": {
+      "put": {
+        "operationId": "update-session-plan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Plan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsePlan"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report the calling Session's plan",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/pull-requests": {
+      "post": {
+        "operationId": "open-session-pull-request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PullRequestInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsePullRequest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Open a pull request from the calling Session's branch",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
     "/v1/sessions/{session_id}/stop": {
       "post": {
         "operationId": "cancel-session",
@@ -23271,6 +23672,52 @@
           }
         ],
         "summary": "Cancel a Session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/work-item": {
+      "get": {
+        "operationId": "get-session-work-item",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseWorkItemSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read the calling Session's Work Item",
         "tags": [
           "sessions"
         ]
@@ -25653,7 +26100,7 @@
             "bearer": []
           }
         ],
-        "summary": "Mark an acceptance criterion unmet and clear its evidence",
+        "summary": "Mark an acceptance criterion unmet, clearing its evidence and any proposal",
         "tags": [
           "work-items"
         ]

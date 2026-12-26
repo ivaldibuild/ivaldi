@@ -76,6 +76,7 @@ type Session struct {
 	SandboxProfile SandboxProfile      `json:"-" gorm:"serializer:json"`
 	Harness        string              `json:"harness" gorm:"-"`
 	Model          string              `json:"model" gorm:"-"`
+	Tools          []string            `json:"tools" gorm:"-" doc:"Ivaldi's own tools that the Session may call"`
 	Status         SessionStatus       `json:"status" enum:"queued,provisioning,running,waiting,succeeded,failed,cancelled"`
 	StatusReason   string              `json:"status_reason,omitempty"`
 	CreatedAt      time.Time           `json:"created_at" gorm:"autoCreateTime:false"`
@@ -120,7 +121,7 @@ func NewSession(spec SessionSpec, in StartSessionInput) (*Session, error) {
 		AgentID: in.AgentID, DelegatorPrincipalID: spec.DelegatorPrincipalID, Trigger: "person",
 		Sources: append([]string{}, in.Sources...), BaseRef: cmp.Or(in.BaseRef, "HEAD"), Branch: "ivaldi/" + sid + "/" + cmp.Or(slug.Create(spec.Title), "work"),
 		Instructions: in.Instructions, Mode: mode, WorkerPoolID: spec.WorkerPoolID, SandboxProfileID: spec.Profile.ID,
-		SandboxProfile: spec.Profile, AgentConfig: spec.Config, Harness: spec.Config.Harness, Model: spec.Config.Model,
+		SandboxProfile: spec.Profile, AgentConfig: spec.Config, Harness: spec.Config.Harness, Model: spec.Config.Model, Tools: spec.Config.Tools,
 		Status: Queued, CreatedAt: clock.Now(),
 	}, nil
 }

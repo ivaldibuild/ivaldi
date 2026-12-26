@@ -9,6 +9,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/api"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 	o "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/provenance"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
@@ -16,6 +17,7 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/pagination"
+	"github.com/ivaldibuild/ivaldi/pkg/vcs"
 )
 
 type Controller struct{ service *Service }
@@ -98,6 +100,7 @@ func register[I, T any](h huma.API, op huma.Operation, handler func(context.Cont
 
 func (c *Controller) RegisterRoutes(h huma.API) {
 	c.workerRoutes(h)
+	c.toolRoutes(h)
 	const (
 		item     = "/work-items/{work_item_id}/sessions"
 		project  = "/projects/{project_id}/sessions"
@@ -158,6 +161,20 @@ func httpError(ctx context.Context, err error) error {
 		return huma.Error422UnprocessableEntity(invalid.Message)
 	case errors.Is(err, o.ErrInvalid), errors.Is(err, pagination.ErrInvalidQuery), errors.Is(err, iam.ErrInvalid):
 		return huma.Error422UnprocessableEntity("invalid request")
+	case errors.Is(err, ErrToolNotAllowed):
+		return huma.Error403Forbidden(err.Error())
+	case errors.Is(err, workitem.ErrInvalid), errors.Is(err, provenance.ErrInvalid):
+		return huma.Error422UnprocessableEntity("invalid request")
+	case errors.Is(err, workitem.ErrCriterionMet):
+		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, provenance.ErrAlreadyExists):
+		return huma.Error409Conflict("another Change has just recorded these commits; try again")
+	case errors.Is(err, vcs.ErrUnauthorized):
+		return huma.Error409Conflict("the version-control provider refused; the Ivaldi App may lack write access to pull requests")
+	case errors.Is(err, vcs.ErrRangeTooLarge), errors.Is(err, vcs.ErrUnsupportedProvider):
+		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, vcs.ErrUnavailable):
+		return huma.Error503ServiceUnavailable(err.Error())
 	case errors.Is(err, workitem.ErrAgentAccess):
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, authorization.ErrDenied), errors.As(err, &approval):
@@ -168,7 +185,7 @@ func httpError(ctx context.Context, err error) error {
 		return huma.Error409Conflict(o.ErrNoWorker.Error())
 	case errors.Is(err, versioncontrol.ErrLookupInDataPlane):
 		return huma.Error409Conflict("the control plane cannot issue Git credentials for a data-plane Connection")
-	case errors.Is(err, versioncontrol.ErrInactiveConnection), errors.Is(err, runner.ErrUnsupportedContract), errors.Is(err, o.ErrConflict), errors.Is(err, iam.ErrStatus):
+	case errors.Is(err, versioncontrol.ErrInactiveConnection), errors.Is(err, runner.ErrUnsupportedContract), errors.Is(err, o.ErrConflict), errors.Is(err, iam.ErrStatus), errors.Is(err, workitem.ErrArchived):
 		return huma.Error409Conflict("the current state prevents this operation")
 	}
 	return api.InternalError(ctx, err)

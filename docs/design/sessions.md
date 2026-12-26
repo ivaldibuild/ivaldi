@@ -112,6 +112,8 @@ stateDiagram-v2
   - `limit_reached`: the harness would have gone on past the Agent's `max_turns` or `max_cost`;
   - `push_failed`: the harness finished, but its commits could not be pushed;
   - `unsupported_mode`: the worker cannot run the Session's mode. This version runs only `direct` Sessions;
+  - `unsupported_harness`: the worker does not have the Agent's harness, for example because it is older than the control plane;
+  - `worker_stopped`: the worker was stopped while it ran the Session;
   - `credentials_failed`: the worker could not get or renew the Session's credentials;
   - `clone_failed`: a Source could not be cloned, or no Source has the base ref;
   - `setup_failed`: one of the Sandbox Profile's setup commands failed;
@@ -200,6 +202,8 @@ A Project names its pool with the setting `orchestration.worker_pool`, which the
    - the Sources with their clone paths, the base ref, and the branch.
 
    It holds no credentials. Other workers' claims find nothing and go back to waiting.
+
+   A `work_available` message only tells the worker to look. The worker claims while it has a free slot (`worker.max_sessions`), and looks again when a Session ends and every minute, so a Session that was queued while the worker was full is not forgotten. A steer or a stop can reach the inbox before the answer to the claim does. The worker handles neither while a claim is being answered.
 4. **The worker asks for its credentials.** `POST /v1/worker/sessions/{id}/credentials` returns the Session's Ivaldi access token, 15 minutes, and a Git token for its Sources: for GitHub, an installation token limited to those repositories with `contents: write` and `pull_requests: read`, for at most an hour. The worker refreshes both on the same path while the Session runs. Each issuance is audited on the Session ([ADR 0004](../adr/0004-credentials-and-keys.md)). The worker keeps them in memory only.
 5. **The worker provisions the sandbox.** It creates the sandbox from the Sandbox Profile with an SSH key it generated for this sandbox alone, connects over SSH, and opens the reverse tunnel to its egress proxy. It clones each Source through the tunnel, creates the branch, and runs the setup commands. Their output goes up as events (see [Preparing the sandbox](#preparing-the-sandbox)).
 6. **The worker starts the harness.** It gives the harness its configuration, pointing the model, Git, and Ivaldi's MCP server at the tunnel, and starts the harness's server. It sends the first prompt: the system prompt, the Work Item, and the instructions. The Session moves to `running`. In `plan_first` mode the harness is told to call `session_update_plan` and stop. The Session waits until a person approves the plan with a `steer`.
@@ -574,6 +578,8 @@ Each step is a pull request that leaves `main` working. [#158](https://github.co
 7. **Ivaldi's MCP tools in the gateway**, `open_pull_request`, and recording the Change ([#49](https://github.com/ivaldibuild/ivaldi/issues/49)).
 8. **The web app:** start a Session from a Work Item, watch it, steer it, and approve its plan. Then edit an Agent's harness, model, and limits ([#179](https://github.com/ivaldibuild/ivaldi/issues/179)), and notify the person who started a Session when it waits for them ([#180](https://github.com/ivaldibuild/ivaldi/issues/180)).
 9. **End-to-end test.** A worker, the `local` SSH provider, a Git server, and a fake model API that replays a recorded OpenCode run, beside the control plane the runtime agent's end-to-end test already starts. A real model and a real provider run only when their keys are set, as the Doppler tests do.
+
+[#205](https://github.com/ivaldibuild/ivaldi/issues/205) joined steps 2 to 6 in `ivaldi worker`, which runs Sessions once it has a sandbox provider.
 
 Later: autonomous Sessions and their triggers, Claude Code and Codex, the Kubernetes, E2B, and AgentCore sandbox providers, brokered model keys, and Session content under bring-your-own-compute.
 

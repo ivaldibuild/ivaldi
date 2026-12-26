@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -29,6 +30,10 @@ const (
 	// emptyPollPause spaces out polls that come back empty without waiting,
 	// as they do while the control plane shuts down.
 	emptyPollPause = time.Second
+
+	// claimInterval is how often a worker with a free slot looks for a Session
+	// that no message told it of.
+	claimInterval = time.Minute
 )
 
 // Options are what New builds a Worker from.
@@ -36,13 +41,13 @@ type Options struct {
 	Version      string
 	Credentials  credential.Credentials
 	ControlPlane controlplane.Client
-	Handlers     Handlers
-	Logger       logging.Logger
+	// Handlers are those besides the ones of Sessions.
+	Handlers []Handler
+	Logger   logging.Logger
 	// Outbound is the sandbox provider's, or "" without a provider.
 	Outbound string
-	// ActiveSessionIDs lists the Sessions running here, whose leases each
-	// heartbeat renews. It is nil when the worker runs none.
-	ActiveSessionIDs func() []string
+	// Sessions runs Sessions here. It is nil without a sandbox provider.
+	Sessions *Sessions
 	// ModelCredentials names the model credentials configured here.
 	ModelCredentials []string
 	// Sandboxes is the sandbox provider, whose sandboxes of ended Sessions the
@@ -54,26 +59,32 @@ type Options struct {
 
 // New returns a Worker. ControlPlane must authenticate with Credentials.
 func New(o Options) Worker {
-	active := o.ActiveSessionIDs
-	if active == nil {
-		active = func() []string { return []string{} }
+	k := &worker{
+		version:          o.Version,
+		creds:            o.Credentials,
+		cp:               o.ControlPlane,
+		logger:           o.Logger,
+		ready:            &readiness{},
+		outbound:         o.Outbound,
+		sessions:         o.Sessions,
+		activeSessionIDs: func() []string { return []string{} },
+		modelCredentials: append([]string{}, o.ModelCredentials...),
 	}
-	var reap *reaper
+	handlers := o.Handlers
+	if o.Sessions != nil {
+		handlers = slices.Concat(handlers, o.Sessions.handlers())
+		k.activeSessionIDs = o.Sessions.ActiveSessionIDs
+	}
 	if o.Sandboxes != nil {
-		reap = &reaper{
+		k.reaper = &reaper{
 			sandboxes:        o.Sandboxes,
 			statuses:         o.SessionStatuses,
-			activeSessionIDs: active,
+			activeSessionIDs: k.activeSessionIDs,
 			logger:           o.Logger,
 		}
 	}
-	return &worker{
-		reaper:           reap,
-		activeSessionIDs: active,
-		version:          o.Version, creds: o.Credentials, cp: o.ControlPlane,
-		handlers: o.Handlers, logger: o.Logger, ready: &readiness{},
-		outbound: o.Outbound, modelCredentials: append([]string{}, o.ModelCredentials...),
-	}
+	k.handlers = NewHandlers(handlers...)
+	return k
 }
 
 type worker struct {
@@ -85,6 +96,7 @@ type worker struct {
 	ready    *readiness
 
 	outbound         string
+	sessions         *Sessions // or nil
 	activeSessionIDs func() []string
 	modelCredentials []string
 	// reaper is nil without a sandbox provider.
@@ -94,6 +106,10 @@ type worker struct {
 func (k *worker) HealthHandler() http.Handler { return k.ready.handler() }
 
 func (k *worker) Run(ctx context.Context) error {
+	// Sessions outlive a lost credential, but not the worker.
+	if k.sessions != nil {
+		defer k.sessions.close()
+	}
 	waiting := false
 	for {
 		err := k.creds.Enrol(ctx)
@@ -128,6 +144,8 @@ func (k *worker) work(ctx context.Context) error {
 	group, ctx := errgroup.WithContext(ctx)
 	// The control plane sends nothing before the first heartbeat says what
 	// this worker handles, and that heartbeat's answer says how to poll.
+	// Claiming waits for it too: a claimed Session's queued steers can only be
+	// sent to a worker that said it handles them.
 	inboxWait := make(chan time.Duration, 1)
 	group.Go(func() error { return k.creds.Maintain(ctx) })
 	group.Go(func() error { k.heartbeats(ctx, inboxWait); return nil })
@@ -138,6 +156,9 @@ func (k *worker) work(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 		case wait := <-inboxWait:
+			if k.sessions != nil {
+				group.Go(func() error { k.sessions.claims(ctx); return nil })
+			}
 			k.inbox(ctx, wait)
 		}
 		return nil
@@ -155,6 +176,9 @@ func (k *worker) heartbeats(ctx context.Context, inboxWait chan<- time.Duration)
 		// explicit empty list lets those held before a restart expire.
 		ids := k.activeSessionIDs()
 		beat.ActiveSessionIDs = &ids
+		if k.sessions != nil {
+			beat.FreeSlots = new(k.sessions.freeSlots())
+		}
 		intervals, err := k.cp.Heartbeat(ctx, beat)
 		next := interval
 		if err != nil {

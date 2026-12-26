@@ -16,26 +16,47 @@ import (
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
-// Contracts is the Session portion of the worker heartbeat.
-func Contracts() map[string][]int32 {
-	return map[string][]int32{"work_available": {1}, "steer": {1}, "stop": {1}}
+// SessionOptions are what NewSessions builds Sessions from.
+type SessionOptions struct {
+	Client Client
+	Logger logging.Logger
+	// Harnesses are keyed by the name that an Agent's configuration uses.
+	Harnesses map[string]Harness
+	Machines  sandbox.Config
+	Proxy     NewProxy
+	// Max is how many Sessions run at once.
+	Max int
 }
 
-// Sessions handles inbox messages in delivery order. The poller starts each
-// returned Run in an available slot and can immediately resume polling.
+// Sessions claims Sessions from the Worker Pool and runs each in a sandbox of
+// its own.
 type Sessions struct {
-	client Client
-	logger logging.Logger
+	SessionOptions
+	// claiming is held from a claim's request until its Session is in active.
+	// Messages for that Session can arrive before the answer to the claim.
+	claiming sync.Mutex
+	// wake says that there may be a Session to claim and a slot for it.
+	wake chan struct{}
+	// quit is closed when the worker stops.
+	quit    chan struct{}
+	running sync.WaitGroup
+
 	mu     sync.Mutex
-	active map[string]*Run
+	active map[string]*Run // each holds a slot until its sandbox is deleted
 }
 
-func NewSessions(client Client, logger logging.Logger) *Sessions {
-	return &Sessions{client: client, logger: logger, active: make(map[string]*Run)}
+func NewSessions(o SessionOptions) *Sessions {
+	return &Sessions{
+		SessionOptions: o,
+		wake:           make(chan struct{}, 1),
+		quit:           make(chan struct{}),
+		active:         make(map[string]*Run),
+	}
 }
 
-// ActiveSessionIDs returns a non-nil list for the next heartbeat, including
-// an explicit empty list when a restarted worker has no local runs.
+// ActiveSessionIDs lists the Sessions whose sandboxes are held here. It is
+// never nil, because the heartbeat of a restarted worker must say that it
+// holds none.
 func (s *Sessions) ActiveSessionIDs() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -46,52 +67,152 @@ func (s *Sessions) ActiveSessionIDs() []string {
 	return ids
 }
 
+func (s *Sessions) freeSlots() int32 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return int32(max(0, s.Max-len(s.active)))
+}
+
+// notify makes claims look for work now.
+func (s *Sessions) notify() {
+	select {
+	case s.wake <- struct{}{}:
+	default: // it is about to look anyway
+	}
+}
+
+// claims starts queued Sessions while there is a free slot, until ctx ends. A
+// work_available message only wakes it: the message is acknowledged before its
+// Session is claimed, and may come while every slot is taken, so claims also
+// looks when a Session ends and every claimInterval.
+func (s *Sessions) claims(ctx context.Context) {
+	retry := retryBase
+	for {
+		wait := claimInterval
+		if s.freeSlots() > 0 {
+			run, err := s.claim(ctx)
+			switch {
+			case run != nil:
+				s.start(ctx, run)
+				retry = retryBase
+				continue
+			case err != nil && ctx.Err() == nil:
+				wait = retry
+				retry = min(2*retry, retryCap)
+				s.Logger.Warn("could not claim a Session", logging.F("error", err), logging.F("retry_in", wait))
+			default:
+				retry = retryBase
+			}
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+		case <-s.wake:
+		case <-timer.C:
+		}
+		timer.Stop()
+		if ctx.Err() != nil {
+			return
+		}
+	}
+}
+
+// claim returns nil when no Session is queued.
+func (s *Sessions) claim(ctx context.Context) (*Run, error) {
+	s.claiming.Lock()
+	defer s.claiming.Unlock()
+	spec, err := s.Client.Claim(ctx)
+	if err != nil || spec == nil {
+		return nil, err
+	}
+	run := &Run{owner: s, spec: *spec, stop: make(chan struct{}), steers: make(chan string, 64), seen: make(map[string]bool)}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.active[spec.ID] = run
+	return run, nil
+}
+
+// start runs the Session past the end of ctx: only a person or close ends it.
+func (s *Sessions) start(ctx context.Context, run *Run) {
+	s.running.Go(func() {
+		// Execute logs its own error, masked.
+		_ = run.ExecuteInSandbox(context.WithoutCancel(ctx), s.Harnesses[run.spec.Harness], s.Machines, s.Proxy)
+		s.notify()
+	})
+}
+
+// close ends every Session, saving its commits, and returns once the
+// sandboxes are deleted. Nothing may be claimed after it is called.
+func (s *Sessions) close() {
+	close(s.quit)
+	s.running.Wait()
+}
+
+// Run is a claimed Session.
 type Run struct {
 	owner  *Sessions
 	spec   w.ClaimedSession
 	stop   chan struct{}
 	steers chan string
-	seen   map[string]bool
+
+	// The owner's mu guards what follows.
+	stopped bool
+	seen    map[string]bool // steers, by message ID
 }
 
-func (s *Sessions) Handle(ctx context.Context, id, kind string, body json.RawMessage) (*Run, error) {
+// control passes a message to the Session it is for. One that has ended here
+// needs none.
+func (s *Sessions) control(m w.Message) error {
 	var ctrl w.Control
-	if id == "" || json.Unmarshal(body, &ctrl) != nil || ctrl.SessionID == "" {
-		return nil, errors.New("invalid Session message")
+	if m.ID == "" || json.Unmarshal(m.Body, &ctrl) != nil || ctrl.SessionID == "" {
+		return errors.New("invalid Session message")
 	}
-	if kind == "work_available" {
-		spec, err := s.client.Claim(ctx)
-		if err != nil || spec == nil {
-			return nil, err
-		}
-		run := &Run{owner: s, spec: *spec, stop: make(chan struct{}), steers: make(chan string, 64), seen: make(map[string]bool)}
-		s.mu.Lock()
-		s.active[spec.ID] = run
-		s.mu.Unlock()
-		return run, nil
-	}
+	s.claiming.Lock()
+	defer s.claiming.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := s.active[ctrl.SessionID]
-	if r == nil || r.seen[id] {
-		return nil, nil
+	if r == nil || r.stopped || r.seen[m.ID] {
+		return nil
 	}
-	switch kind {
-	case "stop":
+	if m.Type == typeStop {
+		r.stopped = true
 		close(r.stop)
-		delete(s.active, ctrl.SessionID)
-	case "steer":
-		select {
-		case r.steers <- ctrl.Message:
-			r.seen[id] = true
-		default:
-			return nil, errors.New("Session steering queue full")
-		}
-	default:
-		return nil, errors.New("unknown Session message")
+		return nil
 	}
-	return nil, nil
+	select {
+	case r.steers <- ctrl.Message:
+		r.seen[m.ID] = true
+		return nil
+	default:
+		return errors.New("Session steering queue full")
+	}
 }
+
+// Message types that Sessions handles.
+const (
+	typeWork  = "work_available"
+	typeSteer = "steer"
+	typeStop  = "stop"
+)
+
+// handlers are Sessions' part of the inbox.
+func (s *Sessions) handlers() []Handler {
+	return []Handler{
+		sessionHandler{typeWork, func(w.Message) error { s.notify(); return nil }},
+		sessionHandler{typeSteer, s.control},
+		sessionHandler{typeStop, s.control},
+	}
+}
+
+type sessionHandler struct {
+	kind   string
+	handle func(w.Message) error
+}
+
+func (h sessionHandler) Type() string                                { return h.kind }
+func (h sessionHandler) Versions() []int32                           { return []int32{1} }
+func (h sessionHandler) Handle(_ context.Context, m w.Message) error { return h.handle(m) }
 
 // Execute runs the scripted harness without provisioning a machine.
 func (r *Run) Execute(ctx context.Context, h Harness) error {
@@ -124,8 +245,19 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 		defer r.owner.mu.Unlock()
 		delete(r.owner.active, r.spec.ID)
 	}()
+	mask := redact.NewMasker()
+	logger := redact.NewMaskingLogger(logging.With(r.owner.Logger, logging.F("session_id", r.spec.ID)), mask)
+	logger.Info("running a Session", logging.F("agent_id", r.spec.AgentID), logging.F("model", r.spec.Model))
 	session, cancel := context.WithCancel(session)
 	defer cancel()
+	defer func() {
+		switch {
+		case session.Err() != nil:
+			logger.Info("the Session was stopped")
+		case err != nil:
+			logger.Error("the Session failed", logging.F("error", err))
+		}
+	}()
 	go func() {
 		select {
 		case <-session.Done():
@@ -137,10 +269,20 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 		// Reporting a plan needs Ivaldi's own tools, which do not exist yet.
 		return r.fail(session, session, reasonMode, errors.New("this worker cannot run plan_first Sessions"))
 	}
+	if h == nil {
+		return r.fail(session, session, reasonUnknown, fmt.Errorf("this worker has no harness %q", r.spec.Harness))
+	}
 	// ctx also ends, with a sessionError as its cause, when the Session must
 	// fail whatever it is doing. The failure is still reported on session.
 	ctx, end := context.WithCancelCause(session)
 	defer end(nil)
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-r.owner.quit:
+			end(&sessionError{reasonStopped, errors.New("the worker was stopped")})
+		}
+	}()
 	fail := func(reason string, cause error) error { return r.fail(session, ctx, reason, cause) }
 	if limit := r.spec.Profile.MaxDuration; limit != "" {
 		d, err := time.ParseDuration(limit)
@@ -153,9 +295,7 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 		defer timer.Stop()
 	}
 
-	mask := redact.NewMasker()
-	logger := redact.NewMaskingLogger(r.owner.logger, mask)
-	creds := &credentials{mask: mask, client: r.owner.client, id: r.spec.ID}
+	creds := &credentials{mask: mask, client: r.owner.Client, id: r.spec.ID}
 	delay, err := creds.refresh(ctx)
 	if err != nil {
 		return fail("credentials_failed", err)
@@ -184,7 +324,11 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 			}
 			return fail(reason, err)
 		}
-		defer func() { err = errors.Join(err, machine.Close()) }()
+		defer func() {
+			if err := machine.Close(); err != nil {
+				logger.Error("could not delete the Session's sandbox", logging.F("error", err))
+			}
+		}()
 		in.Sandbox = machine
 		lost = machine.Done()
 	}
@@ -203,7 +347,7 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 		if len(batch) == 0 {
 			return nil
 		}
-		err := r.owner.client.upload(ctx, r.spec.ID, batch)
+		err := r.owner.Client.upload(ctx, r.spec.ID, batch)
 		batch = batch[:0]
 		return err
 	}
@@ -273,7 +417,11 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 			if err := flush(session); err != nil {
 				return fail(reasonHarness, err)
 			}
-			return r.owner.client.finish(session, r.spec.ID, result)
+			if err := r.owner.Client.finish(session, r.spec.ID, result); err != nil {
+				return err
+			}
+			logger.Info("the Session ended", logging.F("status", result.Status), logging.F("reason", result.Reason))
+			return nil
 		}
 	}
 }
@@ -292,7 +440,9 @@ func work(ctx context.Context, h Harness, in Input, mask *redact.Masker, steers 
 	}
 	result, err := drive(ctx, h, in, steers, output)
 	if err != nil {
-		in.Logger.Error("Session harness failed", logging.F("error", err))
+		if ctx.Err() == nil { // otherwise what ended ctx is logged
+			in.Logger.Error("Session harness failed", logging.F("error", err))
+		}
 		_ = send(ctx, output, errorEvent(err)) // fails only once the Session is ending
 		return w.FinishSession{Status: "failed", Reason: reasonOf(err)}
 	}
@@ -321,5 +471,5 @@ func (r *Run) fail(session, ctx context.Context, reason string, cause error) err
 	if ended, ok := errors.AsType[*sessionError](context.Cause(ctx)); ok {
 		reason, cause = ended.reason, ended
 	}
-	return errors.Join(cause, r.owner.client.finish(session, r.spec.ID, w.FinishSession{Status: "failed", Reason: reason}))
+	return errors.Join(cause, r.owner.Client.finish(session, r.spec.ID, w.FinishSession{Status: "failed", Reason: reason}))
 }

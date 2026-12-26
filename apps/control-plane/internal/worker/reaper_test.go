@@ -76,13 +76,16 @@ func (f *fakeStatuses) Statuses(_ context.Context, ids []string) ([]w.WorkerStat
 
 // startReaping runs a worker that holds the Session "held".
 func startReaping(t *testing.T, sandboxes sandbox.Provider, statuses SessionStatuses) {
+	logger := loggingtest.NewRecorder()
+	sessions := NewSessions(SessionOptions{Logger: logger, Max: 1}) // "held" takes the only slot
+	sessions.active["held"] = &Run{}
 	k := New(Options{
-		Credentials:      newFakeCredentials(true),
-		ControlPlane:     &fakeControlPlane{},
-		Logger:           loggingtest.NewRecorder(),
-		ActiveSessionIDs: func() []string { return []string{"held"} },
-		Sandboxes:        sandboxes,
-		SessionStatuses:  statuses,
+		Credentials:     newFakeCredentials(true),
+		ControlPlane:    &fakeControlPlane{},
+		Logger:          logger,
+		Sessions:        sessions,
+		Sandboxes:       sandboxes,
+		SessionStatuses: statuses,
 	})
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)

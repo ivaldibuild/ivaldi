@@ -39,7 +39,7 @@ type Session struct {
 	Credentials func() w.SessionCredentials
 	// Mask hides the model key in the Session's logs and events.
 	Mask func(secrets ...string)
-	// Logger must mask what Mask is given.
+	// Logger must mask what Mask is given, and name the Session.
 	Logger logging.Logger
 }
 
@@ -102,7 +102,7 @@ func (p *proxy) Session(in Session) (http.Handler, error) {
 	for _, host := range in.Spec.Profile.Egress {
 		s.egress[normalHost(host)] = true
 	}
-	return httplog.Middleware(logging.With(in.Logger, logging.F("session_id", in.Spec.ID)))(s), nil
+	return httplog.Middleware(in.Logger)(s), nil
 }
 
 func (s *session) ServeHTTP(rw http.ResponseWriter, r *http.Request) {

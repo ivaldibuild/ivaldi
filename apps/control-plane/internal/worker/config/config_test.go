@@ -40,7 +40,8 @@ worker:
 	assert.Equal(t, "https://env.example.com", cfg.Worker.ControlPlaneURL)
 	assert.Equal(t, "/var/lib/ivaldi-worker/state.json", cfg.Worker.StateFile)
 	assert.Equal(t, 8664, cfg.Worker.HealthPort)
-	assert.Equal(t, 30*time.Second, cfg.Worker.ShutdownTimeout)
+	assert.Equal(t, 2*time.Minute, cfg.Worker.ShutdownTimeout)
+	assert.Equal(t, 4, cfg.Worker.MaxSessions)
 	assert.Equal(t, "iwe_secret", cfg.Worker.EnrolmentToken.Reveal())
 	assert.NotContains(t, fmt.Sprintf("%v %+v %#v", cfg, cfg, cfg), "iwe_secret")
 }
@@ -113,7 +114,7 @@ worker:
 }
 
 func TestValidateNamesEachKey(t *testing.T) {
-	valid := Worker{ControlPlaneURL: "https://ivaldi.example.com", StateFile: "state", HealthPort: 8664, ShutdownTimeout: time.Second}
+	valid := Worker{ControlPlaneURL: "https://ivaldi.example.com", StateFile: "state", HealthPort: 8664, MaxSessions: 1, ShutdownTimeout: time.Second}
 	for key, change := range map[string]func(*Worker){
 		"worker.control_plane_url is required":     func(w *Worker) { w.ControlPlaneURL = "" },
 		"worker.control_plane_url must be":         func(w *Worker) { w.ControlPlaneURL = "ivaldi.example.com" },
@@ -136,6 +137,7 @@ func TestValidateNamesEachKey(t *testing.T) {
 		"worker.model_credentials.a.header is": func(w *Worker) {
 			w.ModelCredentials = map[string]ModelCredential{"a": {BaseURL: "https://x", KeyFile: "k", Header: "a b"}}
 		},
+		"worker.max_sessions must be at least 1":   func(w *Worker) { w.MaxSessions = 0 },
 		"worker.shutdown_timeout must be positive": func(w *Worker) { w.ShutdownTimeout = 0 },
 	} {
 		cfg := Config{Worker: valid}

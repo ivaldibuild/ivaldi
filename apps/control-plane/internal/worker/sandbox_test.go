@@ -46,7 +46,7 @@ func TestRefreshBeforeHarnessStart(t *testing.T) {
 		_ = json.NewEncoder(rw).Encode(map[string]any{"data": data})
 	}))
 	defer api.Close()
-	run := &Run{owner: NewSessions(Client{BaseURL: api.URL, HTTP: api.Client()}, logging.Nop()), spec: w.ClaimedSession{ID: "test"}}
+	run := &Run{owner: NewSessions(SessionOptions{Client: Client{BaseURL: api.URL, HTTP: api.Client()}, Logger: logging.Nop()}), spec: w.ClaimedSession{ID: "test"}}
 	first := make(chan string, 1)
 	probe := harnessFunc(func(_ context.Context, in Input) (string, error) {
 		first <- in.Credentials().Token

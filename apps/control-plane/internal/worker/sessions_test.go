@@ -116,12 +116,16 @@ func TestWorkerSessions(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	logs := loggingtest.NewRecorder()
-	s := NewSessions(Client{BaseURL: server.URL, HTTP: server.Client()}, logs)
-	handle := func(id, kind string) *Run {
+	s := NewSessions(SessionOptions{Client: Client{BaseURL: server.URL, HTTP: server.Client()}, Logger: logs, Max: 1})
+	claim := func() *Run {
 		t.Helper()
-		run, err := s.Handle(ctx, id, kind, json.RawMessage(`{"session_id":"ses_1","message":"continue"}`))
+		run, err := s.claim(ctx)
 		require.NoError(t, err)
 		return run
+	}
+	control := func(id, kind string) {
+		t.Helper()
+		require.NoError(t, s.control(w.Message{ID: id, Type: kind, Body: json.RawMessage(`{"session_id":"ses_1","message":"continue"}`)}))
 	}
 	h := scriptedHarness{started: make(chan struct{})}
 	for range 63 {
@@ -129,7 +133,7 @@ func TestWorkerSessions(t *testing.T) {
 	}
 	h.script = append(h.script, Event{Kind: "tool_result", Body: map[string]any{"output": strings.Repeat("x", 70000)}})
 	done := make(chan error, 1)
-	run := handle("available", "work_available")
+	run := claim()
 	require.Equal(t, []string{"ses_1"}, s.ActiveSessionIDs())
 	go func() { done <- run.Execute(ctx, h) }()
 	receive := func() []byte {
@@ -155,8 +159,8 @@ func TestWorkerSessions(t *testing.T) {
 	require.Len(t, batch.Events, 1)
 	require.Equal(t, int64(65), batch.Events[0].Sequence)
 	require.Contains(t, string(batch.Events[0].Body), `"truncated":true`)
-	handle("message", "steer")
-	handle("message", "steer")
+	control("message", "steer")
+	control("message", "steer")
 	require.NoError(t, <-done)
 	require.Empty(t, run.steers)
 	require.Equal(t, w.FinishSession{Status: "succeeded", Summary: "continue ****"}, <-finishes)
@@ -165,13 +169,13 @@ func TestWorkerSessions(t *testing.T) {
 
 	// A rune crossing the byte limit is omitted after masking. The prefix
 	// verifies that the token was replaced before applying the limit.
-	run = handle("long", "work_available")
+	run = claim()
 	h = scriptedHarness{started: make(chan struct{}), suffix: strings.Repeat("x", w.MaxSummaryBytes-1-len("continue ****")) + "€"}
-	handle("long-message", "steer")
+	control("long-message", "steer")
 	require.NoError(t, run.Execute(ctx, h))
 	require.Equal(t, w.FinishSession{Status: "succeeded", Summary: "continue ****" + strings.TrimSuffix(h.suffix, "€")}, <-finishes)
 
-	run = handle("next", "work_available")
+	run = claim()
 	h = scriptedHarness{started: make(chan struct{})}
 	require.Equal(t, []string{"ses_1"}, s.ActiveSessionIDs())
 	go func() { done <- run.Execute(ctx, h) }()
@@ -180,13 +184,13 @@ func TestWorkerSessions(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("worker did not start")
 	}
-	handle("stop", "stop")
-	handle("stop", "stop")
+	control("stop", "stop")
+	control("stop", "stop")
 	require.ErrorIs(t, <-done, context.Canceled)
 	require.Empty(t, finishes)
 	require.Equal(t, []string{}, s.ActiveSessionIDs())
 
-	run = handle("failed", "work_available")
+	run = claim()
 	h = scriptedHarness{started: make(chan struct{})}
 	err := run.ExecuteInSandbox(ctx, h, sandbox.Config{}, func(in Input) (http.Handler, error) {
 		require.Equal(t, "ses_1", in.Session.ID)
@@ -196,7 +200,7 @@ func TestWorkerSessions(t *testing.T) {
 	require.Error(t, err)
 	require.Empty(t, h.started)
 	require.Equal(t, w.FinishSession{Status: "failed", Reason: "sandbox_failed"}, <-finishes)
-	run = handle("no credential", "work_available")
+	run = claim()
 	err = run.ExecuteInSandbox(ctx, h, sandbox.Config{}, func(Input) (http.Handler, error) { return nil, config.ErrModelCredential })
 	require.ErrorIs(t, err, config.ErrModelCredential)
 	require.Equal(t, w.FinishSession{Status: "failed", Reason: "model_credential_missing"}, <-finishes)

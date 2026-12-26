@@ -18,6 +18,8 @@ import (
 	workerconfig "github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/credential"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/opencode"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/proxy"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox/boxd"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox/exedev"
@@ -60,10 +62,6 @@ func run(cmd *cobra.Command, version string) error {
 	if err != nil {
 		return err
 	}
-	outbound := ""
-	if provider != nil {
-		outbound = provider.Outbound()
-	}
 	logger, err := newLogger(cfg.Logging, cfg.Worker.LogFilePrefix)
 	if err != nil {
 		return fmt.Errorf("create logger: %w", err)
@@ -80,23 +78,56 @@ func run(cmd *cobra.Command, version string) error {
 	if err != nil {
 		return fmt.Errorf("worker: %w", err)
 	}
-	w := worker.New(worker.Options{
-		Version:      version,
-		Credentials:  creds,
-		ControlPlane: controlplane.New(cfg.Worker.ControlPlaneURL, creds.Client()),
-		// No handlers yet: nothing joins the harness and the sandbox provider
-		// to the inbox.
-		Handlers:         worker.NewHandlers(),
+	options := worker.Options{
+		Version:          version,
+		Credentials:      creds,
+		ControlPlane:     controlplane.New(cfg.Worker.ControlPlaneURL, creds.Client()),
 		Logger:           logger,
 		ModelCredentials: modelCredentials,
-		Outbound:         outbound,
-		Sandboxes:        provider,
-		SessionStatuses:  worker.Client{BaseURL: cfg.Worker.ControlPlaneURL, HTTP: creds.Client()},
-	})
+	}
+	if provider == nil {
+		logger.Warn("this worker runs no Sessions, because worker.sandbox sets up no provider")
+	} else {
+		client := worker.Client{BaseURL: cfg.Worker.ControlPlaneURL, HTTP: creds.Client()}
+		options.Outbound = provider.Outbound()
+		options.Sandboxes = provider
+		options.SessionStatuses = client
+		if options.Sessions, err = newSessions(cfg.Worker, provider, client, logger); err != nil {
+			return fmt.Errorf("worker: %w", err)
+		}
+	}
 
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return serve(ctx, w, cfg.Worker, logger)
+	// A second signal ends the process at once, rather than after its Sessions.
+	context.AfterFunc(ctx, stop)
+	return serve(ctx, worker.New(options), cfg.Worker, logger)
+}
+
+// newSessions joins what running a Session takes. client authenticates as the
+// worker.
+func newSessions(cfg workerconfig.Worker, provider sandbox.Provider, client worker.Client, logger logging.Logger) (*worker.Sessions, error) {
+	// The proxy adds each Session's own credentials, never the worker's.
+	transport, err := credential.NewTransport(cfg.CAFile)
+	if err != nil {
+		return nil, err
+	}
+	proxies := proxy.New(cfg, transport)
+	return worker.NewSessions(worker.SessionOptions{
+		Client:    client,
+		Logger:    logger,
+		Harnesses: map[string]worker.Harness{"opencode": opencode.New()},
+		Machines:  sandbox.Config{Provider: provider},
+		Proxy: func(in worker.Input) (http.Handler, error) {
+			return proxies.Session(proxy.Session{
+				Spec:        in.Session,
+				Credentials: in.Credentials,
+				Mask:        in.Mask,
+				Logger:      in.Logger,
+			})
+		},
+		Max: cfg.MaxSessions,
+	}), nil
 }
 
 // newProvider returns the sandbox provider that is set up, or nil.

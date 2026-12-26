@@ -4,7 +4,7 @@ A worker is the process that runs agent Sessions ([design](../design/sessions.md
 
 A worker runs Sessions once it has a sandbox provider, [exe.dev](#sandboxes-on-exedev) or [boxd](#sandboxes-on-boxd). Without one it enrols and reports that it is alive, but takes no work.
 
-A Session pushes its commits to a branch of its own. It cannot open a pull request yet, because the tools that Ivaldi gives Sessions are not built ([#176](https://github.com/ivaldibuild/ivaldi/issues/176)). Open one from the branch.
+A Session pushes its commits to a branch of its own. It can open a pull request from it when it has [Ivaldi's tools](#ivaldis-tools). Otherwise, open one from the branch yourself.
 
 ## Create a pool and a token
 
@@ -54,6 +54,33 @@ curl -sSN "https://ivaldi.example.com/v1/sessions/ses_…/events?stream=true" -H
 ```
 
 Starting a Session is refused with 409 when no worker in the pool has room. A worker reports its free slots with each heartbeat, so a slot that has just become free can take one interval, 30 seconds by default, to count.
+
+### Ivaldi's tools
+
+Ivaldi can give a Session tools of its own. They come from the gateway's MCP module, which is off by default:
+
+| Tool | What it does |
+|---|---|
+| `get_work_item` | Reads the Session's Work Item and its acceptance criteria. |
+| `update_plan` | Reports the Session's plan, which its events show. |
+| `propose_criterion_met` | Proposes that an acceptance criterion is met, with evidence. It stays unmet until a person confirms it. |
+| `open_pull_request` | Opens a pull request from the Session's branch, records its commits as a Change, and moves the Work Item to `in_review`. |
+
+To use them:
+
+1. Run the gateway with `gateway.mcp.enabled: true` and its own key ([Kubernetes](kubernetes.md#the-gateway), [PaaS](paas.md#gateway)).
+2. List the tools in the Agent's configuration. An Agent with no `tools` gets none:
+
+   ```sh
+   curl -sS -X PATCH https://ivaldi.example.com/v1/agents/prn_… \
+     -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+     -d '{"tools": ["get_work_item", "update_plan", "propose_criterion_met", "open_pull_request"]}'
+   ```
+
+3. Give the Agent the `member` role on the Project. The person who starts the Session needs it too, because a Session never has more access than that person.
+4. For `open_pull_request`, give the GitHub App write access to pull requests ([Connecting GitHub](version-control.md#register-the-github-app)).
+
+Sessions reach the gateway at `/mcp` under the control plane's URL. When it has an address of its own, such as `https://gateway.example.com/mcp`, set that address in three places: `gateway.mcp.resource` on the gateway, `auth.session_token_audiences` on the control plane, and `worker.mcp_url` on the worker.
 
 ## Configure it
 

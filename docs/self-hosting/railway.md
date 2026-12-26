@@ -111,6 +111,8 @@ IVALDI_GATEWAY_WEBHOOKS_GITHUB_SECRET=<long random secret>
 
 The service name `ivaldi` is the private hostname `ivaldi.railway.internal`. If you name the control plane service differently, change `IVALDI_GATEWAY_CONTROL_PLANE_URL` to match.
 
+To serve Ivaldi's tools to agent Sessions as well, add the variables in [Deploying Ivaldi on a PaaS](paas.md#gateway).
+
 Add the gateway's public key to the control plane service:
 
 ```sh

@@ -81,9 +81,9 @@ erDiagram
 - **Where it runs:** `worker_principal_id` and `lease_expires_at`, set while a worker holds it.
 - **State:**
   - `status`, `status_reason`, `started_at`, `ended_at`;
-  - `plan`: the latest plan the harness reported, as markdown;
-  - `pull_request_url` and `change_id`, once it opens one;
   - `usage`: model tokens in and out, and the sandbox's running seconds.
+
+  The plan and the pull requests are not fields of the Session. Its events hold them (`plan_updated` and `pull_request`), and the Change names the Session.
 
 ### Status
 
@@ -162,7 +162,7 @@ Bodies are capped at 64 KB. In a larger body the longest text is cut, and the ev
 - `harness`: `opencode` first;
 - `model`: a model name the harness accepts;
 - `model_credential`: the name of a credential configured on the worker (see [Credentials and egress](#credentials-and-egress));
-- `tools`: which of Ivaldi's MCP tools it may call, and which external MCP servers, a subset of what policy allows;
+- `tools`: which of Ivaldi's MCP tools its Sessions may call: `get_work_item`, `update_plan`, `propose_criterion_met`, and `open_pull_request`. A tool that is not listed is not offered, so an empty list allows none. External MCP servers may join it later;
 - `max_turns` and `max_cost`: limits after which the worker stops the harness.
 
 ### Sandbox Profile (`orchestration.sandbox_profiles`, prefix `sbp`)
@@ -206,14 +206,14 @@ A Project names its pool with the setting `orchestration.worker_pool`, which the
    A `work_available` message only tells the worker to look. The worker claims while it has a free slot (`worker.max_sessions`), and looks again when a Session ends and every minute, so a Session that was queued while the worker was full is not forgotten. A steer or a stop can reach the inbox before the answer to the claim does. The worker handles neither while a claim is being answered.
 4. **The worker asks for its credentials.** `POST /v1/worker/sessions/{id}/credentials` returns the Session's Ivaldi access token, 15 minutes, and a Git token for its Sources: for GitHub, an installation token limited to those repositories with `contents: write` and `pull_requests: read`, for at most an hour. The worker refreshes both on the same path while the Session runs. Each issuance is audited on the Session ([ADR 0004](../adr/0004-credentials-and-keys.md)). The worker keeps them in memory only.
 5. **The worker provisions the sandbox.** It creates the sandbox from the Sandbox Profile with an SSH key it generated for this sandbox alone, connects over SSH, and opens the reverse tunnel to its egress proxy. It clones each Source through the tunnel, creates the branch, and runs the setup commands. Their output goes up as events (see [Preparing the sandbox](#preparing-the-sandbox)).
-6. **The worker starts the harness.** It gives the harness its configuration, pointing the model, Git, and Ivaldi's MCP server at the tunnel, and starts the harness's server. It sends the first prompt: the system prompt, the Work Item, and the instructions. The Session moves to `running`. In `plan_first` mode the harness is told to call `session_update_plan` and stop. The Session waits until a person approves the plan with a `steer`.
+6. **The worker starts the harness.** It gives the harness its configuration, pointing the model, Git, and Ivaldi's MCP server at the tunnel, and starts the harness's server. It sends the first prompt: the system prompt, the Work Item, and the instructions. The Session moves to `running`. In `plan_first` mode the harness is told to call `update_plan` and stop. The Session waits until a person approves the plan with a `steer`.
 7. **While it runs:**
    - the worker turns the harness's output into Session events and uploads them in batches, `POST /v1/worker/sessions/{id}/events`, every 500 ms or 64 events;
    - it renews its lease in the same request;
    - the people watching read the events live, `GET /v1/sessions/{id}/events?stream=true`, as server-sent events from the control plane;
    - a person's `POST /v1/sessions/{id}/messages` writes a `steer` event and a `steer` message to the worker's inbox in one transaction, and the worker passes it to the harness;
    - `POST /v1/sessions/{id}/stop` does the same with `stop`.
-8. **It opens a pull request.** The harness calls the `open_pull_request` tool. The control plane checks that the branch is the Session's and that every commit on it is new to the base. It opens the pull request through the Source's Connection and records one Change for the Session's commits, with the Session, the Work Item, and the pull request as its `external_ref`. That is [#49](https://github.com/ivaldibuild/ivaldi/issues/49). In the same transaction it moves the Work Item to `in_review`. The Session continues if the harness has more to do.
+8. **It opens a pull request.** The harness calls the `open_pull_request` tool. The branch is always the Session's own, which it has pushed through the worker's proxy. The pull request goes to the Session's base ref when that is a branch, and to the default branch otherwise. The control plane opens it through the Source's Connection. Then, in one transaction, it records a Change for the commits that the branch adds, with the Session, the Work Item, and the pull request as its `external_ref` ([#49](https://github.com/ivaldibuild/ivaldi/issues/49)), and moves the Work Item to `in_review`. A commit belongs to at most one Change, so commits that CI already recorded are left out. The Session continues if the harness has more to do. If it pushes more commits, it calls the tool again: the open pull request is returned, and a further Change records the new commits.
 9. **It ends.**
    - The worker decides the harness is done: a turn ended with nothing left to do, a person stopped it, or a limit was reached.
    - The worker pushes the commits that the harness did not.
@@ -508,12 +508,14 @@ Rules the proxy applies:
 - **The Session's token.** IAM issues a token for the `agent_session` principal with its Session ID in `sid`. It lasts 15 minutes by default (`auth.session_credential_ttl`) and expires no later than the Session. The worker refreshes it by requesting a new token. The API audience is always included. Set `auth.session_token_audiences` to override the default additional audience, `<external_url>/mcp`, for the gateway.
 - **Authentication and audit.** IAM checks that the Organization, Agent and delegator are active when it creates the identity, issues a token or authenticates a Session request. Creation, each issuance and revocation produce audit records for the Session principal. Orchestration supplies the caller and authorization decision, or the system actor for an automatic revocation. Issuance records include the Session ID, token ID and expiry. The bearer value stays out of the audit log.
 - **Ending a Session.** Orchestration calls IAM's `Revoke` in the transaction that ends the Session. Once it commits, the API rejects all tokens for that identity and IAM refuses further issuance.
-- **The gateway trades the token rather than forwarding it.** [ADR 0002](../adr/0002-gateway-integration-ingress.md) says the gateway never forwards a client's token to the control plane. The gateway's MCP module checks the Session's token against the control plane's published keys and accepts only `agent_session` tokens. For each call it exchanges that token at the control plane's token endpoint ([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693) token exchange), authenticating as the gateway's platform workload, which needs `iam.session_token.exchange`. The control plane checks that the Session is still usable, and returns a token for the same `agent_session` principal and Session, with the API's audience only, valid for 5 minutes. The gateway caches it until shortly before it expires. The control plane therefore authorizes every tool call as the Session, from a token it issued, and never trusts the gateway's word for who is calling.
+- **The gateway trades the token rather than forwarding it.** [ADR 0002](../adr/0002-gateway-integration-ingress.md) says the gateway never forwards a client's token to the control plane. The gateway's MCP module checks the Session's token against the control plane's published keys and accepts only `agent_session` tokens. For each call it exchanges that token at the control plane's token endpoint ([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693) token exchange), authenticating as the gateway's platform workload, which needs `iam.session_token.exchange`. The control plane checks that the Session is still usable, and returns a token for the same `agent_session` principal and Session, with the API's audience only, valid for 5 minutes. The gateway caches it until shortly before it expires. The token endpoint's metadata does not list this grant, because no OAuth client can use it. The control plane therefore authorizes every tool call as the Session, from a token it issued, and never trusts the gateway's word for who is calling.
 - **Tools are authorized per call.** Each tool is an operation under `/v1/sessions/{id}/…` that only the Session's own token may call. A token for another Session is refused, and so is a tool missing from the Agent's `tools`. Each names its permission and resource:
   - reading the Work Item needs `work_item.read` on the Project;
   - updating the plan needs `session.create` on the Project, the permission the delegator started the Session with;
   - proposing an acceptance criterion as met needs `work_item.manage` on the Project. It records the proposal and its evidence on the Work Item, and never marks the criterion met: a person confirms it;
   - `open_pull_request` needs `change.record` on the Source and `session.create` on the Project.
+
+  The built-in `member` role on the Project holds all of these. The Agent and the person who started the Session both need it.
 
   Each call is audited ([ADR 0002](../adr/0002-gateway-integration-ingress.md)).
 - **Workers.** A worker may claim only Sessions in its own pool, and read, report on, and get credentials only for Sessions it holds. This is checked the way delivery checks that a caller is its Cluster's runtime agent.
@@ -549,6 +551,10 @@ The gateway calls these for the tools, with the token it got for the Session in 
 - `POST /v1/sessions/{id}/criteria/{criterion_id}/proposals`;
 - `POST /v1/sessions/{id}/pull-requests`.
 
+It also reads `GET /v1/sessions/{id}`, whose `tools` say which tools to offer. It only filters the list by them: the control plane checks each call.
+
+A person confirms a proposal by marking the criterion met, `PUT /v1/work-items/{id}/criteria/{criterion_id}/met`, or turns it down with `DELETE` on the same path.
+
 Workers use, besides the inbox and heartbeat ([ADR 0020](../adr/0020-runner-channel.md)):
 
 - `POST /v1/worker/sessions/claim`;
@@ -575,7 +581,7 @@ Each step is a pull request that leaves `main` working. [#158](https://github.co
 4. **The SSH sandbox and the egress proxy.** The SSH transport, the reverse tunnel, the proxy with the Git path's ref check, and a `local` provider for tests: a container running `sshd`, behind a build tag.
 5. **The exe.dev and boxd providers.**
 6. **The OpenCode adapter**, steering, stopping, and the live event stream.
-7. **Ivaldi's MCP tools in the gateway**, `open_pull_request`, and recording the Change ([#49](https://github.com/ivaldibuild/ivaldi/issues/49)).
+7. **Ivaldi's MCP tools in the gateway**, `open_pull_request`, and recording the Change ([#176](https://github.com/ivaldibuild/ivaldi/issues/176), [#49](https://github.com/ivaldibuild/ivaldi/issues/49)).
 8. **The web app:** start a Session from a Work Item, watch it, steer it, and approve its plan. Then edit an Agent's harness, model, and limits ([#179](https://github.com/ivaldibuild/ivaldi/issues/179)), and notify the person who started a Session when it waits for them ([#180](https://github.com/ivaldibuild/ivaldi/issues/180)).
 9. **End-to-end test.** A worker, the `local` SSH provider, a Git server, and a fake model API that replays a recorded OpenCode run, beside the control plane the runtime agent's end-to-end test already starts. A real model and a real provider run only when their keys are set, as the Doppler tests do.
 

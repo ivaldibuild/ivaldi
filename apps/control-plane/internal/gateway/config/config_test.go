@@ -85,7 +85,7 @@ func TestValidateReportsMissingFiles(t *testing.T) {
 			ShutdownTimeout: 1,
 			ControlPlaneURL: "http://localhost:8660",
 			Webhooks: Webhooks{
-				Enabled:        true,
+				Enabled:        new(true),
 				RouteCacheTTL:  1,
 				MaxBodyBytes:   1,
 				RequestTimeout: 1,
@@ -114,7 +114,7 @@ func TestGitHubHostDefaultsToGitHubDotCom(t *testing.T) {
 }
 
 func TestADisabledModuleNeedsNoSettings(t *testing.T) {
-	cfg := Config{Gateway: Gateway{Port: 8663, ShutdownTimeout: 1}}
+	cfg := Config{Gateway: Gateway{Port: 8663, ShutdownTimeout: 1, Webhooks: Webhooks{Enabled: new(false)}}}
 	err := cfg.Validate()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no gateway module is enabled", "a gateway serves at least one module")
@@ -122,10 +122,50 @@ func TestADisabledModuleNeedsNoSettings(t *testing.T) {
 	assert.NotContains(t, err.Error(), "redis", "nor Redis, which only webhooks use")
 }
 
+func TestMCPAloneNeedsNoWebhookSettings(t *testing.T) {
+	load := func(vars map[string]string) Config {
+		var cfg Config
+		require.NoError(t, env.Load(&cfg, env.Options{Source: func(name string) (string, bool) {
+			v, ok := vars[name]
+			return v, ok
+		}}))
+		return cfg
+	}
+	vars := map[string]string{
+		"IVALDI_EXTERNAL_URL":                      "https://ivaldi.example.com/",
+		"IVALDI_GATEWAY_WEBHOOKS_ENABLED":          "false",
+		"IVALDI_GATEWAY_MCP_ENABLED":               "true",
+		"IVALDI_GATEWAY_IDENTITY_PRIVATE_KEY_FILE": privateKeyFile(t),
+	}
+	cfg := load(vars)
+	require.NoError(t, cfg.Validate())
+	assert.Equal(t, "https://ivaldi.example.com", cfg.Issuer())
+	assert.Equal(t, "https://ivaldi.example.com/mcp", cfg.MCPResource())
+
+	vars["IVALDI_GATEWAY_MCP_RESOURCE"] = "https://gateway.example.com/mcp"
+	cfg = load(vars)
+	assert.Equal(t, "https://gateway.example.com/mcp", cfg.MCPResource())
+
+	vars["IVALDI_GATEWAY_MCP_PATH"] = "/healthz"
+	delete(vars, "IVALDI_GATEWAY_IDENTITY_PRIVATE_KEY_FILE")
+	cfg = load(vars)
+	err := cfg.Validate()
+	require.ErrorContains(t, err, "already used")
+	require.ErrorContains(t, err, "gateway.identity.private_key_file is required")
+}
+
 func TestWebhooksAreEnabledByDefault(t *testing.T) {
 	var cfg Config
 	require.NoError(t, env.Load(&cfg, env.Options{Source: noEnv}))
-	assert.True(t, cfg.Gateway.Webhooks.Enabled)
+	assert.True(t, cfg.Gateway.Webhooks.IsEnabled())
+}
+
+func TestTheFileCanTurnWebhooksOff(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yml")
+	require.NoError(t, os.WriteFile(path, []byte("gateway: {webhooks: {enabled: false}}"), 0o600))
+	var cfg Config
+	require.NoError(t, env.Load(&cfg, env.Options{YAMLPath: path, Source: noEnv}))
+	assert.False(t, cfg.Gateway.Webhooks.IsEnabled())
 }
 
 // privateKeyFile writes a PEM Ed25519 private key and returns its path.
@@ -182,7 +222,7 @@ func TestSecretValueAndFileCannotBothBeSet(t *testing.T) {
 			Port: 8663, ShutdownTimeout: 1, ControlPlaneURL: "http://localhost:8660",
 			Identity: Identity{PrivateKeyValue: Secret(key), PrivateKeyFile: writeFile(t, string(key))},
 			Webhooks: Webhooks{
-				Enabled: true, RouteCacheTTL: 1, MaxBodyBytes: 1, RequestTimeout: 1,
+				Enabled: new(true), RouteCacheTTL: 1, MaxBodyBytes: 1, RequestTimeout: 1,
 				GitHub: WebhooksGitHub{Path: "/webhooks/github", SecretValue: "x", SecretFile: path},
 			},
 		},

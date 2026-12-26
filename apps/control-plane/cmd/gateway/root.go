@@ -20,8 +20,9 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 )
 
-// NewGatewayCommand starts the integration gateway.
-func NewGatewayCommand() *cobra.Command {
+// NewGatewayCommand starts the integration gateway, whose MCP server reports
+// version.
+func NewGatewayCommand(version string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "gateway",
 		Short: "Start the Ivaldi Gateway",
@@ -29,12 +30,12 @@ func NewGatewayCommand() *cobra.Command {
 		// command was called.
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return run(cmd)
+			return run(cmd, version)
 		},
 	}
 }
 
-func run(cmd *cobra.Command) error {
+func run(cmd *cobra.Command, version string) error {
 	path, err := cmd.Flags().GetString("config")
 	if err != nil {
 		return err
@@ -63,12 +64,17 @@ func run(cmd *cobra.Command) error {
 	})
 	// Each enabled module adds its routes to the shared server. Validate has
 	// already refused a configuration with no module enabled.
-	if cfg.Gateway.Webhooks.Enabled {
+	if cfg.Gateway.Webhooks.IsEnabled() {
 		closeWebhooks, err := mountWebhooks(&cfg, logger, mux)
 		if err != nil {
 			return fmt.Errorf("webhooks: %w", err)
 		}
 		defer closeWebhooks()
+	}
+	if cfg.Gateway.MCP.Enabled {
+		if err := mountMCP(&cfg, version, logger, mux); err != nil {
+			return fmt.Errorf("mcp: %w", err)
+		}
 	}
 
 	// The listener is plain HTTP; a proxy in front of the gateway terminates

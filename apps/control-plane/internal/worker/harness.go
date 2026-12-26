@@ -240,7 +240,7 @@ func (l *limits) reached() error {
 	case l.maxTurns > 0 && l.turns >= l.maxTurns:
 		return &sessionError{reasonLimit, fmt.Errorf("the Session reached its Agent's limit of %d turns", l.maxTurns)}
 	case l.maxCost > 0 && l.cost >= l.maxCost:
-		return &sessionError{reasonLimit, fmt.Errorf("the Session reached its Agent's cost limit of $%.2f", l.maxCost)}
+		return &sessionError{reasonLimit, fmt.Errorf("the Session reached its Agent's cost limit of $%g", l.maxCost)}
 	}
 	return nil
 }

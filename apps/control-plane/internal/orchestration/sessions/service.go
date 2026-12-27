@@ -60,6 +60,10 @@ type Workers interface {
 	ListWorkerIDs(context.Context, string, string) ([]string, error)
 }
 
+type Agents interface {
+	List(context.Context, iam.ListAgentsQuery) (*pagination.Result[*iam.Agent], error)
+}
+
 type Dependencies struct {
 	Connections Connections
 	GitTokens   GitTokens
@@ -77,6 +81,8 @@ type Dependencies struct {
 	Identities        Identities
 	Pools             runner.WorkerPoolRepository
 	Workers           Workers
+	Agents            Agents
+	Fleet             runner.WorkerReader
 	Principals        iam.PrincipalReader
 	Inbox             runner.InboxStore
 	HeartbeatInterval time.Duration
@@ -88,7 +94,7 @@ type Service struct{ d Dependencies }
 
 func NewService(d Dependencies) (*Service, error) {
 	if d.Store == nil || d.Items == nil || d.WorkItems == nil || d.Changes == nil || d.Projects == nil || d.Sources == nil || d.Settings == nil || d.Configs == nil ||
-		d.Access == nil || d.Identities == nil || d.Pools == nil || d.Workers == nil || d.Principals == nil || d.Inbox == nil || d.HeartbeatInterval <= 0 || d.Authorizer == nil {
+		d.Access == nil || d.Identities == nil || d.Pools == nil || d.Workers == nil || d.Agents == nil || d.Fleet == nil || d.Principals == nil || d.Inbox == nil || d.HeartbeatInterval <= 0 || d.Authorizer == nil {
 		return nil, errors.New("sessions: missing service dependency or invalid heartbeat interval")
 	}
 	if err := d.Writer.Check(); err != nil {

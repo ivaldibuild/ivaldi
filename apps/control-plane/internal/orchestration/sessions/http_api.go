@@ -51,6 +51,9 @@ type StartRequest struct {
 	Item string `path:"work_item_id"`
 	Body o.StartSessionInput
 }
+type ProjectRequest struct {
+	Project string `path:"project_id"`
+}
 type ByProject struct {
 	Page
 	Project string `path:"project_id"`
@@ -105,6 +108,7 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 		item     = "/work-items/{work_item_id}/sessions"
 		project  = "/projects/{project_id}/sessions"
 		session  = "/sessions/{session_id}"
+		setup    = "/projects/{project_id}/session-setup"
 		profiles = "/projects/{project_id}/sandbox-profiles"
 		profile  = "/sandbox-profiles/{profile_id}"
 	)
@@ -122,6 +126,12 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 	})
 	register(h, operation("get-session", http.MethodGet, session, "Get a Session"), func(ctx context.Context, who identity.Caller, r *SessionRequest) (*o.Session, error) {
 		return s.Get(ctx, who, r.ID)
+	})
+	register(h, operation("get-session-worker-pool", http.MethodGet, session+"/worker-pool", "Describe the Worker Pool that runs a Session"), func(ctx context.Context, who identity.Caller, r *SessionRequest) (*runner.PoolSummary, error) {
+		return s.SessionPool(ctx, who, r.ID)
+	})
+	register(h, operation("get-session-setup", http.MethodGet, setup, "Say what a new Session in a Project would get"), func(ctx context.Context, who identity.Caller, r *ProjectRequest) (*Setup, error) {
+		return s.Setup(ctx, who, r.Project)
 	})
 	register(h, operation("cancel-session", http.MethodPost, session+"/stop", "Cancel a Session"), func(ctx context.Context, who identity.Caller, r *SessionRequest) (*o.Session, error) {
 		return s.Cancel(ctx, who, r.ID)
@@ -182,7 +192,7 @@ func httpError(ctx context.Context, err error) error {
 	case errors.Is(err, o.ErrNotFound), errors.Is(err, workspace.ErrNotFound), errors.Is(err, runner.ErrNotFound), errors.Is(err, iam.ErrNotFound), errors.Is(err, workitem.ErrNotFound), errors.Is(err, versioncontrol.ErrNotFound):
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, o.ErrNoWorker):
-		return huma.Error409Conflict(o.ErrNoWorker.Error())
+		return huma.Error409Conflict("no worker in this Worker Pool can take a Session now; try again shortly")
 	case errors.Is(err, versioncontrol.ErrLookupInDataPlane):
 		return huma.Error409Conflict("the control plane cannot issue Git credentials for a data-plane Connection")
 	case errors.Is(err, versioncontrol.ErrInactiveConnection), errors.Is(err, runner.ErrUnsupportedContract), errors.Is(err, o.ErrConflict), errors.Is(err, iam.ErrStatus), errors.Is(err, workitem.ErrArchived):

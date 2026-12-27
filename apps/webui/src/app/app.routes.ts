@@ -132,6 +132,35 @@ export const routes: Routes = [
         loadComponent: () => import('./work-items/work-items-page').then((m) => m.WorkItemsPage),
       },
       {
+        path: 'projects/:projectId/work-items/:number/sessions/new',
+        title: 'Start a Session · Ivaldi',
+        loadComponent: () =>
+          import('./sessions/start-session-page').then((m) => m.StartSessionPage),
+      },
+      {
+        path: 'sessions/:id',
+        title: 'Session · Ivaldi',
+        loadComponent: () => import('./sessions/session-page').then((m) => m.SessionPage),
+      },
+      {
+        path: 'projects/:projectId/session-setup',
+        title: 'Session setup · Ivaldi',
+        loadComponent: () =>
+          import('./sessions/session-setup-page').then((m) => m.SessionSetupPage),
+      },
+      {
+        path: 'worker-pools',
+        title: 'Worker Pools · Ivaldi',
+        loadComponent: () =>
+          import('./worker-pools/worker-pools-page').then((m) => m.WorkerPoolsPage),
+      },
+      {
+        path: 'worker-pools/:id',
+        title: 'Worker Pool · Ivaldi',
+        loadComponent: () =>
+          import('./worker-pools/worker-pool-page').then((m) => m.WorkerPoolPage),
+      },
+      {
         path: 'projects/:projectId/work-items/:number',
         title: 'Work Item · Ivaldi',
         loadComponent: () => import('./work-items/work-item-page').then((m) => m.WorkItemPage),

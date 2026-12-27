@@ -37,6 +37,7 @@ func TestWorkerPoolPermissions(t *testing.T) {
 			return err
 		}},
 		{"worker_pool.read", "worker_pool.read", func() error { _, err := svc.GetWorkerPool(ctx, actor, org, pool); return err }},
+		{"worker_pool.list_workers", "worker_pool.read", func() error { _, err := svc.ListWorkers(ctx, actor, org, pool); return err }},
 		{"worker_pool.update", "worker_pool.manage", func() error { _, err := svc.UpdateWorkerPool(ctx, actor, org, pool, "West"); return err }},
 		{"worker_pool.archive", "worker_pool.manage", func() error { _, err := svc.ArchiveWorkerPool(ctx, actor, org, pool); return err }},
 		{"worker_pool.restore", "worker_pool.manage", func() error { _, err := svc.RestoreWorkerPool(ctx, actor, org, pool); return err }},

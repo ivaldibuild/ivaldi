@@ -1618,6 +1618,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/projects/{project_id}/session-setup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Say what a new Session in a Project would get */
+    get: operations['get-session-setup'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/projects/{project_id}/sessions': {
     parameters: {
       query?: never;
@@ -2429,6 +2446,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/sessions/{session_id}/worker-pool': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Describe the Worker Pool that runs a Session */
+    get: operations['get-session-worker-pool'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/setting-locks': {
     parameters: {
       query?: never;
@@ -3102,6 +3136,23 @@ export interface paths {
     put?: never;
     /** Restore an archived Worker Pool */
     post: operations['restore-worker-pool'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/worker-pools/{worker_pool_id}/workers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List a Worker Pool's workers and what each last reported */
+    get: operations['list-workers'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -5476,6 +5527,28 @@ export interface components {
       readonly $schema?: string;
       plan: string;
     };
+    PoolSummary: {
+      display_name: string;
+      /**
+       * Format: int32
+       * @description Sessions the pool can take now; null when a worker does not say
+       */
+      free_slots: number | null;
+      id: string;
+      /** @description Names of the model credentials every available worker has; null when one does not say */
+      model_credentials: string[];
+      /**
+       * Format: int64
+       * @description Workers that can be given Sessions now
+       */
+      online_workers: number;
+      /**
+       * @description Whether sandboxes can reach the internet other than through the egress proxy
+       * @enum {string}
+       */
+      outbound: 'blocked' | 'open' | 'unknown';
+      sandbox_provider: string;
+    };
     Principal: {
       display_name: string;
       id: string;
@@ -6523,6 +6596,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseListWorker: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseListWorker.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['Worker'][];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseListWorkspaceSnapshot: {
       /**
        * Format: uri
@@ -6616,6 +6703,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['Plan'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponsePoolSummary: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponsePoolSummary.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['PoolSummary'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -7190,6 +7291,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['SettingSnapshot'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseSetup: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseSetup.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['Setup'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -7939,6 +8054,25 @@ export interface components {
       /** @description For vault: the address, KV v2 mount, and Enterprise namespace */
       vault?: components['schemas']['VaultSettings'];
     };
+    Setup: {
+      agents: components['schemas']['SetupAgent'][];
+      /** @description The Project's default Sandbox Profile; null when none is set */
+      sandbox_profile: components['schemas']['SandboxProfile'];
+      /** @description The Worker Pool the Project uses; null when none is set */
+      worker_pool_id: string | null;
+      /** @description The pools the caller may start a Session on */
+      worker_pools: components['schemas']['PoolSummary'][];
+    };
+    SetupAgent: {
+      display_name: string;
+      harness: string;
+      /** @description Whether the Agent holds a role that lets it read the Project's Work Items */
+      has_access: boolean;
+      id: string;
+      model: string;
+      /** @description The name of the credential a worker needs to reach the model */
+      model_credential: string;
+    };
     SignUpInputBody: {
       /**
        * Format: uri
@@ -8019,6 +8153,8 @@ export interface components {
       /** @enum {string} */
       mode?: 'direct' | 'plan_first';
       sources?: string[];
+      /** @description The pool to run on instead of the Project's; needs worker_pool.manage */
+      worker_pool_id?: string;
     };
     StatusQuery: {
       /**
@@ -8577,6 +8713,28 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
       workspace_id: string;
+    };
+    Worker: {
+      display_name: string;
+      /** Format: date-time */
+      enrolled_at: string;
+      /**
+       * Format: int32
+       * @description Sessions the worker can take now; null when it does not say
+       */
+      free_slots: number | null;
+      id: string;
+      /** Format: date-time */
+      last_report_at: string | null;
+      /** @description Names of the model credentials set up on the worker; null when it does not say */
+      model_credentials: string[];
+      /** @description Whether the worker reported recently enough to be given work */
+      online: boolean;
+      /** @enum {string} */
+      outbound: 'blocked' | 'open' | 'unknown';
+      /** @description False when the worker has no sandbox provider set up */
+      runs_sessions: boolean;
+      version: string;
     };
     WorkerEvent: {
       body: unknown;
@@ -12751,6 +12909,37 @@ export interface operations {
       };
     };
   };
+  'get-session-setup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseSetup'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
   'list-project-sessions': {
     parameters: {
       query?: {
@@ -14626,6 +14815,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseWorkItemSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'get-session-worker-pool': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponsePoolSummary'];
         };
       };
       /** @description Error */
@@ -16515,6 +16735,38 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseWorkerPoolSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'list-workers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Worker Pool's ID */
+        worker_pool_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseListWorker'];
         };
       };
       /** @description Error */

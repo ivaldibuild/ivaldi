@@ -533,14 +533,17 @@ Event bodies hold the conversation: the model's messages, tool inputs and output
 |---|---|
 | `POST /v1/work-items/{id}/sessions` | `session.create` on the Project |
 | `GET /v1/work-items/{id}/sessions`, `GET /v1/projects/{id}/sessions` | `session.read` |
-| `GET /v1/sessions/{id}` | `session.read` |
+| `GET /v1/sessions/{id}`, `GET /v1/sessions/{id}/worker-pool` | `session.read` |
+| `GET /v1/projects/{id}/session-setup` | `session.read` on the Project |
 | `GET /v1/sessions/{id}/events` (`?stream=true` for server-sent events) | `session.read` |
 | `POST /v1/sessions/{id}/messages` | `session.manage`, or `session.create` for the Session's delegator |
 | `POST /v1/sessions/{id}/stop` | `session.manage`, or `session.create` for the Session's delegator |
 | `GET`/`POST /v1/projects/{id}/sandbox-profiles`, `GET`/`PATCH /v1/sandbox-profiles/{id}`, `/archive`, `/restore` | `session.read`, `sandbox_profile.manage` |
-| `GET`/`POST /v1/worker-pools`, `GET`/`PATCH /v1/worker-pools/{id}`, `POST /v1/worker-pools/{id}/enrolments` | `worker_pool.read`, `worker_pool.manage` on the Organization |
+| `GET`/`POST /v1/worker-pools`, `GET`/`PATCH /v1/worker-pools/{id}`, `GET /v1/worker-pools/{id}/workers`, `POST /v1/worker-pools/{id}/enrolments` | `worker_pool.read`, `worker_pool.manage` on the Organization |
 
 For a first run, create a Sandbox Profile with `name` and `base`, set its ID as the Project's `orchestration.default_sandbox_profile`, and set or inherit `orchestration.worker_pool`. Resources use `cpu_millis`, `memory_mib` and `disk_gib`. Specify `max_duration` as a duration in whole seconds, for example `90m`. The Agent's `max_cost` is in USD. Zero leaves a cost or turn limit unset.
+
+`GET /v1/projects/{id}/session-setup` answers what a Session in the Project would run with: its default Sandbox Profile, its Worker Pool with the free slots, `outbound` and model credentials its connected workers report, and for each Agent its model and whether it holds a role there. The web app reads it to say what is missing before a Session can start. A start may name another `worker_pool_id` than the setting's, which also takes `worker_pool.manage` on the Organization and is refused while a policy locks the setting. `GET /v1/sessions/{id}/worker-pool` describes the pool to people who may read the Session but not the Organization's pools.
 
 The events endpoint reads in increasing sequence order, with `after` as an exclusive cursor and `limit` from 1 to 100. With `stream=true` each server-sent event uses the sequence as its ID, the kind as its event name and the complete event as JSON data. The stream follows new events for up to 25 seconds per connection. Reconnect with `Last-Event-ID` to resume. Once the final event has been read, a subsequent stream request returns 204 to stop reconnection.
 
@@ -582,7 +585,7 @@ Each step is a pull request that leaves `main` working. [#158](https://github.co
 5. **The exe.dev and boxd providers.**
 6. **The OpenCode adapter**, steering, stopping, and the live event stream.
 7. **Ivaldi's MCP tools in the gateway**, `open_pull_request`, and recording the Change ([#176](https://github.com/ivaldibuild/ivaldi/issues/176), [#49](https://github.com/ivaldibuild/ivaldi/issues/49)).
-8. **The web app:** start a Session from a Work Item, watch it, steer it, and approve its plan. Then edit an Agent's harness, model, and limits ([#179](https://github.com/ivaldibuild/ivaldi/issues/179)), and notify the person who started a Session when it waits for them ([#180](https://github.com/ivaldibuild/ivaldi/issues/180)).
+8. **The web app:** start a Session from a Work Item, watch it, steer it, stop it, and confirm the criteria it proposes, with pages for Worker Pools and a Project's Session setup ([#177](https://github.com/ivaldibuild/ivaldi/issues/177)). Approving a plan is not built yet: workers refuse a Session that asks for it. Then edit an Agent's harness, model, and limits ([#179](https://github.com/ivaldibuild/ivaldi/issues/179)), and notify the person who started a Session when it waits for them ([#180](https://github.com/ivaldibuild/ivaldi/issues/180)).
 9. **End-to-end test.** A worker, the `local` SSH provider, a Git server, and a fake model API that replays a recorded OpenCode run, beside the control plane the runtime agent's end-to-end test already starts. A real model and a real provider run only when their keys are set, as the Doppler tests do. It is `TestSessionOpensAPullRequest` in `apps/k8s-agent/e2e`, run by `make k8s_agent_e2e` and in CI; [`run.sh`](../../apps/k8s-agent/e2e/run.sh) lists the variables for a real model, a real provider, and a new recording ([#178](https://github.com/ivaldibuild/ivaldi/issues/178)).
 
 [#205](https://github.com/ivaldibuild/ivaldi/issues/205) joined steps 2 to 6 in `ivaldi worker`, which runs Sessions once it has a sandbox provider.

@@ -35,6 +35,7 @@ const page = (items: unknown[]) => ({
 describe('Project Work Items', () => {
   let harness: RouterTestingHarness;
   let grants: string[];
+  let current: unknown;
   const get = vi.fn(async (path: string) => {
     switch (path.split('?')[0]) {
       case '/me/permissions':
@@ -50,7 +51,9 @@ describe('Project Work Items', () => {
       case base:
         return page([item]);
       case base + '/7':
-        return item;
+        return current;
+      case '/work-items/wki_1/sessions':
+        return page([]);
       default:
         throw new Error(path);
     }
@@ -58,6 +61,7 @@ describe('Project Work Items', () => {
   const send = vi.fn();
   beforeEach(async () => {
     grants = ['work_item.create', 'work_item.manage'];
+    current = item;
     get.mockClear();
     send.mockReset();
     TestBed.configureTestingModule({
@@ -189,6 +193,34 @@ describe('Project Work Items', () => {
     });
     expect(el.textContent).toContain('1 of 1 met');
     expect(el.textContent).toContain('Verified in Chromium');
+  });
+  it('confirms a criterion a Session says is met with its evidence, or dismisses it', async () => {
+    const proposal = {
+      kind: 'check',
+      reference: 'All 12 tests pass',
+      session_id: 'ses_1',
+      proposed_at: item.updated_at,
+    };
+    const criterion = { ...item.acceptance_criteria[0], proposal };
+    current = { ...item, acceptance_criteria: [criterion] };
+    send.mockResolvedValue(current);
+    const el = await open(base + '/7');
+    expect(el.textContent).toContain('All 12 tests pass');
+    expect(el.textContent).toContain('0 of 1 met');
+    const press = async (label: string) => {
+      Array.from(el.querySelectorAll('button'))
+        .find((b) => b.textContent.includes(label))!
+        .click();
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    };
+    await press('Confirm');
+    expect(send).toHaveBeenLastCalledWith('PUT', '/work-items/wki_1/criteria/wac_1/met', {
+      kind: 'check',
+      reference: 'All 12 tests pass',
+    });
+    await press('Dismiss');
+    expect(send).toHaveBeenLastCalledWith('DELETE', '/work-items/wki_1/criteria/wac_1/met');
   });
   it('keeps the list and criteria readable without creation or management rights', async () => {
     grants = [];

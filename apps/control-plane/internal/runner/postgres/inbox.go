@@ -81,6 +81,45 @@ func (s *inboxStore) AvailableWorkers(ctx context.Context, org string, workers [
 	return ids, err
 }
 
+func (s *inboxStore) WorkerReports(ctx context.Context, org string, workers []string) ([]runner.WorkerReport, error) {
+	var rows []struct {
+		PrincipalID      string
+		WorkerVersion    string
+		HeartbeatAt      time.Time
+		RunsSessions     bool
+		FreeSlots        *int32
+		Outbound         string
+		ModelCredentials *string
+	}
+	const query = `
+		SELECT principal_id, worker_version, heartbeat_at, free_slots, model_credentials,
+		       contracts @> jsonb_build_object(?::text, jsonb_build_array(1)) AS runs_sessions,
+		       COALESCE(outbound, 'unknown') AS outbound
+		FROM runner.inboxes WHERE organization_id = ? AND principal_id IN ?`
+	err := database.Conn(ctx, s.db).Raw(query, runner.WorkAvailable, org, workers).Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("read worker reports: %w", err)
+	}
+	reports := make([]runner.WorkerReport, 0, len(rows))
+	for _, row := range rows {
+		report := runner.WorkerReport{
+			PrincipalID:  row.PrincipalID,
+			Version:      row.WorkerVersion,
+			HeartbeatAt:  row.HeartbeatAt.UTC(),
+			RunsSessions: row.RunsSessions,
+			FreeSlots:    row.FreeSlots,
+			Outbound:     runner.Outbound(row.Outbound),
+		}
+		if row.ModelCredentials != nil {
+			if err := json.Unmarshal([]byte(*row.ModelCredentials), &report.ModelCredentials); err != nil {
+				return nil, fmt.Errorf("read a worker's model credentials: %w", err)
+			}
+		}
+		reports = append(reports, report)
+	}
+	return reports, nil
+}
+
 func (s *inboxStore) RecordHeartbeat(ctx context.Context, to runner.Recipient, h runner.Heartbeat) error {
 	encoded, err := json.Marshal(h.Contracts)
 	if err != nil {

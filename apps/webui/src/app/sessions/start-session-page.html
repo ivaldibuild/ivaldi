@@ -1,0 +1,296 @@
+@if (failure(); as message) {
+  <div hlmAlert variant="destructive" role="alert">
+    <h1 hlmAlertTitle>This page didn't load</h1>
+    <p hlmAlertDescription>{{ message }}</p>
+  </div>
+} @else if (loaded(); as page) {
+  @let itemLink = ['/projects', projectId(), 'work-items', page.item.number];
+  <div class="flex flex-col gap-8">
+    <app-page-header
+      heading="Start a Session"
+      [crumbs]="[
+        { label: 'Projects', link: '/projects' },
+        { label: page.project.display_name, link: ['/projects', projectId()] },
+        { label: 'Work Items', link: ['/projects', projectId(), 'work-items'] },
+        { label: '#' + page.item.number, link: itemLink },
+        { label: 'New Session' },
+      ]"
+    >
+      <p pageMeta class="text-muted-foreground max-w-180 text-sm">
+        An Agent works on <span class="text-foreground">{{ page.item.title }}</span> in a sandbox of
+        its own. You can follow it, steer it, and stop it at any time.
+      </p>
+    </app-page-header>
+
+    @if (!page.allowed) {
+      <div hlmAlert role="note">
+        <h2 hlmAlertTitle>You can't start Sessions in this Project</h2>
+        <p hlmAlertDescription>It takes the member role. Ask someone who manages the Project.</p>
+      </div>
+    } @else if (closed()) {
+      <div hlmAlert role="note">
+        <h2 hlmAlertTitle>This Work Item is closed</h2>
+        <p hlmAlertDescription>
+          Reopen or restore <a [routerLink]="itemLink">#{{ page.item.number }}</a> to start a
+          Session on it.
+        </p>
+      </div>
+    } @else if (!setup()) {
+      <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">
+        <hlm-spinner aria-hidden="true" /> Checking what a Session would run on…
+      </p>
+    } @else {
+      @if (missing().length > 0) {
+        <section class="border-primary border-l-4 pl-4" aria-labelledby="missing-heading">
+          <h2 id="missing-heading" class="text-heading mb-2 font-semibold">
+            Before a Session can start
+          </h2>
+          <ul class="flex flex-col gap-2 text-sm">
+            @for (problem of missing(); track problem.text) {
+              <li>
+                {{ problem.text }}
+                <a
+                  class="whitespace-nowrap underline underline-offset-4"
+                  [routerLink]="problem.link"
+                  >{{ problem.action }}</a
+                >
+              </li>
+            }
+          </ul>
+          <p class="text-muted-foreground mt-2 text-xs" role="status">
+            This page checks again every few seconds.
+          </p>
+        </section>
+      }
+
+      <form
+        class="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-12"
+        novalidate
+        (submit)="start($event)"
+      >
+        <div class="flex min-w-0 flex-col gap-8">
+          @if (agents().length > 0) {
+            <fieldset class="flex flex-col gap-3">
+              <legend class="text-heading mb-3 text-lg font-semibold">Agent</legend>
+              <div class="grid gap-3 sm:grid-cols-2">
+                @for (agent of agents(); track agent.id) {
+                  <label
+                    class="border-border has-checked:border-primary has-focus-visible:ring-ring flex min-w-0 items-start gap-3 border p-4 has-checked:bg-muted/30 has-focus-visible:ring-2"
+                    [class.cursor-pointer]="!agent.problem"
+                  >
+                    <input
+                      type="radio"
+                      name="agent"
+                      class="accent-primary mt-1 size-4 shrink-0"
+                      [value]="agent.id"
+                      [checked]="agent.id === agentId()"
+                      [disabled]="!!agent.problem"
+                      (change)="pickAgent(agent.id)"
+                    />
+                    <span class="flex min-w-0 flex-col gap-1">
+                      <span
+                        class="font-semibold wrap-anywhere"
+                        [class.text-heading]="!agent.problem"
+                        [class.text-muted-foreground]="!!agent.problem"
+                        >{{ agent.display_name }}</span
+                      >
+                      @if (agent.problem) {
+                        <span class="text-muted-foreground text-xs">{{ agent.problem }}</span>
+                      } @else {
+                        <span class="text-muted-foreground text-xs wrap-anywhere">{{
+                          agent.model
+                        }}</span>
+                      }
+                    </span>
+                  </label>
+                }
+              </div>
+            </fieldset>
+          }
+
+          <div hlmField>
+            <label
+              hlmFieldLabel
+              for="session-instructions"
+              class="text-heading text-lg font-semibold"
+              >Instructions <span class="text-muted-foreground text-sm font-normal">optional</span>
+            </label>
+            <textarea
+              id="session-instructions"
+              rows="5"
+              class="border-input bg-background text-foreground placeholder:text-muted-foreground focus-visible:ring-ring field-sizing-content min-h-32 w-full border px-3 py-2 text-base focus-visible:ring-2 focus-visible:outline-none md:text-sm"
+              aria-describedby="session-instructions-hint"
+              placeholder="Start with the empty state. Leave the API as it is."
+              [formField]="fields.instructions"
+            ></textarea>
+            <p id="session-instructions-hint" class="text-muted-foreground text-[13px]">
+              The Agent already gets the Work Item's title, description, and acceptance criteria.
+              Add only what they leave out.
+            </p>
+            @if (fields.instructions().invalid()) {
+              <hlm-field-error forceShow>{{
+                fields.instructions().errors()[0].message
+              }}</hlm-field-error>
+            }
+          </div>
+
+          <fieldset class="flex flex-col gap-3">
+            <legend class="text-heading mb-3 text-lg font-semibold">Repositories</legend>
+            @for (source of sources(); track source.id) {
+              <label class="flex items-center gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  class="accent-primary size-4 shrink-0"
+                  [checked]="sourceIds().includes(source.id)"
+                  (change)="toggleSource(source.id, $event)"
+                />
+                <span class="min-w-0 wrap-anywhere"
+                  >{{ source.full_name }}
+                  <span class="text-muted-foreground">from {{ source.default_branch }}</span></span
+                >
+              </label>
+            } @empty {
+              <p class="text-sm">
+                This Project has no repositories connected.
+                <a
+                  class="underline underline-offset-4"
+                  [routerLink]="['/projects', projectId()]"
+                  fragment="sources"
+                  >Connect one</a
+                >
+                if the Agent should change code.
+              </p>
+            }
+            <p class="text-muted-foreground text-[13px]" role="status">
+              @if (sourceIds().length > 0) {
+                The Agent commits to a new branch in each, and can't push to any other.
+              } @else {
+                With none chosen, the Agent starts in an empty folder and has nowhere to push.
+              }
+            </p>
+          </fieldset>
+
+          @if (sourceIds().length > 0 || setup()!.worker_pools.length > 1) {
+            <details class="border-border border">
+              <summary
+                class="focus-visible:ring-ring cursor-pointer p-4 text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none"
+              >
+                More options
+              </summary>
+              <div class="grid gap-5 px-4 pb-4 sm:grid-cols-2">
+                @if (sourceIds().length > 0) {
+                  <div hlmField>
+                    <label hlmFieldLabel for="session-base">Start from</label>
+                    <input
+                      hlmInput
+                      id="session-base"
+                      placeholder="The default branch"
+                      aria-describedby="session-base-hint"
+                      autocomplete="off"
+                      [formField]="fields.baseRef"
+                    />
+                    <p id="session-base-hint" class="text-muted-foreground text-[13px]">
+                      A branch or tag. A repository that lacks it starts from its default branch.
+                    </p>
+                  </div>
+                }
+                @if (setup()!.worker_pools.length > 1) {
+                  <div hlmField>
+                    <label hlmFieldLabel for="session-pool">Worker Pool</label>
+                    <select
+                      id="session-pool"
+                      class="border-input bg-background text-foreground h-9 w-full border px-2"
+                      (change)="pickPool($event)"
+                    >
+                      @for (option of setup()!.worker_pools; track option.id) {
+                        <option [value]="option.id" [selected]="option.id === pool()?.id">
+                          {{ option.display_name
+                          }}{{ option.id === setup()!.worker_pool_id ? ' (this Project’s)' : '' }}
+                        </option>
+                      }
+                    </select>
+                  </div>
+                }
+              </div>
+            </details>
+          }
+
+          @if (request.error(); as message) {
+            <div hlmAlert variant="destructive" role="alert">
+              <h2 hlmAlertTitle>The Session didn't start</h2>
+              <p hlmAlertDescription>{{ message }}</p>
+            </div>
+          }
+          <div class="flex flex-wrap items-center gap-3">
+            <button hlmBtn size="lg" type="submit" [disabled]="!canStart()">
+              @if (request.saving()) {
+                <hlm-spinner aria-hidden="true" /> Starting…
+              } @else {
+                <ng-icon name="lucidePlay" aria-hidden="true" /> Start Session
+              }
+            </button>
+            <a hlmBtn variant="outline" size="lg" [routerLink]="itemLink">Cancel</a>
+            @if (!agentId() && missing().length === 0) {
+              <span class="text-muted-foreground text-sm">Choose an Agent first.</span>
+            }
+          </div>
+        </div>
+
+        <aside
+          class="border-border bg-muted/15 flex flex-col gap-4 border p-5 text-sm"
+          aria-labelledby="runs-in-heading"
+        >
+          <h2 id="runs-in-heading" class="text-heading font-semibold">What it runs in</h2>
+          <dl class="flex flex-col gap-4">
+            <div>
+              <dt class="text-muted-foreground mb-1 text-xs">Worker Pool</dt>
+              @if (pool(); as p) {
+                <dd>
+                  <a [routerLink]="['/worker-pools', p.id]">{{ p.display_name }}</a>
+                  <span class="text-muted-foreground"> · {{ p.sandbox_provider }}</span>
+                </dd>
+                @if (p.online_workers > 0) {
+                  <dd class="text-muted-foreground mt-1 text-xs">
+                    Room for {{ p.free_slots ?? 0 }}
+                    {{ p.free_slots === 1 ? 'more Session' : 'more Sessions' }}
+                  </dd>
+                  <dd class="mt-2"><app-outbound-label [outbound]="p.outbound" explained /></dd>
+                }
+              } @else {
+                <dd>None</dd>
+              }
+            </div>
+            <div>
+              <dt class="text-muted-foreground mb-1 text-xs">Sandbox Profile</dt>
+              @if (setup()!.sandbox_profile; as profile) {
+                <dd>{{ profile.name }}</dd>
+                <dd class="text-muted-foreground mt-1 text-xs wrap-anywhere">{{ profile.base }}</dd>
+                <dd class="text-muted-foreground mt-2 text-xs">
+                  Stops after {{ duration() }} at most.
+                </dd>
+                <dd class="text-muted-foreground mt-2 text-xs wrap-anywhere">
+                  @if (profile.egress.length > 0) {
+                    May reach {{ profile.egress.join(', ') }}.
+                  } @else {
+                    May reach only its model and its repositories.
+                  }
+                </dd>
+              } @else {
+                <dd>None</dd>
+              }
+            </div>
+          </dl>
+          <a
+            class="text-xs underline underline-offset-4"
+            [routerLink]="['/projects', projectId(), 'session-setup']"
+            >This Project's Session setup</a
+          >
+        </aside>
+      </form>
+    }
+  </div>
+} @else {
+  <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">
+    <hlm-spinner aria-hidden="true" /> Loading…
+  </p>
+}

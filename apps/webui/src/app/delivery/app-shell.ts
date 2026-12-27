@@ -7,6 +7,7 @@ import {
   lucideCheck,
   lucideChevronDown,
   lucideChevronsUpDown,
+  lucideCpu,
   lucideFolder,
   lucideGitBranch,
   lucideInbox,
@@ -65,6 +66,7 @@ interface NavItem {
       lucideCheck,
       lucideChevronDown,
       lucideChevronsUpDown,
+      lucideCpu,
       lucideFolder,
       lucideGitBranch,
       lucideInbox,
@@ -116,7 +118,7 @@ export class AppShell {
           path: '/projects',
           label: 'Projects',
           icon: 'lucideFolder',
-          within: ['/applications', '/releases', '/deployments'],
+          within: ['/applications', '/releases', '/deployments', '/sessions'],
         },
         {
           path: '/inbox',
@@ -131,6 +133,7 @@ export class AppShell {
       label: 'Infrastructure',
       items: [
         { path: '/clusters', label: 'Clusters', icon: 'lucideServer' },
+        { path: '/worker-pools', label: 'Worker Pools', icon: 'lucideCpu' },
         { path: '/environments', label: 'Environments', icon: 'lucideLayers' },
         { path: '/registries', label: 'Registries', icon: 'lucidePackage' },
         { path: '/secret-stores', label: 'Secret Stores', icon: 'lucideKeyRound' },
@@ -250,7 +253,7 @@ export class AppShell {
     }
     this.context.select(id);
     const url = this.url().split(/[?#]/)[0];
-    if (/^\/(projects|applications|releases|deployments)\/./.test(url)) {
+    if (/^\/(projects|applications|releases|deployments|sessions)\/./.test(url)) {
       void this.router.navigateByUrl('/projects');
     } else if (/^\/environments\/./.test(url)) {
       void this.router.navigateByUrl('/environments');

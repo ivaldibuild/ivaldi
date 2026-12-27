@@ -14,6 +14,10 @@ type WorkerPoolListResponse struct {
 	Body api.Response[pagination.Result[runner.WorkerPoolSnapshot]]
 }
 
+type WorkerListResponse struct {
+	Body api.Response[[]runner.Worker]
+}
+
 func poolResponse(c *runner.WorkerPool) *WorkerPoolResponse {
 	return &WorkerPoolResponse{Body: api.SuccessResponse(nil, c.Snapshot())}
 }

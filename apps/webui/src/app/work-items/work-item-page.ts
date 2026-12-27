@@ -17,6 +17,7 @@ import { WorkItemDirectory, workProject, kinds, priorities } from './work-item-c
 import { Action, WorkItemDialog } from './work-item-dialog';
 import { WorkItemForm } from './work-item-form';
 import { CriteriaList } from './criteria-list';
+import { WorkItemSessions } from './work-item-sessions';
 import { WorkStatus } from './work-status';
 
 @Component({
@@ -30,6 +31,7 @@ import { WorkStatus } from './work-status';
     CriteriaList,
     WorkItemDialog,
     WorkItemForm,
+    WorkItemSessions,
     WorkStatus,
   ],
   providers: [
@@ -99,6 +101,28 @@ export class WorkItemPage {
     await this.moving.run(async () =>
       this.saved(await this.api.move(w.id, c.id, c.position + delta)),
     );
+  }
+  /** Confirms what a Session proposed, with its evidence, or turns it down. */
+  protected async answer(w: WorkItem, c: Criterion, confirmed: boolean) {
+    const proposal = c.proposal;
+    if (!proposal || this.moving.saving()) return;
+    await this.moving.run(async () =>
+      this.saved(
+        confirmed
+          ? await this.api.meet(w.id, c.id, proposal.kind, proposal.reference)
+          : await this.api.unmet(w.id, c.id),
+      ),
+    );
+  }
+  /** Whether a Session can start on it, which a finished or archived Work Item doesn't allow. */
+  protected open(w: WorkItem): boolean {
+    return !w.archived_at && w.status !== 'done' && w.status !== 'cancelled';
+  }
+  /** A Session can propose criteria and change the status, so a change in one reads this again. */
+  protected async sessionMoved(w: WorkItem) {
+    const fresh = await this.api.byId(w.id).catch(() => null);
+    const busy = this.editing() || this.action() || this.moving.saving();
+    if (fresh && !busy && this.item.hasValue() && this.item.value() === w) this.item.set(fresh);
   }
   protected retry() {
     this.context.reload();

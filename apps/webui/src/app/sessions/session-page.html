@@ -1,0 +1,331 @@
+@if (failure(); as message) {
+  <div hlmAlert variant="destructive" role="alert">
+    <h1 hlmAlertTitle>The Session didn't load</h1>
+    <p hlmAlertDescription>{{ message }}</p>
+  </div>
+} @else if (session(); as s) {
+  @let item = workItem();
+  <nav aria-label="Breadcrumb" class="text-muted-foreground mb-5 text-sm">
+    <ol class="flex flex-wrap items-center gap-2">
+      <li><a routerLink="/projects">Projects</a></li>
+      <li aria-hidden="true">/</li>
+      <li>
+        <a [routerLink]="['/projects', s.project_id]">{{ project()?.display_name ?? 'Project' }}</a>
+      </li>
+      <li aria-hidden="true">/</li>
+      <li><a [routerLink]="['/projects', s.project_id, 'work-items']">Work Items</a></li>
+      @if (item) {
+        <li aria-hidden="true">/</li>
+        <li>
+          <a [routerLink]="['/projects', s.project_id, 'work-items', item.number]"
+            >#{{ item.number }}</a
+          >
+        </li>
+      }
+      <li aria-hidden="true">/</li>
+      <li aria-current="page">Session</li>
+    </ol>
+  </nav>
+
+  <header class="border-border flex flex-wrap items-start justify-between gap-4 border-b pb-5">
+    <div class="min-w-0 flex-1 basis-80">
+      <h1 class="text-heading text-2xl leading-tight font-bold wrap-anywhere md:text-3xl">
+        {{ item?.title ?? 'Session' }}
+      </h1>
+      <p class="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <app-session-status class="text-foreground font-medium" [status]="s.status" />
+        <span class="tabular-nums">{{ elapsed() }}</span>
+        <span>
+          <span class="text-foreground">{{ agentName() }}</span
+          >{{ startedBy() ? ', started by ' + startedBy() : '' }}
+        </span>
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      @if (active() && canControl()) {
+        <button hlmBtn variant="outline" type="button" (click)="confirmingStop.set(true)">
+          <ng-icon name="lucideSquare" aria-hidden="true" /> Stop
+        </button>
+      }
+      @if (!active() && canStartAnother() && item) {
+        <a
+          hlmBtn
+          variant="outline"
+          [routerLink]="['/projects', s.project_id, 'work-items', item.number, 'sessions', 'new']"
+          [queryParams]="{ from: s.id }"
+        >
+          <ng-icon name="lucideRotateCcw" aria-hidden="true" />
+          {{ s.status === 'succeeded' ? 'Start another' : 'Try again' }}
+        </a>
+      }
+    </div>
+  </header>
+
+  <p class="sr-only" role="status">The Session is {{ statusWord() }}.</p>
+
+  <div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
+    <aside
+      class="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100svh-3rem)] lg:overflow-y-auto"
+      aria-label="About this Session"
+    >
+      @if (pullRequests().length > 0) {
+        <section class="border-border border p-4" aria-labelledby="pull-requests-heading">
+          <h2 id="pull-requests-heading" class="text-heading mb-3 text-sm font-semibold">
+            {{ pullRequests().length === 1 ? 'Pull request' : 'Pull requests' }}
+          </h2>
+          <ul class="flex flex-col gap-4">
+            @for (pr of pullRequests(); track pr.url) {
+              <li class="flex flex-col gap-2 text-sm">
+                <a
+                  class="flex items-start gap-2 font-medium underline underline-offset-4 wrap-anywhere"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  [href]="pr.url"
+                >
+                  <ng-icon
+                    name="lucideGitPullRequest"
+                    class="text-primary mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>{{ pr.repository }} #{{ pr.number }}</span>
+                </a>
+                @if (pr.commits.length > 0) {
+                  <div class="text-muted-foreground text-xs">
+                    {{ pr.changeId ? 'Recorded as a Change with' : 'With' }}
+                    {{ pr.commits.length }}
+                    {{ pr.commits.length === 1 ? 'commit' : 'commits' }}, into
+                    <code>{{ pr.base }}</code>
+                  </div>
+                  <ul class="flex flex-wrap gap-x-3 gap-y-1 text-xs" aria-label="Commits">
+                    @for (commit of pr.commits; track commit.sha) {
+                      <li>
+                        @if (commit.url) {
+                          <a
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="underline underline-offset-4"
+                            [href]="commit.url"
+                            ><code>{{ commit.short }}</code></a
+                          >
+                        } @else {
+                          <code>{{ commit.short }}</code>
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      @if (activity().plan; as plan) {
+        <details class="border-border group border" [open]="wide">
+          <summary
+            class="text-heading focus-visible:ring-ring cursor-pointer p-4 text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none"
+          >
+            Plan
+          </summary>
+          <app-markdown-text class="px-4 pb-4 text-sm" [text]="plan" />
+        </details>
+      }
+
+      <details class="border-border border" [open]="wide">
+        <summary
+          class="text-heading focus-visible:ring-ring cursor-pointer p-4 text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none"
+        >
+          Details
+        </summary>
+        <dl class="flex flex-col gap-3 px-4 pb-4 text-sm">
+          @if (pool(); as p) {
+            <div>
+              <dt class="text-muted-foreground mb-1 text-xs">Runs on</dt>
+              <dd>
+                {{ p.display_name }}
+                <span class="text-muted-foreground">· {{ p.sandbox_provider }}</span>
+              </dd>
+              <dd class="mt-1">
+                <app-outbound-label [outbound]="p.outbound" [explained]="p.outbound === 'open'" />
+              </dd>
+            </div>
+          }
+          @if (s.sources.length > 0) {
+            <div>
+              <dt class="text-muted-foreground mb-1 text-xs">Repositories</dt>
+              @for (source of s.sources; track source) {
+                <dd class="wrap-anywhere">{{ sourceNames().get(source) ?? source }}</dd>
+              }
+            </div>
+            <div>
+              <dt class="text-muted-foreground mb-1 text-xs">Branch</dt>
+              <dd><app-copyable class="text-xs" [value]="s.branch" label="the branch" /></dd>
+            </div>
+          }
+          <div>
+            <dt class="text-muted-foreground mb-1 text-xs">Model</dt>
+            <dd class="wrap-anywhere">{{ s.model || 'None set' }}</dd>
+          </div>
+          @if (cost(); as total) {
+            <div>
+              <dt class="text-muted-foreground mb-1 text-xs">Used so far</dt>
+              <dd class="tabular-nums">{{ total }}</dd>
+            </div>
+          }
+          <div>
+            <dt class="text-muted-foreground mb-1 text-xs">Requested</dt>
+            <dd>{{ s.created_at | dayAndTime }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted-foreground mb-1 text-xs">Session ID</dt>
+            <dd><app-copyable class="text-xs" [value]="s.id" label="the Session ID" /></dd>
+          </div>
+        </dl>
+      </details>
+    </aside>
+
+    <div class="flex min-w-0 flex-col lg:col-start-1 lg:row-start-1">
+      @if (!active()) {
+        <section
+          class="border-border mb-6 flex gap-3 border p-4"
+          [class.border-l-4]="true"
+          [class.border-l-red-700]="s.status === 'failed'"
+          [class.dark:border-l-red-300]="s.status === 'failed'"
+          [class.border-l-emerald-700]="s.status === 'succeeded'"
+          [class.dark:border-l-emerald-300]="s.status === 'succeeded'"
+          aria-labelledby="outcome-heading"
+        >
+          <div class="flex min-w-0 flex-col gap-2 text-sm">
+            <h2 id="outcome-heading" class="text-heading text-base font-semibold">
+              @switch (s.status) {
+                @case ('succeeded') {
+                  {{ agentName() }} finished
+                }
+                @case ('failed') {
+                  {{ failureWords()?.what }}
+                }
+                @default {
+                  This Session was stopped
+                }
+              }
+            </h2>
+            @if (failureWords(); as words) {
+              <p>{{ words.next }}</p>
+              @if (words.inSetup) {
+                <p>
+                  <a
+                    class="font-medium underline underline-offset-4"
+                    [routerLink]="['/projects', s.project_id, 'session-setup']"
+                    >Open the Project's Session setup</a
+                  >
+                </p>
+              }
+            } @else if (s.status === 'cancelled') {
+              <p>Commits it had pushed are on its branch. Anything else it did is gone.</p>
+            }
+            @if (s.summary) {
+              <app-markdown-text [text]="s.summary" />
+            }
+            @if (proposed() > 0 && item) {
+              <p>
+                <a
+                  class="font-medium underline underline-offset-4"
+                  [routerLink]="['/projects', s.project_id, 'work-items', item.number]"
+                  fragment="criteria"
+                  >Review {{ proposed() }}
+                  {{ proposed() === 1 ? 'acceptance criterion' : 'acceptance criteria' }} it says
+                  {{ proposed() === 1 ? 'is' : 'are' }} met</a
+                >
+              </p>
+            }
+            @if (s.status === 'succeeded' && pullRequests().length === 0 && s.sources.length > 0) {
+              <p>It opened no pull request. Its commits, if it made any, are on its branch.</p>
+            }
+          </div>
+        </section>
+      }
+
+      @if (s.instructions) {
+        <section class="mb-4" aria-labelledby="instructions-heading">
+          <h2 id="instructions-heading" class="text-muted-foreground mb-1 text-xs">Instructions</h2>
+          <p
+            class="border-border border-l-2 pl-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere"
+            [textContent]="s.instructions"
+          ></p>
+        </section>
+      }
+
+      <h2 class="sr-only">Activity</h2>
+      @if (feedState() === 'refused') {
+        <div hlmAlert variant="destructive" role="alert">
+          <p hlmAlertDescription>The activity can't be read. Reload the page to try again.</p>
+        </div>
+      }
+      <ol class="flex flex-col gap-1">
+        @for (entry of activity().entries; track entry.key) {
+          <li class="min-w-0">
+            <app-session-entry [entry]="entry" [names]="labels()" [agentName]="agentName()" />
+          </li>
+        }
+      </ol>
+      @if (active()) {
+        <div
+          class="bg-background border-border sticky bottom-0 z-10 flex flex-col gap-3 border-t pt-3 pb-4"
+        >
+          <div class="flex min-h-8 flex-wrap items-center justify-between gap-2 text-sm">
+            <span class="flex items-center gap-3">
+              <hlm-spinner class="shrink-0" aria-hidden="true" />
+              <span>
+                @switch (s.status) {
+                  @case ('queued') {
+                    @if (pool()?.online_workers === 0) {
+                      Waiting. No worker is connected to {{ pool()?.display_name }}.
+                    } @else {
+                      Waiting for a worker to take it
+                    }
+                  }
+                  @case ('provisioning') {
+                    Preparing the sandbox. This can take a few minutes.
+                  }
+                  @default {
+                    {{ agentName() }} is working
+                  }
+                }
+              </span>
+              <span class="text-muted-foreground tabular-nums">{{ elapsed() }}</span>
+              @if (feedState() === 'reconnecting') {
+                <span class="text-muted-foreground" role="status">Reconnecting…</span>
+              }
+            </span>
+            @if (!atEnd()) {
+              <button hlmBtn size="sm" variant="secondary" type="button" (click)="toEnd()">
+                <ng-icon name="lucideArrowDown" aria-hidden="true" /> Latest activity
+              </button>
+            }
+          </div>
+          @if (canControl()) {
+            <app-steer-box [sessionId]="s.id" [status]="s.status" [agentName]="agentName()" />
+          }
+        </div>
+      }
+    </div>
+  </div>
+
+  @if (confirmingStop()) {
+    <app-confirm-dialog
+      heading="Stop this Session?"
+      confirmLabel="Stop Session"
+      busyLabel="Stopping…"
+      cancelLabel="Keep running"
+      [work]="stop"
+      (closed)="confirmingStop.set(false)"
+    >
+      {{ agentName() }} stops at once, and its sandbox is deleted. Commits it has not pushed are
+      lost, and the Session can't be resumed.
+    </app-confirm-dialog>
+  }
+} @else {
+  <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">
+    <hlm-spinner aria-hidden="true" /> Loading the Session…
+  </p>
+}

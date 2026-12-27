@@ -10,6 +10,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/audit"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/events"
@@ -40,6 +41,7 @@ type world struct {
 	audit        []audit.Event
 	svc          credentials.SecretStoreService
 	here, far    string
+	pools        []*runner.WorkerPool
 }
 
 func (w *world) WithinTx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
@@ -105,6 +107,10 @@ func (w *world) CountActiveVariablesWithSecretStore(_ context.Context, _, id str
 	return w.inUse[id], nil
 }
 
+func (w *world) ListPoolsWithSecretStore(context.Context, string, string) ([]*runner.WorkerPool, error) {
+	return w.pools, nil
+}
+
 func (w *world) ListServingClusters(context.Context, string, string) ([]delivery.ServingCluster, error) {
 	return w.serving, nil
 }
@@ -124,7 +130,7 @@ func newWorld(t *testing.T) *world {
 	}
 	w.here, w.far = env(ws.ID(), "production"), env("wsp_01BX5ZZKBKACTAV9WEVGEMMVRZ", "far")
 	w.svc, err = NewSecretStoreService(
-		WithSecretStoreRepo(w), WithWorkspaces(w), WithEnvironmentLookup(w), WithVariableUsage(w), WithClusterLookup(w),
+		WithSecretStoreRepo(w), WithWorkspaces(w), WithEnvironmentLookup(w), WithVariableUsage(w), WithWorkerPoolUsage(w), WithClusterLookup(w),
 		WithAuthorizer(w), WithTransactor(w), WithOutboxRecorder(outboxLog{}), WithAuditRecorder(w),
 	)
 	require.NoError(t, err)
@@ -200,6 +206,16 @@ func TestArchiveSecretStore(t *testing.T) {
 	assert.Positive(t, w.lockedStores, "the count runs under the store's row, which a save holds FOR SHARE")
 
 	w.inUse[store.ID()] = 0
+	pool, err := runner.NewWorkerPool(runner.CreateWorkerPoolInput{
+		OrganizationID: "org_01ARZ3NDEKTSV4RRFFQ69G5FAV", DisplayName: "West", SandboxProvider: "exedev",
+	})
+	require.NoError(t, err)
+	w.pools = []*runner.WorkerPool{pool}
+	_, err = w.svc.ArchiveSecretStore(ctx, ada, org, store.ID())
+	require.ErrorIs(t, err, credentials.ErrInUse, "a pool's workers still read keys from it")
+	assert.ErrorContains(t, err, "West")
+
+	w.pools = nil
 	for range 2 {
 		archived, err := w.svc.ArchiveSecretStore(ctx, ada, org, store.ID())
 		require.NoError(t, err)

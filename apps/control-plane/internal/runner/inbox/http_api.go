@@ -56,12 +56,14 @@ func (c *Controller) Heartbeat(ctx context.Context, req *HeartbeatRequest) (*Hea
 			}
 		}
 	}
-	if err := c.service.Heartbeat(ctx, caller, h); err != nil {
+	revision, err := c.service.Heartbeat(ctx, caller, h)
+	if err != nil {
 		return nil, httpError(ctx, err)
 	}
 	return &HeartbeatResponse{Body: api.SuccessResponse(nil, workerapi.RunnerIntervals{
 		HeartbeatIntervalSeconds: max(1, int(c.service.interval/time.Second)),
 		InboxWaitSeconds:         int(maxWait / time.Second),
+		PoolKeysRevision:         revision,
 	})}, nil
 }
 
@@ -93,8 +95,8 @@ func (c *Controller) Poll(ctx context.Context, req *PollRequest) (*PollResponse,
 
 func httpError(ctx context.Context, err error) error {
 	switch {
-	case errors.Is(err, errNotWorker):
-		return huma.Error403Forbidden(errNotWorker.Error())
+	case errors.Is(err, runner.ErrNotWorker):
+		return huma.Error403Forbidden(runner.ErrNotWorker.Error())
 	case errors.Is(err, runner.ErrInvalidCursor):
 		return huma.Error422UnprocessableEntity(runner.ErrInvalidCursor.Error())
 	default:

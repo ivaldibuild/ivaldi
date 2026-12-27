@@ -29,6 +29,13 @@ func Subject(organizationID, storeID, environmentID string) string {
 	return fmt.Sprintf("org:%s:store:%s:env:%s", organizationID, storeID, environmentID)
 }
 
+// WorkerSubject is the subject of a JWT for a Worker Pool's workers. It names
+// the pool where a Deployment's names the Environment, so a store that trusts
+// one does not trust the other.
+func WorkerSubject(organizationID, storeID, poolID string) string {
+	return fmt.Sprintf("org:%s:store:%s:pool:%s", organizationID, storeID, poolID)
+}
+
 type issuer struct {
 	keys token.KeyRing
 	url  string
@@ -63,16 +70,9 @@ func (i *issuer) Issue(g Grant) (Token, error) {
 	case g.OrganizationID == "", g.StoreID == "", g.EnvironmentID == "", g.DeploymentID == "":
 		return Token{}, errors.New("federation: a grant names its organization, store, environment, and deployment")
 	}
-	now := clock.Now().Truncate(time.Second)
-	expires := now.Add(Lifetime)
-	c := Claims{
-		Issuer:          i.url,
+	return i.sign(Claims{
 		Subject:         Subject(g.OrganizationID, g.StoreID, g.EnvironmentID),
 		Audience:        []string{Audience(g.StoreID)},
-		IssuedAt:        now.Unix(),
-		NotBefore:       now.Unix(),
-		ExpiresAt:       expires.Unix(),
-		ID:              id.ULID(),
 		Organization:    g.OrganizationID,
 		Workspace:       g.WorkspaceID,
 		Project:         g.ProjectID,
@@ -83,7 +83,29 @@ func (i *issuer) Issue(g Grant) (Token, error) {
 		Cluster:         g.ClusterID,
 		Deployment:      g.DeploymentID,
 		Release:         g.ReleaseID,
+	})
+}
+
+func (i *issuer) IssueForWorker(g WorkerGrant) (Token, error) {
+	if g.OrganizationID == "" || g.StoreID == "" || g.WorkerPoolID == "" || g.WorkerID == "" {
+		return Token{}, errors.New("federation: a worker's grant names its organization, store, worker pool, and worker")
 	}
+	return i.sign(Claims{
+		Subject:      WorkerSubject(g.OrganizationID, g.StoreID, g.WorkerPoolID),
+		Audience:     []string{Audience(g.StoreID)},
+		Organization: g.OrganizationID,
+		Workspace:    g.WorkspaceID,
+		WorkerPool:   g.WorkerPoolID,
+		Worker:       g.WorkerID,
+	})
+}
+
+// sign fills in the issuer, the ID, and the times.
+func (i *issuer) sign(c Claims) (Token, error) {
+	now := clock.Now().Truncate(time.Second)
+	expires := now.Add(Lifetime)
+	c.Issuer, c.ID = i.url, id.ULID()
+	c.IssuedAt, c.NotBefore, c.ExpiresAt = now.Unix(), now.Unix(), expires.Unix()
 	value, err := i.keys.SignJWT(tokenType, c)
 	if err != nil {
 		return Token{}, fmt.Errorf("federation: %w", err)

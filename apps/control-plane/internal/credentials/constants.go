@@ -38,6 +38,7 @@ const (
 	ActionSecretStoreCreate            = "secret_store.create"
 	ActionSecretStoreList              = "secret_store.list"
 	ActionSecretStoreListRuntimeAgents = "secret_store.list_runtime_agents"
+	ActionSecretStoreListWorkerPools   = "secret_store.list_worker_pools"
 	ActionSecretStoreRead              = "secret_store.read"
 	ActionSecretStoreUpdate            = "secret_store.update"
 	ActionSecretStoreSetCredential     = "secret_store.set_credential"
@@ -50,7 +51,8 @@ const (
 	EventSecretStoreUpdated  = "secret_store.updated"
 	EventSecretStoreArchived = "secret_store.archived"
 	// EventSecretStoreAccessGranted is recorded for each grant, by the
-	// runtime agent it was made to, on the Deployment it is for.
+	// runtime agent it was made to on the Deployment it is for, or by the
+	// worker it was made to on its Worker Pool.
 	EventSecretStoreAccessGranted = "secret_store.access_granted"
 	// EventSecretStoreAccessRevoked is recorded, by the system, for each
 	// brokered grant revoked when its Deployment leaves applying.

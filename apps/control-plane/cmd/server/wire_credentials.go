@@ -3,11 +3,15 @@ package server
 import (
 	"fmt"
 
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/change"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/config"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials/brokers"
 	credentialspg "github.com/ivaldibuild/ivaldi-control-plane/internal/credentials/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials/revocation"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials/workergrants"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner/poolkeys"
 	"github.com/ivaldibuild/ivaldi/pkg/events"
 	"github.com/ivaldibuild/ivaldi/pkg/events/redisstream"
 	"github.com/ivaldibuild/ivaldi/pkg/kms"
@@ -40,6 +44,33 @@ func (a *app) wireBrokering(cfg *config.Config) error {
 	}
 	a.broker = brokers.New()
 	return nil
+}
+
+// wireWorkerPoolKeys serves the keys a Worker Pool's workers read from Secret
+// Stores, and grants the workers access to those stores. It needs delivery's
+// store lookup and the workers' inbox.
+func (a *app) wireWorkerPoolKeys(pools runner.WorkerPoolRepository, keys runner.WorkerPoolKeyRepository) error {
+	stores, err := workergrants.NewKeyStores(a.stores)
+	if err != nil {
+		return err
+	}
+	a.services.workerPoolKeys, err = poolkeys.NewService(keys, pools, stores, a.authz, change.Writer{Tx: a.tx, Outbox: a.outbox, Audit: a.audit})
+	if err != nil {
+		return err
+	}
+	a.services.workerGrants, err = workergrants.NewService(workergrants.Deps{
+		Workers:  a.services.runnerInbox,
+		Keys:     keys,
+		Stores:   a.stores,
+		Brokered: credentialspg.NewSecretStoreRepository(a.db),
+		Grants:   credentialspg.NewWorkerGrantRepository(a.db),
+		Issuer:   a.federation,
+		Broker:   a.broker,
+		Keeper:   a.keeper,
+		Tx:       a.tx,
+		Audit:    a.audit,
+	})
+	return err
 }
 
 // wireRevocation revokes brokered grants when their Deployment leaves

@@ -81,7 +81,7 @@ func (l storeLookup) lookup(ctx context.Context, organizationID string, storeIDs
 	return out, nil
 }
 
-// assignmentSettings returns a store's settings in the shape a runtime agent is sent.
+// assignmentSettings returns a store's settings in the shape its readers are sent.
 func assignmentSettings(s *SecretStore) delivery.StoreSettings {
 	access := s.Access()
 	out := delivery.StoreSettings{

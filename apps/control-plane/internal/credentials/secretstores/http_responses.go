@@ -13,6 +13,10 @@ type SecretStoreListResponse struct {
 	Body api.Response[[]credentials.SecretStoreSnapshot]
 }
 
+type WorkerPoolListResponse struct {
+	Body api.Response[[]credentials.WorkerPoolRef]
+}
+
 type RuntimeAgentListResponse struct {
 	Body api.Response[[]credentials.RuntimeAgentSecrets]
 }

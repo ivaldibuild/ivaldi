@@ -23,6 +23,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/approvals"
 	policypg "github.com/ivaldibuild/ivaldi-control-plane/internal/policy/postgres"
+	runnerpg "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/team"
 	teampg "github.com/ivaldibuild/ivaldi-control-plane/internal/team/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/team/teams"
@@ -114,11 +115,13 @@ func (a *app) wireDelivery(runners config.Runners, logger logging.Logger, revoke
 	if err != nil {
 		return err
 	}
+	a.stores = storeLookup
 	stores, err := secretstores.NewSecretStoreService(
 		secretstores.WithSecretStoreRepo(storeRepo),
 		secretstores.WithWorkspaces(workspaces),
 		secretstores.WithEnvironmentLookup(envRepo),
 		secretstores.WithVariableUsage(variableRepo),
+		secretstores.WithWorkerPoolUsage(runnerpg.NewWorkerPoolKeyRepository(a.db)),
 		secretstores.WithClusterLookup(clusterRepo),
 		secretstores.WithFederation(a.federation != nil),
 		secretstores.WithCredentialKeeper(a.keeper),

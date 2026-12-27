@@ -13,4 +13,5 @@ import "github.com/ivaldibuild/ivaldi/pkg/id"
 func init() {
 	id.MustRegister(SecretStore{}.Prefix(), "credentials.SecretStore")
 	id.MustRegister(SecretStoreGrant{}.Prefix(), "credentials.SecretStoreGrant")
+	id.MustRegister(WorkerGrant{}.Prefix(), "credentials.WorkerGrant")
 }

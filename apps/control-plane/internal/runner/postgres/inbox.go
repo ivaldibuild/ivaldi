@@ -90,9 +90,10 @@ func (s *inboxStore) WorkerReports(ctx context.Context, org string, workers []st
 		FreeSlots        *int32
 		Outbound         string
 		ModelCredentials *string
+		PoolKeys         *string
 	}
 	const query = `
-		SELECT principal_id, worker_version, heartbeat_at, free_slots, model_credentials,
+		SELECT principal_id, worker_version, heartbeat_at, free_slots, model_credentials, pool_keys,
 		       contracts @> jsonb_build_object(?::text, jsonb_build_array(1)) AS runs_sessions,
 		       COALESCE(outbound, 'unknown') AS outbound
 		FROM runner.inboxes WHERE organization_id = ? AND principal_id IN ?`
@@ -115,6 +116,11 @@ func (s *inboxStore) WorkerReports(ctx context.Context, org string, workers []st
 				return nil, fmt.Errorf("read a worker's model credentials: %w", err)
 			}
 		}
+		if row.PoolKeys != nil {
+			if err := json.Unmarshal([]byte(*row.PoolKeys), &report.PoolKeys); err != nil {
+				return nil, fmt.Errorf("read what a worker reported of its keys: %w", err)
+			}
+		}
 		reports = append(reports, report)
 	}
 	return reports, nil
@@ -126,14 +132,14 @@ func (s *inboxStore) RecordHeartbeat(ctx context.Context, to runner.Recipient, h
 		return err
 	}
 	contracts := string(encoded)
-	// NULL when an older worker does not report its credentials.
-	var modelCredentials *string
-	if h.ModelCredentials != nil {
-		names, err := json.Marshal(*h.ModelCredentials)
-		if err != nil {
-			return err
-		}
-		modelCredentials = new(string(names))
+	// NULL when an older worker does not report them.
+	modelCredentials, err := jsonOrNull(h.ModelCredentials)
+	if err != nil {
+		return err
+	}
+	poolKeys, err := jsonOrNull(h.PoolKeys)
+	if err != nil {
+		return err
 	}
 	return s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		db := database.Conn(ctx, s.db)
@@ -142,13 +148,13 @@ func (s *inboxStore) RecordHeartbeat(ctx context.Context, to runner.Recipient, h
 		var previous string
 		var unchanged bool
 		const heartbeat = `
-			INSERT INTO runner.inboxes (organization_id, principal_id, worker_version, heartbeat_at, free_slots, outbound, model_credentials)
-			VALUES (?, ?, ?, now(), ?, ?, ?::jsonb)
+			INSERT INTO runner.inboxes (organization_id, principal_id, worker_version, heartbeat_at, free_slots, outbound, model_credentials, pool_keys)
+			VALUES (?, ?, ?, now(), ?, ?, ?::jsonb, ?::jsonb)
 			ON CONFLICT (organization_id, principal_id) DO UPDATE
 			  SET worker_version = excluded.worker_version, heartbeat_at = excluded.heartbeat_at, free_slots = excluded.free_slots,
-			      outbound = excluded.outbound, model_credentials = excluded.model_credentials
+			      outbound = excluded.outbound, model_credentials = excluded.model_credentials, pool_keys = excluded.pool_keys
 			RETURNING last_sequence, contracts, contracts = ?::jsonb`
-		err := db.Raw(heartbeat, to.OrganizationID, to.PrincipalID, h.WorkerVersion, h.FreeSlots, optional.Of(h.Outbound), modelCredentials, contracts).
+		err := db.Raw(heartbeat, to.OrganizationID, to.PrincipalID, h.WorkerVersion, h.FreeSlots, optional.Of(h.Outbound), modelCredentials, poolKeys, contracts).
 			Row().Scan(&last, &previous, &unchanged)
 		if err != nil || unchanged {
 			return err
@@ -169,6 +175,15 @@ func (s *inboxStore) RecordHeartbeat(ctx context.Context, to runner.Recipient, h
 		}
 		return nil
 	})
+}
+
+// jsonOrNull encodes what p points to, or returns nil for a nil p.
+func jsonOrNull[T any](p *T) (*string, error) {
+	if p == nil {
+		return nil, nil
+	}
+	encoded, err := json.Marshal(p)
+	return new(string(encoded)), err
 }
 
 // A cursor may already have passed held messages. Move only those that

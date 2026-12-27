@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"time"
+
+	"github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 // WorkAvailable is the message that tells a worker a Session is waiting. A
@@ -30,6 +32,7 @@ type WorkerReport struct {
 	FreeSlots        *int32
 	Outbound         Outbound
 	ModelCredentials *[]string
+	PoolKeys         *workerapi.PoolKeysReport
 }
 
 // Worker is an enrolled worker of a pool, with what it last reported.
@@ -46,6 +49,8 @@ type Worker struct {
 	Outbound     Outbound   `json:"outbound" enum:"blocked,open,unknown"`
 	// ModelCredentials are names, never the credentials.
 	ModelCredentials *[]string `json:"model_credentials" doc:"Names of the model credentials set up on the worker; null when it does not say"`
+	// PoolKeys never carries a key.
+	PoolKeys *workerapi.PoolKeysReport `json:"pool_keys" doc:"The keys the worker uses and whether it has each; null for a worker that cannot read the pool's keys and needs an update"`
 }
 
 // Available reports whether the worker can be given Sessions.

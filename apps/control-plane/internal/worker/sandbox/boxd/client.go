@@ -30,8 +30,9 @@ const (
 	maxOutput = 64 * 1024
 )
 
-// connect prepares the client. It dials on the first call.
-func connect(apiURL string, key func() (string, error)) (*grpc.ClientConn, error) {
+// connect prepares the client. It dials on the first call. refused, unless nil,
+// is called when boxd refuses the key.
+func connect(apiURL string, key func() (string, error), refused func()) (*grpc.ClientConn, error) {
 	u, err := url.Parse(apiURL)
 	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return nil, fmt.Errorf("boxd: %q is not an absolute URL", apiURL)
@@ -48,6 +49,13 @@ func connect(apiURL string, key func() (string, error)) (*grpc.ClientConn, error
 	return grpc.NewClient(target,
 		grpc.WithTransportCredentials(transport),
 		grpc.WithPerRPCCredentials(bearer{key: key, secure: secure}),
+		grpc.WithChainUnaryInterceptor(func(ctx context.Context, method string, in, out any, cc *grpc.ClientConn, invoke grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+			err := invoke(ctx, method, in, out, cc, opts...)
+			if code := status.Code(err); refused != nil && (code == codes.Unauthenticated || code == codes.PermissionDenied) {
+				refused()
+			}
+			return err
+		}),
 		// As boxd's own clients do, so that a dead connection ends a call.
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: 45 * time.Second, Timeout: 20 * time.Second}),
 	)

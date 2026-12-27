@@ -18,6 +18,9 @@ type Client interface {
 	Redeem(ctx context.Context, token string) (w.EnrolledWorker, error)
 	// Renew replaces the credential the client authenticates with.
 	Renew(ctx context.Context) (w.WorkerCredential, error)
+	// PoolKeys returns where the worker's pool keeps its keys, with access to
+	// their Secret Stores.
+	PoolKeys(ctx context.Context) (w.PoolKeys, error)
 	Heartbeat(ctx context.Context, h w.Heartbeat) (w.RunnerIntervals, error)
 	// Poll acknowledges messages up to after and waits up to wait for more.
 	Poll(ctx context.Context, after int64, wait time.Duration) ([]w.Message, error)

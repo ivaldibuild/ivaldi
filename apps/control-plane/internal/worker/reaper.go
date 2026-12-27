@@ -29,6 +29,7 @@ type SessionStatuses interface {
 // sandbox is left behind once its Session has ended.
 type reaper struct {
 	sandboxes        sandbox.Provider
+	ready            func() bool // whether the provider can be called
 	statuses         SessionStatuses
 	activeSessionIDs func() []string
 	logger           logging.Logger
@@ -37,6 +38,12 @@ type reaper struct {
 // run reaps now and then at every interval, until ctx ends.
 func (r *reaper) run(ctx context.Context) {
 	for {
+		if !r.ready() {
+			if !sleep(ctx, retryCap) {
+				return
+			}
+			continue
+		}
 		// A provider that never answers must not stop later attempts.
 		attempt, cancel := context.WithTimeout(ctx, reapInterval)
 		err := r.reap(attempt)

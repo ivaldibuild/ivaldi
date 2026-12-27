@@ -24,6 +24,7 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/keys"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/proxy"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox/local"
@@ -152,8 +153,12 @@ func (p *sessionPlane) start(t *testing.T, ctx context.Context, h Harness, baseR
 	t.Helper()
 	keyFile := filepath.Join(t.TempDir(), "key")
 	require.NoError(t, os.WriteFile(keyFile, []byte("model-key-secret"), 0o600))
-	proxies := proxy.New(config.Worker{ControlPlaneURL: p.URL,
-		ModelCredentials: map[string]config.ModelCredential{"main": {BaseURL: p.URL, KeyFile: keyFile}}}, p.Server.Client().Transport)
+	cfg := config.Worker{
+		ControlPlaneURL:  p.URL,
+		ModelCredentials: map[string]config.ModelCredential{"main": {BaseURL: p.URL, KeyFile: keyFile}},
+	}
+	workerKeys := keys.New(keys.Options{Config: cfg})
+	proxies := proxy.New(cfg, workerKeys, p.Server.Client().Transport)
 	sessions := NewSessions(SessionOptions{Client: Client{BaseURL: p.URL, HTTP: p.Server.Client()}, Logger: logging.Nop(), Max: 1})
 	run := &Run{owner: sessions, stop: make(chan struct{}), seen: map[string]bool{}, spec: w.ClaimedSession{
 		ID: "ses_1", AgentID: "prn_1", AgentName: "Builder", ModelCredential: "main", BaseRef: baseRef, Branch: "ivaldi/ses_1/fix",
@@ -164,7 +169,7 @@ func (p *sessionPlane) start(t *testing.T, ctx context.Context, h Harness, baseR
 		Profile: w.WorkerProfile{Setup: setup, MaxDuration: cmp.Or(p.maxDuration, "5m")},
 	}}
 	sessions.active["ses_1"] = run
-	k := New(Options{ControlPlane: p, Logger: logging.Nop(), Sessions: sessions}).(*worker)
+	k := New(Options{ControlPlane: p, Logger: logging.Nop(), Keys: workerKeys, Sessions: sessions}).(*worker)
 	go k.heartbeats(ctx, make(chan time.Duration, 1))
 	done := make(chan error, 1)
 	go func() {

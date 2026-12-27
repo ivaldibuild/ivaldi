@@ -73,7 +73,12 @@ type Worker struct {
 	StateFile string `yaml:"state_file" env:"IVALDI_WORKER_STATE_FILE" envDefault:"/var/lib/ivaldi-worker/state.json"`
 	// ModelCredentials are the credentials Agents name to reach their models,
 	// keyed by that name. The egress proxy adds them; a sandbox never sees one.
+	// Each wins over the Worker Pool's of the same name.
 	ModelCredentials map[string]ModelCredential `yaml:"model_credentials"`
+	// SecretStoreAddresses are the Vault and self-hosted Infisical servers the
+	// worker may read its Worker Pool's keys from. A store at any other address
+	// is refused, because the control plane says where stores are.
+	SecretStoreAddresses []string `yaml:"secret_store_addresses" env:"IVALDI_WORKER_SECRET_STORE_ADDRESSES"`
 	// Sandbox is where Sessions' sandboxes run.
 	Sandbox Sandbox `yaml:"sandbox"`
 	// MaxSessions is how many Sessions run at once, each in its own sandbox.
@@ -89,16 +94,50 @@ type Worker struct {
 	ShutdownTimeout time.Duration `yaml:"shutdown_timeout" env:"IVALDI_WORKER_SHUTDOWN_TIMEOUT" envDefault:"2m"`
 }
 
-// Sandbox holds the sandbox providers. A worker uses the one that is set up.
+// The sandbox providers.
+const (
+	ProviderBoxd   = "boxd"
+	ProviderExedev = "exedev"
+)
+
+// Sandbox holds the sandbox providers. A worker uses one of them.
 type Sandbox struct {
-	Boxd   Boxd   `yaml:"boxd"`
-	Exedev Exedev `yaml:"exedev"`
+	// Provider is exedev or boxd. It may be empty when one of them has a key
+	// file, and is needed when the key is the Worker Pool's.
+	Provider string `yaml:"provider" env:"IVALDI_WORKER_SANDBOX_PROVIDER"`
+	Boxd     Boxd   `yaml:"boxd"`
+	Exedev   Exedev `yaml:"exedev"`
 }
 
-// Exedev is an account at exe.dev. It is set up when it has a token file.
+// Kind is the provider that is set up, or empty.
+func (s Sandbox) Kind() string {
+	switch {
+	case s.Provider != "":
+		return s.Provider
+	case s.Boxd.APIKeyFile != "":
+		return ProviderBoxd
+	case s.Exedev.APITokenFile != "":
+		return ProviderExedev
+	}
+	return ""
+}
+
+// KeyFile is the file with the provider's key, or empty when the key is the
+// Worker Pool's.
+func (s Sandbox) KeyFile() string { return cmp.Or(s.Boxd.APIKeyFile, s.Exedev.APITokenFile) }
+
+// FileKey reads KeyFile.
+func (s Sandbox) FileKey() (string, error) {
+	if s.Kind() == ProviderBoxd {
+		return s.Boxd.APIKey()
+	}
+	return s.Exedev.APIToken()
+}
+
+// Exedev is an account at exe.dev.
 type Exedev struct {
 	// APITokenFile holds the API token. It is read again for every request, so
-	// a new token needs no restart.
+	// a new token needs no restart. Empty means the Worker Pool's key.
 	APITokenFile string `yaml:"api_token_file" env:"IVALDI_WORKER_EXEDEV_API_TOKEN_FILE"`
 }
 
@@ -111,10 +150,10 @@ func (e Exedev) APIToken() (string, error) {
 	return token, nil
 }
 
-// Boxd is an account at boxd.sh. It is set up when it has a key file.
+// Boxd is an account at boxd.sh.
 type Boxd struct {
 	// APIKeyFile holds the API key. It is read again for every request, so a
-	// new key needs no restart.
+	// new key needs no restart. Empty means the Worker Pool's key.
 	APIKeyFile string `yaml:"api_key_file" env:"IVALDI_WORKER_BOXD_API_KEY_FILE"`
 	// APIURL chooses the region that the machines run in.
 	APIURL string `yaml:"api_url" env:"IVALDI_WORKER_BOXD_API_URL" envDefault:"https://boxd.sh:9443"`
@@ -138,7 +177,7 @@ type ModelCredential struct {
 	// Header carries the key, such as x-api-key. Empty means Authorization,
 	// the one header where the key follows "Bearer ".
 	Header string `yaml:"header"`
-	// KeyFile holds the key. It is read when a Session starts.
+	// KeyFile holds the key. It is read for every request.
 	KeyFile string `yaml:"key_file"`
 }
 
@@ -174,24 +213,36 @@ func readKey(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	key := strings.TrimSpace(string(raw))
-	control := func(r rune) bool { return r < ' ' || r == 0x7f }
-	if len(key) < minKey || strings.ContainsFunc(key, control) {
-		return "", fmt.Errorf("%s must hold one key, of at least %d characters", path, minKey)
+	key, err := ParseKey(string(raw))
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
 	}
 	return key, nil
 }
 
-// CheckModelCredentials returns the credentials' names once each key could
-// be read.
-func (w Worker) CheckModelCredentials() ([]string, error) {
-	names := slices.Sorted(maps.Keys(w.ModelCredentials))
-	for _, name := range names {
+// ParseKey returns the one key that a file or a secret holds, without the
+// spaces around it.
+func ParseKey(raw string) (string, error) {
+	key := strings.TrimSpace(raw)
+	control := func(r rune) bool { return r < ' ' || r == 0x7f }
+	if len(key) < minKey || strings.ContainsFunc(key, control) {
+		return "", fmt.Errorf("must hold one key, of at least %d characters", minKey)
+	}
+	return key, nil
+}
+
+// CheckKeyFiles reads each key that is a file on this machine.
+func (w Worker) CheckKeyFiles() error {
+	for _, name := range slices.Sorted(maps.Keys(w.ModelCredentials)) {
 		if _, _, err := w.ModelKey(name); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return names, nil
+	if w.Sandbox.KeyFile() != "" {
+		_, err := w.Sandbox.FileKey()
+		return err
+	}
+	return nil
 }
 
 // MCPEndpoint is MCPURL or its default.
@@ -256,13 +307,24 @@ func (c *Config) Validate() error {
 			addf("worker.model_credentials.%s.key_file is required", name)
 		}
 	}
-	if w.Sandbox.Boxd.APIKeyFile != "" {
+	if p := w.Sandbox.Provider; p != "" && p != ProviderBoxd && p != ProviderExedev {
+		addf("worker.sandbox.provider %q must be %s or %s", p, ProviderExedev, ProviderBoxd)
+	}
+	if w.Sandbox.Kind() == ProviderBoxd {
 		if problem := checkURL(w.Sandbox.Boxd.APIURL, w.AllowInsecureHTTP); problem != "" {
 			addf("worker.sandbox.boxd.api_url %s", problem)
 		}
 	}
 	if w.Sandbox.Boxd.APIKeyFile != "" && w.Sandbox.Exedev.APITokenFile != "" {
 		addf("worker.sandbox: set up boxd or exedev, not both")
+	} else if p := w.Sandbox.Provider; (p == ProviderExedev && w.Sandbox.Boxd.APIKeyFile != "") ||
+		(p == ProviderBoxd && w.Sandbox.Exedev.APITokenFile != "") {
+		addf("worker.sandbox.provider is %s, but the key file is the other provider's", p)
+	}
+	for _, address := range w.SecretStoreAddresses {
+		if problem := checkURL(address, w.AllowInsecureHTTP); problem != "" {
+			addf("worker.secret_store_addresses: %s %s", address, problem)
+		}
 	}
 	if w.EnrolmentToken != "" && w.EnrolmentTokenFile != "" {
 		addf("worker.enrolment_token: set the value or the file, not both")

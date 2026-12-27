@@ -83,6 +83,7 @@ func startReaping(t *testing.T, sandboxes sandbox.Provider, statuses SessionStat
 		Credentials:     newFakeCredentials(true),
 		ControlPlane:    &fakeControlPlane{},
 		Logger:          logger,
+		Keys:            fileKeys(),
 		Sessions:        sessions,
 		Sandboxes:       sandboxes,
 		SessionStatuses: statuses,

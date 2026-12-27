@@ -62,6 +62,8 @@ type Config struct {
 	APIURL string
 	// Token returns the API token. It is called for every request.
 	Token func() (string, error)
+	// Refused, unless nil, is called when exe.dev refuses the token.
+	Refused func()
 }
 
 // Provider creates and deletes exe.dev VMs. A VM's ID is its name.
@@ -83,6 +85,7 @@ func New(cfg Config) (*Provider, error) {
 	if err != nil {
 		return nil, err
 	}
+	api.refused = cfg.Refused
 	return &Provider{api: api, ssh: sshAddress, hostKeys: hostKeys}, nil
 }
 

@@ -17,8 +17,9 @@ var sandboxCredentials = []string{"Authorization", "Proxy-Authorization", "Cooki
 
 // forward sends the request to target with the credential authorize adds,
 // streaming both ways. Redirects go back to the sandbox: following one here
-// could hand the credential to another host.
-func (s *session) forward(rw http.ResponseWriter, r *http.Request, target *url.URL, authorize func(http.Header)) {
+// could hand the credential to another host. answered, unless nil, is told the
+// answer's status.
+func (s *session) forward(rw http.ResponseWriter, r *http.Request, target *url.URL, authorize func(http.Header), answered func(status int)) {
 	// Otherwise net/http closes the request's body once the answer starts. When
 	// the upstream answers early, that breaks the connection to it mid-answer.
 	if err := http.NewResponseController(rw).EnableFullDuplex(); err != nil {
@@ -37,6 +38,9 @@ func (s *session) forward(rw http.ResponseWriter, r *http.Request, target *url.U
 			authorize(pr.Out.Header)
 		},
 		ModifyResponse: func(resp *http.Response) error {
+			if answered != nil {
+				answered(resp.StatusCode)
+			}
 			resp.Header.Del("Set-Cookie")
 			return nil
 		},

@@ -324,11 +324,20 @@ type replacedKeys struct {
 func (k *replacedKeys) Model(string) (config.ModelCredential, string, error) {
 	return config.ModelCredential{BaseURL: k.url}, fmt.Sprintf("model-key-%d", k.refused.Load()), nil
 }
-func (k *replacedKeys) Refused() { k.refused.Add(1) }
+func (k *replacedKeys) Refused() <-chan struct{} {
+	k.refused.CompareAndSwap(0, 1)
+	done := make(chan struct{})
+	close(done)
+	return done
+}
 
 func TestARunningSessionUsesAReplacedModelKey(t *testing.T) {
+	var got []string
+	accepted := "Bearer model-key-1"
 	upstream := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer model-key-1" {
+		body, _ := io.ReadAll(r.Body)
+		got = append(got, r.Header.Get("Authorization")+" "+string(body))
+		if r.Header.Get("Authorization") != accepted {
 			rw.WriteHeader(http.StatusUnauthorized)
 		}
 	}))
@@ -342,13 +351,19 @@ func TestARunningSessionUsesAReplacedModelKey(t *testing.T) {
 	require.NoError(t, err)
 	server := httptest.NewServer(handler)
 	defer server.Close()
-	for _, want := range []int{http.StatusUnauthorized, http.StatusOK} {
+	ask := func() int {
 		resp, err := http.Post(server.URL+"/model/v1/messages", "application/json", strings.NewReader("{}"))
 		require.NoError(t, err)
 		_ = resp.Body.Close()
-		assert.Equal(t, want, resp.StatusCode)
+		return resp.StatusCode
 	}
+	assert.Equal(t, http.StatusOK, ask(), "the harness never sees that the old key was refused")
+	assert.Equal(t, []string{"Bearer model-key-0 {}", "Bearer model-key-1 {}"}, got)
 	assert.Equal(t, []string{"model-key-0", "model-key-1"}, masked)
+
+	accepted, got = "another", nil
+	assert.Equal(t, http.StatusUnauthorized, ask())
+	assert.Len(t, got, 1, "the same key is not sent twice")
 }
 
 func TestRefusedPushIsLimited(t *testing.T) {

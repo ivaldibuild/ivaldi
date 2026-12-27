@@ -59,7 +59,7 @@ func (a *authorized) set(ctx context.Context, actor identity.Actor, org string, 
 	return allowed, nil
 }
 
-func (a *authorized) ListWorkerPoolKeys(ctx context.Context, actor identity.Actor, org, poolID string) ([]runner.PoolKeyDetails, error) {
+func (a *authorized) ListWorkerPoolKeys(ctx context.Context, actor identity.Actor, org, poolID string) (*runner.PoolKeyList, error) {
 	if _, err := a.allow(ctx, actor, runner.PermissionWorkerPoolRead, org, org, runner.ActionWorkerPoolListKeys, nil); err != nil {
 		return nil, err
 	}

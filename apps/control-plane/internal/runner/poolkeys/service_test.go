@@ -134,8 +134,10 @@ func TestWorkerPoolKeys(t *testing.T) {
 	moved.Path = "workers/openai-2"
 	_, err = svc.UpdateWorkerPoolKey(ctx, ada, org, pool.ID(), created.ID, moved)
 	require.NoError(t, err)
-	listed, err := svc.ListWorkerPoolKeys(ctx, ada, org, pool.ID())
+	list, err := svc.ListWorkerPoolKeys(ctx, ada, org, pool.ID())
 	require.NoError(t, err)
+	assert.NotEmpty(t, list.Revision)
+	listed := list.Keys
 	require.Len(t, listed, 2)
 	assert.Equal(t, runner.KeyForSandboxProvider, listed[0].Purpose)
 	assert.Equal(t, moved, listed[1].KeyLocation)

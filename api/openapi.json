@@ -2930,66 +2930,6 @@
             "readOnly": true,
             "type": "string"
           },
-          "base_url": {
-            "description": "The model provider's API, an https URL. Required for a model credential",
-            "maxLength": 2048,
-            "type": "string"
-          },
-          "field": {
-            "description": "One field of a secret that has several",
-            "maxLength": 255,
-            "type": "string"
-          },
-          "header": {
-            "description": "The header that carries a model credential's key, such as x-api-key. Omit it for Authorization",
-            "maxLength": 255,
-            "type": "string"
-          },
-          "name": {
-            "description": "The model credential's name, which Agents use. Omit it for the sandbox provider's key",
-            "maxLength": 255,
-            "type": "string"
-          },
-          "path": {
-            "description": "Where the key is in the store",
-            "maxLength": 512,
-            "minLength": 1,
-            "type": "string"
-          },
-          "purpose": {
-            "enum": [
-              "sandbox_provider",
-              "model"
-            ],
-            "type": "string"
-          },
-          "secret_store_id": {
-            "description": "A Secret Store in any of the Organization's Workspaces, in federated or brokered mode",
-            "type": "string"
-          },
-          "version": {
-            "description": "A version of the secret. Omit it for the latest, so that a replaced key is used",
-            "maxLength": 255,
-            "type": "string"
-          }
-        },
-        "required": [
-          "purpose",
-          "secret_store_id",
-          "path"
-        ],
-        "type": "object"
-      },
-      "CreateRequestBody2": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "example": "https://example.com/schemas/CreateRequestBody2.json",
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
           "method": {
             "description": "How the runtime agent will authenticate",
             "enum": [
@@ -4631,6 +4571,10 @@
       "KeyStore": {
         "additionalProperties": false,
         "properties": {
+          "address": {
+            "description": "Where the customer runs the store, which a worker's worker.secret_store_addresses must list; empty for a provider's own service",
+            "type": "string"
+          },
           "display_name": {
             "type": "string"
           },
@@ -4653,6 +4597,7 @@
           "workspace_id",
           "display_name",
           "kind",
+          "address",
           "unusable"
         ],
         "type": "object"
@@ -4815,53 +4760,6 @@
           "provider",
           "state",
           "code"
-        ],
-        "type": "object"
-      },
-      "Location": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "example": "https://example.com/schemas/Location.json",
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "base_url": {
-            "description": "The model provider's API, an https URL. Required for a model credential",
-            "maxLength": 2048,
-            "type": "string"
-          },
-          "field": {
-            "description": "One field of a secret that has several",
-            "maxLength": 255,
-            "type": "string"
-          },
-          "header": {
-            "description": "The header that carries a model credential's key, such as x-api-key. Omit it for Authorization",
-            "maxLength": 255,
-            "type": "string"
-          },
-          "path": {
-            "description": "Where the key is in the store",
-            "maxLength": 512,
-            "minLength": 1,
-            "type": "string"
-          },
-          "secret_store_id": {
-            "description": "A Secret Store in any of the Organization's Workspaces, in federated or brokered mode",
-            "type": "string"
-          },
-          "version": {
-            "description": "A version of the secret. Omit it for the latest, so that a replaced key is used",
-            "maxLength": 255,
-            "type": "string"
-          }
-        },
-        "required": [
-          "secret_store_id",
-          "path"
         ],
         "type": "object"
       },
@@ -5262,6 +5160,66 @@
           "display_name",
           "status",
           "teams"
+        ],
+        "type": "object"
+      },
+      "NewPoolKey": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/NewPoolKey.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "base_url": {
+            "description": "The model provider's API, an https URL. Required for a model credential",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "field": {
+            "description": "One field of a secret that has several",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "header": {
+            "description": "The header that carries a model credential's key, such as x-api-key. Omit it for Authorization",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "description": "The model credential's name, which Agents use. Omit it for the sandbox provider's key",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "path": {
+            "description": "Where the key is in the store",
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "sandbox_provider",
+              "model"
+            ],
+            "type": "string"
+          },
+          "secret_store_id": {
+            "description": "A Secret Store in any of the Organization's Workspaces, in federated or brokered mode",
+            "type": "string"
+          },
+          "version": {
+            "description": "A version of the secret. Omit it for the latest, so that a replaced key is used",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "purpose",
+          "secret_store_id",
+          "path"
         ],
         "type": "object"
       },
@@ -5912,6 +5870,73 @@
         ],
         "type": "object"
       },
+      "PoolKeyList": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/PoolKeyDetails"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "description": "Changes whenever one of the keys does; a worker reports the one it read. Empty without keys",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "keys"
+        ],
+        "type": "object"
+      },
+      "PoolKeyLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/PoolKeyLocation.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "base_url": {
+            "description": "The model provider's API, an https URL. Required for a model credential",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "field": {
+            "description": "One field of a secret that has several",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "header": {
+            "description": "The header that carries a model credential's key, such as x-api-key. Omit it for Authorization",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "path": {
+            "description": "Where the key is in the store",
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "secret_store_id": {
+            "description": "A Secret Store in any of the Organization's Workspaces, in federated or brokered mode",
+            "type": "string"
+          },
+          "version": {
+            "description": "A version of the secret. Omit it for the latest, so that a replaced key is used",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret_store_id",
+          "path"
+        ],
+        "type": "object"
+      },
       "PoolKeyStatus": {
         "additionalProperties": false,
         "properties": {
@@ -6062,6 +6087,10 @@
             },
             "type": "array"
           },
+          "no_sandbox_key": {
+            "description": "Whether every available worker is without the sandbox provider's key, so that none can start a Session",
+            "type": "boolean"
+          },
           "online_workers": {
             "description": "Workers that can be given Sessions now",
             "format": "int64",
@@ -6086,6 +6115,7 @@
           "sandbox_provider",
           "online_workers",
           "free_slots",
+          "no_sandbox_key",
           "outbound",
           "model_credentials"
         ],
@@ -8491,38 +8521,6 @@
         ],
         "type": "object"
       },
-      "ResponseListPoolKeyDetails": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "example": "https://example.com/schemas/ResponseListPoolKeyDetails.json",
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "data": {
-            "description": "Response payload, always present: an empty list is [], not omitted",
-            "items": {
-              "$ref": "#/components/schemas/PoolKeyDetails"
-            },
-            "type": "array"
-          },
-          "message": {
-            "description": "Human-readable message",
-            "type": "string"
-          },
-          "status": {
-            "description": "Request status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "data"
-        ],
-        "type": "object"
-      },
       "ResponseListRepositorySnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -9125,6 +9123,35 @@
           },
           "data": {
             "$ref": "#/components/schemas/PoolKeyDetails",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponsePoolKeyList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponsePoolKeyList.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PoolKeyList",
             "description": "Response payload, always present: an empty list is [], not omitted"
           },
           "message": {
@@ -18630,7 +18657,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateRequestBody2"
+                "$ref": "#/components/schemas/CreateRequestBody1"
               }
             }
           },
@@ -28106,7 +28133,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResponseListPoolKeyDetails"
+                  "$ref": "#/components/schemas/ResponsePoolKeyList"
                 }
               }
             },
@@ -28151,7 +28178,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateRequestBody1"
+                "$ref": "#/components/schemas/NewPoolKey"
               }
             }
           },
@@ -28268,7 +28295,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Location"
+                "$ref": "#/components/schemas/PoolKeyLocation"
               }
             }
           },

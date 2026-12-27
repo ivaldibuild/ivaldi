@@ -56,6 +56,14 @@ type Worker struct {
 // Available reports whether the worker can be given Sessions.
 func (w Worker) Available() bool { return w.Online && w.RunsSessions }
 
+// lacksSandboxKey reports whether the worker said that it has no key for its
+// sandbox provider.
+func (w Worker) lacksSandboxKey() bool {
+	return w.PoolKeys != nil && slices.ContainsFunc(w.PoolKeys.Keys, func(k workerapi.PoolKeyStatus) bool {
+		return k.Purpose == workerapi.PoolKeySandboxProvider && !k.Ready
+	})
+}
+
 // PoolSummary is what someone starting or watching a Session needs to know
 // about the pool that runs it.
 type PoolSummary struct {
@@ -64,6 +72,7 @@ type PoolSummary struct {
 	SandboxProvider string   `json:"sandbox_provider"`
 	OnlineWorkers   int      `json:"online_workers" doc:"Workers that can be given Sessions now"`
 	FreeSlots       *int32   `json:"free_slots" doc:"Sessions the pool can take now; null when a worker does not say"`
+	NoSandboxKey    bool     `json:"no_sandbox_key" doc:"Whether every available worker is without the sandbox provider's key, so that none can start a Session"`
 	Outbound        Outbound `json:"outbound" enum:"blocked,open,unknown" doc:"Whether sandboxes can reach the internet other than through the egress proxy"`
 	// ModelCredentials are the names every available worker has.
 	ModelCredentials *[]string `json:"model_credentials" doc:"Names of the model credentials every available worker has; null when one does not say"`
@@ -89,6 +98,7 @@ func Summarize(p *WorkerPool, workers []Worker) PoolSummary {
 		return out
 	}
 	out.FreeSlots = freeSlots(available)
+	out.NoSandboxKey = !slices.ContainsFunc(available, func(w Worker) bool { return !w.lacksSandboxKey() })
 	out.Outbound = outbound(available)
 	out.ModelCredentials = sharedCredentials(available)
 	return out

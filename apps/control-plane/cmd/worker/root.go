@@ -142,16 +142,17 @@ func newSessions(cfg workerconfig.Worker, workerKeys *keys.Keys, provider sandbo
 
 // newProvider returns the sandbox provider that is set up, or defaultProvider.
 func newProvider(cfg workerconfig.Sandbox, workerKeys *keys.Keys) (sandbox.Provider, error) {
+	refused := func() { workerKeys.Refused() }
 	switch cfg.Kind() {
 	case workerconfig.ProviderBoxd:
 		return boxd.New(boxd.Config{
 			APIURL:  cfg.Boxd.APIURL,
 			Org:     cfg.Boxd.Org,
 			Key:     workerKeys.Sandbox,
-			Refused: workerKeys.Refused,
+			Refused: refused,
 		})
 	case workerconfig.ProviderExedev:
-		return exedev.New(exedev.Config{Token: workerKeys.Sandbox, Refused: workerKeys.Refused})
+		return exedev.New(exedev.Config{Token: workerKeys.Sandbox, Refused: refused})
 	default:
 		return defaultProvider(), nil
 	}

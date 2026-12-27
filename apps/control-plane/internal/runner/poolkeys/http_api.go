@@ -39,8 +39,8 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 		"Stop a Worker Pool's workers using a key", http.StatusNoContent), c.Remove)
 }
 
-// Location is a runner.KeyLocation in a request.
-type Location struct {
+// PoolKeyLocation is a runner.KeyLocation in a request.
+type PoolKeyLocation struct {
 	SecretStoreID string `json:"secret_store_id" doc:"A Secret Store in any of the Organization's Workspaces, in federated or brokered mode"`
 	Path          string `json:"path" minLength:"1" maxLength:"512" doc:"Where the key is in the store"`
 	Field         string `json:"field,omitempty" maxLength:"255" doc:"One field of a secret that has several"`
@@ -49,19 +49,21 @@ type Location struct {
 	Header        string `json:"header,omitempty" maxLength:"255" doc:"The header that carries a model credential's key, such as x-api-key. Omit it for Authorization"`
 }
 
-func (l Location) domain() runner.KeyLocation { return runner.KeyLocation(l) }
+func (l PoolKeyLocation) domain() runner.KeyLocation { return runner.KeyLocation(l) }
 
 type PoolRequest struct {
 	WorkerPoolID string `path:"worker_pool_id" doc:"The Worker Pool's ID"`
 }
 
+type NewPoolKey struct {
+	Purpose runner.KeyPurpose `json:"purpose" enum:"sandbox_provider,model"`
+	Name    string            `json:"name,omitempty" maxLength:"255" doc:"The model credential's name, which Agents use. Omit it for the sandbox provider's key"`
+	PoolKeyLocation
+}
+
 type CreateRequest struct {
 	PoolRequest
-	Body struct {
-		Purpose runner.KeyPurpose `json:"purpose" enum:"sandbox_provider,model"`
-		Name    string            `json:"name,omitempty" maxLength:"255" doc:"The model credential's name, which Agents use. Omit it for the sandbox provider's key"`
-		Location
-	}
+	Body NewPoolKey
 }
 
 type KeyRequest struct {
@@ -71,11 +73,11 @@ type KeyRequest struct {
 
 type UpdateRequest struct {
 	KeyRequest
-	Body Location
+	Body PoolKeyLocation
 }
 
 type ListResponse struct {
-	Body api.Response[[]runner.PoolKeyDetails]
+	Body api.Response[*runner.PoolKeyList]
 }
 
 type KeyResponse struct {
@@ -104,7 +106,7 @@ func (c *Controller) Create(ctx context.Context, req *CreateRequest) (*KeyRespon
 		WorkerPoolID:   req.WorkerPoolID,
 		Purpose:        req.Body.Purpose,
 		Name:           req.Body.Name,
-		KeyLocation:    req.Body.Location.domain(),
+		KeyLocation:    req.Body.PoolKeyLocation.domain(),
 	})
 	if err != nil {
 		return nil, httpError(ctx, err)

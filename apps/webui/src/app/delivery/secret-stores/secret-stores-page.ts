@@ -1,4 +1,5 @@
 import { Component, computed, inject, resource, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
@@ -29,7 +30,7 @@ import { SecretStoreForm } from './store-form';
 
 /**
  * The Workspace's Secret Stores: the secret managers its Clusters' runtime agents read secret variables
- * from. A store says where secrets are, how it is opened, and which Environments may read them.
+ * from, and Worker Pools' workers their keys. A store says where secrets are, how it is opened, and which Environments may read them.
  * It never holds a secret; a brokered store's minting credential is kept encrypted and never
  * shown again.
  */
@@ -38,6 +39,7 @@ import { SecretStoreForm } from './store-form';
   imports: [
     NgIcon,
     PageHeader,
+    RouterLink,
     SecretStoreForm,
     StoreCredential,
     HlmAlertImports,
@@ -67,13 +69,26 @@ export class SecretStoresPage {
         // Only federated stores' set-up needs it; undefined says it didn't load.
         this.api.federation().catch(() => undefined),
       ]);
-      const setters = await this.principals
-        .principals(stores.flatMap((s) => (s.credential_set_by ? [s.credential_set_by] : [])))
-        .catch(() => []);
+      const [setters, pools] = await Promise.all([
+        this.principals
+          .principals(stores.flatMap((s) => (s.credential_set_by ? [s.credential_set_by] : [])))
+          .catch(() => []),
+        Promise.all(
+          stores.map(async (store) => ({
+            store: store.id,
+            // Workers only open stores that need nothing on their machine.
+            pools:
+              store.access.mode === 'runtime_agent'
+                ? []
+                : await this.api.workerPools(store.id).catch(() => []),
+          })),
+        ),
+      ]);
       return {
         stores,
         environments,
         setters,
+        pools: new Map(pools.map((p) => [p.store, p.pools])),
         agents,
         federation,
         canManage: granted.has('secret_store.manage'),
@@ -103,6 +118,7 @@ export class SecretStoresPage {
         store.environment_ids.length === 0
           ? 'Every Environment'
           : store.environment_ids.map((id) => this.environmentName(id)).join(', '),
+      pools: this.loaded()?.pools.get(store.id) ?? [],
       warnings: agentWarnings(store.kind, store.access, store.environment_ids, this.agents()).map(
         (w) => warningText(w, (id) => this.environmentName(id)),
       ),

@@ -51,7 +51,7 @@ func (s *session) git(rw http.ResponseWriter, r *http.Request, path string) {
 		return
 	}
 	basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
-	s.forward(rw, r, target, func(h http.Header) { h.Set("Authorization", "Basic "+basic) }, nil)
+	s.forward(rw, r, target, func(h http.Header) { h.Set("Authorization", "Basic "+basic) }, s.transport)
 }
 
 func (s *session) gitToken(source string) string {

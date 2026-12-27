@@ -60,7 +60,26 @@
     }
 
     @if (adding()) {
-      <app-add-worker [pool]="p" [workers]="workers()" (closed)="adding.set(false)" />
+      <app-add-worker
+        [pool]="p"
+        [keys]="keys()?.keys ?? []"
+        [workers]="workers()"
+        (closed)="adding.set(false)"
+      />
+    }
+
+    @if (!p.archived_at) {
+      @if (keys(); as list) {
+        <app-pool-keys
+          [pool]="p"
+          [keys]="list"
+          [workers]="workers()"
+          [canManage]="canManage()"
+          (changed)="reload()"
+        />
+      } @else if (keysData.error()) {
+        <p role="alert" class="text-sm">The pool's keys couldn't be read.</p>
+      }
     }
 
     <section aria-labelledby="workers-heading">
@@ -98,6 +117,14 @@
                   It takes no Sessions, because it has no sandbox provider set up.
                 </p>
               } @else if (worker.online) {
+                @if (missingSandboxKey(worker)) {
+                  <p class="text-sm">
+                    It takes no Sessions, because it doesn't have the sandbox provider's key.
+                  </p>
+                }
+                @if (keyFiles(worker); as files) {
+                  <p class="text-sm">Uses a key file on this machine: {{ files }}.</p>
+                }
                 <dl class="flex flex-wrap gap-x-10 gap-y-3 text-sm">
                   <div>
                     <dt class="text-muted-foreground mb-1 text-xs">Room for</dt>

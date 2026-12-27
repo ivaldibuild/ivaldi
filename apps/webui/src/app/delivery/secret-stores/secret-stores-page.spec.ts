@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { ApiError } from '../../api/api-client';
 import { ApprovalsApi } from '../../api/approvals-api';
 import { MintingCredential, SecretStore } from '../../api/models';
@@ -45,6 +46,7 @@ describe('SecretStoresPage', () => {
     TestBed.configureTestingModule({
       imports: [SecretStoresPage],
       providers: [
+        provideRouter([]),
         {
           provide: SecretStoresApi,
           useValue: {
@@ -88,6 +90,8 @@ describe('SecretStoresPage', () => {
                   environment_ids: [production],
                 }),
               ]),
+            workerPools: (id: string) =>
+              Promise.resolve(id === 'sst_5' ? [{ id: 'wpl_1', display_name: 'Main pool' }] : []),
             federation: () => Promise.resolve({ issuer }),
             runtimeAgents: () =>
               Promise.resolve([
@@ -175,6 +179,7 @@ describe('SecretStoresPage', () => {
     expect(items[1]).toContain('Read by Production');
     expect(items[2]).toContain('Brokered');
     expect(items[2]).toContain('No minting credential yet');
+    expect(items[3]).toContain('Holds keys of Main pool');
     expect(items[4]).toContain('Federated: arn:aws:iam::1:role/ivaldi');
     expect(items[4]).toContain('ivaldi:sst_4');
     expect(items[4]).toContain(`org:org_1:store:sst_4:env:${production}`);

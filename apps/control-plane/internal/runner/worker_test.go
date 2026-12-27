@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 func TestSummarize(t *testing.T) {
@@ -28,6 +30,11 @@ func TestSummarize(t *testing.T) {
 	require.Equal(t, int32(3), *blocked.FreeSlots)
 	require.Equal(t, OutboundBlocked, blocked.Outbound)
 	require.Equal(t, []string{"anthropic"}, *blocked.ModelCredentials)
+
+	keyless := worker(OutboundBlocked, 0)
+	keyless.PoolKeys = &workerapi.PoolKeysReport{Keys: []workerapi.PoolKeyStatus{{Purpose: workerapi.PoolKeySandboxProvider}}}
+	require.True(t, Summarize(pool, []Worker{keyless}).NoSandboxKey)
+	require.False(t, Summarize(pool, []Worker{keyless, worker(OutboundBlocked, 0)}).NoSandboxKey)
 
 	silent := worker(OutboundUnknown, 1)
 	silent.FreeSlots, silent.ModelCredentials = nil, nil

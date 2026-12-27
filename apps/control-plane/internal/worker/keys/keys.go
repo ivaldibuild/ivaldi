@@ -29,10 +29,10 @@ const (
 	// they changed.
 	refreshInterval = time.Hour
 	retryBase       = 15 * time.Second
-	retryCap        = 10 * time.Minute
-	// refusedInterval is how soon after reading the keys a refused one makes
-	// the worker read them again.
-	refusedInterval = time.Minute
+	retryCap        = 2 * time.Minute
+	// refusedInterval is how often refused keys make the worker read them
+	// again. One that is simply wrong is refused at every request.
+	refusedInterval = 15 * time.Second
 	readTimeout     = time.Minute
 	// maxNames is how many model credentials a heartbeat may name.
 	maxNames = 64
@@ -69,8 +69,13 @@ type Keys struct {
 	// known is whether the control plane has said what the revision is, and
 	// settled whether the worker has tried to read the keys since.
 	known, settled bool
-	lastRead       time.Time
-	pool           map[name]poolKey
+	// lastRefused is when a refused key last made the worker read them all, or
+	// will.
+	lastRefused time.Time
+	// reading, while the keys are being read or are about to be, is closed
+	// once they were.
+	reading chan struct{}
+	pool    map[name]poolKey
 	// leaving is a sandbox key the worker no longer starts sandboxes with, but
 	// still needs to delete those that are running.
 	leaving string
@@ -217,6 +222,14 @@ func (k *Keys) Report() *w.PoolKeysReport {
 		}
 		report.Keys = append(report.Keys, status)
 	}
+	// Why the worker takes no Sessions, when no key is set for the provider.
+	if _, set := k.pool[name{purpose: w.PoolKeySandboxProvider}]; !set && k.Config.Sandbox.Kind() != "" && k.Config.Sandbox.KeyFile() == "" {
+		report.Keys = append(report.Keys, w.PoolKeyStatus{
+			Purpose: w.PoolKeySandboxProvider,
+			Source:  w.KeyFromPool,
+			Problem: "the worker has no key for its sandbox provider",
+		})
+	}
 	slices.SortFunc(report.Keys, func(a, b w.PoolKeyStatus) int {
 		return cmp.Or(cmp.Compare(b.Purpose, a.Purpose), cmp.Compare(a.Name, b.Name))
 	})
@@ -256,13 +269,24 @@ func (k *Keys) Heartbeat(revision string, sessions int) {
 }
 
 // Refused says that a provider refused a key, which may have been replaced in
-// its store. The worker then reads the keys again, unless it has just done so.
-func (k *Keys) Refused() {
+// its store. The worker then reads the keys again, once refusedInterval has
+// passed since the last time. What it returns is closed when they were read, or
+// at once when the pool has none.
+func (k *Keys) Refused() <-chan struct{} {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if k.revision != "" && time.Since(k.lastRead) >= refusedInterval {
-		signal(k.wake)
+	if k.reading == nil && k.revision != "" {
+		k.reading = make(chan struct{})
+		wait := max(0, refusedInterval-time.Since(k.lastRefused))
+		k.lastRefused = time.Now().Add(wait)
+		time.AfterFunc(wait, func() { signal(k.wake) })
 	}
+	if k.reading != nil {
+		return k.reading
+	}
+	done := make(chan struct{})
+	close(done)
+	return done
 }
 
 func signal(ch chan struct{}) {
@@ -291,6 +315,7 @@ func (k *Keys) Run(ctx context.Context) {
 				retry = min(2*retry, retryCap)
 			}
 		}
+		k.doneReading() // also when the pool's keys were removed meanwhile
 		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
@@ -302,6 +327,15 @@ func (k *Keys) Run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+	}
+}
+
+func (k *Keys) doneReading() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.reading != nil {
+		close(k.reading)
+		k.reading = nil
 	}
 }
 
@@ -318,7 +352,9 @@ func (k *Keys) read(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 	k.mu.Lock()
-	k.lastRead = time.Now()
+	if k.reading == nil {
+		k.reading = make(chan struct{})
+	}
 	k.mu.Unlock()
 	defer signal(k.changed)
 

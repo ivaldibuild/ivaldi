@@ -1,0 +1,207 @@
+<form
+  class="border-border grid gap-4 border p-5 md:grid-cols-2"
+  novalidate
+  aria-labelledby="key-form-heading"
+  (submit)="save($event)"
+>
+  <h3 id="key-form-heading" class="text-heading text-lg font-semibold md:col-span-2">
+    {{ heading() }}
+  </h3>
+
+  @if (data.isLoading()) {
+    <p class="text-muted-foreground flex items-center gap-3 text-sm md:col-span-2" role="status">
+      <hlm-spinner aria-hidden="true" /> Loading your Secret Stores…
+    </p>
+  } @else if (usable().length === 0) {
+    <div hlmAlert role="note" class="md:col-span-2">
+      <h4 hlmAlertTitle>
+        {{
+          data.error()
+            ? 'Your Secret Stores didn’t load'
+            : stores().length === 0
+              ? 'You have no Secret Store yet'
+              : 'Workers can’t read any of your Secret Stores'
+        }}
+      </h4>
+      <div hlmAlertDescription class="flex flex-col gap-2">
+        @if (stores().length > 0) {
+          <ul class="list-disc pl-5">
+            @for (item of stores(); track item.store.id) {
+              <li>{{ item.label }}: {{ item.refusal }}</li>
+            }
+          </ul>
+        }
+        <p>
+          <a routerLink="/secret-stores">Add a Secret Store</a> in federated or brokered mode, on
+          Vault, AWS Secrets Manager, Doppler, or Infisical. Or keep the key in a file on each
+          worker's machine: Add a worker shows how.
+        </p>
+      </div>
+    </div>
+    <div class="md:col-span-2">
+      <button hlmBtn variant="outline" type="button" (click)="cancelled.emit()">Close</button>
+    </div>
+  } @else {
+    @if (purpose() === 'model') {
+      <div hlmField>
+        <label hlmFieldLabel for="key-service">Model service</label>
+        <select
+          id="key-service"
+          class="border-input bg-background text-foreground h-9 border px-2"
+          (change)="pickService($event)"
+        >
+          @for (option of services; track option.name) {
+            <option [value]="option.name" [selected]="option.name === service()?.name">
+              {{ option.label }}
+            </option>
+          }
+          <option [value]="other" [selected]="isOther()">Another</option>
+        </select>
+        @if (service(); as s) {
+          <p class="text-muted-foreground text-[13px]">Its key is sent only to {{ s.baseUrl }}.</p>
+        }
+      </div>
+      <div hlmField>
+        <label hlmFieldLabel for="key-name">Name</label>
+        <input hlmInput id="key-name" aria-describedby="key-name-hint" [formField]="fields.name" />
+        <p id="key-name-hint" class="text-muted-foreground text-[13px]">
+          {{
+            existing()
+              ? "Agents use this name, so it can't be changed."
+              : 'Agents name the credential their model needs by it.'
+          }}
+        </p>
+      </div>
+      @if (isOther()) {
+        <div hlmField>
+          <label hlmFieldLabel for="key-base-url">API address</label>
+          <input
+            hlmInput
+            id="key-base-url"
+            placeholder="https://models.example.com"
+            aria-describedby="key-base-url-hint"
+            [formField]="fields.baseUrl"
+          />
+          <p id="key-base-url-hint" class="text-muted-foreground text-[13px]">
+            Without the version, such as /v1. The key is sent only there.
+          </p>
+        </div>
+        <div hlmField>
+          <label hlmFieldLabel for="key-header">Header (optional)</label>
+          <input
+            hlmInput
+            id="key-header"
+            placeholder="x-api-key"
+            aria-describedby="key-header-hint"
+            [formField]="fields.header"
+          />
+          <p id="key-header-hint" class="text-muted-foreground text-[13px]">
+            Leave empty to send the key as a bearer token.
+          </p>
+        </div>
+      }
+    }
+
+    <div hlmField>
+      <label hlmFieldLabel for="key-store">Secret Store</label>
+      <select
+        id="key-store"
+        class="border-input bg-background text-foreground h-9 border px-2"
+        (change)="pickStore($event)"
+      >
+        <option value="" disabled [selected]="!store()">Choose one…</option>
+        @for (item of stores(); track item.store.id) {
+          <option
+            [value]="item.store.id"
+            [disabled]="!!item.refusal"
+            [selected]="item.store.id === store()?.id"
+          >
+            {{ item.label }}{{ item.refusal ? ': ' + item.refusal : '' }}
+          </option>
+        }
+      </select>
+    </div>
+    <div hlmField>
+      <label hlmFieldLabel for="key-path">Path in the store</label>
+      <input
+        hlmInput
+        id="key-path"
+        autocomplete="off"
+        spellcheck="false"
+        aria-describedby="key-path-hint"
+        [placeholder]="path().example"
+        [formField]="fields.path"
+      />
+      <p id="key-path-hint" class="text-muted-foreground text-[13px]">
+        {{ path().hint }} Not the key itself.
+      </p>
+    </div>
+    <div hlmField>
+      <label hlmFieldLabel for="key-field">Field (optional)</label>
+      <input
+        hlmInput
+        id="key-field"
+        autocomplete="off"
+        spellcheck="false"
+        aria-describedby="key-field-hint"
+        [formField]="fields.field"
+      />
+      <p id="key-field-hint" class="text-muted-foreground text-[13px]">
+        Which value to read, when the secret holds several.
+      </p>
+    </div>
+    @if (store()?.kind !== 'doppler') {
+      <div hlmField>
+        <label hlmFieldLabel for="key-version">Version (optional)</label>
+        <input
+          hlmInput
+          id="key-version"
+          aria-describedby="key-version-hint"
+          [formField]="fields.version"
+        />
+        <p id="key-version-hint" class="text-muted-foreground text-[13px]">
+          Leave empty for the latest, so that workers pick up a key you replace.
+        </p>
+      </div>
+    }
+
+    @if (trust(); as t) {
+      <details class="text-sm md:col-span-2" open>
+        <summary class="cursor-pointer font-semibold">
+          Let this pool's workers read {{ store()?.display_name }}
+        </summary>
+        <p class="text-muted-foreground mt-2">
+          The store has to trust a JWT with these claims. The ones for its Environments don't cover
+          workers.
+        </p>
+        <dl class="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[max-content_1fr]">
+          <dt class="text-muted-foreground">Issuer</dt>
+          <dd>
+            <code class="break-all">{{ t.issuer }}</code>
+          </dd>
+          <dt class="text-muted-foreground">Audience</dt>
+          <dd>
+            <code class="break-all">{{ t.audience }}</code>
+          </dd>
+          <dt class="text-muted-foreground">Subject</dt>
+          <dd>
+            <code class="break-all">{{ t.subject }}</code>
+          </dd>
+        </dl>
+      </details>
+    }
+
+    @if (invalid() || status.error(); as message) {
+      <p role="alert" class="text-destructive-text text-sm md:col-span-2">{{ message }}</p>
+    }
+    <p class="text-muted-foreground text-[13px] md:col-span-2">
+      Every worker in this pool gets the key, and anyone who can add a worker can get it too.
+    </p>
+    <div class="flex flex-wrap gap-2 md:col-span-2">
+      <button hlmBtn type="submit" [disabled]="status.saving()">
+        {{ status.saving() ? 'Saving…' : 'Save' }}
+      </button>
+      <button hlmBtn variant="outline" type="button" (click)="cancelled.emit()">Cancel</button>
+    </div>
+  }
+</form>

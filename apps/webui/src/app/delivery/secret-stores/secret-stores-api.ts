@@ -6,6 +6,7 @@ import {
   RuntimeAgentSecrets,
   SecretStore,
   SecretStoreKind,
+  WorkerPoolRef,
 } from '../../api/models';
 
 /** What a Secret Store is made from: where it is, how it is opened, and who may read it. */
@@ -44,6 +45,11 @@ export class SecretStoresApi {
   /** Changes a store's name, settings, access, or Environments; its kind never changes. */
   update(id: string, changes: Omit<SecretStoreFields, 'kind'>): Promise<SecretStore> {
     return this.api.send('PATCH', `/secret-stores/${id}`, changes);
+  }
+
+  /** The Worker Pools whose workers read keys from the store. */
+  workerPools(id: string): Promise<WorkerPoolRef[]> {
+    return this.api.get(`/secret-stores/${id}/worker-pools`);
   }
 
   archive(id: string): Promise<SecretStore> {

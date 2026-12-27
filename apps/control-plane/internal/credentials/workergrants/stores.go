@@ -53,6 +53,7 @@ func keyStore(ref delivery.SecretStoreRef) runner.KeyStore {
 		WorkspaceID: ref.WorkspaceID,
 		DisplayName: ref.DisplayName,
 		Kind:        string(ref.Settings.Kind),
+		Address:     ref.Settings.OwnAddress(),
 		Unusable:    unusable(ref),
 	}
 }

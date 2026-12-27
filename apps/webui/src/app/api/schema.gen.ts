@@ -4651,30 +4651,6 @@ export interface components {
        * @example https://example.com/schemas/CreateRequestBody1.json
        */
       readonly $schema?: string;
-      /** @description The model provider's API, an https URL. Required for a model credential */
-      base_url?: string;
-      /** @description One field of a secret that has several */
-      field?: string;
-      /** @description The header that carries a model credential's key, such as x-api-key. Omit it for Authorization */
-      header?: string;
-      /** @description The model credential's name, which Agents use. Omit it for the sandbox provider's key */
-      name?: string;
-      /** @description Where the key is in the store */
-      path: string;
-      /** @enum {string} */
-      purpose: 'sandbox_provider' | 'model';
-      /** @description A Secret Store in any of the Organization's Workspaces, in federated or brokered mode */
-      secret_store_id: string;
-      /** @description A version of the secret. Omit it for the latest, so that a replaced key is used */
-      version?: string;
-    };
-    CreateRequestBody2: {
-      /**
-       * Format: uri
-       * @description A URL to the JSON Schema for this object.
-       * @example https://example.com/schemas/CreateRequestBody2.json
-       */
-      readonly $schema?: string;
       /**
        * @description How the runtime agent will authenticate
        * @enum {string}
@@ -5238,6 +5214,8 @@ export interface components {
       worker_pool_id: string;
     };
     KeyStore: {
+      /** @description Where the customer runs the store, which a worker's worker.secret_store_addresses must list; empty for a provider's own service */
+      address: string;
       display_name: string;
       id: string;
       kind: string;
@@ -5301,26 +5279,6 @@ export interface components {
       provider: 'github';
       /** @description The state the provider sent back, from start-connection-installation */
       state: string;
-    };
-    Location: {
-      /**
-       * Format: uri
-       * @description A URL to the JSON Schema for this object.
-       * @example https://example.com/schemas/Location.json
-       */
-      readonly $schema?: string;
-      /** @description The model provider's API, an https URL. Required for a model credential */
-      base_url?: string;
-      /** @description One field of a secret that has several */
-      field?: string;
-      /** @description The header that carries a model credential's key, such as x-api-key. Omit it for Authorization */
-      header?: string;
-      /** @description Where the key is in the store */
-      path: string;
-      /** @description A Secret Store in any of the Organization's Workspaces, in federated or brokered mode */
-      secret_store_id: string;
-      /** @description A version of the secret. Omit it for the latest, so that a replaced key is used */
-      version?: string;
     };
     LoginRequestOutputBody: {
       /**
@@ -5463,6 +5421,30 @@ export interface components {
       status: 'active' | 'suspended' | 'deactivated';
       /** @description The Teams an Agent belongs to, archived ones included with their archived_at; empty for every other kind */
       teams: components['schemas']['PrincipalTeam'][];
+    };
+    NewPoolKey: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/NewPoolKey.json
+       */
+      readonly $schema?: string;
+      /** @description The model provider's API, an https URL. Required for a model credential */
+      base_url?: string;
+      /** @description One field of a secret that has several */
+      field?: string;
+      /** @description The header that carries a model credential's key, such as x-api-key. Omit it for Authorization */
+      header?: string;
+      /** @description The model credential's name, which Agents use. Omit it for the sandbox provider's key */
+      name?: string;
+      /** @description Where the key is in the store */
+      path: string;
+      /** @enum {string} */
+      purpose: 'sandbox_provider' | 'model';
+      /** @description A Secret Store in any of the Organization's Workspaces, in federated or brokered mode */
+      secret_store_id: string;
+      /** @description A version of the secret. Omit it for the latest, so that a replaced key is used */
+      version?: string;
     };
     NotificationSnapshot: {
       body: string;
@@ -5693,6 +5675,31 @@ export interface components {
       version: string;
       worker_pool_id: string;
     };
+    PoolKeyList: {
+      keys: components['schemas']['PoolKeyDetails'][];
+      /** @description Changes whenever one of the keys does; a worker reports the one it read. Empty without keys */
+      revision: string;
+    };
+    PoolKeyLocation: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/PoolKeyLocation.json
+       */
+      readonly $schema?: string;
+      /** @description The model provider's API, an https URL. Required for a model credential */
+      base_url?: string;
+      /** @description One field of a secret that has several */
+      field?: string;
+      /** @description The header that carries a model credential's key, such as x-api-key. Omit it for Authorization */
+      header?: string;
+      /** @description Where the key is in the store */
+      path: string;
+      /** @description A Secret Store in any of the Organization's Workspaces, in federated or brokered mode */
+      secret_store_id: string;
+      /** @description A version of the secret. Omit it for the latest, so that a replaced key is used */
+      version?: string;
+    };
     PoolKeyStatus: {
       name: string;
       /** @description Why the worker could not read the key the last time it tried */
@@ -5750,6 +5757,8 @@ export interface components {
       id: string;
       /** @description Names of the model credentials every available worker has; null when one does not say */
       model_credentials: string[];
+      /** @description Whether every available worker is without the sandbox provider's key, so that none can start a Session */
+      no_sandbox_key: boolean;
       /**
        * Format: int64
        * @description Workers that can be given Sessions now
@@ -6669,20 +6678,6 @@ export interface components {
       /** @description Request status */
       status: string;
     };
-    ResponseListPoolKeyDetails: {
-      /**
-       * Format: uri
-       * @description A URL to the JSON Schema for this object.
-       * @example https://example.com/schemas/ResponseListPoolKeyDetails.json
-       */
-      readonly $schema?: string;
-      /** @description Response payload, always present: an empty list is [], not omitted */
-      data: components['schemas']['PoolKeyDetails'][];
-      /** @description Human-readable message */
-      message?: string;
-      /** @description Request status */
-      status: string;
-    };
     ResponseListRepositorySnapshot: {
       /**
        * Format: uri
@@ -6958,6 +6953,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['PoolKeyDetails'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponsePoolKeyList: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponsePoolKeyList.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['PoolKeyList'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -11300,7 +11309,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['CreateRequestBody2'];
+        'application/json': components['schemas']['CreateRequestBody1'];
       };
     };
     responses: {
@@ -17079,7 +17088,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ResponseListPoolKeyDetails'];
+          'application/json': components['schemas']['ResponsePoolKeyList'];
         };
       };
       /** @description Error */
@@ -17105,7 +17114,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['CreateRequestBody1'];
+        'application/json': components['schemas']['NewPoolKey'];
       };
     };
     responses: {
@@ -17143,7 +17152,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['Location'];
+        'application/json': components['schemas']['PoolKeyLocation'];
       };
     };
     responses: {

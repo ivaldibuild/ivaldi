@@ -6,7 +6,14 @@ type Schemas = components['schemas'];
 
 export type WorkerPool = Schemas['WorkerPoolSnapshot'];
 export type IssuedWorkerEnrolment = Schemas['IssuedWorkerEnrolment'];
-export type Worker = Omit<Schemas['Worker'], 'model_credentials'> & {
+export type PoolKeyList = Schemas['PoolKeyList'];
+export type PoolKey = Schemas['PoolKeyDetails'];
+/** Where a key is kept and, for a model credential, where it is sent. */
+export type KeyLocation = Omit<Schemas['PoolKeyLocation'], '$schema'>;
+export type NewPoolKey = Omit<Schemas['NewPoolKey'], '$schema'>;
+export type Worker = Omit<Schemas['Worker'], 'model_credentials' | 'pool_keys'> & {
+  /** Null for a worker that can't read the pool's keys and needs an update. */
+  pool_keys: Schemas['PoolKeysReport'] | null;
   /** Null when the worker does not say which credentials it has. */
   model_credentials: string[] | null;
 };
@@ -47,6 +54,23 @@ export class WorkerPoolsApi {
 
   workers(id: string): Promise<Worker[]> {
     return this.api.get(`${pool(id)}/workers`);
+  }
+
+  /** Where the pool's keys are kept, never the keys. */
+  keys(id: string): Promise<PoolKeyList> {
+    return this.api.get(`${pool(id)}/keys`);
+  }
+
+  createKey(id: string, key: NewPoolKey): Promise<PoolKey> {
+    return this.api.send('POST', `${pool(id)}/keys`, key);
+  }
+
+  updateKey(id: string, keyId: string, location: KeyLocation): Promise<PoolKey> {
+    return this.api.send('PUT', `${pool(id)}/keys/${encodeURIComponent(keyId)}`, location);
+  }
+
+  removeKey(id: string, keyId: string): Promise<void> {
+    return this.api.send('DELETE', `${pool(id)}/keys/${encodeURIComponent(keyId)}`);
   }
 
   /** A token that enrols one worker, once. It is not shown again. */

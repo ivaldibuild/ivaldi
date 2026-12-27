@@ -51,6 +51,18 @@ func (a Addresses) AllowInfisical(site string) bool {
 	return slices.Contains(InfisicalSites, trimAddress(site)) || a.Allow(site)
 }
 
+// OwnAddress is where a store runs when it is not a provider's own service,
+// and so what a reader's operator must list. It is empty for the others.
+func (s StoreSettings) OwnAddress() string {
+	switch {
+	case s.Vault != nil:
+		return s.Vault.Address
+	case s.Infisical != nil && !slices.Contains(InfisicalSites, trimAddress(s.Infisical.SiteURL)):
+		return s.Infisical.SiteURL
+	}
+	return ""
+}
+
 func trimAddress(a string) string { return strings.TrimRight(strings.TrimSpace(a), "/") }
 
 // ErrNoGrant means that the control plane granted no access to a store whose

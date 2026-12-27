@@ -119,6 +119,7 @@ func TestReadsThePoolsKeys(t *testing.T) {
 		synctest.Wait()
 		assert.Zero(t, f.reads, "nothing is read before a heartbeat says there are keys")
 		assert.False(t, f.keys.SandboxReady())
+		assert.NotEmpty(t, f.keys.Report().Keys[0].Problem, "it says why it takes no Sessions")
 
 		f.beat("r1", 0)
 		assert.True(t, f.keys.Settled() && f.keys.SandboxReady())
@@ -150,14 +151,14 @@ func TestARefusedKeyIsReadAgain(t *testing.T) {
 		f.beat("r1", 0)
 		f.set(func() { f.values["openai"] = "openai-key-2" })
 		f.keys.Refused()
-		synctest.Wait()
-		assert.Equal(t, 1, f.reads, "it was read just now")
-		time.Sleep(refusedInterval)
-		f.keys.Refused()
-		f.keys.Refused()
-		synctest.Wait()
-		assert.Equal(t, 2, f.reads)
+		<-f.keys.Refused()
+		assert.Equal(t, 2, f.reads, "once for both")
 		assert.Equal(t, "openai-key-2", f.model(t))
+
+		began := time.Now()
+		<-f.keys.Refused()
+		assert.Equal(t, 3, f.reads)
+		assert.Equal(t, refusedInterval, time.Since(began), "a key that is wrong is not looked for at every request")
 	})
 }
 

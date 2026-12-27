@@ -255,6 +255,7 @@ type KeyStore struct {
 	WorkspaceID string `json:"workspace_id"`
 	DisplayName string `json:"display_name"`
 	Kind        string `json:"kind"`
+	Address     string `json:"address" doc:"Where the customer runs the store, which a worker's worker.secret_store_addresses must list; empty for a provider's own service"`
 	// Unusable says why workers cannot open the store; empty when they can.
 	Unusable string `json:"unusable" doc:"Why workers cannot open the store; empty when they can"`
 }
@@ -274,6 +275,12 @@ type KeyStores interface {
 type PoolKeyDetails struct {
 	WorkerPoolKeySnapshot
 	SecretStore KeyStore `json:"secret_store"`
+}
+
+// PoolKeyList is all of a pool's keys.
+type PoolKeyList struct {
+	Revision string           `json:"revision" doc:"Changes whenever one of the keys does; a worker reports the one it read. Empty without keys"`
+	Keys     []PoolKeyDetails `json:"keys"`
 }
 
 type WorkerPoolKeyRepository interface {
@@ -297,7 +304,7 @@ type WorkerPoolKeyRepository interface {
 // Workspace of the store that holds it: the key is given to every worker in
 // the pool, and sent where the key says.
 type WorkerPoolKeyService interface {
-	ListWorkerPoolKeys(ctx context.Context, actor identity.Actor, organizationID, poolID string) ([]PoolKeyDetails, error)
+	ListWorkerPoolKeys(ctx context.Context, actor identity.Actor, organizationID, poolID string) (*PoolKeyList, error)
 	CreateWorkerPoolKey(ctx context.Context, actor identity.Actor, in SetWorkerPoolKeyInput) (*PoolKeyDetails, error)
 	UpdateWorkerPoolKey(ctx context.Context, actor identity.Actor, organizationID, poolID, keyID string, to KeyLocation) (*PoolKeyDetails, error)
 	RemoveWorkerPoolKey(ctx context.Context, actor identity.Actor, organizationID, poolID, keyID string) error

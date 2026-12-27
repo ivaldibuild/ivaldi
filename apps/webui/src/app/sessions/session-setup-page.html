@@ -272,6 +272,9 @@
                   >
                   <p class="text-muted-foreground wrap-anywhere">
                     {{ agent.problem ?? 'Ready · ' + agent.model }}
+                    @if (agent.lacksKey && pool(); as p) {
+                      <a [routerLink]="['/worker-pools', p.id]">Add the key to the pool</a>
+                    }
                   </p>
                 </div>
               </div>

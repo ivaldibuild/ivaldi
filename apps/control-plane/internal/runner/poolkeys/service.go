@@ -32,7 +32,7 @@ func NewService(keys runner.WorkerPoolKeyRepository, pools runner.WorkerPoolRepo
 	return &authorized{next: s, authz: authz, stores: stores}, nil
 }
 
-func (s *service) ListWorkerPoolKeys(ctx context.Context, _ identity.Actor, org, poolID string) ([]runner.PoolKeyDetails, error) {
+func (s *service) ListWorkerPoolKeys(ctx context.Context, _ identity.Actor, org, poolID string) (*runner.PoolKeyList, error) {
 	if _, err := s.pools.GetWorkerPool(ctx, org, poolID); err != nil {
 		return nil, err
 	}
@@ -48,14 +48,14 @@ func (s *service) ListWorkerPoolKeys(ctx context.Context, _ identity.Actor, org,
 	if err != nil {
 		return nil, err
 	}
-	out := make([]runner.PoolKeyDetails, 0, len(keys))
+	list := &runner.PoolKeyList{Revision: runner.KeysRevision(keys)}
 	for _, k := range keys {
-		out = append(out, runner.PoolKeyDetails{
+		list.Keys = append(list.Keys, runner.PoolKeyDetails{
 			WorkerPoolKeySnapshot: k.Snapshot(),
 			SecretStore:           stores[k.Location().SecretStoreID],
 		})
 	}
-	return out, nil
+	return list, nil
 }
 
 func (s *service) CreateWorkerPoolKey(ctx context.Context, actor identity.Actor, in runner.SetWorkerPoolKeyInput) (*runner.PoolKeyDetails, error) {

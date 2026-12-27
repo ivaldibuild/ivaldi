@@ -26,7 +26,9 @@ import { DayAndTimePipe } from '../shared/dates';
 import { latest } from '../shared/latest';
 import { RequestStatus } from '../shared/request-status';
 import { AddWorker } from './add-worker';
-import { WorkerPoolsApi } from './worker-pools-api';
+import { keyStatus } from './key-status';
+import { PoolKeys } from './pool-keys';
+import { Worker, WorkerPoolsApi } from './worker-pools-api';
 
 /** How often the workers are read again, faster while one is expected. */
 const refreshMs = 10_000;
@@ -49,6 +51,7 @@ const expectingMs = 3000;
     HlmSpinnerImports,
     OutboundLabel,
     PageHeader,
+    PoolKeys,
   ],
   providers: [provideIcons({ lucideArchive, lucidePencil, lucidePlus, lucideUndo2 })],
   templateUrl: './worker-pool-page.html',
@@ -84,6 +87,20 @@ export class WorkerPoolPage {
     ),
   );
 
+  protected readonly keysData = resource({
+    params: () => this.id(),
+    loader: ({ params }) => this.api.keys(params),
+  });
+  protected readonly keys = latest(this.keysData, this.id);
+  /** Whether a worker is about to say if it could read a key, such as one just set. */
+  private readonly expecting = computed(() => {
+    const list = this.keys();
+    return (
+      !!list &&
+      list.keys.some((key) => keyStatus(key, list, this.workersRead() ?? []).state === 'waiting')
+    );
+  });
+
   protected readonly adding = linkedSignal({ source: this.id, computation: () => false });
   protected readonly confirmingArchive = signal(false);
   protected readonly request = new RequestStatus();
@@ -101,12 +118,28 @@ export class WorkerPoolPage {
 
   constructor() {
     effect((onCleanup) => {
+      // The keys too: someone else may change them.
       const timer = setInterval(
-        () => this.workersData.reload(),
-        this.adding() ? expectingMs : refreshMs,
+        () => this.reload(),
+        this.adding() || this.expecting() ? expectingMs : refreshMs,
       );
       onCleanup(() => clearInterval(timer));
     });
+  }
+
+  protected reload(): void {
+    this.keysData.reload();
+    this.workersData.reload();
+  }
+
+  protected missingSandboxKey(worker: Worker): boolean {
+    return !!worker.pool_keys?.keys.some((k) => k.purpose === 'sandbox_provider' && !k.ready);
+  }
+
+  /** The keys the worker reads from files on its machine, which win over the pool's. */
+  protected keyFiles(worker: Worker): string | null {
+    const files = (worker.pool_keys?.keys ?? []).filter((k) => k.source === 'file');
+    return files.map((k) => k.name || 'sandbox provider').join(', ') || null;
   }
 
   protected async restore(): Promise<void> {

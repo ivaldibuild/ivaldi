@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi/pkg/clock"
 	"github.com/ivaldibuild/ivaldi/pkg/id"
 	"github.com/ivaldibuild/ivaldi/pkg/slug"
@@ -17,7 +18,7 @@ const (
 	PermissionSessionCreate = "session.create"
 	PermissionSessionRead   = "session.read"
 	PermissionSessionManage = "session.manage"
-	WorkAvailable           = "work_available"
+	WorkAvailable           = runner.WorkAvailable
 	InvalidSpec             = "invalid_spec"
 )
 
@@ -48,6 +49,7 @@ type StartSessionInput struct {
 	Sources      []string `json:"sources,omitempty" maxItems:"100"`
 	BaseRef      string   `json:"base_ref,omitempty" maxLength:"255"`
 	Mode         string   `json:"mode,omitempty" enum:"direct,plan_first"`
+	WorkerPoolID string   `json:"worker_pool_id,omitempty" doc:"The pool to run on instead of the Project's; needs worker_pool.manage"`
 }
 
 type Session struct {

@@ -46,6 +46,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/provenance"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner/fleet"
 	runnerinbox "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/inbox"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner/pools"
 	runnerpg "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/postgres"
@@ -75,6 +76,7 @@ type app struct {
 	tx       transaction.Transactor
 	outbox   outbox.Store
 	messages runner.InboxStore
+	fleet    runner.WorkerReader
 	redis    *redis.Client
 	relay    *outbox.Relay
 	events   events.Consumer
@@ -609,13 +611,18 @@ func (a *app) wireServiceAccounts() error {
 // wireEnrollment serves Worker Pools, workload enrolment and credential renewal.
 func (a *app) wireEnrollment(runners config.Runners, externalURL string, logger logging.Logger, revoker *enrollment.Revoker) error {
 	repo := runnerpg.NewWorkerPoolRepository(a.db)
-	poolService, err := pools.NewService(repo, revoker, a.authz, change.Writer{Tx: a.tx, Outbox: a.outbox, Audit: a.audit})
+	workloads := iampg.NewWorkloadRepository(a.db)
+	store := runnerpg.NewInboxStore(a.db)
+	workers, err := fleet.NewReader(workloads, iampg.NewPrincipalReader(a.db), store, runners.HeartbeatInterval)
+	if err != nil {
+		return err
+	}
+	a.fleet = workers
+	poolService, err := pools.NewService(repo, workers, revoker, a.authz, change.Writer{Tx: a.tx, Outbox: a.outbox, Audit: a.audit})
 	if err != nil {
 		return err
 	}
 	a.services.workerPools = poolService
-	workloads := iampg.NewWorkloadRepository(a.db)
-	store := runnerpg.NewInboxStore(a.db)
 	a.messages = store
 	a.services.runnerInbox = runnerinbox.NewService(store, workloads, runners.HeartbeatInterval)
 	svc, err := enrollment.NewService(

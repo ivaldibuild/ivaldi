@@ -30,6 +30,7 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 	register(h, "create-worker-pool", http.MethodPost, "/worker-pools", "Create a Worker Pool", http.StatusCreated, c.CreateWorkerPool)
 	register(h, "list-worker-pools", http.MethodGet, "/worker-pools", "List the Organization's Worker Pools", 0, c.ListWorkerPools)
 	register(h, "get-worker-pool", http.MethodGet, "/worker-pools/{worker_pool_id}", "Get a Worker Pool", 0, c.GetWorkerPool)
+	register(h, "list-workers", http.MethodGet, "/worker-pools/{worker_pool_id}/workers", "List a Worker Pool's workers and what each last reported", 0, c.ListWorkers)
 	register(h, "update-worker-pool", http.MethodPatch, "/worker-pools/{worker_pool_id}", "Change a Worker Pool's display name", 0, c.UpdateWorkerPool)
 	register(h, "archive-worker-pool", http.MethodPost, "/worker-pools/{worker_pool_id}/archive", "Archive a Worker Pool and revoke its workers", 0, c.ArchiveWorkerPool)
 	register(h, "restore-worker-pool", http.MethodPost, "/worker-pools/{worker_pool_id}/restore", "Restore an archived Worker Pool", 0, c.RestoreWorkerPool)
@@ -89,6 +90,18 @@ func (c *Controller) ListWorkerPools(ctx context.Context, req *ListWorkerPoolsRe
 
 func (c *Controller) GetWorkerPool(ctx context.Context, req *WorkerPoolRequest) (*WorkerPoolResponse, error) {
 	return c.pool(ctx, req.WorkerPoolID, c.service.GetWorkerPool)
+}
+
+func (c *Controller) ListWorkers(ctx context.Context, req *WorkerPoolRequest) (*WorkerListResponse, error) {
+	who, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	workers, err := c.service.ListWorkers(ctx, who.Actor, who.OrganizationID, req.WorkerPoolID)
+	if err != nil {
+		return nil, translateToHttpError(ctx, err)
+	}
+	return &WorkerListResponse{Body: api.SuccessResponse(nil, workers)}, nil
 }
 
 func (c *Controller) UpdateWorkerPool(ctx context.Context, req *UpdateWorkerPoolRequest) (*WorkerPoolResponse, error) {

@@ -23,6 +23,7 @@ func (a *app) wireSessions(items workitem.WorkItemRepository, interval time.Dura
 		Settings: a.settingResolver, Configs: orchestrationpg.NewAgentConfigRepository(a.db),
 		Access: iampg.NewAccessRepository(a.db), Identities: a.sessionIdentities,
 		Pools: runnerpg.NewWorkerPoolRepository(a.db), Workers: iampg.NewWorkloadRepository(a.db),
+		Agents: iampg.NewAgentRepository(a.db), Fleet: a.fleet,
 		Principals: iampg.NewPrincipalReader(a.db), Inbox: a.messages, HeartbeatInterval: interval,
 		Authorizer: a.authz, Writer: change.Writer{Tx: a.tx, Outbox: a.outbox, Audit: a.audit},
 	})

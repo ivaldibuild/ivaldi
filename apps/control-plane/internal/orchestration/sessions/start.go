@@ -11,10 +11,10 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 	o "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner/fleet"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
-	"github.com/ivaldibuild/ivaldi/pkg/clock"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 )
 
@@ -82,19 +82,14 @@ func (s *Service) Start(ctx context.Context, who identity.Caller, item string, i
 // is locked. The Project and Organization always come from the stored item.
 func (s *Service) prepare(ctx context.Context, who identity.Caller, w *workitem.WorkItem, in o.StartSessionInput) (*o.Session, error) {
 	org := w.OrganizationID()
-	access, err := s.d.Access.Access(ctx, iam.AccessQuery{OrganizationID: org, PrincipalID: in.AgentID, ResourceID: w.ProjectID(), At: clock.Now()})
+	hasAccess, err := s.agentHasAccess(ctx, org, in.AgentID, w.ProjectID())
 	if err != nil {
 		return nil, err
 	}
-	if !access.OrganizationActive || !access.ResourceFound || access.PrincipalStatus != iam.PrincipalActive || !access.RolesAllow(workitem.PermissionWorkItemRead) {
+	if !hasAccess {
 		return nil, workitem.ErrAgentAccess
 	}
-	config, err := s.d.Configs.Get(ctx, org, in.AgentID)
-	if errors.Is(err, o.ErrNotFound) {
-		// Team-created Agents may have no saved configuration. Freeze the
-		// domain defaults for this Session without changing the Agent.
-		config, err = o.NewAgentConfig(o.NewAgentConfigProps{OrganizationID: org, AgentID: in.AgentID})
-	}
+	config, err := s.agentConfig(ctx, org, in.AgentID)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +105,7 @@ func (s *Service) prepare(ctx context.Context, who identity.Caller, w *workitem.
 	if profile.ProjectID != w.ProjectID() || profile.ArchivedAt != nil {
 		return nil, o.ErrConflict
 	}
-	poolID, err := s.setting(ctx, scope, o.SettingWorkerPool)
+	poolID, err := s.choosePool(ctx, who, scope, in.WorkerPoolID)
 	if err != nil {
 		return nil, err
 	}
@@ -138,13 +133,41 @@ func (s *Service) prepare(ctx context.Context, who identity.Caller, w *workitem.
 	return run, nil
 }
 
+// choosePool returns the pool to run on: the Project's, unless the caller
+// names another. Which pool a Project uses is an administrator's setting, so
+// going around it takes the permission that changes it, and a lock holds.
+func (s *Service) choosePool(ctx context.Context, who identity.Caller, scope workspace.Scope, chosen string) (string, error) {
+	configured, err := s.d.Settings.ResolveSetting(ctx, scope, o.SettingWorkerPool)
+	if err != nil {
+		return "", err
+	}
+	if chosen == "" || chosen == settingID(configured) {
+		return s.setting(ctx, scope, o.SettingWorkerPool)
+	}
+	if configured.Locked {
+		return "", o.NewErrInvalidInput("this Project's Worker Pool is locked")
+	}
+	if _, err := s.allow(ctx, who, who.OrganizationID, runner.PermissionWorkerPoolManage, "session.choose_worker_pool"); err != nil {
+		return "", err
+	}
+	return chosen, nil
+}
+
+func settingID(value workspace.Resolved) string {
+	var id string
+	if json.Unmarshal(value.Value, &id) != nil {
+		return ""
+	}
+	return id
+}
+
 func (s *Service) setting(ctx context.Context, scope workspace.Scope, key string) (string, error) {
 	value, err := s.d.Settings.ResolveSetting(ctx, scope, key)
 	if err != nil {
 		return "", err
 	}
-	var id string
-	if json.Unmarshal(value.Value, &id) != nil || id == "" {
+	id := settingID(value)
+	if id == "" {
 		return "", o.NewErrInvalidInput(fmt.Sprintf("configure %s before starting a Session", key))
 	}
 	return id, nil
@@ -193,7 +216,7 @@ func (s *Service) dispatch(ctx context.Context, run *o.Session, expires time.Tim
 			active = append(active, p.ID)
 		}
 	}
-	workers, err := s.d.Inbox.AvailableWorkers(ctx, org, active, clock.Now().Add(-3*s.d.HeartbeatInterval))
+	workers, err := s.d.Inbox.AvailableWorkers(ctx, org, active, fleet.OnlineSince(s.d.HeartbeatInterval))
 	if err != nil {
 		return err
 	}

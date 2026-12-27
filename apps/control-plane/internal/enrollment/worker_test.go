@@ -20,6 +20,7 @@ import (
 	iampg "github.com/ivaldibuild/ivaldi-control-plane/internal/iam/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/workloadauth"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner/fleet"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner/migrations"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner/pools"
 	runnerpg "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/postgres"
@@ -145,7 +146,9 @@ func TestWorkerPoolOverHTTP(t *testing.T) {
 	store := newStore(t)
 	writer := change.Writer{Tx: database.NewTransactor(db), Audit: auditLog{store}, Outbox: outboxLog{store}}
 	revoker := must(NewRevoker(principals, workloads, credentials, writer))
-	service := must(pools.NewService(repo, revoker, allow{}, writer))
+	inboxes := runnerpg.NewInboxStore(db)
+	workers := must(fleet.NewReader(workloads, iampg.NewPrincipalReader(db), inboxes, time.Minute))
+	service := must(pools.NewService(repo, workers, revoker, allow{}, writer))
 	enrolments := must(NewService(WithWorkloadRepo(workloads), WithCredentialRepo(credentials), WithPrincipalRepo(principals),
 		WithEnrollmentTokenRepo(iampg.NewWorkloadEnrollmentTokenRepository(db)), WithClusters(fakeClusters{store}), WithWorkerPools(repo),
 		WithTransactor(writer.Tx), WithAuditRecorder(writer.Audit), WithOutboxRecorder(writer.Outbox), WithAuthorizer(allow{})))
@@ -202,6 +205,32 @@ func TestWorkerPoolOverHTTP(t *testing.T) {
 		return result["workload_token"].(string)
 	}
 	first, second := enrol(), enrol()
+
+	list := func() []any {
+		t.Helper()
+		rec := request("GET", path+"/workers", "ada", "")
+		require.Equal(t, 200, rec.Code, rec.Body)
+		var out struct{ Data []any }
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out.Data
+	}
+	listed := list()
+	require.Len(t, listed, 2)
+	assert.Equal(t, false, listed[0].(map[string]any)["online"])
+	assert.Nil(t, listed[0].(map[string]any)["last_report_at"])
+	reporting := listed[1].(map[string]any)["id"].(string)
+	require.NoError(t, inboxes.RecordHeartbeat(ctx, runner.Recipient{OrganizationID: org, PrincipalID: reporting}, runner.Heartbeat{
+		WorkerVersion: "1.2.3", Contracts: map[string][]int32{runner.WorkAvailable: {1}}, FreeSlots: ptr(int32(2)),
+		Outbound: "blocked", ModelCredentials: &[]string{"openai"},
+	}))
+	top := list()[0].(map[string]any)
+	assert.Equal(t, reporting, top["id"], "online workers come first")
+	assert.Equal(t, true, top["online"])
+	assert.Equal(t, true, top["runs_sessions"])
+	assert.Equal(t, "1.2.3", top["version"])
+	assert.Equal(t, "blocked", top["outbound"])
+	assert.Equal(t, []any{"openai"}, top["model_credentials"])
+	assert.EqualValues(t, 2, top["free_slots"])
 	const renew = "/worker/credentials/renew"
 	// Simultaneous retries must produce only one successor.
 	responses := make(chan *httptest.ResponseRecorder, 2)
@@ -225,6 +254,7 @@ func TestWorkerPoolOverHTTP(t *testing.T) {
 	rotated := *result.Data.WorkloadToken
 	call("POST", path+"/archive", "ada", "", 200)
 	call("POST", path+"/enrolments", "ada", "", 409)
+	assert.Empty(t, list(), "archiving revokes the workers")
 	assert.Empty(t, call("GET", "/worker-pools", "ada", "", 200)["items"])
 	assert.Len(t, call("GET", "/worker-pools?include_archived=true", "ada", "", 200)["items"], 1)
 	call("POST", path+"/restore", "ada", "", 200)

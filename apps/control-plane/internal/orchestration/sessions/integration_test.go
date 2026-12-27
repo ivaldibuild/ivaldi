@@ -33,6 +33,7 @@ import (
 	provenancem "github.com/ivaldibuild/ivaldi-control-plane/internal/provenance/migrations"
 	provenancepg "github.com/ivaldibuild/ivaldi-control-plane/internal/provenance/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner/fleet"
 	channel "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/inbox"
 	runnerm "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/migrations"
 	runnerpg "github.com/ivaldibuild/ivaldi-control-plane/internal/runner/postgres"
@@ -165,7 +166,8 @@ func TestSessionLifecycle(t *testing.T) {
 	recordedChanges := must(changes.NewChangeService(
 		changes.WithChangeRepo(provenancepg.NewChangeRepository(db)), changes.WithAuthorizer(authz),
 		changes.WithTransactor(writer.Tx), changes.WithOutboxRecorder(writer.Outbox), changes.WithAuditRecorder(writer.Audit)))
-	deps := sessions.Dependencies{Connections: vcpg.NewConnectionRepository(db), GitTokens: minter, PullRequests: provider, WorkItems: workItems, Changes: recordedChanges, Store: store, Items: items, Projects: projectLookup{project}, Sources: vcpg.NewSourceRepository(db),
+	workerFleet := must(fleet.NewReader(workers, iampg.NewPrincipalReader(db), inbox, time.Minute))
+	deps := sessions.Dependencies{Agents: iampg.NewAgentRepository(db), Fleet: workerFleet, Connections: vcpg.NewConnectionRepository(db), GitTokens: minter, PullRequests: provider, WorkItems: workItems, Changes: recordedChanges, Store: store, Items: items, Projects: projectLookup{project}, Sources: vcpg.NewSourceRepository(db),
 		Settings: must(workspace.NewSettingResolver(settings, defs, settings)), Configs: configs, Access: access, Identities: must(identities.NewService(repo, issuer, "https://example.com", nil, writer)),
 		Pools: pools, Workers: workers, Principals: iampg.NewPrincipalReader(db), Inbox: inbox, HeartbeatInterval: time.Minute, Authorizer: authz, Writer: writer}
 	svc := must(sessions.NewService(deps))
@@ -199,6 +201,12 @@ func TestSessionLifecycle(t *testing.T) {
 	require.NoError(t, json.Unmarshal(call("POST", profiles, `{"name":"Go","base":"snapshot","egress":["example.com"]}`, 201), &p))
 	require.Equal(t, "4h0m0s", p.MaxDuration)
 	path := "/sandbox-profiles/" + p.ID
+	setup := func() (out sessions.Setup) {
+		t.Helper()
+		require.NoError(t, json.Unmarshal(call("GET", "/projects/"+project.ID()+"/session-setup", "", 200), &out))
+		return out
+	}
+	require.Nil(t, setup().SandboxProfile)
 	set(o.SettingDefaultSandboxProfile, p.ID)
 	call("PATCH", path, `{"max_duration":"25h"}`, 422)
 	call("PATCH", path, `{"max_duration":"2h","setup":["make"],"egress":[]}`, 200)
@@ -215,7 +223,14 @@ func TestSessionLifecycle(t *testing.T) {
 	start := "/work-items/" + item.ID() + "/sessions"
 	input := `{"agent_id":"` + agent.ID() + `","instructions":"Fix","mode":"plan_first"}`
 	call("POST", start, input, 422)
+	require.False(t, setup().Agents[0].HasAccess)
 	grant(agent.ID(), iam.RoleViewer)
+	ready := setup()
+	require.Equal(t, p.ID, ready.SandboxProfile.ID)
+	require.Equal(t, pool.ID(), *ready.WorkerPoolID)
+	require.Len(t, ready.WorkerPools, 1)
+	require.Zero(t, ready.WorkerPools[0].OnlineWorkers)
+	require.Equal(t, []sessions.SetupAgent{{ID: agent.ID(), DisplayName: "Builder", Harness: "opencode", Model: "example", ModelCredential: "model-key", HasAccess: true}}, ready.Agents)
 	checkRollback := func() {
 		t.Helper()
 		call("POST", start, input, 409)
@@ -266,6 +281,10 @@ func TestSessionLifecycle(t *testing.T) {
 	require.Contains(t, string(call("GET", "/projects/"+project.ID()+"/sessions", "", 200)), run.ID)
 	session := "/sessions/" + run.ID
 	call("GET", session, "", 200)
+	var running runner.PoolSummary
+	require.NoError(t, json.Unmarshal(call("GET", session+"/worker-pool", "", 200), &running))
+	require.Equal(t, "Pool", running.DisplayName)
+	require.Equal(t, 1, running.OnlineWorkers)
 	call("POST", session+"/messages", `{"message":"`+strings.Repeat("x", 65536)+`"}`, 422)
 	// Start reading before the steer exists. A buffered replay after the
 	// handler returns cannot satisfy this client.
@@ -355,6 +374,28 @@ func TestSessionLifecycle(t *testing.T) {
 		_, err := configs.Get(ctx, org.ID(), unconfigured.ID())
 		require.ErrorIs(t, err, o.ErrNotFound)
 		call("POST", "/sessions/"+queued.ID+"/stop", "", 200)
+	})
+
+	t.Run("only someone who manages Worker Pools can choose another", func(t *testing.T) {
+		second := must(runner.NewWorkerPool(runner.CreateWorkerPoolInput{OrganizationID: org.ID(), DisplayName: "Second", SandboxProvider: "boat"}))
+		require.NoError(t, pools.CreateWorkerPool(ctx, second))
+		peer := must(iam.NewWorkload(iam.NewWorkloadProps{PrincipalProps: principal("Second worker"), Component: iam.ComponentWorker, Pool: second.ID()}, nil))
+		require.NoError(t, workers.Write(ctx, peer))
+		require.NoError(t, inbox.RecordHeartbeat(ctx, runner.Recipient{OrganizationID: org.ID(), PrincipalID: peer.ID()}, heartbeat))
+		onSecond := `{"agent_id":"` + agent.ID() + `","worker_pool_id":"` + second.ID() + `"}`
+		call("POST", start, onSecond, 403)
+		require.Len(t, setup().WorkerPools, 1)
+
+		require.NoError(t, resources.RegisterResource(ctx, iam.Resource{ID: org.ID(), OrganizationID: org.ID(), Type: iam.ResourceOrganization}))
+		roleID, _ := iam.BuiltInRoleID(iam.RoleAdmin)
+		userID := user.ID()
+		onOrganization := must(iam.NewGrant(iam.NewGrantProps{OrganizationID: org.ID(), PrincipalID: &userID, ResourceID: org.ID(), RoleID: roleID, GrantedByPrincipalID: userID}, nil))
+		require.NoError(t, iampg.NewGrantRepository(db).Write(ctx, onOrganization))
+		require.Len(t, setup().WorkerPools, 2)
+		var elsewhere o.Session
+		require.NoError(t, json.Unmarshal(call("POST", start, onSecond, 201), &elsewhere))
+		require.Equal(t, second.ID(), elsewhere.WorkerPoolID)
+		call("POST", "/sessions/"+elsewhere.ID+"/stop", "", 200)
 	})
 
 	t.Run("a member can steer and stop only their own Session", func(t *testing.T) {

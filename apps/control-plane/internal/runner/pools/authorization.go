@@ -68,6 +68,13 @@ func (a *authorized) ListWorkerPools(ctx context.Context, actor identity.Actor, 
 	return a.next.ListWorkerPools(ctx, actor, query)
 }
 
+func (a *authorized) ListWorkers(ctx context.Context, actor identity.Actor, organizationID, poolID string) ([]runner.Worker, error) {
+	if err := a.read(ctx, actor, organizationID, runner.ActionWorkerPoolListWorkers); err != nil {
+		return nil, err
+	}
+	return a.next.ListWorkers(ctx, actor, organizationID, poolID)
+}
+
 func (a *authorized) UpdateWorkerPool(ctx context.Context, actor identity.Actor, organizationID, poolID, name string) (*runner.WorkerPool, error) {
 	ctx, err := a.manage(ctx, actor, organizationID, runner.ActionWorkerPoolUpdate, name)
 	if err != nil {

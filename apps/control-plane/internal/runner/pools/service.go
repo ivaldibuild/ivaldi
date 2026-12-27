@@ -15,18 +15,19 @@ import (
 
 type service struct {
 	pools   runner.WorkerPoolRepository
+	workers runner.WorkerReader
 	revoker runner.WorkerRevoker
 	w       change.Writer
 }
 
-func NewService(repo runner.WorkerPoolRepository, revoker runner.WorkerRevoker, authz authorization.Authorizer, w change.Writer) (runner.WorkerPoolService, error) {
-	if repo == nil || revoker == nil || authz == nil {
-		return nil, errors.New("worker pools: repository, worker revoker and authorizer are required")
+func NewService(repo runner.WorkerPoolRepository, workers runner.WorkerReader, revoker runner.WorkerRevoker, authz authorization.Authorizer, w change.Writer) (runner.WorkerPoolService, error) {
+	if repo == nil || workers == nil || revoker == nil || authz == nil {
+		return nil, errors.New("worker pools: repository, worker reader, worker revoker and authorizer are required")
 	}
 	if err := w.Check(); err != nil {
 		return nil, err
 	}
-	return &authorized{next: &service{repo, revoker, w}, authz: authz}, nil
+	return &authorized{next: &service{repo, workers, revoker, w}, authz: authz}, nil
 }
 
 func (s *service) CreateWorkerPool(ctx context.Context, actor identity.Actor, in runner.CreateWorkerPoolInput) (*runner.WorkerPool, error) {
@@ -54,6 +55,13 @@ func (s *service) CreateWorkerPool(ctx context.Context, actor identity.Actor, in
 
 func (s *service) GetWorkerPool(ctx context.Context, _ identity.Actor, org, poolID string) (*runner.WorkerPool, error) {
 	return s.pools.GetWorkerPool(ctx, org, poolID)
+}
+
+func (s *service) ListWorkers(ctx context.Context, _ identity.Actor, org, poolID string) ([]runner.Worker, error) {
+	if _, err := s.pools.GetWorkerPool(ctx, org, poolID); err != nil {
+		return nil, err
+	}
+	return s.workers.PoolWorkers(ctx, org, poolID)
 }
 
 func (s *service) ListWorkerPools(ctx context.Context, _ identity.Actor, q runner.ListWorkerPoolsQuery) (*pagination.Result[*runner.WorkerPool], error) {

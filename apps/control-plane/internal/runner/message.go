@@ -64,6 +64,9 @@ type MessageWriter interface {
 }
 
 type InboxStore interface {
+	// WorkerReports returns what each of the workers last reported. Workers
+	// that never reported are left out.
+	WorkerReports(ctx context.Context, org string, workers []string) ([]WorkerReport, error)
 	AvailableWorkers(ctx context.Context, org string, workers []string, since time.Time) ([]string, error)
 	MessageWriter
 	RecordHeartbeat(ctx context.Context, to Recipient, heartbeat Heartbeat) error

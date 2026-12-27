@@ -1,0 +1,138 @@
+package runner
+
+import (
+	"context"
+	"slices"
+	"time"
+)
+
+// WorkAvailable is the message that tells a worker a Session is waiting. A
+// worker with a sandbox provider advertises it; one without cannot run
+// Sessions.
+const WorkAvailable = "work_available"
+
+// Outbound says whether a pool's sandboxes can reach the internet other than
+// through Ivaldi's egress proxy.
+type Outbound string
+
+const (
+	OutboundBlocked Outbound = "blocked"
+	OutboundOpen    Outbound = "open"
+	OutboundUnknown Outbound = "unknown"
+)
+
+// WorkerReport is what a worker's last heartbeat said.
+type WorkerReport struct {
+	PrincipalID      string
+	Version          string
+	HeartbeatAt      time.Time
+	RunsSessions     bool
+	FreeSlots        *int32
+	Outbound         Outbound
+	ModelCredentials *[]string
+}
+
+// Worker is an enrolled worker of a pool, with what it last reported.
+type Worker struct {
+	ID          string    `json:"id"`
+	DisplayName string    `json:"display_name"`
+	EnrolledAt  time.Time `json:"enrolled_at"`
+	// Online means that a heartbeat arrived recently enough to be given work.
+	Online       bool       `json:"online" doc:"Whether the worker reported recently enough to be given work"`
+	LastReportAt *time.Time `json:"last_report_at"`
+	Version      string     `json:"version"`
+	RunsSessions bool       `json:"runs_sessions" doc:"False when the worker has no sandbox provider set up"`
+	FreeSlots    *int32     `json:"free_slots" doc:"Sessions the worker can take now; null when it does not say"`
+	Outbound     Outbound   `json:"outbound" enum:"blocked,open,unknown"`
+	// ModelCredentials are names, never the credentials.
+	ModelCredentials *[]string `json:"model_credentials" doc:"Names of the model credentials set up on the worker; null when it does not say"`
+}
+
+// Available reports whether the worker can be given Sessions.
+func (w Worker) Available() bool { return w.Online && w.RunsSessions }
+
+// PoolSummary is what someone starting or watching a Session needs to know
+// about the pool that runs it.
+type PoolSummary struct {
+	ID              string   `json:"id"`
+	DisplayName     string   `json:"display_name"`
+	SandboxProvider string   `json:"sandbox_provider"`
+	OnlineWorkers   int      `json:"online_workers" doc:"Workers that can be given Sessions now"`
+	FreeSlots       *int32   `json:"free_slots" doc:"Sessions the pool can take now; null when a worker does not say"`
+	Outbound        Outbound `json:"outbound" enum:"blocked,open,unknown" doc:"Whether sandboxes can reach the internet other than through the egress proxy"`
+	// ModelCredentials are the names every available worker has.
+	ModelCredentials *[]string `json:"model_credentials" doc:"Names of the model credentials every available worker has; null when one does not say"`
+}
+
+// Summarize describes a pool by its available workers. Any of them may take
+// a Session, so the summary promises only what holds for all of them.
+func Summarize(p *WorkerPool, workers []Worker) PoolSummary {
+	out := PoolSummary{
+		ID:              p.ID(),
+		DisplayName:     p.DisplayName(),
+		SandboxProvider: p.SandboxProvider(),
+		Outbound:        OutboundUnknown,
+	}
+	var available []Worker
+	for _, w := range workers {
+		if w.Available() {
+			available = append(available, w)
+		}
+	}
+	out.OnlineWorkers = len(available)
+	if len(available) == 0 {
+		return out
+	}
+	out.FreeSlots = freeSlots(available)
+	out.Outbound = outbound(available)
+	out.ModelCredentials = sharedCredentials(available)
+	return out
+}
+
+func freeSlots(workers []Worker) *int32 {
+	var total int32
+	for _, w := range workers {
+		if w.FreeSlots == nil {
+			return nil
+		}
+		total += *w.FreeSlots
+	}
+	return &total
+}
+
+// outbound is open when any worker's is: a Session may land there.
+func outbound(workers []Worker) Outbound {
+	all := OutboundBlocked
+	for _, w := range workers {
+		switch w.Outbound {
+		case OutboundOpen:
+			return OutboundOpen
+		case OutboundUnknown:
+			all = OutboundUnknown
+		}
+	}
+	return all
+}
+
+func sharedCredentials(workers []Worker) *[]string {
+	shared := []string{}
+	for i, w := range workers {
+		if w.ModelCredentials == nil {
+			return nil
+		}
+		if i == 0 {
+			shared = append(shared, *w.ModelCredentials...)
+			continue
+		}
+		shared = slices.DeleteFunc(shared, func(name string) bool {
+			return !slices.Contains(*w.ModelCredentials, name)
+		})
+	}
+	return &shared
+}
+
+// WorkerReader reads a pool's workers. It does not authorize.
+type WorkerReader interface {
+	// PoolWorkers returns the pool's active workers, online ones first.
+	PoolWorkers(ctx context.Context, organizationID, poolID string) ([]Worker, error)
+}

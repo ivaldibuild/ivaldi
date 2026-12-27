@@ -5649,6 +5649,57 @@
         ],
         "type": "object"
       },
+      "PoolSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "free_slots": {
+            "description": "Sessions the pool can take now; null when a worker does not say",
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "model_credentials": {
+            "description": "Names of the model credentials every available worker has; null when one does not say",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "online_workers": {
+            "description": "Workers that can be given Sessions now",
+            "format": "int64",
+            "type": "integer"
+          },
+          "outbound": {
+            "description": "Whether sandboxes can reach the internet other than through the egress proxy",
+            "enum": [
+              "blocked",
+              "open",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "sandbox_provider": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "sandbox_provider",
+          "online_workers",
+          "free_slots",
+          "outbound",
+          "model_credentials"
+        ],
+        "type": "object"
+      },
       "Principal": {
         "additionalProperties": false,
         "nullable": true,
@@ -8369,6 +8420,38 @@
         ],
         "type": "object"
       },
+      "ResponseListWorker": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseListWorker.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "description": "Response payload, always present: an empty list is [], not omitted",
+            "items": {
+              "$ref": "#/components/schemas/Worker"
+            },
+            "type": "array"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ResponseListWorkspaceSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -8558,6 +8641,35 @@
           },
           "data": {
             "$ref": "#/components/schemas/Plan",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponsePoolSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponsePoolSummary.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PoolSummary",
             "description": "Response payload, always present: an empty list is [], not omitted"
           },
           "message": {
@@ -9747,6 +9859,35 @@
           },
           "data": {
             "$ref": "#/components/schemas/SettingSnapshot",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponseSetup": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseSetup.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Setup",
             "description": "Response payload, always present: an empty list is [], not omitted"
           },
           "message": {
@@ -12102,6 +12243,74 @@
         },
         "type": "object"
       },
+      "Setup": {
+        "additionalProperties": false,
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/SetupAgent"
+            },
+            "type": "array"
+          },
+          "sandbox_profile": {
+            "$ref": "#/components/schemas/SandboxProfile",
+            "description": "The Project's default Sandbox Profile; null when none is set"
+          },
+          "worker_pool_id": {
+            "description": "The Worker Pool the Project uses; null when none is set",
+            "nullable": true,
+            "type": "string"
+          },
+          "worker_pools": {
+            "description": "The pools the caller may start a Session on",
+            "items": {
+              "$ref": "#/components/schemas/PoolSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sandbox_profile",
+          "worker_pool_id",
+          "worker_pools",
+          "agents"
+        ],
+        "type": "object"
+      },
+      "SetupAgent": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "harness": {
+            "type": "string"
+          },
+          "has_access": {
+            "description": "Whether the Agent holds a role that lets it read the Project's Work Items",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "model_credential": {
+            "description": "The name of the credential a worker needs to reach the model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "harness",
+          "model",
+          "model_credential",
+          "has_access"
+        ],
+        "type": "object"
+      },
       "SignUpInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -12352,6 +12561,10 @@
             },
             "maxItems": 100,
             "type": "array"
+          },
+          "worker_pool_id": {
+            "description": "The pool to run on instead of the Project's; needs worker_pool.manage",
+            "type": "string"
           }
         },
         "required": [
@@ -13838,6 +14051,71 @@
           "created_at",
           "updated_at",
           "archived_at"
+        ],
+        "type": "object"
+      },
+      "Worker": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "enrolled_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "free_slots": {
+            "description": "Sessions the worker can take now; null when it does not say",
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_report_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "model_credentials": {
+            "description": "Names of the model credentials set up on the worker; null when it does not say",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "online": {
+            "description": "Whether the worker reported recently enough to be given work",
+            "type": "boolean"
+          },
+          "outbound": {
+            "enum": [
+              "blocked",
+              "open",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "runs_sessions": {
+            "description": "False when the worker has no sandbox provider set up",
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "enrolled_at",
+          "online",
+          "last_report_at",
+          "version",
+          "runs_sessions",
+          "free_slots",
+          "outbound",
+          "model_credentials"
         ],
         "type": "object"
       },
@@ -20910,6 +21188,52 @@
         ]
       }
     },
+    "/v1/projects/{project_id}/session-setup": {
+      "get": {
+        "operationId": "get-session-setup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseSetup"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Say what a new Session in a Project would get",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
     "/v1/projects/{project_id}/sessions": {
       "get": {
         "operationId": "list-project-sessions",
@@ -23972,6 +24296,52 @@
           }
         ],
         "summary": "Read the calling Session's Work Item",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/worker-pool": {
+      "get": {
+        "operationId": "get-session-worker-pool",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsePoolSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Describe the Worker Pool that runs a Session",
         "tags": [
           "sessions"
         ]
@@ -27110,6 +27480,54 @@
           }
         ],
         "summary": "Restore an archived Worker Pool",
+        "tags": [
+          "worker-pools"
+        ]
+      }
+    },
+    "/v1/worker-pools/{worker_pool_id}/workers": {
+      "get": {
+        "operationId": "list-workers",
+        "parameters": [
+          {
+            "description": "The Worker Pool's ID",
+            "in": "path",
+            "name": "worker_pool_id",
+            "required": true,
+            "schema": {
+              "description": "The Worker Pool's ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseListWorker"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List a Worker Pool's workers and what each last reported",
         "tags": [
           "worker-pools"
         ]

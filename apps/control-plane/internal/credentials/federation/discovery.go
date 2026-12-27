@@ -33,6 +33,7 @@ func NewHandlers(keys token.KeyRing, externalURL string) (api.Handlers, error) {
 		ClaimsSupported: []string{
 			"iss", "sub", "aud", "iat", "nbf", "exp", "jti", "org", "workspace", "project", "application",
 			"environment", "environment_tier", "target", "cluster", "deployment", "release",
+			"worker_pool", "worker",
 		},
 	})
 	if err != nil {

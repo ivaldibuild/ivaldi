@@ -32,8 +32,10 @@ func (c *SecretStoreController) RegisterRoutes(h huma.API) {
 	register(h, "list-secret-store-runtime-agents", http.MethodGet, "/workspaces/{workspace_id}/secret-stores/runtime-agents",
 		"List what the runtime agents serving a Workspace's Environments can open Secret Stores with", 0, c.ListRuntimeAgents)
 	register(h, "get-secret-store", http.MethodGet, "/secret-stores/{secret_store_id}", "Get a Secret Store", 0, c.GetSecretStore)
+	register(h, "list-secret-store-worker-pools", http.MethodGet, "/secret-stores/{secret_store_id}/worker-pools",
+		"List the Worker Pools whose workers read keys from a Secret Store", 0, c.ListWorkerPools)
 	register(h, "update-secret-store", http.MethodPatch, "/secret-stores/{secret_store_id}", "Change a Secret Store", 0, c.UpdateSecretStore)
-	register(h, "archive-secret-store", http.MethodPost, "/secret-stores/{secret_store_id}/archive", "Archive a Secret Store no variable refers to", 0, c.ArchiveSecretStore)
+	register(h, "archive-secret-store", http.MethodPost, "/secret-stores/{secret_store_id}/archive", "Archive a Secret Store no variable refers to and no Worker Pool reads keys from", 0, c.ArchiveSecretStore)
 	register(h, "set-secret-store-credential", http.MethodPut, "/secret-stores/{secret_store_id}/credential",
 		"Set or replace a brokered Secret Store's minting credential, which is never read back", 0, c.SetSecretStoreCredential)
 	register(h, "remove-secret-store-credential", http.MethodDelete, "/secret-stores/{secret_store_id}/credential",
@@ -108,6 +110,18 @@ func (c *SecretStoreController) ListRuntimeAgents(ctx context.Context, req *List
 		return nil, httpError(ctx, err)
 	}
 	return &RuntimeAgentListResponse{Body: api.SuccessResponse(nil, agents)}, nil
+}
+
+func (c *SecretStoreController) ListWorkerPools(ctx context.Context, req *SecretStoreRequest) (*WorkerPoolListResponse, error) {
+	who, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pools, err := c.service.ListWorkerPools(ctx, who.Actor, who.OrganizationID, req.SecretStoreID)
+	if err != nil {
+		return nil, httpError(ctx, err)
+	}
+	return &WorkerPoolListResponse{Body: api.SuccessResponse(nil, pools)}, nil
 }
 
 func (c *SecretStoreController) GetSecretStore(ctx context.Context, req *SecretStoreRequest) (*SecretStoreResponse, error) {

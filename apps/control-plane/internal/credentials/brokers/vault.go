@@ -69,7 +69,7 @@ func (v *vaultBroker) Mint(ctx context.Context, r credentials.MintRequest) (cred
 	}
 	_, err = call(ctx, v.client, http.MethodPost, base+"/v1/auth/token/create/"+url.PathEscape(role), header, map[string]any{
 		"ttl": fmt.Sprintf("%ds", int(credentials.BrokeredLifetime.Seconds())), "renewable": false,
-		"display_name": "ivaldi-" + r.DeploymentID, "meta": map[string]string{"deployment": r.DeploymentID},
+		"display_name": "ivaldi-" + r.Reader.ID, "meta": map[string]string{string(r.Reader.Kind): r.Reader.ID},
 	}, &out)
 	if err != nil {
 		return credentials.Minted{}, fmt.Errorf("vault token from role %s: %w", role, err)

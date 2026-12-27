@@ -99,10 +99,11 @@ func TestPollAcrossReplicas(t *testing.T) {
 	tx := database.NewTransactor(writerDB)
 	reader := observedStore{postgres.NewInboxStore(db), make(chan struct{}, 8)}
 	workers, caller := enrolled(t, iam.ComponentWorker)
-	s := NewService(reader, workers, 30*time.Second)
+	s := NewService(reader, workers, noKeys{}, 30*time.Second)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	require.NoError(t, s.Heartbeat(ctx, caller, runner.Heartbeat{WorkerVersion: "1", Contracts: map[string][]int32{"test": {1}}}))
+	_, err = s.Heartbeat(ctx, caller, runner.Heartbeat{WorkerVersion: "1", Contracts: map[string][]int32{"test": {1}}})
+	require.NoError(t, err)
 	listener := observedListener{s, make(chan struct{}, 4), make(chan string, 8)}
 	done := make(chan error, 1)
 	go func() { done <- postgres.Listen(ctx, u.String(), listener, logging.Nop()) }()

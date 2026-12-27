@@ -310,7 +310,7 @@ func TestResolver_OpensFederatedStoresWithTheirGrant(t *testing.T) {
 	}
 	open := r.store
 	r.store = func(ctx context.Context, s apiclient.StoreSettings, o opening) (secretstore.Store, error) {
-		maskedDuring = masker.Mask(o.jwt)
+		maskedDuring = masker.Mask(o.grant.JWT)
 		return open(ctx, s, o)
 	}
 

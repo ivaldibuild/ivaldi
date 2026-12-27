@@ -12,8 +12,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/credential"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/keys"
 	"github.com/ivaldibuild/ivaldi/pkg/logging/loggingtest"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
@@ -68,6 +70,7 @@ type fakeControlPlane struct {
 	messages []w.Message
 	beats    []w.Heartbeat
 	afters   []int64
+	revision string // of the pool's keys
 }
 
 func (f *fakeControlPlane) fail(err error) {
@@ -95,7 +98,7 @@ func (f *fakeControlPlane) Heartbeat(_ context.Context, h w.Heartbeat) (w.Runner
 		return w.RunnerIntervals{}, f.err
 	}
 	f.beats = append(f.beats, h)
-	return w.RunnerIntervals{HeartbeatIntervalSeconds: 10, InboxWaitSeconds: 25}, nil
+	return w.RunnerIntervals{HeartbeatIntervalSeconds: 10, InboxWaitSeconds: 25, PoolKeysRevision: f.revision}, nil
 }
 
 func (f *fakeControlPlane) Poll(ctx context.Context, after int64, wait time.Duration) ([]w.Message, error) {
@@ -141,11 +144,18 @@ func ready(k Worker) (int, string) {
 	return rec.Code, rec.Body.String()
 }
 
+// fileKeys are those of a worker with one model credential, in a file.
+func fileKeys() *keys.Keys {
+	return keys.New(keys.Options{Config: config.Worker{
+		ModelCredentials: map[string]config.ModelCredential{"anthropic": {KeyFile: "key"}},
+	}})
+}
+
 // start runs a worker in the test's bubble until the test ends.
 func start(t *testing.T, creds credential.Credentials, cp controlplane.Client, handlers ...Handler) (Worker, *loggingtest.Recorder) {
 	logs := loggingtest.NewRecorder()
 	k := New(Options{Version: "1.2.3", Credentials: creds, ControlPlane: cp, Handlers: handlers, Logger: logs,
-		Outbound: w.OutboundOpen, ModelCredentials: []string{"anthropic"}})
+		Outbound: w.OutboundOpen, Keys: fileKeys()})
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- k.Run(ctx) }()
@@ -174,6 +184,9 @@ func TestInboxHandlesMessagesInOrderAndMovesOn(t *testing.T) {
 		assert.Equal(t, w.Heartbeat{
 			WorkerVersion: "1.2.3", Contracts: map[string][]int32{"test": {1}}, ActiveSessionIDs: &[]string{},
 			Outbound: "open", ModelCredentials: &[]string{"anthropic"},
+			PoolKeys: &w.PoolKeysReport{Keys: []w.PoolKeyStatus{
+				{Purpose: w.PoolKeyModel, Name: "anthropic", Source: w.KeyFromFile, Ready: true},
+			}},
 		}, cp.heartbeats()[0])
 		code, _ := ready(k)
 		assert.Equal(t, http.StatusNoContent, code)

@@ -1,7 +1,8 @@
 package secrets
 
 import (
-	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/apiclient"
+	"github.com/ivaldibuild/ivaldi/pkg/secretstore"
+
 	"github.com/ivaldibuild/ivaldi-k8s-agent/internal/deploy"
 )
 
@@ -37,13 +38,12 @@ type Credential struct {
 }
 
 // opening is what a store is opened for: a Deployment in a namespace, with
-// the JWT the control plane granted when the store is federated, or the
-// credential it minted when the store is brokered. mask masks a credential
-// the store gets in exchange, until the values are read.
+// what the control plane granted when the store is federated or brokered.
+// mask masks a credential the store gives in exchange, until the values are
+// read.
 type opening struct {
 	deploymentID string
 	namespace    string
-	jwt          string
-	credential   *apiclient.BrokeredCredentialView
+	grant        secretstore.Grant
 	mask         func(string)
 }

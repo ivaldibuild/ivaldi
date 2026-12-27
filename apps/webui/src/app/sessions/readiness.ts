@@ -8,16 +8,21 @@ export function agentProblem(agent: SetupAgent, pool: PoolSummary | null): strin
   if (!agent.model || !agent.model_credential) {
     return 'It has no model yet.';
   }
-  const credentials = pool?.model_credentials;
-  if (
-    pool &&
-    pool.online_workers > 0 &&
-    credentials &&
-    !credentials.includes(agent.model_credential)
-  ) {
-    return `No worker in ${pool.display_name} has its model credential, “${agent.model_credential}”.`;
+  if (lacksPoolKey(agent, pool)) {
+    return `${pool?.display_name} has no key for its model credential, “${agent.model_credential}”.`;
   }
   return null;
+}
+
+/** Whether what stops the Agent is a key the pool can be given. */
+export function lacksPoolKey(agent: SetupAgent, pool: PoolSummary | null): boolean {
+  return (
+    !!pool &&
+    pool.online_workers > 0 &&
+    !!agent.model_credential &&
+    !!pool.model_credentials &&
+    !pool.model_credentials.includes(agent.model_credential)
+  );
 }
 
 /** Why no Session can start on the pool now, or null when one can. */
@@ -28,6 +33,9 @@ export function poolProblem(pool: PoolSummary): string | null {
   // Workers that run no Sessions report no free slots at all.
   if (pool.free_slots === null) {
     return `No worker in ${pool.display_name} is set up to run Sessions.`;
+  }
+  if (pool.no_sandbox_key) {
+    return `No worker in ${pool.display_name} has the key of its sandbox provider, ${pool.sandbox_provider}.`;
   }
   if (pool.free_slots === 0) {
     return `Every worker in ${pool.display_name} is busy. A Session can start when one is free.`;

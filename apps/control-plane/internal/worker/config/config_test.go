@@ -57,9 +57,7 @@ worker:
     anthropic: {base_url: https://api.anthropic.com, header: x-api-key, key_file: `+key+`}
 `, nil)
 	require.NoError(t, cfg.Validate())
-	names, err := cfg.Worker.CheckModelCredentials()
-	require.NoError(t, err)
-	assert.Equal(t, []string{"anthropic", "openai"}, names)
+	require.NoError(t, cfg.Worker.CheckKeyFiles())
 	credential, value, err := cfg.Worker.ModelKey("anthropic")
 	require.NoError(t, err)
 	assert.Equal(t, "x-api-key", credential.Header)
@@ -68,8 +66,7 @@ worker:
 
 	for _, bad := range []string{"\n", "abc", "sk-one\nsk-two", "sk-\x00secret"} {
 		require.NoError(t, os.WriteFile(key, []byte(bad), 0o600))
-		_, err = cfg.Worker.CheckModelCredentials()
-		assert.ErrorIs(t, err, ErrModelCredential, "%q", bad)
+		assert.ErrorIs(t, cfg.Worker.CheckKeyFiles(), ErrModelCredential, "%q", bad)
 	}
 }
 
@@ -148,4 +145,22 @@ func TestValidateNamesEachKey(t *testing.T) {
 	cfg := Config{Worker: valid}
 	cfg.Worker.ControlPlaneURL, cfg.Worker.AllowInsecureHTTP = "http://localhost:8660", true
 	assert.NoError(t, cfg.Validate())
+}
+
+func TestSandboxProviderWithThePoolsKey(t *testing.T) {
+	cfg := load(t, `
+worker:
+  control_plane_url: https://ivaldi.example.com
+  sandbox: {provider: exedev}
+  secret_store_addresses: [https://vault.example.com]
+`, nil)
+	require.NoError(t, cfg.Validate())
+	assert.Equal(t, ProviderExedev, cfg.Worker.Sandbox.Kind())
+	assert.Empty(t, cfg.Worker.Sandbox.KeyFile())
+	assert.Equal(t, []string{"https://vault.example.com"}, cfg.Worker.SecretStoreAddresses)
+
+	cfg.Worker.Sandbox.Boxd.APIKeyFile = "key"
+	assert.ErrorContains(t, cfg.Validate(), "the other provider's")
+	cfg.Worker.Sandbox = Sandbox{Provider: "docker"}
+	assert.ErrorContains(t, cfg.Validate(), "worker.sandbox.provider")
 }

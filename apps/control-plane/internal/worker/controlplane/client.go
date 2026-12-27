@@ -51,6 +51,15 @@ func (c *client) Renew(ctx context.Context) (w.WorkerCredential, error) {
 	return out, err
 }
 
+// poolKeysTimeout covers minting a credential for each of several stores.
+const poolKeysTimeout = 45 * time.Second
+
+func (c *client) PoolKeys(ctx context.Context) (w.PoolKeys, error) {
+	var out w.PoolKeys
+	err := c.do(ctx, http.MethodPost, "/runner/pool-keys", nil, &out, poolKeysTimeout)
+	return out, err
+}
+
 func (c *client) Heartbeat(ctx context.Context, h w.Heartbeat) (w.RunnerIntervals, error) {
 	var out w.RunnerIntervals
 	err := c.do(ctx, http.MethodPost, "/runner/heartbeat", h, &out, requestTimeout)

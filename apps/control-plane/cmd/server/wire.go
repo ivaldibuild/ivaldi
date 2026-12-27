@@ -17,6 +17,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/config"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials/federation"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery"
 	deliverypg "github.com/ivaldibuild/ivaldi-control-plane/internal/delivery/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/enrollment"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/hasher"
@@ -106,6 +107,8 @@ type app struct {
 	sessionIdentities *sessions.Service
 	gitTokens         runs.GitTokens
 	pullRequests      runs.PullRequests
+	// stores reads Secret Stores for the capabilities that use them.
+	stores delivery.SecretStores
 	// federation signs the JWTs federated Secret Stores trust; nil when
 	// the installation has no federation keys.
 	federation federation.Issuer
@@ -624,7 +627,11 @@ func (a *app) wireEnrollment(runners config.Runners, externalURL string, logger 
 	}
 	a.services.workerPools = poolService
 	a.messages = store
-	a.services.runnerInbox = runnerinbox.NewService(store, workloads, runners.HeartbeatInterval)
+	keyRepo := runnerpg.NewWorkerPoolKeyRepository(a.db)
+	a.services.runnerInbox = runnerinbox.NewService(store, workloads, keyRepo, runners.HeartbeatInterval)
+	if err := a.wireWorkerPoolKeys(repo, keyRepo); err != nil {
+		return err
+	}
 	svc, err := enrollment.NewService(
 		enrollment.WithWorkerPools(repo),
 		enrollment.WithWorkloadRepo(workloads),

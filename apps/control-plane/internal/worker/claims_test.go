@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"path"
@@ -15,8 +16,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/keys"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
+	"github.com/ivaldibuild/ivaldi/pkg/secretstore"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
@@ -88,12 +92,13 @@ func (slowProvider) Create(ctx context.Context, _ sandbox.Spec, _ ssh.PublicKey)
 
 // startSessions runs a worker with one slot until the returned function, which
 // waits for its Sessions, is called.
-func startSessions(t *testing.T, q *sessionQueue) (stop func()) {
+func startSessions(t *testing.T, q *sessionQueue, workerKeys *keys.Keys) (stop func()) {
 	q.finished = make(map[string]string)
 	k := New(Options{
 		Credentials:  newFakeCredentials(true),
 		ControlPlane: q,
 		Logger:       logging.Nop(),
+		Keys:         workerKeys,
 		Sessions: NewSessions(SessionOptions{
 			Client:    Client{BaseURL: "https://ivaldi.example.com", HTTP: &http.Client{Transport: q}},
 			Logger:    logging.Nop(),
@@ -117,7 +122,7 @@ func startSessions(t *testing.T, q *sessionQueue) (stop func()) {
 func TestAWorkerClaimsWhatItHasRoomFor(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		q := &sessionQueue{}
-		stop := startSessions(t, q)
+		stop := startSessions(t, q, fileKeys())
 		synctest.Wait()
 		first := q.heartbeats()[0]
 		assert.Equal(t, map[string][]int32{"work_available": {1}, "steer": {1}, "stop": {1}}, first.Contracts)
@@ -151,7 +156,7 @@ func TestAMessageMayOvertakeTheAnswerToItsClaim(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		q := &sessionQueue{queued: []string{"ses_1"}}
 		q.afterClaim = func() { q.send(1, "a", "stop", "ses_1") }
-		startSessions(t, q)
+		startSessions(t, q, fileKeys())
 		time.Sleep(time.Minute)
 		synctest.Wait()
 		beats := q.heartbeats()
@@ -163,7 +168,7 @@ func TestAMessageMayOvertakeTheAnswerToItsClaim(t *testing.T) {
 func TestSessionsOutliveAnOutage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		q := &sessionQueue{queued: []string{"ses_1"}}
-		stop := startSessions(t, q)
+		stop := startSessions(t, q, fileKeys())
 		synctest.Wait()
 		q.do(func() { q.down = true })
 		go func() {
@@ -173,4 +178,47 @@ func TestSessionsOutliveAnOutage(t *testing.T) {
 		stop()
 		assert.Equal(t, map[string]string{"ses_1": "worker_stopped"}, q.finished, "the result is sent once the control plane is back")
 	})
+}
+
+func TestAWorkerClaimsOnceItHasItsSandboxKey(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		q := &sessionQueue{queued: []string{"ses_1"}}
+		q.revision = "r1"
+		var read bool
+		workerKeys := keys.New(keys.Options{
+			Config: config.Worker{Sandbox: config.Sandbox{Provider: config.ProviderExedev}},
+			Logger: logging.Nop(),
+			Fetch: func(context.Context) (w.PoolKeys, error) {
+				if !read {
+					read = true
+					return w.PoolKeys{}, errors.New("connection refused")
+				}
+				return w.PoolKeys{
+					Revision: "r1",
+					Keys:     []w.PoolKey{{Purpose: w.PoolKeySandboxProvider, StoreID: "sst_1", Path: "exedev"}},
+					Stores:   []w.PoolKeyStore{{Settings: secretstore.StoreSettings{ID: "sst_1"}}},
+				}, nil
+			},
+			Open: func(context.Context, secretstore.StoreSettings, secretstore.Grant, func(string)) (secretstore.Store, error) {
+				return oneKeyStore{}, nil
+			},
+		})
+		stop := startSessions(t, q, workerKeys)
+		synctest.Wait()
+		assert.Equal(t, int32(0), *q.heartbeats()[0].FreeSlots)
+		q.do(func() { assert.Empty(t, q.claimed) })
+
+		time.Sleep(15 * time.Second)
+		synctest.Wait()
+		q.do(func() { assert.Equal(t, []string{"ses_1"}, q.claimed, "as soon as it has the key") })
+		beats := q.heartbeats()
+		assert.True(t, beats[len(beats)-1].PoolKeys.Keys[0].Ready, "and it reports the key at once")
+		stop()
+	})
+}
+
+type oneKeyStore struct{ secretstore.Store }
+
+func (oneKeyStore) Get(context.Context, secretstore.Ref) (secretstore.Value, error) {
+	return secretstore.Value{Value: "sandbox-key"}, nil
 }

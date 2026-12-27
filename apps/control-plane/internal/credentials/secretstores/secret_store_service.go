@@ -12,12 +12,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/audit"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/change"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/credentials"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/delivery"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/outbox"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
@@ -34,6 +36,12 @@ type Workspaces interface {
 // active and in its Workspace. delivery.EnvironmentRepository provides it.
 type EnvironmentLookup interface {
 	GetEnvironments(ctx context.Context, organizationID string, environmentIDs []string) ([]*delivery.Environment, error)
+}
+
+// WorkerPoolUsage lists the active Worker Pools with a key in a store, which
+// keep it from being archived. runner's WorkerPoolKeyRepository provides it.
+type WorkerPoolUsage interface {
+	ListPoolsWithSecretStore(ctx context.Context, organizationID, storeID string) ([]*runner.WorkerPool, error)
 }
 
 // VariableUsage counts the active variables with a value that refers to a
@@ -57,6 +65,7 @@ type options struct {
 	workspaces   Workspaces
 	environments EnvironmentLookup
 	variables    VariableUsage
+	pools        WorkerPoolUsage
 	clusters     ClusterLookup
 	authz        authorization.Authorizer
 	writer       change.Writer
@@ -78,6 +87,11 @@ func WithEnvironmentLookup(e EnvironmentLookup) SecretStoreServiceOption {
 
 func WithVariableUsage(v VariableUsage) SecretStoreServiceOption {
 	return func(o *options) { o.variables = v }
+}
+
+// WithWorkerPoolUsage sets what says which Worker Pools read keys from a store.
+func WithWorkerPoolUsage(p WorkerPoolUsage) SecretStoreServiceOption {
+	return func(o *options) { o.pools = p }
 }
 
 func WithClusterLookup(c ClusterLookup) SecretStoreServiceOption {
@@ -133,6 +147,7 @@ func NewSecretStoreService(opts ...SecretStoreServiceOption) (credentials.Secret
 		{"Workspaces", o.workspaces != nil},
 		{"EnvironmentLookup", o.environments != nil},
 		{"VariableUsage", o.variables != nil},
+		{"WorkerPoolUsage", o.pools != nil},
 		{"ClusterLookup", o.clusters != nil},
 		{"Authorizer", o.authz != nil},
 	}
@@ -147,7 +162,7 @@ func NewSecretStoreService(opts ...SecretStoreServiceOption) (credentials.Secret
 		return nil, fmt.Errorf("secret store service: %w", err)
 	}
 
-	s := &service{stores: o.stores, workspaces: o.workspaces, environments: o.environments, variables: o.variables, clusters: o.clusters, w: o.writer, federation: o.federation, keeper: o.keeper}
+	s := &service{stores: o.stores, workspaces: o.workspaces, environments: o.environments, variables: o.variables, pools: o.pools, clusters: o.clusters, w: o.writer, federation: o.federation, keeper: o.keeper}
 
 	return &authorized{next: s, authz: o.authz, stores: o.stores}, nil
 }
@@ -158,6 +173,7 @@ type service struct {
 	workspaces   Workspaces
 	environments EnvironmentLookup
 	variables    VariableUsage
+	pools        WorkerPoolUsage
 	clusters     ClusterLookup
 	w            change.Writer
 	federation   bool
@@ -332,8 +348,8 @@ func (s *service) UpdateSecretStore(ctx context.Context, actor identity.Actor, o
 		})
 }
 
-// ArchiveSecretStore archives a store no active variable's value refers to.
-// Archiving an archived one does nothing.
+// ArchiveSecretStore archives a store no active variable's value refers to and
+// no active Worker Pool reads keys from. Archiving an archived one does nothing.
 func (s *service) ArchiveSecretStore(ctx context.Context, actor identity.Actor, organizationID, storeID string) (*credentials.SecretStore, error) {
 	return s.changeStore(ctx, actor, organizationID, storeID, credentials.EventSecretStoreArchived,
 		func(ctx context.Context, store *credentials.SecretStore) error {
@@ -347,7 +363,30 @@ func (s *service) ArchiveSecretStore(ctx context.Context, actor identity.Actor, 
 			if n > 0 {
 				return fmt.Errorf("%w: %d variables have a value in secret store %s", credentials.ErrInUse, n, store.ID())
 			}
+			pools, err := s.pools.ListPoolsWithSecretStore(ctx, organizationID, store.ID())
+			if err != nil {
+				return fmt.Errorf("list worker pools: %w", err)
+			}
+			if len(pools) > 0 {
+				names := make([]string, 0, len(pools))
+				for _, p := range pools {
+					names = append(names, p.DisplayName())
+				}
+				return fmt.Errorf("%w: worker pools read keys from the secret store: %s", credentials.ErrInUse, strings.Join(names, ", "))
+			}
 			store.Archive()
 			return nil
 		})
+}
+
+func (s *service) ListWorkerPools(ctx context.Context, _ identity.Actor, organizationID, storeID string) ([]credentials.WorkerPoolRef, error) {
+	pools, err := s.pools.ListPoolsWithSecretStore(ctx, organizationID, storeID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]credentials.WorkerPoolRef, 0, len(pools))
+	for _, p := range pools {
+		out = append(out, credentials.WorkerPoolRef{ID: p.ID(), DisplayName: p.DisplayName()})
+	}
+	return out, nil
 }

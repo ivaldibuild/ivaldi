@@ -32,7 +32,7 @@ func TestDopplerBrokerLive(t *testing.T) {
 	minting := credentials.MintingCredential{Token: token}
 	deployment := "dpl_live" + strconv.FormatInt(time.Now().Unix(), 10)
 
-	m, err := b.Mint(ctx, credentials.MintRequest{Store: store, Credential: minting, DeploymentID: deployment})
+	m, err := b.Mint(ctx, credentials.MintRequest{Store: store, Credential: minting, Reader: deploymentReader(deployment)})
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_, _ = b.Revoke(ctx, credentials.RevokeRequest{Store: store, Credential: minting, ProviderID: m.ProviderID})

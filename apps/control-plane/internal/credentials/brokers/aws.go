@@ -47,7 +47,7 @@ func (a *awsBroker) Mint(ctx context.Context, r credentials.MintRequest) (creden
 	if err != nil {
 		return credentials.Minted{}, err
 	}
-	session := "ivaldi-" + r.DeploymentID
+	session := "ivaldi-" + r.Reader.ID
 	creds, expires, err := a.roles.AssumeRole(ctx, assumeRole{
 		Region: settings.Region, RoleARN: roleARN, SessionName: session, ExternalID: r.Store.ID(),
 		Policy: policy, Duration: credentials.BrokeredLifetime,

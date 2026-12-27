@@ -77,6 +77,17 @@ func (a *authorized) ListRuntimeAgents(ctx context.Context, actor identity.Actor
 	return a.next.ListRuntimeAgents(ctx, actor, organizationID, workspaceID)
 }
 
+func (a *authorized) ListWorkerPools(ctx context.Context, actor identity.Actor, organizationID, storeID string) ([]credentials.WorkerPoolRef, error) {
+	store, err := a.stores.GetSecretStore(ctx, organizationID, storeID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := a.allow(ctx, actor, credentials.PermissionSecretStoreRead, organizationID, store.WorkspaceID(), credentials.ActionSecretStoreListWorkerPools, nil); err != nil {
+		return nil, err
+	}
+	return a.next.ListWorkerPools(ctx, actor, organizationID, storeID)
+}
+
 func (a *authorized) UpdateSecretStore(ctx context.Context, actor identity.Actor, organizationID, storeID string, props credentials.UpdateSecretStoreProps) (*credentials.SecretStore, error) {
 	ctx, err := a.manageStore(ctx, actor, organizationID, storeID, credentials.ActionSecretStoreUpdate, props)
 	if err != nil {

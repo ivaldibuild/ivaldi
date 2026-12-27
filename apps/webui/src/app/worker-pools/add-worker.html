@@ -2,8 +2,14 @@
   <header>
     <h2 id="add-worker-heading" class="text-heading text-lg font-semibold">Add a worker</h2>
     <p class="text-muted-foreground mt-1 max-w-180 text-sm">
-      A worker is a process you run yourself, on any machine with Docker that can reach Ivaldi. Your
-      sandbox and model keys stay on that machine; Ivaldi never sees them.
+      A worker is a process you run yourself, on any machine with Docker that can reach Ivaldi.
+      @if (hasKeys()) {
+        It reads this pool's keys from your Secret Store, so you type none here. Ivaldi never sees
+        them.
+      } @else {
+        Keys you type here stay on that machine; Ivaldi never sees them. To keep them in a Secret
+        Store for every worker instead, set them under Keys first.
+      }
     </p>
   </header>
 
@@ -28,23 +34,27 @@
     <ol class="flex list-none flex-col gap-8">
       <li class="flex min-w-0 flex-col gap-4">
         <h3 class="text-heading font-semibold">1. Save its configuration</h3>
-        <div hlmField class="max-w-80">
-          <label hlmFieldLabel for="worker-model">Whose models will your Agents use?</label>
-          <select
-            id="worker-model"
-            class="border-input bg-background text-foreground h-9 border px-2"
-            (change)="pickModel($event)"
-          >
-            @for (service of modelServices; track service.name) {
-              <option [value]="service.name">{{ service.label }}</option>
-            }
-          </select>
-        </div>
+        @if (!hasModelKey()) {
+          <div hlmField class="max-w-80">
+            <label hlmFieldLabel for="worker-model">Whose models will your Agents use?</label>
+            <select
+              id="worker-model"
+              class="border-input bg-background text-foreground h-9 border px-2"
+              (change)="pickModel($event)"
+            >
+              @for (service of modelServices; track service.name) {
+                <option [value]="service.name">{{ service.label }}</option>
+              }
+            </select>
+          </div>
+        }
         <app-code-block heading="worker.yaml" [text]="config()" />
         <p class="text-muted-foreground text-[13px]">
-          Save it in a new folder. Agents name the model key by its key in this file,
-          <code>{{ modelService() }}</code
-          >.
+          Save it in a new folder.
+          @if (!hasModelKey()) {
+            Agents name the model key by its key in this file, <code>{{ modelService() }}</code
+            >.
+          }
         </p>
       </li>
 
@@ -72,9 +82,10 @@
         <h3 class="text-heading font-semibold">3. Start it</h3>
         <app-code-block heading="In that folder, run" [text]="commands()" />
         <p class="text-muted-foreground text-[13px]">
-          Each key and the token are read at a prompt, so they stay out of your shell's history.
-          Replace <code>X.Y.Z</code> with the version your control plane runs. To use Kubernetes
-          instead, see <code>docs/self-hosting/workers.md</code>.
+          {{ hasKeys() ? 'The token is' : 'Each key and the token are' }} read at a prompt, so
+          {{ hasKeys() ? 'it stays' : 'they stay' }} out of your shell's history. Replace
+          <code>X.Y.Z</code> with the version your control plane runs. To use Kubernetes instead,
+          see <code>docs/self-hosting/workers.md</code>.
         </p>
       </li>
     </ol>

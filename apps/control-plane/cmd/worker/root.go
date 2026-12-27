@@ -18,6 +18,7 @@ import (
 	workerconfig "github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/credential"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/keys"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/opencode"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/proxy"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
@@ -26,6 +27,7 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/env"
 	"github.com/ivaldibuild/ivaldi/pkg/httplog"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
+	"github.com/ivaldibuild/ivaldi/pkg/redact"
 )
 
 // NewWorkerCommand starts a worker, which reports version to the control plane.
@@ -54,18 +56,15 @@ func run(cmd *cobra.Command, version string) error {
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
-	modelCredentials, err := cfg.Worker.CheckModelCredentials()
-	if err != nil {
-		return err
-	}
-	provider, err := newProvider(cfg.Worker.Sandbox)
-	if err != nil {
+	if err := cfg.Worker.CheckKeyFiles(); err != nil {
 		return err
 	}
 	logger, err := newLogger(cfg.Logging, cfg.Worker.LogFilePrefix)
 	if err != nil {
 		return fmt.Errorf("create logger: %w", err)
 	}
+	masker := redact.NewMasker()
+	logger = redact.NewMaskingLogger(logger, masker)
 	defer func() { _ = logger.Sync() }()
 
 	creds, err := credential.New(credential.Config{
@@ -78,12 +77,23 @@ func run(cmd *cobra.Command, version string) error {
 	if err != nil {
 		return fmt.Errorf("worker: %w", err)
 	}
+	controlPlane := controlplane.New(cfg.Worker.ControlPlaneURL, creds.Client())
+	workerKeys := keys.New(keys.Options{
+		Config: cfg.Worker,
+		Fetch:  controlPlane.PoolKeys,
+		Logger: logger,
+		Masker: masker,
+	})
+	provider, err := newProvider(cfg.Worker.Sandbox, workerKeys)
+	if err != nil {
+		return err
+	}
 	options := worker.Options{
-		Version:          version,
-		Credentials:      creds,
-		ControlPlane:     controlplane.New(cfg.Worker.ControlPlaneURL, creds.Client()),
-		Logger:           logger,
-		ModelCredentials: modelCredentials,
+		Version:      version,
+		Credentials:  creds,
+		ControlPlane: controlPlane,
+		Logger:       logger,
+		Keys:         workerKeys,
 	}
 	if provider == nil {
 		logger.Warn("this worker runs no Sessions, because worker.sandbox sets up no provider")
@@ -92,7 +102,7 @@ func run(cmd *cobra.Command, version string) error {
 		options.Outbound = provider.Outbound()
 		options.Sandboxes = provider
 		options.SessionStatuses = client
-		if options.Sessions, err = newSessions(cfg.Worker, provider, client, logger); err != nil {
+		if options.Sessions, err = newSessions(cfg.Worker, workerKeys, provider, client, logger); err != nil {
 			return fmt.Errorf("worker: %w", err)
 		}
 	}
@@ -106,13 +116,13 @@ func run(cmd *cobra.Command, version string) error {
 
 // newSessions joins what running a Session takes. client authenticates as the
 // worker.
-func newSessions(cfg workerconfig.Worker, provider sandbox.Provider, client worker.Client, logger logging.Logger) (*worker.Sessions, error) {
+func newSessions(cfg workerconfig.Worker, workerKeys *keys.Keys, provider sandbox.Provider, client worker.Client, logger logging.Logger) (*worker.Sessions, error) {
 	// The proxy adds each Session's own credentials, never the worker's.
 	transport, err := credential.NewTransport(cfg.CAFile)
 	if err != nil {
 		return nil, err
 	}
-	proxies := proxy.New(cfg, transport)
+	proxies := proxy.New(cfg, workerKeys, transport)
 	return worker.NewSessions(worker.SessionOptions{
 		Client:    client,
 		Logger:    logger,
@@ -131,18 +141,18 @@ func newSessions(cfg workerconfig.Worker, provider sandbox.Provider, client work
 }
 
 // newProvider returns the sandbox provider that is set up, or defaultProvider.
-func newProvider(cfg workerconfig.Sandbox) (sandbox.Provider, error) {
-	switch {
-	case cfg.Boxd.APIKeyFile != "":
-		if _, err := cfg.Boxd.APIKey(); err != nil {
-			return nil, err
-		}
-		return boxd.New(boxd.Config{APIURL: cfg.Boxd.APIURL, Org: cfg.Boxd.Org, Key: cfg.Boxd.APIKey})
-	case cfg.Exedev.APITokenFile != "":
-		if _, err := cfg.Exedev.APIToken(); err != nil {
-			return nil, err
-		}
-		return exedev.New(exedev.Config{Token: cfg.Exedev.APIToken})
+func newProvider(cfg workerconfig.Sandbox, workerKeys *keys.Keys) (sandbox.Provider, error) {
+	refused := func() { workerKeys.Refused() }
+	switch cfg.Kind() {
+	case workerconfig.ProviderBoxd:
+		return boxd.New(boxd.Config{
+			APIURL:  cfg.Boxd.APIURL,
+			Org:     cfg.Boxd.Org,
+			Key:     workerKeys.Sandbox,
+			Refused: refused,
+		})
+	case workerconfig.ProviderExedev:
+		return exedev.New(exedev.Config{Token: workerKeys.Sandbox, Refused: refused})
 	default:
 		return defaultProvider(), nil
 	}

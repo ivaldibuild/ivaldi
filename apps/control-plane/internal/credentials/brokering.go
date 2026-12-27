@@ -62,8 +62,8 @@ func (c MintingCredential) normalize(kind secretstore.Kind) (MintingCredential, 
 	return c, nil
 }
 
-// BrokeredCredential is a credential minted for one Deployment: a token, or
-// AWS session credentials. It goes to the runtime agent and nowhere else.
+// BrokeredCredential is a credential minted for one reader: a token, or
+// AWS session credentials. It goes to that reader and nowhere else.
 type BrokeredCredential struct {
 	Token           string
 	AccessKeyID     string
@@ -71,13 +71,27 @@ type BrokeredCredential struct {
 	SessionToken    string
 }
 
-// MintRequest asks a Broker for one Deployment's credential for one store.
+// Reader is what a credential is minted for: one Deployment, or one worker.
+type Reader struct {
+	Kind ReaderKind
+	ID   string
+}
+
+type ReaderKind string
+
+const (
+	ReaderDeployment ReaderKind = "deployment"
+	ReaderWorker     ReaderKind = "worker"
+)
+
+// MintRequest asks a Broker for one reader's credential for one store.
 type MintRequest struct {
 	Store      *SecretStore
 	Credential MintingCredential
-	// DeploymentID names what is minted where the store keeps a name.
-	DeploymentID string
-	// Paths are the paths of the Deployment's secrets in the store, with
+	// Reader is what reads the store with the credential. It names what is
+	// minted where the store keeps a name.
+	Reader Reader
+	// Paths are the paths of the reader's secrets in the store, with
 	// their bindings filled in. A store that can scope a credential to
 	// secrets, such as AWS, scopes it to these.
 	Paths []string

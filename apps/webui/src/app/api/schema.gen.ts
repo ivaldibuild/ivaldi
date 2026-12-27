@@ -1979,6 +1979,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/runner/pool-keys': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Grant a worker access to the Secret Stores that hold its Worker Pool's keys
+     * @description The pool is the caller's. Each store is granted on its own, and one that is not says why. The keys themselves are never sent: the worker reads them from the stores.
+     */
+    post: operations['runner-pool-keys'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/runtime-agent/assignments': {
     parameters: {
       query?: never;
@@ -2197,7 +2217,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Archive a Secret Store no variable refers to */
+    /** Archive a Secret Store no variable refers to and no Worker Pool reads keys from */
     post: operations['archive-secret-store'];
     delete?: never;
     options?: never;
@@ -2218,6 +2238,23 @@ export interface paths {
     post?: never;
     /** Remove a brokered Secret Store's minting credential */
     delete: operations['remove-secret-store-credential'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/secret-stores/{secret_store_id}/worker-pools': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the Worker Pools whose workers read keys from a Secret Store */
+    get: operations['list-secret-store-worker-pools'];
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -3120,6 +3157,42 @@ export interface paths {
     /** Create a single-use enrolment token for a worker */
     post: operations['create-worker-pool-enrolment'];
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/worker-pools/{worker_pool_id}/keys': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List where a Worker Pool's keys are kept, never the keys */
+    get: operations['list-worker-pool-keys'];
+    put?: never;
+    /** Have a Worker Pool's workers read a key from a Secret Store */
+    post: operations['create-worker-pool-key'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/worker-pools/{worker_pool_id}/keys/{key_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Change where a Worker Pool's key is kept, or where a model credential's key is sent */
+    put: operations['update-worker-pool-key'];
+    post?: never;
+    /** Stop a Worker Pool's workers using a key */
+    delete: operations['remove-worker-pool-key'];
     options?: never;
     head?: never;
     patch?: never;
@@ -5031,6 +5104,8 @@ export interface components {
        * @enum {string}
        */
       outbound?: 'blocked' | 'open';
+      /** @description The keys the worker uses. Omitted by a worker that cannot read a Worker Pool's keys. */
+      pool_keys?: components['schemas']['PoolKeysReport'];
       worker_version: string;
     };
     HeartbeatRequestBody: {
@@ -5137,6 +5212,16 @@ export interface components {
       method: string;
       token: string;
       worker_pool_id: string;
+    };
+    KeyStore: {
+      /** @description Where the customer runs the store, which a worker's worker.secret_store_addresses must list; empty for a provider's own service */
+      address: string;
+      display_name: string;
+      id: string;
+      kind: string;
+      /** @description Why workers cannot open the store; empty when they can */
+      unusable: string;
+      workspace_id: string;
     };
     KubernetesStore: Record<string, never>;
     LifecyclePhaseSnapshot: {
@@ -5337,6 +5422,30 @@ export interface components {
       /** @description The Teams an Agent belongs to, archived ones included with their archived_at; empty for every other kind */
       teams: components['schemas']['PrincipalTeam'][];
     };
+    NewPoolKey: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/NewPoolKey.json
+       */
+      readonly $schema?: string;
+      /** @description The model provider's API, an https URL. Required for a model credential */
+      base_url?: string;
+      /** @description One field of a secret that has several */
+      field?: string;
+      /** @description The header that carries a model credential's key, such as x-api-key. Omit it for Authorization */
+      header?: string;
+      /** @description The model credential's name, which Agents use. Omit it for the sandbox provider's key */
+      name?: string;
+      /** @description Where the key is in the store */
+      path: string;
+      /** @enum {string} */
+      purpose: 'sandbox_provider' | 'model';
+      /** @description A Secret Store in any of the Organization's Workspaces, in federated or brokered mode */
+      secret_store_id: string;
+      /** @description A version of the secret. Omit it for the latest, so that a replaced key is used */
+      version?: string;
+    };
     NotificationSnapshot: {
       body: string;
       /** Format: date-time */
@@ -5527,6 +5636,117 @@ export interface components {
       readonly $schema?: string;
       plan: string;
     };
+    PoolKey: {
+      /** @description Where a model credential's key is sent */
+      base_url: string;
+      field: string;
+      /** @description The header that carries a model credential's key; empty for Authorization */
+      header: string;
+      /** @description The model credential's name; empty for the sandbox provider's key */
+      name: string;
+      path: string;
+      /** @enum {string} */
+      purpose: 'sandbox_provider' | 'model';
+      store_id: string;
+      version: string;
+    };
+    PoolKeyDetails: {
+      /** @description The model provider's API; empty for the sandbox provider's key */
+      base_url: string;
+      /** Format: date-time */
+      created_at: string;
+      /** @description One field of a secret that has several; empty for the whole value */
+      field: string;
+      /** @description The header that carries the key; empty for Authorization */
+      header: string;
+      id: string;
+      /** @description The model credential's name, which Agents use; empty for the sandbox provider's key */
+      name: string;
+      organization_id: string;
+      /** @description Where the key is in the store */
+      path: string;
+      /** @enum {string} */
+      purpose: 'sandbox_provider' | 'model';
+      secret_store: components['schemas']['KeyStore'];
+      secret_store_id: string;
+      /** Format: date-time */
+      updated_at: string;
+      /** @description A version of the secret; empty for the latest */
+      version: string;
+      worker_pool_id: string;
+    };
+    PoolKeyList: {
+      keys: components['schemas']['PoolKeyDetails'][];
+      /** @description Changes whenever one of the keys does; a worker reports the one it read. Empty without keys */
+      revision: string;
+    };
+    PoolKeyLocation: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/PoolKeyLocation.json
+       */
+      readonly $schema?: string;
+      /** @description The model provider's API, an https URL. Required for a model credential */
+      base_url?: string;
+      /** @description One field of a secret that has several */
+      field?: string;
+      /** @description The header that carries a model credential's key, such as x-api-key. Omit it for Authorization */
+      header?: string;
+      /** @description Where the key is in the store */
+      path: string;
+      /** @description A Secret Store in any of the Organization's Workspaces, in federated or brokered mode */
+      secret_store_id: string;
+      /** @description A version of the secret. Omit it for the latest, so that a replaced key is used */
+      version?: string;
+    };
+    PoolKeyStatus: {
+      name: string;
+      /** @description Why the worker could not read the key the last time it tried */
+      problem?: string;
+      /** @enum {string} */
+      purpose: 'sandbox_provider' | 'model';
+      /**
+       * Format: date-time
+       * @description When the worker last read the key from its Secret Store
+       */
+      read_at?: string;
+      /** @description Whether the worker has the key */
+      ready: boolean;
+      /**
+       * @description Whether the key is a file on the worker's machine or the Worker Pool's
+       * @enum {string}
+       */
+      source: 'file' | 'pool';
+    };
+    PoolKeyStore: {
+      /** @description For a brokered store, to read it with */
+      credential?: components['schemas']['StoreCredential'];
+      /**
+       * Format: date-time
+       * @description When the access ends
+       */
+      expires_at?: string;
+      /** @description For a federated store, to exchange at it */
+      jwt?: string;
+      /** @description Why the worker was given no access */
+      refused?: string;
+      settings: components['schemas']['StoreSettings'];
+      /** @description Whether access was refused only because the store could not be reached, so that a key already read still holds */
+      transient?: boolean;
+    };
+    PoolKeys: {
+      keys: components['schemas']['PoolKey'][];
+      /** @description Changes whenever one of the keys does */
+      revision: string;
+      stores: components['schemas']['PoolKeyStore'][];
+    };
+    PoolKeysReport: {
+      /** @description Every key the worker uses or should use, never their values */
+      keys: components['schemas']['PoolKeyStatus'][];
+      /** @description The revision the worker last read */
+      revision: string;
+    };
     PoolSummary: {
       display_name: string;
       /**
@@ -5537,6 +5757,8 @@ export interface components {
       id: string;
       /** @description Names of the model credentials every available worker has; null when one does not say */
       model_credentials: string[];
+      /** @description Whether every available worker is without the sandbox provider's key, so that none can start a Session */
+      no_sandbox_key: boolean;
       /**
        * Format: int64
        * @description Workers that can be given Sessions now
@@ -6610,6 +6832,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseListWorkerPoolRef: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseListWorkerPoolRef.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['WorkerPoolRef'][];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseListWorkspaceSnapshot: {
       /**
        * Format: uri
@@ -6703,6 +6939,48 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['Plan'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponsePoolKeyDetails: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponsePoolKeyDetails.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['PoolKeyDetails'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponsePoolKeyList: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponsePoolKeyList.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['PoolKeyList'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponsePoolKeys: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponsePoolKeys.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['PoolKeys'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -7716,6 +7994,8 @@ export interface components {
       heartbeat_interval_seconds: number;
       /** Format: int64 */
       inbox_wait_seconds: number;
+      /** @description The revision of the Worker Pool's keys; empty when it has none */
+      pool_keys_revision: string;
     };
     RunsOnApplication: {
       application: components['schemas']['ApplicationSnapshot'];
@@ -8187,6 +8467,12 @@ export interface components {
       mode: 'runtime_agent' | 'federated' | 'brokered';
       role?: string;
       role_arn?: string;
+    };
+    StoreCredential: {
+      access_key_id?: string;
+      secret_access_key?: string;
+      session_token?: string;
+      token?: string;
     };
     StoreSettings: {
       access: components['schemas']['StoreAccess'];
@@ -8732,6 +9018,8 @@ export interface components {
       online: boolean;
       /** @enum {string} */
       outbound: 'blocked' | 'open' | 'unknown';
+      /** @description The keys the worker uses and whether it has each; null for a worker that cannot read the pool's keys and needs an update */
+      pool_keys: components['schemas']['PoolKeysReport'];
       /** @description False when the worker has no sandbox provider set up */
       runs_sessions: boolean;
       version: string;
@@ -8752,6 +9040,10 @@ export interface components {
       occurred_at: string;
       /** Format: int64 */
       sequence: number;
+    };
+    WorkerPoolRef: {
+      display_name: string;
+      id: string;
     };
     WorkerPoolSnapshot: {
       /** Format: date-time */
@@ -13781,6 +14073,36 @@ export interface operations {
       };
     };
   };
+  'runner-pool-keys': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          'Cache-Control'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponsePoolKeys'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
   'runtime-agent-assignments': {
     parameters: {
       query?: never;
@@ -14313,6 +14635,38 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseSecretStoreSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'list-secret-store-worker-pools': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Secret Store's ID */
+        secret_store_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseListWorkerPoolRef'];
         };
       };
       /** @description Error */
@@ -16704,6 +17058,144 @@ export interface operations {
         content: {
           'application/json': components['schemas']['ResponseIssuedWorkerEnrolment'];
         };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'list-worker-pool-keys': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Worker Pool's ID */
+        worker_pool_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponsePoolKeyList'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'create-worker-pool-key': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Worker Pool's ID */
+        worker_pool_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewPoolKey'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponsePoolKeyDetails'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'update-worker-pool-key': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Worker Pool's ID */
+        worker_pool_id: string;
+        /** @description The key's ID */
+        key_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PoolKeyLocation'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponsePoolKeyDetails'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'remove-worker-pool-key': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Worker Pool's ID */
+        worker_pool_id: string;
+        /** @description The key's ID */
+        key_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Error */
       default: {

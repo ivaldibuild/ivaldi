@@ -15,10 +15,13 @@ import (
 
 const maxWait = 25 * time.Second
 
-var errNotWorker = errors.New("an active worker credential is required")
-
 type Workloads interface {
 	Get(ctx context.Context, organizationID, principalID string) (*iam.Workload, error)
+}
+
+// PoolKeys lists a pool's keys, for their revision.
+type PoolKeys interface {
+	ListWorkerPoolKeys(ctx context.Context, organizationID, poolID string) ([]*runner.WorkerPoolKey, error)
 }
 
 type waitSet map[chan struct{}]struct{}
@@ -27,51 +30,66 @@ type Service struct {
 	renew     func(context.Context, runner.Recipient, *[]string) error
 	store     runner.InboxStore
 	workloads Workloads
+	keys      PoolKeys
 	interval  time.Duration
 	stopped   chan struct{}
 	mu        sync.Mutex
 	waiters   map[string]waitSet
 }
 
-func NewService(store runner.InboxStore, workloads Workloads, interval time.Duration) *Service {
+func NewService(store runner.InboxStore, workloads Workloads, keys PoolKeys, interval time.Duration) *Service {
 	return &Service{
-		store: store, workloads: workloads, interval: interval,
+		store: store, workloads: workloads, keys: keys, interval: interval,
 		stopped: make(chan struct{}), waiters: make(map[string]waitSet),
 	}
 }
 
-// Pool archival suspends all of its workers in the same transaction.
-func (s *Service) worker(ctx context.Context, caller identity.Caller) (runner.Recipient, error) {
+// Worker returns the active worker a caller is, or runner.ErrNotWorker. Pool
+// archival suspends all of its workers in the same transaction.
+func (s *Service) Worker(ctx context.Context, caller identity.Caller) (*iam.Workload, error) {
 	if caller.Actor.Kind != identity.ActorWorkload || caller.OrganizationID == "" {
-		return runner.Recipient{}, errNotWorker
+		return nil, runner.ErrNotWorker
 	}
 	w, err := s.workloads.Get(ctx, caller.OrganizationID, caller.Actor.PrincipalID)
 	if errors.Is(err, iam.ErrNotFound) {
-		return runner.Recipient{}, errNotWorker
+		return nil, runner.ErrNotWorker
 	}
 	if err != nil {
-		return runner.Recipient{}, err
+		return nil, err
 	}
 	if !w.Active() || w.Component() != iam.ComponentWorker {
-		return runner.Recipient{}, errNotWorker
+		return nil, runner.ErrNotWorker
 	}
-	return runner.Recipient{OrganizationID: caller.OrganizationID, PrincipalID: w.ID()}, nil
+	return w, nil
 }
 
-func (s *Service) Heartbeat(ctx context.Context, caller identity.Caller, h runner.Heartbeat) error {
-	to, err := s.worker(ctx, caller)
+func recipient(w *iam.Workload) runner.Recipient {
+	return runner.Recipient{OrganizationID: w.OrganizationID(), PrincipalID: w.ID()}
+}
+
+// Heartbeat records what a worker reports, and returns the revision of its
+// pool's keys.
+func (s *Service) Heartbeat(ctx context.Context, caller identity.Caller, h runner.Heartbeat) (string, error) {
+	w, err := s.Worker(ctx, caller)
 	if err != nil {
-		return err
+		return "", err
 	}
+	to := recipient(w)
 	if err := s.store.RecordHeartbeat(ctx, to, h); err != nil {
-		return err
+		return "", err
 	}
 	// Release the inbox lock before acquiring Session locks. Steering takes
 	// these locks in the opposite order.
 	if s.renew != nil {
-		return s.renew(ctx, to, h.ActiveSessionIDs)
+		if err := s.renew(ctx, to, h.ActiveSessionIDs); err != nil {
+			return "", err
+		}
 	}
-	return nil
+	keys, err := s.keys.ListWorkerPoolKeys(ctx, to.OrganizationID, w.Pool())
+	if err != nil {
+		return "", err
+	}
+	return runner.KeysRevision(keys), nil
 }
 
 // SetLeaseRenewer connects orchestration at startup before serving traffic.
@@ -80,10 +98,11 @@ func (s *Service) SetLeaseRenewer(renew func(context.Context, runner.Recipient, 
 }
 
 func (s *Service) Poll(ctx context.Context, caller identity.Caller, after int64, wait time.Duration) ([]runner.Message, error) {
-	to, err := s.worker(ctx, caller)
+	w, err := s.Worker(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
+	to := recipient(w)
 	if wait == 0 {
 		return s.store.Read(ctx, to, after)
 	}

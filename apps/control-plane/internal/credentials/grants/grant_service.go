@@ -87,7 +87,7 @@ func (s *service) Grant(ctx context.Context, caller identity.Caller, deploymentI
 		}
 		out, records = append(out, grants...), append(records, recs...)
 	}
-	var minted []revocation
+	var minted []credentials.RevokeRequest
 	if len(brokered.ids) > 0 {
 		grants, recs, done, err := s.mint(ctx, caller.OrganizationID, deploymentID, brokered)
 		minted = done
@@ -176,16 +176,9 @@ func (s *service) federate(ctx context.Context, caller identity.Caller, a *deliv
 	return out, records, nil
 }
 
-// revocation is something minted in this call, to revoke if the call fails.
-type revocation struct {
-	store      *credentials.SecretStore
-	credential credentials.MintingCredential
-	providerID string
-}
-
 // mint mints a credential for each brokered store, and returns what it
 // minted even when it fails part way, for the caller to revoke.
-func (s *service) mint(ctx context.Context, organizationID, deploymentID string, stores brokeredStores) ([]Grant, []*credentials.SecretStoreGrant, []revocation, error) {
+func (s *service) mint(ctx context.Context, organizationID, deploymentID string, stores brokeredStores) ([]Grant, []*credentials.SecretStoreGrant, []credentials.RevokeRequest, error) {
 	if s.broker == nil || s.keeper == nil {
 		return nil, nil, nil, delivery.NewErrInvalidInput("the deployment's secrets are in a brokered secret store: " + credentials.ErrNoBrokering.Error())
 	}
@@ -199,25 +192,18 @@ func (s *service) mint(ctx context.Context, organizationID, deploymentID string,
 	}
 	var out []Grant
 	var records []*credentials.SecretStoreGrant
-	var done []revocation
+	var done []credentials.RevokeRequest
 	for _, storeID := range stores.ids {
 		store, ok := byID[storeID]
 		if !ok {
 			return out, records, done, fmt.Errorf("%w: secret store %s", credentials.ErrNotFound, storeID)
 		}
-		var minting credentials.MintingCredential
-		if store.NeedsCredential() {
-			if minting, err = s.keeper.Get(ctx, store); err != nil {
-				return out, records, done, err
-			}
-		}
-		m, err := s.broker.Mint(ctx, credentials.MintRequest{
-			Store: store, Credential: minting, DeploymentID: deploymentID, Paths: stores.paths[storeID],
-		})
+		reader := credentials.Reader{Kind: credentials.ReaderDeployment, ID: deploymentID}
+		m, revoke, err := credentials.Mint(ctx, s.broker, s.keeper, store, reader, stores.paths[storeID])
 		if err != nil {
 			return out, records, done, err
 		}
-		done = append(done, revocation{store: store, credential: minting, providerID: m.ProviderID})
+		done = append(done, revoke)
 		record, err := credentials.NewSecretStoreGrant(credentials.NewSecretStoreGrantProps{
 			OrganizationID: organizationID, StoreID: storeID, DeploymentID: deploymentID,
 			Mode: credentials.AccessBrokered, TokenID: m.ProviderID, ExpiresAt: m.ExpiresAt,
@@ -234,11 +220,9 @@ func (s *service) mint(ctx context.Context, organizationID, deploymentID string,
 
 // revoke revokes what a failed call minted, where the store can. A failure
 // is left to the credential's expiry: the runtime agent was given nothing.
-func (s *service) revoke(ctx context.Context, minted []revocation) {
+func (s *service) revoke(ctx context.Context, minted []credentials.RevokeRequest) {
 	for _, r := range minted {
-		_, _ = s.broker.Revoke(context.WithoutCancel(ctx), credentials.RevokeRequest{
-			Store: r.store, Credential: r.credential, ProviderID: r.providerID,
-		})
+		_, _ = s.broker.Revoke(context.WithoutCancel(ctx), r)
 	}
 }
 

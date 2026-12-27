@@ -9,7 +9,13 @@ import { CodeBlock } from '../shared/code-block';
 import { DayAndTimePipe } from '../shared/dates';
 import { RequestStatus } from '../shared/request-status';
 import { modelServices, workerCommands, workerConfig } from './worker-config';
-import { IssuedWorkerEnrolment, Worker, WorkerPool, WorkerPoolsApi } from './worker-pools-api';
+import {
+  IssuedWorkerEnrolment,
+  PoolKey,
+  Worker,
+  WorkerPool,
+  WorkerPoolsApi,
+} from './worker-pools-api';
 
 /**
  * Adds a worker to a pool: its configuration, the commands that start it, and its enrolment
@@ -33,6 +39,8 @@ export class AddWorker {
   private readonly api = inject(WorkerPoolsApi);
 
   readonly pool = input.required<WorkerPool>();
+  /** The pool's keys, which the worker reads itself. */
+  readonly keys = input<PoolKey[]>([]);
   readonly workers = input.required<Worker[]>();
   readonly closed = output();
 
@@ -43,10 +51,17 @@ export class AddWorker {
     controlPlaneUrl: this.origin,
     provider: this.pool().sandbox_provider,
     modelService: this.modelService(),
+    poolKeys: this.keys(),
   }));
   private readonly origin = inject(DOCUMENT).location.origin;
   protected readonly config = computed(() => workerConfig(this.choices()));
   protected readonly commands = computed(() => workerCommands(this.choices()));
+
+  protected readonly hasModelKey = computed(() => this.keys().some((k) => k.purpose === 'model'));
+  /** Whether the pool has every key a worker needs, so that none is typed on its machine. */
+  protected readonly hasKeys = computed(
+    () => this.hasModelKey() && this.keys().some((k) => k.purpose === 'sandbox_provider'),
+  );
 
   protected readonly request = new RequestStatus();
   protected readonly enrolment = signal<IssuedWorkerEnrolment | null>(null);

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/keys"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/redact"
@@ -32,6 +33,7 @@ type SessionOptions struct {
 // its own.
 type Sessions struct {
 	SessionOptions
+	keys *keys.Keys // set by New
 	// claiming is held from a claim's request until its Session is in active.
 	// Messages for that Session can arrive before the answer to the claim.
 	claiming sync.Mutex
@@ -67,7 +69,11 @@ func (s *Sessions) ActiveSessionIDs() []string {
 	return ids
 }
 
+// freeSlots is 0 while the worker has no key to start a sandbox with.
 func (s *Sessions) freeSlots() int32 {
+	if !s.keys.SandboxReady() {
+		return 0
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return int32(max(0, s.Max-len(s.active)))
@@ -89,7 +95,7 @@ func (s *Sessions) claims(ctx context.Context) {
 	retry := retryBase
 	for {
 		wait := claimInterval
-		if s.freeSlots() > 0 {
+		if s.freeSlots() > 0 && s.keys.Settled() {
 			run, err := s.claim(ctx)
 			switch {
 			case run != nil:

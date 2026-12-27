@@ -33,6 +33,8 @@ type client struct {
 	url   string
 	token func() (string, error)
 	http  *http.Client
+	// refused, unless nil, is called when exe.dev refuses the token.
+	refused func()
 	// retry is how long to wait before trying again what exe.dev cannot do yet.
 	retry time.Duration
 }
@@ -137,6 +139,9 @@ func (c *client) send(ctx context.Context, words []string) ([]byte, http.Header,
 			continue
 		}
 		if response.StatusCode/100 != 2 {
+			if c.refused != nil && (response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden) {
+				c.refused()
+			}
 			return nil, nil, refusal(response.StatusCode, body)
 		}
 		return body, response.Trailer, nil

@@ -3,6 +3,7 @@ package delivery
 import (
 	"github.com/ivaldibuild/ivaldi/pkg/binding"
 	"github.com/ivaldibuild/ivaldi/pkg/optional"
+	"github.com/ivaldibuild/ivaldi/pkg/secretstore"
 )
 
 // DeployerKind names how a runtime agent applies a Release. Helm is the only
@@ -133,113 +134,37 @@ type AssignmentSecret struct {
 	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
-// StoreKind names a secret manager the runtime agent can read.
-type StoreKind string
-
-const (
-	StoreKubernetes        StoreKind = "kubernetes"
-	StoreAWSSecretsManager StoreKind = "aws_secrets_manager"
-	StoreVault             StoreKind = "vault"
-	StoreDoppler           StoreKind = "doppler"
-	StoreInfisical         StoreKind = "infisical"
+// Where a secret store is and how it is opened is defined in pkg/secretstore,
+// because workers read stores too.
+type (
+	StoreKind       = secretstore.Kind
+	StoreSettings   = secretstore.StoreSettings
+	StoreAccessMode = secretstore.StoreAccessMode
+	StoreAuthMethod = secretstore.StoreAuthMethod
+	StoreAccess     = secretstore.StoreAccess
+	KubernetesStore = secretstore.KubernetesStore
+	AWSStore        = secretstore.AWSStore
+	VaultStore      = secretstore.VaultStore
+	DopplerStore    = secretstore.DopplerStore
+	InfisicalStore  = secretstore.InfisicalStore
 )
 
-// StoreSettings is where a secret store is, and how the runtime agent opens it, for
-// one Deployment. It never carries a credential.
-type StoreSettings struct {
-	ID         string           `json:"id"`
-	Kind       StoreKind        `json:"kind" enum:"kubernetes,aws_secrets_manager,vault,doppler,infisical"`
-	Access     StoreAccess      `json:"access"`
-	Kubernetes *KubernetesStore `json:"kubernetes,omitempty"`
-	AWS        *AWSStore        `json:"aws,omitempty"`
-	Vault      *VaultStore      `json:"vault,omitempty"`
-	Doppler    *DopplerStore    `json:"doppler,omitempty"`
-	Infisical  *InfisicalStore  `json:"infisical,omitempty"`
-}
-
-// StoreAccessMode is how the runtime agent opens a store.
-type StoreAccessMode string
-
 const (
-	// StoreAccessRuntimeAgent: with the runtime agent's own identity, or a credential its
-	// operator configured under the name the access gives.
-	StoreAccessRuntimeAgent StoreAccessMode = "runtime_agent"
-	// StoreAccessFederated: with a JWT the control plane grants for the
-	// Deployment, which the runtime agent exchanges at the store.
-	StoreAccessFederated StoreAccessMode = "federated"
-	// StoreAccessBrokered: with a credential the control plane mints for
-	// the Deployment, which the runtime agent uses as it is.
-	StoreAccessBrokered StoreAccessMode = "brokered"
+	StoreKubernetes        = secretstore.KindKubernetes
+	StoreAWSSecretsManager = secretstore.KindAWSSecretsManager
+	StoreVault             = secretstore.KindVault
+	StoreDoppler           = secretstore.KindDoppler
+	StoreInfisical         = secretstore.KindInfisical
+
+	StoreAccessRuntimeAgent = secretstore.StoreAccessRuntimeAgent
+	StoreAccessFederated    = secretstore.StoreAccessFederated
+	StoreAccessBrokered     = secretstore.StoreAccessBrokered
+
+	StoreAuthKubernetes = secretstore.StoreAuthKubernetes
+	StoreAuthUniversal  = secretstore.StoreAuthUniversal
+	StoreAuthOIDC       = secretstore.StoreAuthOIDC
+	StoreAuthJWT        = secretstore.StoreAuthJWT
 )
-
-// StoreAuthMethod is how the runtime agent logs in to a store whose kind has
-// several ways to, in its mode. Only infisical has several.
-type StoreAuthMethod string
-
-const (
-	// StoreAuthKubernetes: with the runtime agent's service-account token.
-	StoreAuthKubernetes StoreAuthMethod = "kubernetes"
-	// StoreAuthUniversal: with the client ID and secret in a named
-	// credential.
-	StoreAuthUniversal StoreAuthMethod = "universal_auth"
-	// StoreAuthOIDC and StoreAuthJWT: with the federated JWT.
-	StoreAuthOIDC StoreAuthMethod = "oidc"
-	StoreAuthJWT  StoreAuthMethod = "jwt"
-)
-
-// StoreAccess is how the runtime agent opens a store, and that mode's settings.
-type StoreAccess struct {
-	Mode StoreAccessMode `json:"mode" enum:"runtime_agent,federated,brokered"`
-	// Method is, for infisical, how the runtime agent logs in.
-	Method StoreAuthMethod `json:"method,omitempty" enum:"kubernetes,universal_auth,oidc,jwt"`
-	// RoleARN is, for aws_secrets_manager, assumed on top of the runtime agent's
-	// own AWS identity, or with the federated JWT.
-	RoleARN string `json:"role_arn,omitempty"`
-	// Role is, for vault, the auth role the runtime agent logs in as.
-	Role string `json:"role,omitempty"`
-	// AuthMount is, for vault, the auth method's mount; empty means
-	// "kubernetes" in runtime_agent mode and "jwt" in federated mode.
-	AuthMount string `json:"auth_mount,omitempty"`
-	// Credential is, for doppler in runtime_agent mode and infisical with
-	// universal_auth, the name of a credential the runtime agent's operator
-	// configured.
-	Credential string `json:"credential,omitempty"`
-	// IdentityID is, for doppler in federated mode, the service account
-	// identity the runtime agent exchanges the JWT with; for infisical, the machine
-	// identity it logs in as.
-	IdentityID string `json:"identity_id,omitempty"`
-}
-
-// KubernetesStore reads a Secret in the Target's namespace.
-type KubernetesStore struct{}
-
-type AWSStore struct {
-	Region string `json:"region"`
-}
-
-type VaultStore struct {
-	Address string `json:"address"`
-	Mount   string `json:"mount"`
-	// Namespace is a Vault Enterprise namespace.
-	Namespace string `json:"namespace,omitempty"`
-}
-
-// DopplerStore names the config to read; both are empty when the store is
-// read with a service token, which implies them.
-type DopplerStore struct {
-	Project string `json:"project,omitempty"`
-	Config  string `json:"config,omitempty"`
-}
-
-// InfisicalStore is one environment of an Infisical project, under one
-// folder.
-type InfisicalStore struct {
-	SiteURL     string `json:"site_url"`
-	ProjectID   string `json:"project_id"`
-	Environment string `json:"environment"`
-	// SecretPath is the folder a reference's path is relative to.
-	SecretPath string `json:"secret_path"`
-}
 
 // SecretRef is where a secret is, and which version to fetch.
 type SecretRef struct {

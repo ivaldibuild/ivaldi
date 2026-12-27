@@ -4,12 +4,16 @@
 package proxy
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
@@ -43,8 +47,19 @@ type Session struct {
 	Logger logging.Logger
 }
 
+// ModelKeys has the keys of model credentials, which may change while a Session
+// runs.
+type ModelKeys interface {
+	// Model's error matches config.ErrModelCredential.
+	Model(name string) (config.ModelCredential, string, error)
+	// Refused says that a model's provider refused a key, and returns what is
+	// closed once the key has been looked for again.
+	Refused() <-chan struct{}
+}
+
 type proxy struct {
 	config    config.Worker
+	keys      ModelKeys
 	transport http.RoundTripper
 	dial      dialFunc
 	// How much of a refused push is read, and for how long.
@@ -54,44 +69,37 @@ type proxy struct {
 
 // New returns a Proxy. The transport carries every request but CONNECT, so
 // it must trust worker.ca_file for a gateway with a private certificate.
-func New(cfg config.Worker, transport http.RoundTripper) Proxy {
-	return &proxy{config: cfg, transport: transport, dial: dialPublic,
+func New(cfg config.Worker, keys ModelKeys, transport http.RoundTripper) Proxy {
+	return &proxy{config: cfg, keys: keys, transport: transport, dial: dialPublic,
 		refusedBytes: maxRefusedBytes, refusedTime: maxRefusedTime}
 }
 
 type session struct {
 	*proxy
 	Session
-	model       *url.URL
-	modelHeader string
-	modelValue  string
-	mcp         *url.URL
-	remotes     map[string]*url.URL
-	branches    string // the ref prefix it may push to
-	egress      map[string]bool
+	mcp      *url.URL
+	remotes  map[string]*url.URL
+	branches string // the ref prefix it may push to
+	egress   map[string]bool
+
+	mu     sync.Mutex
+	masked map[string]bool // the model keys that Mask was given
 }
 
 func (p *proxy) Session(in Session) (http.Handler, error) {
-	credential, key, err := p.config.ModelKey(in.Spec.ModelCredential)
-	if err != nil {
+	s := &session{
+		proxy:    p,
+		Session:  in,
+		branches: "refs/heads/ivaldi/" + in.Spec.ID + "/",
+		remotes:  make(map[string]*url.URL),
+		egress:   make(map[string]bool),
+		masked:   make(map[string]bool),
+	}
+	// A Session that cannot reach its model is not worth a sandbox.
+	if _, _, err := s.model(); err != nil {
 		return nil, err
 	}
-	in.Mask(key)
-	s := &session{
-		proxy: p, Session: in, modelHeader: http.CanonicalHeaderKey(credential.Header), modelValue: key,
-		branches: "refs/heads/ivaldi/" + in.Spec.ID + "/",
-		remotes:  make(map[string]*url.URL), egress: make(map[string]bool),
-	}
-	if s.modelHeader == "" || s.modelHeader == "Authorization" {
-		s.modelHeader, s.modelValue = "Authorization", "Bearer "+key
-	}
-	if s.model, err = url.Parse(credential.BaseURL); err != nil {
-		return nil, fmt.Errorf("model base URL: %w", err)
-	}
-	if s.model.Path == "" {
-		// JoinPath makes a relative path of an empty one.
-		s.model.Path = "/"
-	}
+	var err error
 	if s.mcp, err = url.Parse(p.config.MCPEndpoint()); err != nil {
 		return nil, fmt.Errorf("MCP URL: %w", err)
 	}
@@ -109,6 +117,91 @@ func (p *proxy) Session(in Session) (http.Handler, error) {
 	return httplog.Middleware(in.Logger)(s), nil
 }
 
+// model returns where the model is and what adds its key to a request. It looks
+// the key up again each time, so that a replaced key needs no new Session.
+func (s *session) model() (*url.URL, func(http.Header), error) {
+	credential, key, err := s.keys.Model(s.Spec.ModelCredential)
+	if err != nil {
+		return nil, nil, err
+	}
+	s.mu.Lock()
+	if !s.masked[key] {
+		s.Mask(key)
+		s.masked[key] = true
+	}
+	s.mu.Unlock()
+	base, err := url.Parse(credential.BaseURL)
+	if err != nil {
+		return nil, nil, fmt.Errorf("model base URL: %w", err)
+	}
+	if base.Path == "" {
+		// JoinPath makes a relative path of an empty one.
+		base.Path = "/"
+	}
+	header, value := http.CanonicalHeaderKey(credential.Header), key
+	if header == "" || header == "Authorization" {
+		header, value = "Authorization", "Bearer "+key
+	}
+	return base, func(h http.Header) { h.Set(header, value) }, nil
+}
+
+func (s *session) forwardToModel(rw http.ResponseWriter, r *http.Request, path string) {
+	base, authorize, err := s.model()
+	if err != nil {
+		httplog.Annotate(r.Context(), logging.F("error", err))
+		http.Error(rw, "this worker no longer has the model's key", http.StatusBadGateway)
+		return
+	}
+	model := &modelTransport{session: s, base: base}
+	if 0 <= r.ContentLength && r.ContentLength <= maxRepeatedBytes {
+		if model.body, err = io.ReadAll(r.Body); err != nil {
+			http.Error(rw, "the request ended early", http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(model.body))
+	}
+	target := base.JoinPath(path)
+	target.RawQuery = r.URL.RawQuery
+	s.forward(rw, r, target, authorize, model)
+}
+
+// maxRepeatedBytes is the largest model request that is kept to be sent again.
+const maxRepeatedBytes = 32 << 20
+
+// modelTransport sends a request again, once, when the model's provider
+// refused the key and its store has another one. A harness does not retry a
+// refused key, so replacing one would otherwise fail the running Sessions.
+type modelTransport struct {
+	*session
+	base *url.URL
+	body []byte // nil when the request is not kept
+}
+
+func (m *modelTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := m.transport.RoundTrip(r)
+	if err != nil || (resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden) {
+		return resp, err
+	}
+	select {
+	case <-m.keys.Refused():
+	case <-r.Context().Done():
+		return resp, nil
+	}
+	base, authorize, err := m.model()
+	if err != nil || m.body == nil || *base != *m.base {
+		return resp, nil
+	}
+	again := r.Clone(r.Context())
+	dropCredentials(again.Header)
+	authorize(again.Header)
+	if maps.EqualFunc(again.Header, r.Header, slices.Equal) {
+		return resp, nil // it is still the same key
+	}
+	_ = resp.Body.Close()
+	again.Body = io.NopCloser(bytes.NewReader(m.body))
+	return m.transport.RoundTrip(again)
+}
+
 func (s *session) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	// The log's own request ID must not join the upstream's in the response.
 	rw.Header().Del(httplog.RequestIDHeader)
@@ -124,15 +217,13 @@ func (s *session) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	case climbs(r.URL.Path):
 		http.Error(rw, "the path may not contain . or .. segments", http.StatusBadRequest)
 	case strings.HasPrefix(path, ModelPath):
-		target := s.model.JoinPath(strings.TrimPrefix(path, ModelPath))
-		target.RawQuery = r.URL.RawQuery
-		s.forward(rw, r, target, func(h http.Header) { h.Set(s.modelHeader, s.modelValue) })
+		s.forwardToModel(rw, r, strings.TrimPrefix(path, ModelPath))
 	case strings.HasPrefix(path, GitPath):
 		s.git(rw, r, strings.TrimPrefix(path, GitPath))
 	case path == MCPPath:
 		target := *s.mcp
 		target.RawQuery = r.URL.RawQuery
-		s.forward(rw, r, &target, func(h http.Header) { h.Set("Authorization", "Bearer "+s.Credentials().Token) })
+		s.forward(rw, r, &target, func(h http.Header) { h.Set("Authorization", "Bearer "+s.Credentials().Token) }, s.transport)
 	default:
 		http.NotFound(rw, r)
 	}

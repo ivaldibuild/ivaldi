@@ -4,7 +4,6 @@ import (
 	"context"
 	"maps"
 	"slices"
-	"strings"
 
 	"k8s.io/client-go/kubernetes"
 
@@ -42,7 +41,7 @@ type Config struct {
 	// refused. Doppler's API and AWS STS are always allowed, because a
 	// store cannot name another address for them, and so is Infisical
 	// Cloud.
-	Addresses []string
+	Addresses secretstore.Addresses
 	// VaultTokenFile is the token Vault's Kubernetes auth checks: one
 	// projected for Vault's audience, never the Pod's API token.
 	VaultTokenFile string
@@ -54,20 +53,6 @@ type Config struct {
 	Grants func(ctx context.Context, deploymentID string) ([]apiclient.GrantView, error)
 	Masker *redact.Masker
 	Logger logging.Logger
-}
-
-// allows reports whether the operator listed address.
-func (c Config) allows(address string) bool {
-	normalize := func(a string) string { return strings.TrimRight(strings.TrimSpace(a), "/") }
-	return slices.ContainsFunc(c.Addresses, func(allowed string) bool {
-		return normalize(allowed) != "" && normalize(allowed) == normalize(address)
-	})
-}
-
-// allowsInfisical reports whether the agent may log in to an Infisical at
-// site: Infisical Cloud, or a self-hosted one the operator listed.
-func (c Config) allowsInfisical(site string) bool {
-	return slices.Contains(secretstore.InfisicalSites, strings.TrimRight(strings.TrimSpace(site), "/")) || c.allows(site)
 }
 
 // StoreKinds lists the kinds of secret store an agent with this

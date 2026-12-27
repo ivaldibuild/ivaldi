@@ -11,6 +11,7 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/credential"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/keys"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
@@ -48,8 +49,8 @@ type Options struct {
 	Outbound string
 	// Sessions runs Sessions here. It is nil without a sandbox provider.
 	Sessions *Sessions
-	// ModelCredentials names the model credentials configured here.
-	ModelCredentials []string
+	// Keys are the sandbox provider's and the models'.
+	Keys *keys.Keys
 	// Sandboxes is the sandbox provider, whose sandboxes of ended Sessions the
 	// worker deletes. It is nil without a provider.
 	Sandboxes sandbox.Provider
@@ -68,16 +69,19 @@ func New(o Options) Worker {
 		outbound:         o.Outbound,
 		sessions:         o.Sessions,
 		activeSessionIDs: func() []string { return []string{} },
-		modelCredentials: append([]string{}, o.ModelCredentials...),
+		keys:             o.Keys,
 	}
 	handlers := o.Handlers
 	if o.Sessions != nil {
 		handlers = slices.Concat(handlers, o.Sessions.handlers())
 		k.activeSessionIDs = o.Sessions.ActiveSessionIDs
+		o.Sessions.keys = o.Keys
 	}
 	if o.Sandboxes != nil {
 		k.reaper = &reaper{
 			sandboxes:        o.Sandboxes,
+			ready:            o.Keys.SandboxUsable,
+			clean:            o.Keys.SandboxesDeleted,
 			statuses:         o.SessionStatuses,
 			activeSessionIDs: k.activeSessionIDs,
 			logger:           o.Logger,
@@ -98,7 +102,7 @@ type worker struct {
 	outbound         string
 	sessions         *Sessions // or nil
 	activeSessionIDs func() []string
-	modelCredentials []string
+	keys             *keys.Keys
 	// reaper is nil without a sandbox provider.
 	reaper *reaper
 }
@@ -149,6 +153,7 @@ func (k *worker) work(ctx context.Context) error {
 	inboxWait := make(chan time.Duration, 1)
 	group.Go(func() error { return k.creds.Maintain(ctx) })
 	group.Go(func() error { k.heartbeats(ctx, inboxWait); return nil })
+	group.Go(func() error { k.keys.Run(ctx); return nil })
 	if k.reaper != nil {
 		group.Go(func() error { k.reaper.run(ctx); return nil })
 	}
@@ -168,14 +173,15 @@ func (k *worker) work(ctx context.Context) error {
 
 // heartbeats sends the inbox wait once, after the first success.
 func (k *worker) heartbeats(ctx context.Context, inboxWait chan<- time.Duration) {
-	beat := w.Heartbeat{WorkerVersion: k.version, Contracts: k.handlers.Contracts(),
-		Outbound: k.outbound, ModelCredentials: &k.modelCredentials}
+	beat := w.Heartbeat{WorkerVersion: k.version, Contracts: k.handlers.Contracts(), Outbound: k.outbound}
 	interval, retry, first := defaultHeartbeat, retryBase, true
 	for {
 		// Renewing the leases here keeps a Session whose setup is quiet. An
 		// explicit empty list lets those held before a restart expire.
 		ids := k.activeSessionIDs()
 		beat.ActiveSessionIDs = &ids
+		beat.ModelCredentials = new(k.keys.ModelNames())
+		beat.PoolKeys = k.keys.Report()
 		if k.sessions != nil {
 			beat.FreeSlots = new(k.sessions.freeSlots())
 		}
@@ -191,12 +197,25 @@ func (k *worker) heartbeats(ctx context.Context, inboxWait chan<- time.Duration)
 			}
 			next, retry = interval, retryBase
 			k.ready.beat(interval)
+			k.keys.Heartbeat(intervals.PoolKeysRevision, len(ids))
 			if first {
 				first = false
 				inboxWait <- min(time.Duration(max(0, intervals.InboxWaitSeconds))*time.Second, maxInboxWait)
 			}
 		}
-		if !sleep(ctx, next) {
+		timer := time.NewTimer(next)
+		select {
+		case <-ctx.Done():
+		case <-timer.C:
+		case <-k.keys.Changed():
+			// Report the keys now, because someone may be waiting to see that
+			// the worker can read them, and look for work that they allow.
+			if k.sessions != nil {
+				k.sessions.notify()
+			}
+		}
+		timer.Stop()
+		if ctx.Err() != nil {
 			return
 		}
 	}

@@ -44,7 +44,9 @@ func TestReapingDeletesAContainerLeftBehind(t *testing.T) {
 		activeSessionIDs: func() []string { return nil },
 		logger:           logging.Nop(),
 	}
-	require.NoError(t, reaper.reap(ctx))
+	remaining, err := reaper.reap(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 1, remaining, "the running Session's")
 	left, err := provider.List(ctx)
 	require.NoError(t, err)
 	assert.NotContains(t, left, ended)

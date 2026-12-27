@@ -68,6 +68,8 @@ export type ApprovalRuleLevel = ApprovalRule['level'];
 export type SecretStore = Schemas['SecretStoreSnapshot'];
 /** The issuer federated Secret Stores trust, or null when the installation has no federation keys. */
 export type Federation = Schemas['Federation'];
+/** A Worker Pool whose workers read keys from a Secret Store. */
+export type WorkerPoolRef = Schemas['WorkerPoolRef'];
 export type SecretStoreKind = SecretStore['kind'];
 export type SecretStoreMode = SecretStore['access']['mode'];
 export type SecretStoreMethod = NonNullable<SecretStore['access']['method']>;

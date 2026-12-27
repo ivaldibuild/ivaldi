@@ -425,9 +425,12 @@ func TestSessionLifecycle(t *testing.T) {
 	heartbeat.Contracts["stop"] = []int32{1}
 	holder := identity.Caller{OrganizationID: org.ID(), Actor: identity.Actor{Kind: identity.ActorWorkload, PrincipalID: worker.ID()}}
 	caller := identity.Caller{OrganizationID: org.ID(), Actor: identity.Actor{Kind: identity.ActorUser, PrincipalID: user.ID()}}
-	runnerAPI := channel.NewService(inbox, workers, time.Minute)
+	runnerAPI := channel.NewService(inbox, workers, runnerpg.NewWorkerPoolKeyRepository(db), time.Minute)
 	runnerAPI.SetLeaseRenewer(svc.RenewLeases)
-	beat := func() { require.NoError(t, runnerAPI.Heartbeat(ctx, holder, heartbeat)) }
+	beat := func() {
+		_, err := runnerAPI.Heartbeat(ctx, holder, heartbeat)
+		require.NoError(t, err)
+	}
 	beat()
 	post := func(path, body string, code int) json.RawMessage {
 		t.Helper()

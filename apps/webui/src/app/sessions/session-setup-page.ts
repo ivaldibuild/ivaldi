@@ -15,7 +15,7 @@ import { RequestStatus } from '../shared/request-status';
 import { WorkerPoolsApi } from '../worker-pools/worker-pools-api';
 import { OutboundLabel } from './outbound-label';
 import { ProfileForm } from './profile-form';
-import { agentProblem, poolProblem } from './readiness';
+import { agentProblem, lacksPoolKey, poolProblem } from './readiness';
 import { shortDuration } from './session-words';
 import { SandboxProfile, SessionsApi } from './sessions-api';
 
@@ -111,6 +111,7 @@ export class SessionSetupPage {
     (this.loaded()?.setup.agents ?? []).map((agent) => ({
       ...agent,
       problem: agentProblem(agent, this.pool()),
+      lacksKey: agent.has_access && lacksPoolKey(agent, this.pool()),
     })),
   );
   protected readonly defaultProfileId = computed(

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -83,6 +84,7 @@ func startReaping(t *testing.T, sandboxes sandbox.Provider, statuses SessionStat
 		Credentials:     newFakeCredentials(true),
 		ControlPlane:    &fakeControlPlane{},
 		Logger:          logger,
+		Keys:            fileKeys(),
 		Sessions:        sessions,
 		Sandboxes:       sandboxes,
 		SessionStatuses: statuses,
@@ -134,5 +136,31 @@ func TestReapingGoesOnAfterAnOutage(t *testing.T) {
 		time.Sleep(reapInterval)
 		synctest.Wait()
 		assert.Empty(t, sandboxes.left())
+	})
+}
+
+// A removed sandbox key is forgotten once the reaper says that nothing is left.
+func TestTheReaperSaysWhenNoSandboxIsLeft(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var clean atomic.Int32
+		r := &reaper{
+			sandboxes: &fakeSandboxes{
+				sessions: []string{"failed", "unknown"},
+				stuck:    []string{"vm-failed"},
+			},
+			ready:            func() bool { return true },
+			clean:            func() { clean.Add(1) },
+			statuses:         &fakeStatuses{status: map[string]string{"failed": "failed"}},
+			activeSessionIDs: func() []string { return nil },
+			logger:           loggingtest.NewRecorder(),
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go r.run(ctx)
+		synctest.Wait()
+		assert.Zero(t, clean.Load())
+		time.Sleep(reapInterval)
+		synctest.Wait()
+		assert.EqualValues(t, 1, clean.Load(), "the unknown Session's sandbox is not this pool's")
 	})
 }

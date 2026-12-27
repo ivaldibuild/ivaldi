@@ -77,6 +77,8 @@ type Config struct {
 	Org string
 	// Key returns the API key. It is called for every request.
 	Key func() (string, error)
+	// Refused, unless nil, is called when boxd refuses the key.
+	Refused func()
 }
 
 // Provider creates and deletes boxd machines.
@@ -94,7 +96,7 @@ func New(cfg Config) (*Provider, error) {
 	if cfg.Key == nil {
 		return nil, errors.New("boxd: an API key is required")
 	}
-	conn, err := connect(cmp.Or(cfg.APIURL, DefaultAPIURL), cfg.Key)
+	conn, err := connect(cmp.Or(cfg.APIURL, DefaultAPIURL), cfg.Key, cfg.Refused)
 	if err != nil {
 		return nil, err
 	}

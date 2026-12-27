@@ -24,6 +24,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/keys"
 	"github.com/ivaldibuild/ivaldi/pkg/logging/loggingtest"
 	"github.com/ivaldibuild/ivaldi/pkg/redact"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
@@ -92,12 +93,13 @@ func newFixture(t *testing.T) *fixture {
 
 	keyFile := filepath.Join(t.TempDir(), "key")
 	require.NoError(t, os.WriteFile(keyFile, []byte(modelKey+"\n"), 0o600))
-	p := New(config.Worker{
+	cfg := config.Worker{
 		ControlPlaneURL: upstream.URL,
 		ModelCredentials: map[string]config.ModelCredential{
 			"main": {BaseURL: upstream.URL + "/llm", Header: "x-api-key", KeyFile: keyFile},
 		},
-	}, upstream.Client().Transport).(*proxy)
+	}
+	p := New(cfg, keys.New(keys.Options{Config: cfg}), upstream.Client().Transport).(*proxy)
 	p.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
 		assert.Equal(t, "example.com.:443", address)
 		return (&net.Dialer{}).DialContext(ctx, network, upstream.Listener.Addr().String())
@@ -288,12 +290,13 @@ func TestModelBaseURLWithoutAPath(t *testing.T) {
 	defer upstream.Close()
 	keyFile := filepath.Join(t.TempDir(), "key")
 	require.NoError(t, os.WriteFile(keyFile, []byte(modelKey), 0o600))
-	p := New(config.Worker{
+	cfg := config.Worker{
 		ControlPlaneURL: upstream.URL,
 		ModelCredentials: map[string]config.ModelCredential{
 			"main": {BaseURL: upstream.URL, KeyFile: keyFile},
 		},
-	}, &http.Transport{})
+	}
+	p := New(cfg, keys.New(keys.Options{Config: cfg}), &http.Transport{})
 	handler, err := p.Session(Session{
 		Spec:   w.ClaimedSession{ID: sessionID, ModelCredential: "main"},
 		Mask:   func(...string) {},
@@ -310,6 +313,57 @@ func TestModelBaseURLWithoutAPath(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Equal(t, "/v1/messages?beta=true", string(body))
+}
+
+// replacedKeys hands out a new key once the first one is refused.
+type replacedKeys struct {
+	url     string
+	refused atomic.Int32
+}
+
+func (k *replacedKeys) Model(string) (config.ModelCredential, string, error) {
+	return config.ModelCredential{BaseURL: k.url}, fmt.Sprintf("model-key-%d", k.refused.Load()), nil
+}
+func (k *replacedKeys) Refused() <-chan struct{} {
+	k.refused.CompareAndSwap(0, 1)
+	done := make(chan struct{})
+	close(done)
+	return done
+}
+
+func TestARunningSessionUsesAReplacedModelKey(t *testing.T) {
+	var got []string
+	accepted := "Bearer model-key-1"
+	upstream := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = append(got, r.Header.Get("Authorization")+" "+string(body))
+		if r.Header.Get("Authorization") != accepted {
+			rw.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	defer upstream.Close()
+	var masked []string
+	handler, err := New(config.Worker{ControlPlaneURL: upstream.URL}, &replacedKeys{url: upstream.URL}, &http.Transport{}).Session(Session{
+		Spec:   w.ClaimedSession{ID: sessionID, ModelCredential: "main"},
+		Mask:   func(secrets ...string) { masked = append(masked, secrets...) },
+		Logger: loggingtest.NewRecorder(),
+	})
+	require.NoError(t, err)
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	ask := func() int {
+		resp, err := http.Post(server.URL+"/model/v1/messages", "application/json", strings.NewReader("{}"))
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	assert.Equal(t, http.StatusOK, ask(), "the harness never sees that the old key was refused")
+	assert.Equal(t, []string{"Bearer model-key-0 {}", "Bearer model-key-1 {}"}, got)
+	assert.Equal(t, []string{"model-key-0", "model-key-1"}, masked)
+
+	accepted, got = "another", nil
+	assert.Equal(t, http.StatusUnauthorized, ask())
+	assert.Len(t, got, 1, "the same key is not sent twice")
 }
 
 func TestRefusedPushIsLimited(t *testing.T) {
@@ -339,7 +393,8 @@ func TestRefusedPushIsLimited(t *testing.T) {
 }
 
 func TestSessionNeedsItsModelCredential(t *testing.T) {
-	p := New(config.Worker{ModelCredentials: map[string]config.ModelCredential{"gone": {KeyFile: filepath.Join(t.TempDir(), "gone")}}}, nil)
+	cfg := config.Worker{ModelCredentials: map[string]config.ModelCredential{"gone": {KeyFile: filepath.Join(t.TempDir(), "gone")}}}
+	p := New(cfg, keys.New(keys.Options{Config: cfg}), nil)
 	for _, name := range []string{"", "other", "gone"} {
 		_, err := p.Session(Session{Spec: w.ClaimedSession{ModelCredential: name}})
 		assert.ErrorIs(t, err, config.ErrModelCredential, name)

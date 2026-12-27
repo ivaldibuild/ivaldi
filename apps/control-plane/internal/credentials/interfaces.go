@@ -76,7 +76,7 @@ type CredentialKeeper interface {
 // ErrStoreUnavailable when it could not be reached; neither contains a
 // credential.
 type Broker interface {
-	// Mint mints a read-only, short-lived credential for one Deployment's
+	// Mint mints a read-only, short-lived credential for one reader's
 	// secrets in a store, scoped as narrowly as the store allows.
 	Mint(ctx context.Context, r MintRequest) (Minted, error)
 	// Revoke revokes what Mint minted, and reports whether the store could:
@@ -97,6 +97,12 @@ type CreateSecretStoreInput struct {
 	EnvironmentIDs []string
 }
 
+// WorkerPoolRef names a Worker Pool that reads keys from a store.
+type WorkerPoolRef struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+}
+
 // SecretStoreService manages a Workspace's Secret Stores. Reading needs
 // secret_store.read and changing needs secret_store.manage, on the
 // Workspace. A store holds no credential, so reading one reveals where
@@ -110,7 +116,11 @@ type SecretStoreService interface {
 	// secret_store.read on the Workspace.
 	ListRuntimeAgents(ctx context.Context, actor identity.Actor, organizationID, workspaceID string) ([]RuntimeAgentSecrets, error)
 	UpdateSecretStore(ctx context.Context, actor identity.Actor, organizationID, storeID string, props UpdateSecretStoreProps) (*SecretStore, error)
-	// ArchiveSecretStore archives a store no active variable's value refers to.
+	// ListWorkerPools returns the active Worker Pools whose workers read keys
+	// from a store.
+	ListWorkerPools(ctx context.Context, actor identity.Actor, organizationID, storeID string) ([]WorkerPoolRef, error)
+	// ArchiveSecretStore archives a store no active variable's value refers to
+	// and no active Worker Pool reads keys from.
 	ArchiveSecretStore(ctx context.Context, actor identity.Actor, organizationID, storeID string) (*SecretStore, error)
 	// SetSecretStoreCredential sets or replaces a brokered store's minting
 	// credential. It is never read back.

@@ -17,7 +17,17 @@ type Grant struct {
 	StoreID         string
 }
 
-// Token is a signed JWT. Its value is a credential: it is sent to the runtime agent
+// WorkerGrant is what one JWT for a worker is for: one store that holds keys
+// of its Worker Pool.
+type WorkerGrant struct {
+	OrganizationID string
+	WorkspaceID    string // the store's
+	WorkerPoolID   string
+	WorkerID       string
+	StoreID        string
+}
+
+// Token is a signed JWT. Its value is a credential: it is sent to its reader
 // and never stored, logged, or put in a record.
 type Token struct {
 	Value     string
@@ -37,14 +47,18 @@ type Claims struct {
 	ID              string   `json:"jti"`
 	Organization    string   `json:"org"`
 	Workspace       string   `json:"workspace"`
-	Project         string   `json:"project"`
-	Application     string   `json:"application"`
-	Environment     string   `json:"environment"`
-	EnvironmentTier string   `json:"environment_tier"`
-	Target          string   `json:"target"`
-	Cluster         string   `json:"cluster"`
-	Deployment      string   `json:"deployment"`
-	Release         string   `json:"release"`
+	Project         string   `json:"project,omitempty"`
+	Application     string   `json:"application,omitempty"`
+	Environment     string   `json:"environment,omitempty"`
+	EnvironmentTier string   `json:"environment_tier,omitempty"`
+	Target          string   `json:"target,omitempty"`
+	Cluster         string   `json:"cluster,omitempty"`
+	Deployment      string   `json:"deployment,omitempty"`
+	Release         string   `json:"release,omitempty"`
+	// WorkerPool and Worker are set in a worker's JWT, which has none of the
+	// claims from Project to Release.
+	WorkerPool string `json:"worker_pool,omitempty"`
+	Worker     string `json:"worker,omitempty"`
 }
 
 // discovery is the issuer's OpenID Provider Metadata: only what a relying

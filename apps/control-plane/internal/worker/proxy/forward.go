@@ -15,10 +15,16 @@ import (
 // are dropped, so only the proxy's credential goes on.
 var sandboxCredentials = []string{"Authorization", "Proxy-Authorization", "Cookie", "X-Api-Key", "Api-Key", "X-Goog-Api-Key"}
 
+func dropCredentials(h http.Header) {
+	for _, name := range sandboxCredentials {
+		h.Del(name)
+	}
+}
+
 // forward sends the request to target with the credential authorize adds,
 // streaming both ways. Redirects go back to the sandbox: following one here
 // could hand the credential to another host.
-func (s *session) forward(rw http.ResponseWriter, r *http.Request, target *url.URL, authorize func(http.Header)) {
+func (s *session) forward(rw http.ResponseWriter, r *http.Request, target *url.URL, authorize func(http.Header), transport http.RoundTripper) {
 	// Otherwise net/http closes the request's body once the answer starts. When
 	// the upstream answers early, that breaks the connection to it mid-answer.
 	if err := http.NewResponseController(rw).EnableFullDuplex(); err != nil {
@@ -27,13 +33,11 @@ func (s *session) forward(rw http.ResponseWriter, r *http.Request, target *url.U
 		return
 	}
 	proxy := &httputil.ReverseProxy{
-		Transport: s.transport,
+		Transport: transport,
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.Out.URL = target
 			pr.Out.Host = ""
-			for _, name := range sandboxCredentials {
-				pr.Out.Header.Del(name)
-			}
+			dropCredentials(pr.Out.Header)
 			authorize(pr.Out.Header)
 		},
 		ModifyResponse: func(resp *http.Response) error {

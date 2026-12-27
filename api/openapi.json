@@ -4217,6 +4217,10 @@
             ],
             "type": "string"
           },
+          "pool_keys": {
+            "$ref": "#/components/schemas/PoolKeysReport",
+            "description": "The keys the worker uses. Omitted by a worker that cannot read a Worker Pool's keys."
+          },
           "worker_version": {
             "maxLength": 255,
             "minLength": 1,
@@ -4561,6 +4565,40 @@
           "method",
           "token",
           "expires_at"
+        ],
+        "type": "object"
+      },
+      "KeyStore": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Where the customer runs the store, which a worker's worker.secret_store_addresses must list; empty for a provider's own service",
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unusable": {
+            "description": "Why workers cannot open the store; empty when they can",
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "display_name",
+          "kind",
+          "address",
+          "unusable"
         ],
         "type": "object"
       },
@@ -5125,6 +5163,66 @@
         ],
         "type": "object"
       },
+      "NewPoolKey": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/NewPoolKey.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "base_url": {
+            "description": "The model provider's API, an https URL. Required for a model credential",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "field": {
+            "description": "One field of a secret that has several",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "header": {
+            "description": "The header that carries a model credential's key, such as x-api-key. Omit it for Authorization",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "description": "The model credential's name, which Agents use. Omit it for the sandbox provider's key",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "path": {
+            "description": "Where the key is in the store",
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "sandbox_provider",
+              "model"
+            ],
+            "type": "string"
+          },
+          "secret_store_id": {
+            "description": "A Secret Store in any of the Organization's Workspaces, in federated or brokered mode",
+            "type": "string"
+          },
+          "version": {
+            "description": "A version of the secret. Omit it for the latest, so that a replaced key is used",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "purpose",
+          "secret_store_id",
+          "path"
+        ],
+        "type": "object"
+      },
       "NotificationSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -5649,6 +5747,324 @@
         ],
         "type": "object"
       },
+      "PoolKey": {
+        "additionalProperties": false,
+        "properties": {
+          "base_url": {
+            "description": "Where a model credential's key is sent",
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "header": {
+            "description": "The header that carries a model credential's key; empty for Authorization",
+            "type": "string"
+          },
+          "name": {
+            "description": "The model credential's name; empty for the sandbox provider's key",
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "sandbox_provider",
+              "model"
+            ],
+            "type": "string"
+          },
+          "store_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "purpose",
+          "name",
+          "store_id",
+          "path",
+          "field",
+          "version",
+          "base_url",
+          "header"
+        ],
+        "type": "object"
+      },
+      "PoolKeyDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "base_url": {
+            "description": "The model provider's API; empty for the sandbox provider's key",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "field": {
+            "description": "One field of a secret that has several; empty for the whole value",
+            "type": "string"
+          },
+          "header": {
+            "description": "The header that carries the key; empty for Authorization",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The model credential's name, which Agents use; empty for the sandbox provider's key",
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "path": {
+            "description": "Where the key is in the store",
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "sandbox_provider",
+              "model"
+            ],
+            "type": "string"
+          },
+          "secret_store": {
+            "$ref": "#/components/schemas/KeyStore"
+          },
+          "secret_store_id": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "description": "A version of the secret; empty for the latest",
+            "type": "string"
+          },
+          "worker_pool_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret_store",
+          "id",
+          "organization_id",
+          "worker_pool_id",
+          "purpose",
+          "name",
+          "created_at",
+          "updated_at",
+          "secret_store_id",
+          "path",
+          "field",
+          "version",
+          "base_url",
+          "header"
+        ],
+        "type": "object"
+      },
+      "PoolKeyList": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/PoolKeyDetails"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "description": "Changes whenever one of the keys does; a worker reports the one it read. Empty without keys",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "keys"
+        ],
+        "type": "object"
+      },
+      "PoolKeyLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/PoolKeyLocation.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "base_url": {
+            "description": "The model provider's API, an https URL. Required for a model credential",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "field": {
+            "description": "One field of a secret that has several",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "header": {
+            "description": "The header that carries a model credential's key, such as x-api-key. Omit it for Authorization",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "path": {
+            "description": "Where the key is in the store",
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "secret_store_id": {
+            "description": "A Secret Store in any of the Organization's Workspaces, in federated or brokered mode",
+            "type": "string"
+          },
+          "version": {
+            "description": "A version of the secret. Omit it for the latest, so that a replaced key is used",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret_store_id",
+          "path"
+        ],
+        "type": "object"
+      },
+      "PoolKeyStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why the worker could not read the key the last time it tried",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "sandbox_provider",
+              "model"
+            ],
+            "type": "string"
+          },
+          "read_at": {
+            "description": "When the worker last read the key from its Secret Store",
+            "format": "date-time",
+            "type": "string"
+          },
+          "ready": {
+            "description": "Whether the worker has the key",
+            "type": "boolean"
+          },
+          "source": {
+            "description": "Whether the key is a file on the worker's machine or the Worker Pool's",
+            "enum": [
+              "file",
+              "pool"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "purpose",
+          "name",
+          "source",
+          "ready"
+        ],
+        "type": "object"
+      },
+      "PoolKeyStore": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "$ref": "#/components/schemas/StoreCredential",
+            "description": "For a brokered store, to read it with"
+          },
+          "expires_at": {
+            "description": "When the access ends",
+            "format": "date-time",
+            "type": "string"
+          },
+          "jwt": {
+            "description": "For a federated store, to exchange at it",
+            "type": "string"
+          },
+          "refused": {
+            "description": "Why the worker was given no access",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/StoreSettings"
+          },
+          "transient": {
+            "description": "Whether access was refused only because the store could not be reached, so that a key already read still holds",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "type": "object"
+      },
+      "PoolKeys": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/PoolKey"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "description": "Changes whenever one of the keys does",
+            "type": "string"
+          },
+          "stores": {
+            "items": {
+              "$ref": "#/components/schemas/PoolKeyStore"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "keys",
+          "stores"
+        ],
+        "type": "object"
+      },
+      "PoolKeysReport": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "description": "Every key the worker uses or should use, never their values",
+            "items": {
+              "$ref": "#/components/schemas/PoolKeyStatus"
+            },
+            "maxItems": 129,
+            "type": "array"
+          },
+          "revision": {
+            "description": "The revision the worker last read",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "keys"
+        ],
+        "type": "object"
+      },
       "PoolSummary": {
         "additionalProperties": false,
         "properties": {
@@ -5670,6 +6086,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "no_sandbox_key": {
+            "description": "Whether every available worker is without the sandbox provider's key, so that none can start a Session",
+            "type": "boolean"
           },
           "online_workers": {
             "description": "Workers that can be given Sessions now",
@@ -5695,6 +6115,7 @@
           "sandbox_provider",
           "online_workers",
           "free_slots",
+          "no_sandbox_key",
           "outbound",
           "model_credentials"
         ],
@@ -8452,6 +8873,38 @@
         ],
         "type": "object"
       },
+      "ResponseListWorkerPoolRef": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseListWorkerPoolRef.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "description": "Response payload, always present: an empty list is [], not omitted",
+            "items": {
+              "$ref": "#/components/schemas/WorkerPoolRef"
+            },
+            "type": "array"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ResponseListWorkspaceSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -8641,6 +9094,93 @@
           },
           "data": {
             "$ref": "#/components/schemas/Plan",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponsePoolKeyDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponsePoolKeyDetails.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PoolKeyDetails",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponsePoolKeyList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponsePoolKeyList.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PoolKeyList",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponsePoolKeys": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponsePoolKeys.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PoolKeys",
             "description": "Response payload, always present: an empty list is [], not omitted"
           },
           "message": {
@@ -11176,11 +11716,16 @@
           "inbox_wait_seconds": {
             "format": "int64",
             "type": "integer"
+          },
+          "pool_keys_revision": {
+            "description": "The revision of the Worker Pool's keys; empty when it has none",
+            "type": "string"
           }
         },
         "required": [
           "heartbeat_interval_seconds",
-          "inbox_wait_seconds"
+          "inbox_wait_seconds",
+          "pool_keys_revision"
         ],
         "type": "object"
       },
@@ -12673,6 +13218,24 @@
         ],
         "type": "object"
       },
+      "StoreCredential": {
+        "additionalProperties": false,
+        "properties": {
+          "access_key_id": {
+            "type": "string"
+          },
+          "secret_access_key": {
+            "type": "string"
+          },
+          "session_token": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "StoreSettings": {
         "additionalProperties": false,
         "properties": {
@@ -14097,6 +14660,10 @@
             ],
             "type": "string"
           },
+          "pool_keys": {
+            "$ref": "#/components/schemas/PoolKeysReport",
+            "description": "The keys the worker uses and whether it has each; null for a worker that cannot read the pool's keys and needs an update"
+          },
           "runs_sessions": {
             "description": "False when the worker has no sandbox provider set up",
             "type": "boolean"
@@ -14115,7 +14682,8 @@
           "runs_sessions",
           "free_slots",
           "outbound",
-          "model_credentials"
+          "model_credentials",
+          "pool_keys"
         ],
         "type": "object"
       },
@@ -14151,6 +14719,22 @@
           "kind",
           "occurred_at",
           "body"
+        ],
+        "type": "object"
+      },
+      "WorkerPoolRef": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name"
         ],
         "type": "object"
       },
@@ -22725,6 +23309,50 @@
         ]
       }
     },
+    "/v1/runner/pool-keys": {
+      "post": {
+        "description": "The pool is the caller's. Each store is granted on its own, and one that is not says why. The keys themselves are never sent: the worker reads them from the stores.",
+        "operationId": "runner-pool-keys",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsePoolKeys"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Grant a worker access to the Secret Stores that hold its Worker Pool's keys",
+        "tags": [
+          "runner"
+        ]
+      }
+    },
     "/v1/runtime-agent/assignments": {
       "get": {
         "operationId": "runtime-agent-assignments",
@@ -23392,7 +24020,7 @@
             "bearer": []
           }
         ],
-        "summary": "Archive a Secret Store no variable refers to",
+        "summary": "Archive a Secret Store no variable refers to and no Worker Pool reads keys from",
         "tags": [
           "secret-stores"
         ]
@@ -23497,6 +24125,54 @@
           }
         ],
         "summary": "Set or replace a brokered Secret Store's minting credential, which is never read back",
+        "tags": [
+          "secret-stores"
+        ]
+      }
+    },
+    "/v1/secret-stores/{secret_store_id}/worker-pools": {
+      "get": {
+        "operationId": "list-secret-store-worker-pools",
+        "parameters": [
+          {
+            "description": "The Secret Store's ID",
+            "in": "path",
+            "name": "secret_store_id",
+            "required": true,
+            "schema": {
+              "description": "The Secret Store's ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseListWorkerPoolRef"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the Worker Pools whose workers read keys from a Secret Store",
         "tags": [
           "secret-stores"
         ]
@@ -27434,6 +28110,227 @@
         "summary": "Create a single-use enrolment token for a worker",
         "tags": [
           "enrolment"
+        ]
+      }
+    },
+    "/v1/worker-pools/{worker_pool_id}/keys": {
+      "get": {
+        "operationId": "list-worker-pool-keys",
+        "parameters": [
+          {
+            "description": "The Worker Pool's ID",
+            "in": "path",
+            "name": "worker_pool_id",
+            "required": true,
+            "schema": {
+              "description": "The Worker Pool's ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsePoolKeyList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List where a Worker Pool's keys are kept, never the keys",
+        "tags": [
+          "worker-pools"
+        ]
+      },
+      "post": {
+        "operationId": "create-worker-pool-key",
+        "parameters": [
+          {
+            "description": "The Worker Pool's ID",
+            "in": "path",
+            "name": "worker_pool_id",
+            "required": true,
+            "schema": {
+              "description": "The Worker Pool's ID",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPoolKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsePoolKeyDetails"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Have a Worker Pool's workers read a key from a Secret Store",
+        "tags": [
+          "worker-pools"
+        ]
+      }
+    },
+    "/v1/worker-pools/{worker_pool_id}/keys/{key_id}": {
+      "delete": {
+        "operationId": "remove-worker-pool-key",
+        "parameters": [
+          {
+            "description": "The Worker Pool's ID",
+            "in": "path",
+            "name": "worker_pool_id",
+            "required": true,
+            "schema": {
+              "description": "The Worker Pool's ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The key's ID",
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "description": "The key's ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stop a Worker Pool's workers using a key",
+        "tags": [
+          "worker-pools"
+        ]
+      },
+      "put": {
+        "operationId": "update-worker-pool-key",
+        "parameters": [
+          {
+            "description": "The Worker Pool's ID",
+            "in": "path",
+            "name": "worker_pool_id",
+            "required": true,
+            "schema": {
+              "description": "The Worker Pool's ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The key's ID",
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "description": "The key's ID",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolKeyLocation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsePoolKeyDetails"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change where a Worker Pool's key is kept, or where a model credential's key is sent",
+        "tags": [
+          "worker-pools"
         ]
       }
     },

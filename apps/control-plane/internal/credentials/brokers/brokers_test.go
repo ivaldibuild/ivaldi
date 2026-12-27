@@ -85,7 +85,7 @@ func TestDopplerBroker(t *testing.T) {
 	store := brokeredStore(t, secretstore.KindDoppler, credentials.Settings{Doppler: &credentials.DopplerSettings{Project: "payments", Config: "prd"}}, credentials.Access{})
 	minting := credentials.MintingCredential{Token: "dp.sa.minting"}
 
-	m, err := b.Mint(context.Background(), credentials.MintRequest{Store: store, Credential: minting, DeploymentID: "dpl_a"})
+	m, err := b.Mint(context.Background(), credentials.MintRequest{Store: store, Credential: minting, Reader: deploymentReader("dpl_a")})
 	require.NoError(t, err)
 	assert.Equal(t, credentials.Minted{Credential: credentials.BrokeredCredential{Token: "dp.st.prd.minted"}, ExpiresAt: now.Add(15 * time.Minute), ProviderID: "slug-1"}, m)
 	assert.Equal(t, "Bearer dp.sa.minting", rec.got[0].Header.Get("Authorization"))
@@ -129,7 +129,7 @@ func TestVaultBroker(t *testing.T) {
 		credentials.Access{TokenRole: "payments"})
 	minting := credentials.MintingCredential{RoleID: "role", SecretID: "secret"}
 
-	m, err := b.Mint(context.Background(), credentials.MintRequest{Store: store, Credential: minting, DeploymentID: "dpl_a"})
+	m, err := b.Mint(context.Background(), credentials.MintRequest{Store: store, Credential: minting, Reader: deploymentReader("dpl_a")})
 	require.NoError(t, err)
 	assert.Equal(t, credentials.Minted{Credential: credentials.BrokeredCredential{Token: "hvs.minted"}, ExpiresAt: now.Add(15 * time.Minute), ProviderID: "acc-1"}, m)
 	assert.Equal(t, map[string]any{"role_id": "role", "secret_id": "secret"}, rec.got[0].Body)
@@ -145,7 +145,7 @@ func TestVaultBroker(t *testing.T) {
 
 	refused := brokeredStore(t, secretstore.KindVault, credentials.Settings{Vault: &credentials.VaultSettings{Address: address, Mount: "kv"}},
 		credentials.Access{TokenRole: "payments", AuthMount: "elsewhere"})
-	_, err = b.Mint(context.Background(), credentials.MintRequest{Store: refused, Credential: minting, DeploymentID: "dpl_a"})
+	_, err = b.Mint(context.Background(), credentials.MintRequest{Store: refused, Credential: minting, Reader: deploymentReader("dpl_a")})
 	require.ErrorIs(t, err, credentials.ErrStoreRefused)
 	assert.NotContains(t, err.Error(), "secret\"")
 }
@@ -161,7 +161,7 @@ func TestInfisicalBroker(t *testing.T) {
 	store := brokeredStore(t, secretstore.KindInfisical, credentials.Settings{Infisical: &credentials.InfisicalSettings{SiteURL: site, ProjectID: "prj", Environment: "prod"}}, credentials.Access{})
 	minting := credentials.MintingCredential{ClientID: "client", ClientSecret: "secret"}
 
-	m, err := b.Mint(context.Background(), credentials.MintRequest{Store: store, Credential: minting, DeploymentID: "dpl_a"})
+	m, err := b.Mint(context.Background(), credentials.MintRequest{Store: store, Credential: minting, Reader: deploymentReader("dpl_a")})
 	require.NoError(t, err)
 	assert.Equal(t, "inf.minted", m.Credential.Token)
 	assert.Equal(t, now.Add(10*time.Minute), m.ExpiresAt)
@@ -188,7 +188,7 @@ func TestAWSBroker(t *testing.T) {
 	store := brokeredStore(t, secretstore.KindAWSSecretsManager, credentials.Settings{AWS: &credentials.AWSSettings{Region: "eu-west-1"}},
 		credentials.Access{RoleARN: "arn:aws:iam::123456789012:role/ivaldi-payments"})
 
-	m, err := b.Mint(context.Background(), credentials.MintRequest{Store: store, DeploymentID: "dpl_a",
+	m, err := b.Mint(context.Background(), credentials.MintRequest{Store: store, Reader: deploymentReader("dpl_a"),
 		Paths: []string{"payments/db", "arn:aws:secretsmanager:eu-west-1:123456789012:secret:api-AbCdEf", "payments/db"}})
 	require.NoError(t, err)
 	assert.Equal(t, credentials.BrokeredCredential{AccessKeyID: "ASIA", SecretAccessKey: "secret", SessionToken: "session"}, m.Credential)
@@ -212,4 +212,8 @@ func TestAWSBroker(t *testing.T) {
 	revoked, err := b.Revoke(context.Background(), credentials.RevokeRequest{Store: store, ProviderID: m.ProviderID})
 	require.NoError(t, err)
 	assert.False(t, revoked, "an AWS session expires instead")
+}
+
+func deploymentReader(id string) credentials.Reader {
+	return credentials.Reader{Kind: credentials.ReaderDeployment, ID: id}
 }

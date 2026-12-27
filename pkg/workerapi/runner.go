@@ -33,6 +33,7 @@ type Heartbeat struct {
 	Contracts        map[string][]int32 `json:"contracts" doc:"Supported positive contract versions keyed by message type"`
 	Outbound         string             `json:"outbound,omitempty" enum:"blocked,open" doc:"Whether the worker's sandboxes reach the internet directly (open) or only through its proxy (blocked). Omitted without a sandbox provider."`
 	ModelCredentials *[]string          `json:"model_credentials,omitempty" maxItems:"64" doc:"Names of the model credentials configured on the worker, never their values"`
+	PoolKeys         *PoolKeysReport    `json:"pool_keys,omitempty" doc:"The keys the worker uses. Omitted by a worker that cannot read a Worker Pool's keys."`
 }
 
 // Values of Heartbeat.Outbound.
@@ -46,6 +47,9 @@ const (
 type RunnerIntervals struct {
 	HeartbeatIntervalSeconds int `json:"heartbeat_interval_seconds"`
 	InboxWaitSeconds         int `json:"inbox_wait_seconds"`
+	// PoolKeysRevision tells a worker to read its pool's keys again when it
+	// differs from the one it has.
+	PoolKeysRevision string `json:"pool_keys_revision" doc:"The revision of the Worker Pool's keys; empty when it has none"`
 }
 
 // Message is one inbox message. Its ID is stable across retries and upgrades.

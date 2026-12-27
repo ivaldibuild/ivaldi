@@ -212,7 +212,8 @@ func (s *service) mint(ctx context.Context, organizationID, deploymentID string,
 			}
 		}
 		m, err := s.broker.Mint(ctx, credentials.MintRequest{
-			Store: store, Credential: minting, DeploymentID: deploymentID, Paths: stores.paths[storeID],
+			Store: store, Credential: minting,
+			Reader: credentials.Reader{Kind: credentials.ReaderDeployment, ID: deploymentID}, Paths: stores.paths[storeID],
 		})
 		if err != nil {
 			return out, records, done, err

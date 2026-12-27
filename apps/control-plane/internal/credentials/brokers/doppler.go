@@ -38,7 +38,7 @@ func (d *dopplerBroker) Mint(ctx context.Context, r credentials.MintRequest) (cr
 		} `json:"token"`
 	}
 	_, err := call(ctx, d.client, http.MethodPost, strings.TrimRight(d.api, "/")+"/v3/configs/config/tokens", d.header(r.Credential), map[string]any{
-		"project": settings.Project, "config": settings.Config, "name": "ivaldi-" + r.DeploymentID,
+		"project": settings.Project, "config": settings.Config, "name": "ivaldi-" + r.Reader.ID,
 		// Unix seconds, as Doppler's CLI sends it: the API reference calls
 		// it a Unix timestamp but types it as a date-time string.
 		"access": "read", "expire_at": expires.Unix(),

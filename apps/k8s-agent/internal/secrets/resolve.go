@@ -63,11 +63,8 @@ func (r *resolver) Resolve(ctx context.Context, deploymentID, namespace string, 
 		}
 	}
 	for _, g := range grants {
-		mask(deref(g.Jwt))
-		if c := g.Credential; c != nil {
-			mask(deref(c.Token))
-			mask(deref(c.SecretAccessKey))
-			mask(deref(c.SessionToken))
+		for _, secret := range storeGrant(g).Secrets() {
+			mask(secret)
 		}
 	}
 	defer func() { r.cfg.Masker.Remove(credentials...) }()
@@ -94,7 +91,7 @@ func (r *resolver) Resolve(ctx context.Context, deploymentID, namespace string, 
 	for _, id := range order {
 		g := groups[id]
 		store, err := r.store(ctx, g.settings, opening{
-			deploymentID: deploymentID, namespace: namespace, jwt: deref(grants[id].Jwt), credential: grants[id].Credential, mask: mask,
+			deploymentID: deploymentID, namespace: namespace, grant: storeGrant(grants[id]), mask: mask,
 		})
 		if err != nil {
 			r.cfg.Masker.Remove(added...)

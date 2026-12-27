@@ -59,23 +59,6 @@ func (r *resolver) agentInfisical(s apiclient.StoreSettings, open opening) (secr
 	return nil, deploy.Failf("secret store %s logs in to Infisical with method %q in runtime_agent mode, which this agent cannot use", s.Id, method(s.Access))
 }
 
-// federatedInfisical opens an infisical store by logging in with the
-// granted JWT at the identity's OIDC or JWT auth.
-func (r *resolver) federatedInfisical(s apiclient.StoreSettings, open opening) (secretstore.Store, error) {
-	logins := map[apiclient.StoreAccessMethod]secretstore.InfisicalMethod{
-		apiclient.StoreAccessMethodOidc: secretstore.InfisicalOIDC,
-		apiclient.StoreAccessMethodJwt:  secretstore.InfisicalJWT,
-	}
-	login, ok := logins[method(s.Access)]
-	if !ok {
-		return nil, deploy.Failf("secret store %s logs in to Infisical with method %q in federated mode, which this agent cannot use", s.Id, method(s.Access))
-	}
-	identity := deref(s.Access.IdentityId)
-	return r.infisical(s, open, func(ctx context.Context, site string) (string, error) {
-		return secretstore.InfisicalLogin(ctx, nil, site, login, identity, open.jwt)
-	})
-}
-
 // infisical opens an infisical store at a site the operator allowed. It
 // logs in once, on first use, so a retry reads with the same access token,
 // which is masked until the values are read.
@@ -84,24 +67,14 @@ func (r *resolver) infisical(s apiclient.StoreSettings, open opening, login func
 		return nil, deploy.Failf("secret store %s has no Infisical settings", s.Id)
 	}
 	site := s.Infisical.SiteUrl
-	if !r.cfg.allowsInfisical(site) {
-		return nil, deploy.Failf("secret store %s is an Infisical at %s, which this agent is not set up to log in to; its operator lists self-hosted Infisical addresses in the chart's secrets.addresses",
-			s.Id, site)
+	if !r.cfg.Addresses.AllowInfisical(site) {
+		return nil, r.addressNotListed(s.Id, secretstore.KindInfisical, site)
 	}
-	var token string
 	return secretstore.NewInfisical(secretstore.InfisicalConfig{
 		SiteURL: site, ProjectID: s.Infisical.ProjectId, Environment: s.Infisical.Environment, SecretPath: s.Infisical.SecretPath,
-		Token: func(ctx context.Context) (string, error) {
-			if token != "" {
-				return token, nil
-			}
-			t, err := login(ctx, site)
-			if err == nil {
-				open.mask(t)
-				token = t
-			}
-			return t, err
-		},
+		Token: secretstore.LoginOnce(func(ctx context.Context) (string, error) {
+			return login(ctx, site)
+		}, open.mask),
 	}), nil
 }
 

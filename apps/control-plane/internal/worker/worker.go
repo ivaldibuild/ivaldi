@@ -80,7 +80,8 @@ func New(o Options) Worker {
 	if o.Sandboxes != nil {
 		k.reaper = &reaper{
 			sandboxes:        o.Sandboxes,
-			ready:            o.Keys.SandboxReady,
+			ready:            o.Keys.SandboxUsable,
+			clean:            o.Keys.SandboxesDeleted,
 			statuses:         o.SessionStatuses,
 			activeSessionIDs: k.activeSessionIDs,
 			logger:           o.Logger,

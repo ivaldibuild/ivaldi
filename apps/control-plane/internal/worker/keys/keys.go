@@ -33,7 +33,14 @@ const (
 	// refusedInterval is how often refused keys make the worker read them
 	// again. One that is simply wrong is refused at every request.
 	refusedInterval = 15 * time.Second
-	readTimeout     = time.Minute
+	// grantTimeout and storeTimeout bound a read's two steps. Each store has its
+	// own time, so that one that is down does not keep the others' keys back.
+	grantTimeout = 45 * time.Second
+	storeTimeout = 30 * time.Second
+	// leavingLimit is how long a removed sandbox key is kept without a running
+	// Session when the sandboxes can't be cleaned up with it, as when the
+	// provider no longer accepts it.
+	leavingLimit = time.Hour
 	// maxNames is how many model credentials a heartbeat may name.
 	maxNames = 64
 	// maxProblem bounds the reason reported for a key.
@@ -77,8 +84,10 @@ type Keys struct {
 	reading chan struct{}
 	pool    map[name]poolKey
 	// leaving is a sandbox key the worker no longer starts sandboxes with, but
-	// still needs to delete those that are running.
-	leaving string
+	// still needs to delete those that are left. It has been idle, with no
+	// Session running, since leavingIdle.
+	leaving     string
+	leavingIdle time.Time
 }
 
 // name identifies a key within a pool.
@@ -141,6 +150,32 @@ func (k *Keys) SandboxReady() bool {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return k.pool[name{purpose: w.PoolKeySandboxProvider}].value != ""
+}
+
+// SandboxUsable reports whether the worker can call its sandbox provider, if
+// only to delete sandboxes with a key that was removed.
+func (k *Keys) SandboxUsable() bool {
+	if k.SandboxReady() {
+		return true
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.leaving != ""
+}
+
+// SandboxesDeleted says that no sandbox is left that needs a removed key.
+func (k *Keys) SandboxesDeleted() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.leaving != "" {
+		k.dropLeaving()
+	}
+}
+
+// dropLeaving forgets the removed sandbox key. The caller holds mu.
+func (k *Keys) dropLeaving() {
+	k.Masker.Remove(k.leaving)
+	k.leaving, k.leavingIdle = "", time.Time{}
 }
 
 // Settled reports whether the worker has read its pool's keys, or tried to. A
@@ -249,9 +284,13 @@ func (k *Keys) Changed() <-chan struct{} { return k.changed }
 func (k *Keys) Heartbeat(revision string, sessions int) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if k.leaving != "" && sessions == 0 {
-		k.Masker.Remove(k.leaving)
-		k.leaving = ""
+	switch {
+	case k.leaving == "" || sessions > 0:
+		k.leavingIdle = time.Time{}
+	case k.leavingIdle.IsZero():
+		k.leavingIdle = time.Now()
+	case time.Since(k.leavingIdle) >= leavingLimit:
+		k.dropLeaving()
 	}
 	if k.known && revision == k.revision {
 		return
@@ -349,16 +388,17 @@ func (k *Keys) poolHasKeys() bool {
 // whether it got them all. A key it cannot read stays as it was when only the
 // control plane or the store could not be reached.
 func (k *Keys) read(ctx context.Context) bool {
-	ctx, cancel := context.WithTimeout(ctx, readTimeout)
-	defer cancel()
 	k.mu.Lock()
+	before := k.revision
 	if k.reading == nil {
 		k.reading = make(chan struct{})
 	}
 	k.mu.Unlock()
 	defer signal(k.changed)
 
-	granted, err := k.Fetch(ctx)
+	fetching, cancel := context.WithTimeout(ctx, grantTimeout)
+	granted, err := k.Fetch(fetching)
+	cancel()
 	if err != nil {
 		if ctx.Err() == nil {
 			k.Logger.Warn("could not ask for access to the Worker Pool's keys", logging.F("error", err))
@@ -368,26 +408,19 @@ func (k *Keys) read(ctx context.Context) bool {
 		k.settled = true
 		return false
 	}
-	stores := make(map[string]*openStore, len(granted.Stores))
-	for _, s := range granted.Stores {
-		stores[s.Settings.ID] = k.open(ctx, s)
-	}
-	defer func() {
-		for _, s := range stores {
-			k.Masker.Remove(s.secrets...)
-		}
-	}()
+	values, done := k.fetchValues(ctx, granted)
+	defer done()
 
 	all := true
 	read := make(map[name]poolKey, len(granted.Keys))
-	for _, key := range granted.Keys {
+	for i, key := range granted.Keys {
 		n := name{key.Purpose, key.Name}
 		if k.fromFile(n) {
 			continue
 		}
-		value, err := stores[key.StoreID].get(ctx, key)
+		err := values[i].err
 		if err == nil {
-			read[n] = poolKey{PoolKey: key, value: value, readAt: time.Now().UTC()}
+			read[n] = poolKey{PoolKey: key, value: values[i].value, readAt: time.Now().UTC()}
 			continue
 		}
 		all = false
@@ -406,9 +439,49 @@ func (k *Keys) read(ctx context.Context) bool {
 
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	if k.revision != before && k.revision != granted.Revision {
+		// A heartbeat said meanwhile that the pool's keys changed. What was read
+		// may have been removed, and the heartbeat has asked for a new read.
+		return true
+	}
 	k.revision, k.readRevision, k.settled = granted.Revision, granted.Revision, true
 	k.replace(read)
 	return all
+}
+
+type keyValue struct {
+	value string
+	err   error
+}
+
+// fetchValues reads the granted keys from their stores, in the order of
+// granted.Keys. The stores are read at the same time, each within storeTimeout.
+// The caller calls done when it has masked the values itself.
+func (k *Keys) fetchValues(ctx context.Context, granted w.PoolKeys) (values []keyValue, done func()) {
+	values = make([]keyValue, len(granted.Keys))
+	for i := range values {
+		values[i].err = errors.New("the control plane did not describe the key's secret store")
+	}
+	stores := make([]*openStore, len(granted.Stores))
+	var reads sync.WaitGroup
+	for i, s := range granted.Stores {
+		reads.Go(func() {
+			ctx, cancel := context.WithTimeout(ctx, storeTimeout)
+			defer cancel()
+			stores[i] = k.open(ctx, s)
+			for j, key := range granted.Keys {
+				if key.StoreID == s.Settings.ID && !k.fromFile(name{key.Purpose, key.Name}) {
+					values[j].value, values[j].err = stores[i].get(ctx, key)
+				}
+			}
+		})
+	}
+	reads.Wait()
+	return values, func() {
+		for _, s := range stores {
+			k.Masker.Remove(s.secrets...)
+		}
+	}
 }
 
 // replace swaps the pool's keys for read. The caller holds mu.
@@ -469,10 +542,7 @@ func (k *Keys) open(ctx context.Context, s w.PoolKeyStore) *openStore {
 }
 
 func (s *openStore) get(ctx context.Context, key w.PoolKey) (string, error) {
-	switch {
-	case s == nil:
-		return "", errors.New("the control plane did not describe the key's secret store")
-	case s.err != nil:
+	if s.err != nil {
 		return "", s.err
 	}
 	value, err := s.store.Get(ctx, secretstore.Ref{Path: key.Path, Field: key.Field, Version: key.Version})

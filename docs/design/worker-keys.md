@@ -77,7 +77,7 @@ The egress proxy looks the key up for each model request instead of once when th
 | The store or the control plane can't be reached | The worker keeps the keys it has, and tries again after 15 seconds, then at growing intervals of up to two minutes. |
 | A worker starts and can't read the sandbox key | It stays online, claims nothing, and reports why. |
 | It can't read a model key | It doesn't report that model credential, and reports why. |
-| A key is removed from the pool | Workers forget it at the next heartbeat. A removed sandbox key is kept until running Sessions end and their sandboxes are deleted. |
+| A key is removed from the pool | Workers forget it at the next heartbeat. A removed sandbox key is kept until running Sessions end and their sandboxes are deleted, for at most an hour after the last one ends. |
 | Someone archives a store that a pool uses | Refused, naming the pool, as for a store that a variable uses. |
 | A worker is revoked | It gets no more grants. It may have kept a copy of a key, so replace the key at the provider. |
 

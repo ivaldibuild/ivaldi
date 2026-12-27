@@ -141,11 +141,15 @@ export class KeyForm {
   protected readonly service = computed(() =>
     modelServices.find((m) => m.name === this.model().service),
   );
-  /** The store chosen; the only usable one until the person chooses. */
+  /**
+   * The store chosen; the only usable one until the person chooses. A key whose
+   * store can no longer be used never moves to another by itself.
+   */
   protected readonly store = computed(() => {
     const usable = this.usable();
-    const chosen = usable.find((s) => s.store.id === this.model().storeId);
-    return (chosen ?? (usable.length === 1 ? usable[0] : undefined))?.store ?? null;
+    const id = this.model().storeId;
+    const chosen = id ? usable.find((s) => s.store.id === id) : usable.length === 1 && usable[0];
+    return chosen ? chosen.store : null;
   });
   protected readonly path = computed(
     () => paths[this.store()?.kind ?? 'vault'] ?? { hint: '', example: '' },

@@ -32,9 +32,16 @@ type fixture struct {
 	values map[string]string // by path
 	err    error             // what reading the store fails with
 	reads  int
+	onGet  func(context.Context, secretstore.Ref) // before each secret is read
 }
 
-func (f *fixture) Get(_ context.Context, ref secretstore.Ref) (secretstore.Value, error) {
+func (f *fixture) Get(ctx context.Context, ref secretstore.Ref) (secretstore.Value, error) {
+	if f.onGet != nil {
+		f.onGet(ctx, ref)
+	}
+	if ctx.Err() != nil {
+		return secretstore.Value{}, secretstore.ErrUnavailable
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -201,9 +208,59 @@ func TestARemovedSandboxKeyLastsUntilTheSessionsEnd(t *testing.T) {
 		assert.Equal(t, "sandbox-key-1", f.sandbox(t), "but still deletes them")
 		assert.Empty(t, f.keys.ModelNames())
 		f.beat("", 0)
+		assert.True(t, f.keys.SandboxUsable(), "a sandbox may be left")
+		f.keys.SandboxesDeleted()
 		_, err := f.keys.Sandbox()
 		assert.ErrorIs(t, err, ErrNoSandboxKey)
+		assert.False(t, f.keys.SandboxUsable())
 		assert.Equal(t, "sandbox-key-1", f.masker.Mask("sandbox-key-1"))
+	})
+}
+
+func TestARemovedSandboxKeyIsNotKeptForever(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := start(t, exedev)
+		f.beat("r1", 1)
+		f.beat("", 1)
+		time.Sleep(2 * leavingLimit)
+		f.beat("", 0)
+		assert.True(t, f.keys.SandboxUsable(), "the limit starts when no Session runs")
+		time.Sleep(leavingLimit)
+		f.beat("", 0)
+		assert.False(t, f.keys.SandboxUsable())
+	})
+}
+
+func TestKeysRemovedWhileTheyAreReadStayRemoved(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := start(t, exedev)
+		f.onGet = func(context.Context, secretstore.Ref) { f.keys.Heartbeat("", 0) }
+		f.beat("r1", 0)
+		assert.False(t, f.keys.SandboxUsable())
+		assert.Empty(t, f.keys.ModelNames())
+		assert.Empty(t, f.keys.Report().Revision)
+		assert.Equal(t, "sandbox-key-1", f.masker.Mask("sandbox-key-1"), "nothing holds it")
+	})
+}
+
+func TestAStoreThatNeverAnswersDoesNotKeepTheOthersBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := start(t, exedev)
+		f.pool.Keys[0].StoreID = "sst_0"
+		f.pool.Stores = append(f.pool.Stores, w.PoolKeyStore{
+			Settings:   secretstore.StoreSettings{ID: "sst_0"},
+			Credential: &w.StoreCredential{Token: "minted-token"},
+		})
+		f.onGet = func(ctx context.Context, ref secretstore.Ref) {
+			if ref.Path == "exedev" {
+				<-ctx.Done()
+			}
+		}
+		f.beat("r1", 0)
+		time.Sleep(storeTimeout)
+		synctest.Wait()
+		assert.False(t, f.keys.SandboxReady())
+		assert.Equal(t, "openai-key-1", f.model(t))
 	})
 }
 

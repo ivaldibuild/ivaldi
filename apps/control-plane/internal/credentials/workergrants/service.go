@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/audit"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/change"
@@ -62,14 +63,18 @@ func NewService(d Deps) (Service, error) {
 
 type service struct{ Deps }
 
-// grants are what one call granted.
-type grants struct {
-	records []*credentials.WorkerGrant
-	minted  []credentials.RevokeRequest
+// storeGrant is what one store answered. An expected refusal is part of the
+// store's answer; err is not the store's.
+type storeGrant struct {
+	store  workerapi.PoolKeyStore
+	record *credentials.WorkerGrant   // nil when refused
+	minted *credentials.RevokeRequest // nil unless something was minted
+	err    error
 }
 
 // Grant grants each store on its own: one that is archived or down must not
-// keep a worker from the keys in the others.
+// keep a worker from the keys in the others. They are asked at the same time,
+// because the worker waits for all of them.
 func (s *service) Grant(ctx context.Context, caller identity.Caller) (workerapi.PoolKeys, error) {
 	worker, err := s.Workers.Worker(ctx, caller)
 	if err != nil {
@@ -104,35 +109,46 @@ func (s *service) Grant(ctx context.Context, caller identity.Caller) (workerapi.
 		return workerapi.PoolKeys{}, err
 	}
 
-	var granted grants
-	for _, id := range storeIDs {
-		store, err := s.grantStore(ctx, worker, id, refs, paths[id], &granted)
-		if err != nil {
-			s.revoke(ctx, granted.minted)
-			return workerapi.PoolKeys{}, err
-		}
-		out.Stores = append(out.Stores, store)
+	granted := make([]storeGrant, len(storeIDs))
+	var asking sync.WaitGroup
+	for i, id := range storeIDs {
+		asking.Go(func() { granted[i] = s.grantStore(ctx, worker, id, refs, paths[id]) })
 	}
-	if err := s.record(ctx, caller, granted.records); err != nil {
+	asking.Wait()
+
+	var records []*credentials.WorkerGrant
+	var minted []credentials.RevokeRequest
+	for _, g := range granted {
+		err = errors.Join(err, g.err)
+		out.Stores = append(out.Stores, g.store)
+		if g.record != nil {
+			records = append(records, g.record)
+		}
+		if g.minted != nil {
+			minted = append(minted, *g.minted)
+		}
+	}
+	if err == nil {
+		err = s.record(ctx, caller, records)
+	}
+	if err != nil {
 		// Nothing granted is answered, so nothing minted may outlive it.
-		s.revoke(ctx, granted.minted)
+		s.revoke(ctx, minted)
 		return workerapi.PoolKeys{}, err
 	}
 	return out, nil
 }
 
-// grantStore grants one store, adding to granted. An expected refusal is part
-// of its answer; an error is not the store's.
-func (s *service) grantStore(ctx context.Context, worker *iam.Workload, storeID string, refs map[string]delivery.SecretStoreRef, paths []string, granted *grants) (workerapi.PoolKeyStore, error) {
+func (s *service) grantStore(ctx context.Context, worker *iam.Workload, storeID string, refs map[string]delivery.SecretStoreRef, paths []string) (out storeGrant) {
 	ref, ok := refs[storeID]
-	out := workerapi.PoolKeyStore{Settings: ref.Settings}
+	out.store.Settings = ref.Settings
 	if !ok {
-		out.Settings = secretstore.StoreSettings{ID: storeID}
-		out.Refused = runner.ErrStoreNotFound.Error()
-		return out, nil
+		out.store.Settings = secretstore.StoreSettings{ID: storeID}
+		out.store.Refused = runner.ErrStoreNotFound.Error()
+		return out
 	}
-	if out.Refused = unusable(ref); out.Refused != "" {
-		return out, nil
+	if out.store.Refused = unusable(ref); out.store.Refused != "" {
+		return out
 	}
 
 	grant := credentials.WorkerGrantSnapshot{
@@ -152,9 +168,10 @@ func (s *service) grantStore(ctx context.Context, worker *iam.Workload, storeID 
 			StoreID:        storeID,
 		})
 		if err != nil {
-			return out, err
+			out.err = err
+			return out
 		}
-		out.JWT = token.Value
+		out.store.JWT = token.Value
 		grant.TokenID, grant.ExpiresAt = token.ID, token.ExpiresAt
 	case credentials.AccessBrokered:
 		minted, revoke, err := s.mint(ctx, grant, paths)
@@ -162,24 +179,21 @@ func (s *service) grantStore(ctx context.Context, worker *iam.Workload, storeID 
 		case errors.Is(err, credentials.ErrStoreRefused),
 			errors.Is(err, credentials.ErrStoreUnavailable),
 			errors.Is(err, credentials.ErrNoCredential):
-			out.Refused = err.Error()
-			out.Transient = errors.Is(err, credentials.ErrStoreUnavailable)
-			return out, nil
+			out.store.Refused = err.Error()
+			out.store.Transient = errors.Is(err, credentials.ErrStoreUnavailable)
+			return out
 		case err != nil:
-			return out, err
+			out.err = err
+			return out
 		}
-		granted.minted = append(granted.minted, revoke)
+		out.minted = &revoke
 		credential := workerapi.StoreCredential(minted.Credential)
-		out.Credential = &credential
+		out.store.Credential = &credential
 		grant.TokenID, grant.ExpiresAt = minted.ProviderID, minted.ExpiresAt
 	}
-	out.ExpiresAt = &grant.ExpiresAt
-	record, err := credentials.NewWorkerGrant(grant)
-	if err != nil {
-		return out, err
-	}
-	granted.records = append(granted.records, record)
-	return out, nil
+	out.store.ExpiresAt = &grant.ExpiresAt
+	out.record, out.err = credentials.NewWorkerGrant(grant)
+	return out
 }
 
 func (s *service) mint(ctx context.Context, grant credentials.WorkerGrantSnapshot, paths []string) (credentials.Minted, credentials.RevokeRequest, error) {

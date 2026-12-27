@@ -138,6 +138,18 @@ describe('WorkerPoolPage', () => {
     expect(text(el)).toContain('Waiting for a worker to read it');
   });
 
+  it('does not move a key to another store when its own cannot be used', async () => {
+    list = { revision: 'r1', keys: [{ ...openai, secret_store_id: 'sst_2' }] };
+    workers = [];
+    const el = await open();
+    await click(el, 'Change');
+    expect(el.querySelector<HTMLSelectElement>('#key-store')!.value).toBe('');
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+    expect(text(el)).toContain('Choose a Secret Store.');
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('says why a worker has no key, and which uses a file', async () => {
     list = { revision: 'r1', keys: [openai] };
     workers = [

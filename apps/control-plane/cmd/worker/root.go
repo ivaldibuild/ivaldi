@@ -130,7 +130,7 @@ func newSessions(cfg workerconfig.Worker, provider sandbox.Provider, client work
 	}), nil
 }
 
-// newProvider returns the sandbox provider that is set up, or nil.
+// newProvider returns the sandbox provider that is set up, or defaultProvider.
 func newProvider(cfg workerconfig.Sandbox) (sandbox.Provider, error) {
 	switch {
 	case cfg.Boxd.APIKeyFile != "":
@@ -144,7 +144,7 @@ func newProvider(cfg workerconfig.Sandbox) (sandbox.Provider, error) {
 		}
 		return exedev.New(exedev.Config{Token: cfg.Exedev.APIToken})
 	default:
-		return nil, nil
+		return defaultProvider(), nil
 	}
 }
 

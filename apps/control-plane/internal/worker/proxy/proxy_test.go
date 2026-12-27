@@ -280,6 +280,38 @@ func (f *fixture) exercise(t *testing.T, base string) {
 	assert.NotContains(t, logs, "secret")
 }
 
+// A provider's base URL may have no path, as https://api.openai.com has none.
+func TestModelBaseURLWithoutAPath(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(rw, r.RequestURI)
+	}))
+	defer upstream.Close()
+	keyFile := filepath.Join(t.TempDir(), "key")
+	require.NoError(t, os.WriteFile(keyFile, []byte(modelKey), 0o600))
+	p := New(config.Worker{
+		ControlPlaneURL: upstream.URL,
+		ModelCredentials: map[string]config.ModelCredential{
+			"main": {BaseURL: upstream.URL, KeyFile: keyFile},
+		},
+	}, &http.Transport{})
+	handler, err := p.Session(Session{
+		Spec:   w.ClaimedSession{ID: sessionID, ModelCredential: "main"},
+		Mask:   func(...string) {},
+		Logger: loggingtest.NewRecorder(),
+	})
+	require.NoError(t, err)
+
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	resp, err := http.Post(server.URL+"/model/v1/messages?beta=true", "application/json", strings.NewReader("{}"))
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, "/v1/messages?beta=true", string(body))
+}
+
 func TestRefusedPushIsLimited(t *testing.T) {
 	f := newFixture(t)
 	f.proxy.refusedBytes, f.proxy.refusedTime = 1<<10, 200*time.Millisecond

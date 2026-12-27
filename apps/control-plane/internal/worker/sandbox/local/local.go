@@ -63,13 +63,16 @@ func docker(ctx context.Context, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-func image() string { return cmp.Or(os.Getenv(ImageVariable), defaultImage) }
+// image is the Sandbox Profile's base, when the Session has one.
+func image(spec sandbox.Spec) string {
+	return cmp.Or(spec.Profile.Base, os.Getenv(ImageVariable), defaultImage)
+}
 
 func (p Provider) Create(ctx context.Context, spec sandbox.Spec, key ssh.PublicKey) (sandbox.Endpoint, error) {
 	if spec.SessionID == "" || strings.ContainsAny(spec.SessionID, " \t\r\n") {
 		return sandbox.Endpoint{}, errors.New("invalid Session label")
 	}
-	id, err := docker(ctx, "run", "--detach", "--publish", "127.0.0.1::22", "--label", label+"="+spec.SessionID, "--entrypoint", "/bin/sh", image(), "-c", boot, "sshd", string(ssh.MarshalAuthorizedKey(key)))
+	id, err := docker(ctx, "run", "--detach", "--publish", "127.0.0.1::22", "--label", label+"="+spec.SessionID, "--entrypoint", "/bin/sh", image(spec), "-c", boot, "sshd", string(ssh.MarshalAuthorizedKey(key)))
 	if err != nil {
 		return sandbox.Endpoint{}, err
 	}

@@ -581,11 +581,13 @@ jobs:
 
   # The agent against a kind cluster and a real control plane: connect the
   # cluster with the agent chart, deploy a Release, a second, and the first
-  # again, then a chart from a ChartMuseum (apps/k8s-agent/e2e).
+  # again, then a chart from a ChartMuseum (apps/k8s-agent/e2e). The same
+  # control plane then runs a Session, which opens a pull request at a stand-in
+  # GitHub while a recorded run answers for the model.
   k8s-agent-e2e:
-    name: Kubernetes agent e2e
+    name: Kubernetes agent and Sessions e2e
     needs: changes
-    if: needs.changes.outputs.go != 'false' || needs.changes.outputs.charts != 'false'
+    if: needs.changes.outputs.go != 'false' || needs.changes.outputs.charts != 'false' || needs.changes.outputs.sandbox != 'false'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 30
     steps:

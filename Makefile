@@ -72,7 +72,8 @@ help:
 	@echo ""
 	@echo "End-to-end"
 	@echo "  make k8s_agent_e2e                                 Run the agent against a kind cluster and a real control"
-	@echo "                                                     plane (needs docker, kind, helm); IVALDI_E2E_KEEP=1 keeps them"
+	@echo "                                                     plane, and a Session (needs docker, kind, helm);"
+	@echo "                                                     IVALDI_E2E_KEEP=1 keeps them"
 	@echo ""
 	@echo "Migrations (capabilities: $(CAPABILITIES))"
 	@echo "  make <capability>_migration_generate name=<name>   Create a numbered up/down pair"
@@ -272,8 +273,10 @@ openapi:
 	cd apps/k8s-agent && go generate ./internal/apiclient
 	cd apps/webui && pnpm run api:types
 
-# The Kubernetes agent's end-to-end test: a kind cluster, a registry, and
-# the control plane in containers (apps/k8s-agent/e2e/run.sh).
+# The Kubernetes agent's and Sessions' end-to-end tests: a kind cluster, a
+# registry, the control plane, and the gateway in containers, and a worker
+# (apps/k8s-agent/e2e/run.sh, which lists the variables for a real model or
+# sandbox provider).
 k8s_agent_e2e:
 	apps/k8s-agent/e2e/run.sh
 

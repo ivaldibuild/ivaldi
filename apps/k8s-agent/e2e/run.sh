@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# The Kubernetes agent's end-to-end test (make k8s_agent_e2e).
+# The end-to-end tests (make k8s_agent_e2e): the Kubernetes agent's, and agent
+# Sessions'.
 #
 # It starts, on the kind Docker network:
 #   - a kind cluster,
 #   - a plain-HTTP OCI registry holding the demo chart and two demo images,
 #   - a ChartMuseum, a Helm chart repository served over HTTPS with a CA made
 #     for the run and basic auth, which the test publishes the demo chart to,
-#   - PostgreSQL, Valkey, and the control plane, migrated and bootstrapped,
-# loads the agent's image into the cluster, and runs the e2e Go test, which
-# drives everything else through the control plane's API.
+#   - PostgreSQL, Valkey, the control plane, migrated and bootstrapped, and the
+#     gateway, which serves Ivaldi's tools to Sessions,
+# loads the agent's image into the cluster, and runs the e2e Go tests, which
+# drive everything else through the control plane's API. The Sessions test runs
+# a worker on this machine, with Sessions in containers, and stands in for
+# GitHub and the model itself (sessions_test.go).
 #
-# Needs docker, kind, helm, curl, and openssl. Set IVALDI_E2E_KEEP=1 to keep
-# everything running afterwards; run it again to start over.
+# Needs docker, kind, helm, curl, git, go, and openssl. Set IVALDI_E2E_KEEP=1
+# to keep everything running afterwards; run it again to start over.
 #
 # Set IVALDI_E2E_DOPPLER_TOKEN, _PROJECT, _CONFIG, and _SECRET to also read a
 # secret from a brokered Doppler store (see doppler_test.go); the cluster and
@@ -20,6 +24,15 @@
 # a federated store too: Doppler fetches the control plane's issuer at
 # $IVALDI_E2E_EXTERNAL_URL/federation, so that address must be public HTTPS
 # that reaches port 18660 here, such as a tunnel.
+#
+# Set IVALDI_E2E_MODEL, _MODEL_BASE_URL, and _MODEL_KEY_FILE to run the Session
+# with a real model instead of the recorded one, such as
+# openrouter/deepseek/deepseek-v4.1-flash-1214 at https://openrouter.ai/api.
+# Add IVALDI_E2E_RECORD=1 to replace the recording with that run.
+#
+# Set IVALDI_E2E_EXEDEV_API_TOKEN_FILE or IVALDI_E2E_BOXD_API_KEY_FILE, and
+# IVALDI_E2E_SANDBOX_BASE to an image or snapshot the provider can start, to run
+# the Session at a real sandbox provider instead of in a container.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -33,8 +46,13 @@ postgres="$name-postgres"
 valkey="$name-valkey"
 chartmuseum="$name-chartmuseum"
 ivaldi="$name-ivaldi"
-# config.yml names this port in external_url.
+gateway="$name-gateway"
+# config.yml names these ports: the API's in external_url, the gateway's in
+# the MCP resource, and the stand-in GitHub's, which the test serves on this
+# machine, in web_url.
 api_port=18660
+gateway_port=18663
+github_port=18670
 registry_port=${IVALDI_E2E_REGISTRY_PORT:-15000}
 chartmuseum_port=${IVALDI_E2E_CHARTMUSEUM_PORT:-15080}
 
@@ -46,8 +64,9 @@ log() { printf '\n==> %s\n' "$*"; }
 cleanup() {
 	status=$?
 	if [ "$status" -ne 0 ]; then
-		log "Failed; the control plane's and the agent's logs follow"
+		log "Failed; the control plane's, the gateway's, and the agent's logs follow"
 		docker logs --tail 200 "$ivaldi" 2>&1 || true
+		docker logs --tail 50 "$gateway" 2>&1 || true
 		kubectl_node logs -n ivaldi-k8s-agent deployment/ivaldi-k8s-agent --tail 200 2>&1 || true
 		kubectl_node get all -A 2>&1 || true
 	fi
@@ -62,7 +81,7 @@ cleanup() {
 
 teardown() {
 	kind delete cluster --name "$name" >/dev/null 2>&1 || true
-	docker rm -f "$registry" "$chartmuseum" "$postgres" "$valkey" "$ivaldi" >/dev/null 2>&1 || true
+	docker rm -f "$registry" "$chartmuseum" "$postgres" "$valkey" "$ivaldi" "$gateway" >/dev/null 2>&1 || true
 }
 
 # kubectl from the kind node, so the host needs none.
@@ -87,6 +106,25 @@ wait_for() {
 	return 1
 }
 
+# issue_certificate writes tls.crt, tls.key, and ca.crt to a directory, for the
+# given common name and alternative names, from a CA made for this run.
+issue_certificate() {
+	local dir=$1 common_name=$2 names=$3
+	mkdir -p "$dir"
+	if [ ! -f "$work/ca.crt" ]; then
+		openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj "/CN=Ivaldi e2e CA" \
+			-addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" \
+			-keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null
+	fi
+	cp "$work/ca.crt" "$dir/ca.crt"
+	openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$common_name" \
+		-keyout "$dir/tls.key" -out "$dir/tls.csr" 2>/dev/null
+	printf 'subjectAltName=%s\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' "$names" >"$dir/tls.ext"
+	openssl x509 -req -in "$dir/tls.csr" -CA "$work/ca.crt" -CAkey "$work/ca.key" -CAcreateserial \
+		-days 1 -extfile "$dir/tls.ext" -out "$dir/tls.crt" 2>/dev/null
+	rm "$dir/tls.csr" "$dir/tls.ext"
+}
+
 teardown
 trap cleanup EXIT
 
@@ -100,15 +138,11 @@ docker run -d --name "$registry" --network "$network" -p "127.0.0.1:$registry_po
 # from it only with registry.caBundle. It names the container, which the
 # runtime agent uses, and 127.0.0.1, which the test publishes through.
 museum="$work/chartmuseum"
-mkdir -p "$museum"
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj "/CN=Ivaldi e2e chart repository CA" \
-	-addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" \
-	-keyout "$work/chartmuseum-ca.key" -out "$museum/ca.crt" 2>/dev/null
-openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$chartmuseum" \
-	-keyout "$museum/tls.key" -out "$work/chartmuseum.csr" 2>/dev/null
-printf 'subjectAltName=DNS:%s,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' "$chartmuseum" >"$work/chartmuseum.ext"
-openssl x509 -req -in "$work/chartmuseum.csr" -CA "$museum/ca.crt" -CAkey "$work/chartmuseum-ca.key" -CAcreateserial \
-	-days 1 -extfile "$work/chartmuseum.ext" -out "$museum/tls.crt" 2>/dev/null
+issue_certificate "$museum" "$chartmuseum" "DNS:$chartmuseum,IP:127.0.0.1"
+# The stand-in GitHub's names host.docker.internal, which the control plane
+# uses, and 127.0.0.1, which the worker clones from.
+github="$work/github"
+issue_certificate "$github" host.docker.internal "DNS:host.docker.internal,IP:127.0.0.1"
 openssl rand -hex 16 >"$work/chartmuseum-password"
 # ChartMuseum runs as 1000; these are throwaway.
 chmod 755 "$museum" && chmod 644 "$museum"/*
@@ -144,6 +178,11 @@ docker build -q -f "$root/apps/control-plane/Dockerfile" \
 	--build-arg VERSION="$control_plane_version" --build-arg COMMIT="$commit" --build-arg BUILDTIME="$built" \
 	-t ivaldi:e2e "$root" >/dev/null &
 control_plane_build=$!
+if [ -z "${IVALDI_E2E_SANDBOX_BASE:-}" ]; then
+	docker build -q --platform linux/amd64 -t ivaldi-sandbox-opencode:e2e "$root/deploy/sandbox/opencode" >/dev/null
+fi
+# The local tag adds the provider that runs Sessions in containers here.
+(cd "$root" && go build -tags local -o "$work/ivaldi" ./apps/control-plane/cmd)
 docker build -q -f "$root/apps/k8s-agent/Dockerfile" --build-arg VERSION="$agent_version" -t ivaldi-k8s-agent:e2e "$root" >/dev/null
 wait "$control_plane_build"
 kind load docker-image ivaldi-k8s-agent:e2e --name "$name"
@@ -194,6 +233,12 @@ openssl rand -hex 16 >"$work/secrets/admin-password"
 openssl rand -base64 32 >"$work/secrets/kek"
 # The federation issuer's signing key, for federated stores.
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$work/secrets/federation.pem" 2>/dev/null
+# The gateway's key pair, and the GitHub App's key and client secret.
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$work/secrets/gateway.pem" 2>/dev/null
+openssl pkey -in "$work/secrets/gateway.pem" -pubout -out "$work/secrets/gateway.pub" 2>/dev/null
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$work/secrets/github-app.pem" 2>/dev/null
+openssl rand -hex 16 >"$work/secrets/github-client-secret"
+cp "$work/ca.crt" "$work/secrets/ca.crt"
 cp "$work/secrets/admin-password" "$work/admin-password"
 # The image runs as nonroot (65532); these are throwaway.
 chmod 755 "$work/secrets" && chmod 644 "$work/secrets"/*
@@ -201,12 +246,18 @@ chmod 755 "$work/secrets" && chmod 644 "$work/secrets"/*
 # federation issuer names it.
 external_url=()
 if [ -n "${IVALDI_E2E_EXTERNAL_URL:-}" ]; then external_url=(-e "IVALDI_EXTERNAL_URL=$IVALDI_E2E_EXTERNAL_URL"); fi
+# SSL_CERT_FILE adds the run's CA to the image's own, for the stand-in GitHub.
 docker run -d --name "$ivaldi" --network "$network" -p "127.0.0.1:$api_port:8660" "${external_url[@]}" \
+	--add-host host.docker.internal:host-gateway -e SSL_CERT_FILE=/e2e/ca.crt \
 	-v "$here/config.yml:/e2e-config.yml:ro" -v "$work/secrets:/e2e:ro" \
 	ivaldi:e2e serve --config /e2e-config.yml >/dev/null
+docker run -d --name "$gateway" --network "$network" -p "127.0.0.1:$gateway_port:8663" "${external_url[@]}" \
+	-v "$here/config.yml:/e2e-config.yml:ro" -v "$work/secrets:/e2e:ro" \
+	ivaldi:e2e gateway --config /e2e-config.yml >/dev/null
 wait_for "the control plane" curl -fs "http://127.0.0.1:$api_port/healthz"
+wait_for "the gateway" curl -fs "http://127.0.0.1:$gateway_port/healthz"
 
-log "Running the test"
+log "Running the tests"
 cd "$root"
 IVALDI_E2E_API_URL="http://127.0.0.1:$api_port" \
 	IVALDI_E2E_CLUSTER_API_URL="http://$ivaldi:8660" \
@@ -224,4 +275,9 @@ IVALDI_E2E_API_URL="http://127.0.0.1:$api_port" \
 	IVALDI_E2E_CHARTMUSEUM_CA_FILE="$museum/ca.crt" \
 	IVALDI_E2E_CHART_ARCHIVE="$work/demo-0.1.0.tgz" \
 	IVALDI_E2E_REPUBLISHED_CHART_ARCHIVE="$work/republished/demo-0.1.0.tgz" \
+	IVALDI_E2E_WORKER_BINARY="$work/ivaldi" \
+	IVALDI_E2E_MCP_URL="http://127.0.0.1:$gateway_port/mcp" \
+	IVALDI_E2E_GITHUB_PORT="$github_port" \
+	IVALDI_E2E_GITHUB_TLS_DIR="$github" \
+	IVALDI_E2E_SANDBOX_BASE="${IVALDI_E2E_SANDBOX_BASE:-ivaldi-sandbox-opencode:e2e}" \
 	go test -tags e2e -count=1 -v -timeout 15m ./apps/k8s-agent/e2e/

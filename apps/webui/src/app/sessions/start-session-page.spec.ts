@@ -1,0 +1,129 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { ApiClient, ApiError } from '../api/api-client';
+import { StartSessionPage } from './start-session-page';
+
+const url = '/projects/prj_1/work-items/7/sessions/new';
+const list = (items: unknown[]) => ({ items, total_count: items.length, has_next: false });
+const pool = (id: string, name: string, more = {}) => ({
+  id,
+  display_name: name,
+  sandbox_provider: 'exe.dev',
+  online_workers: 1,
+  free_slots: 2,
+  outbound: 'blocked',
+  model_credentials: ['openai'],
+  ...more,
+});
+const agent = (id: string, name: string, more = {}) => ({
+  id,
+  display_name: name,
+  has_access: true,
+  model: 'openai/gpt',
+  model_credential: 'openai',
+  ...more,
+});
+const ready = {
+  worker_pool_id: 'wpl_1',
+  worker_pools: [pool('wpl_1', 'Main'), pool('wpl_2', 'Spare')],
+  sandbox_profile: {
+    id: 'sbp_1',
+    name: 'Default',
+    base: 'image',
+    egress: [],
+    max_duration: '4h0m0s',
+  },
+  agents: [agent('prn_new', 'Newcomer', { has_access: false }), agent('prn_1', 'Crafter')],
+};
+
+describe('StartSessionPage', () => {
+  let setup: unknown;
+  let harness: RouterTestingHarness;
+  const send = vi.fn();
+  const get = async (path: string) => {
+    switch (path.split('?')[0]) {
+      case '/projects/prj_1':
+        return { id: 'prj_1', display_name: 'Shop' };
+      case '/projects/prj_1/work-items/7':
+        return { id: 'wki_1', number: 7, title: 'Search', status: 'ready', archived_at: null };
+      case '/work-items/wki_1/sessions':
+        return list([]);
+      case '/projects/prj_1/sources':
+        return list(sources);
+      case '/projects/prj_1/session-setup':
+        return setup;
+      case '/me/permissions':
+        return { granted: ['session.create'] };
+      default:
+        throw new Error(path);
+    }
+  };
+  const sources = [
+    { id: 'src_1', full_name: 'acme/app', default_branch: 'main', archived_at: null },
+  ];
+
+  async function open(): Promise<HTMLElement> {
+    send.mockReset();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(
+          [
+            {
+              path: 'projects/:projectId/work-items/:number/sessions/new',
+              component: StartSessionPage,
+            },
+            { path: '**', children: [] },
+          ],
+          withComponentInputBinding(),
+        ),
+        { provide: ApiClient, useValue: { get, send } },
+      ],
+    });
+    harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url);
+    await settle();
+    return harness.routeNativeElement!;
+  }
+  async function settle() {
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
+  const submit = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('button[type=submit]')!;
+
+  it('starts with the only Agent that is ready, on the pool a person picks', async () => {
+    setup = ready;
+    const el = await open();
+    expect(el.textContent).toContain('It has no role on this Project.');
+    expect(submit(el).disabled).toBe(false);
+    const pools = el.querySelector('select')!;
+    pools.value = 'wpl_2';
+    pools.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+
+    send.mockRejectedValueOnce(new ApiError(409, 'No worker can take it now'));
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+    expect(send).toHaveBeenCalledWith('POST', '/work-items/wki_1/sessions', {
+      agent_id: 'prn_1',
+      instructions: '',
+      sources: ['src_1'],
+      base_ref: '',
+      worker_pool_id: 'wpl_2',
+    });
+    expect(el.textContent).toContain('No worker can take it now');
+  });
+
+  it('says what is missing, with where to put it right', async () => {
+    setup = {
+      ...ready,
+      sandbox_profile: null,
+      worker_pools: [pool('wpl_1', 'Main', { online_workers: 0, free_slots: null })],
+    };
+    const el = await open();
+    expect(el.textContent).toContain('no default Sandbox Profile');
+    expect(el.textContent).toContain('No worker is connected to Main.');
+    expect(el.querySelector('a[href="/worker-pools/wpl_1"]')).not.toBeNull();
+    expect(submit(el).disabled).toBe(true);
+  });
+});

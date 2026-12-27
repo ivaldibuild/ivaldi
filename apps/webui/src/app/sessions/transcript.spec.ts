@@ -1,0 +1,85 @@
+import type { SessionEvent } from './session-events';
+import { Step, transcript } from './transcript';
+
+let sequence = 0;
+const event = (kind: string, body: Record<string, unknown>, second = 0) =>
+  ({
+    sequence: ++sequence,
+    kind,
+    occurred_at: `2026-12-01T10:00:${String(second).padStart(2, '0')}Z`,
+    body,
+  }) as SessionEvent;
+const steps = (events: SessionEvent[]) =>
+  transcript(events).entries.filter((e): e is Step => e.kind === 'step');
+
+describe('transcript', () => {
+  it('joins the start and end of a setup command, and keeps why it failed', () => {
+    const [clone, setup] = steps([
+      event('setup', { step: 'clone', source: 'src_1', command: 'git clone' }),
+      event('setup', { step: 'clone', source: 'src_1', command: 'git clone', exit_code: 0 }, 3),
+      event('setup', { step: 'setup', command: 'make deps' }, 4),
+      event('setup', { step: 'setup', command: 'make deps', exit_code: 2, output: 'no rule' }, 5),
+    ]);
+    expect(clone).toMatchObject({ action: 'Cloned', subjectId: 'src_1', state: 'done' });
+    expect(setup).toMatchObject({
+      action: 'Setup failed:',
+      subject: 'make deps',
+      state: 'failed',
+      output: 'no rule',
+    });
+  });
+
+  it('says no repository has the branch when none does', () => {
+    const [step] = steps([
+      event('setup', { step: 'checkout', base_ref: 'nowhere', error: 'no Source has it' }),
+    ]);
+    expect(step).toMatchObject({ action: 'No repository has the branch', subject: 'nowhere' });
+  });
+
+  it('matches tool results to their calls, and reads a failed command from its exit code', () => {
+    const [test, read] = steps([
+      event('tool_call', { id: 'a', tool: 'shell', input: { command: 'npm test' } }),
+      event('tool_call', { id: 'b', tool: 'read', input: { filePath: 'a.ts' } }),
+      event('tool_result', { id: 'b', output: 'text' }),
+      event('tool_result', { id: 'a', output: 'not found\n\nExit code: 127' }),
+    ]);
+    expect(test).toMatchObject({
+      action: 'Ran',
+      subject: 'npm test',
+      state: 'failed',
+      note: 'exit code 127',
+    });
+    expect(read).toMatchObject({ action: 'Read', subject: 'a.ts', state: 'done' });
+  });
+
+  it('marks a step the Session never finished', () => {
+    const [step] = steps([
+      event('tool_call', { id: 'a', tool: 'shell', input: { command: 'sleep 99' } }),
+      event('status_changed', { status: 'cancelled' }),
+    ]);
+    expect(step.state).toBe('unfinished');
+  });
+
+  it('shows the latest plan, one entry for each pull request, and the usage in total', () => {
+    const pullRequest = {
+      url: 'https://github.com/acme/app/pull/1',
+      number: 1,
+      source_id: 'src_1',
+    };
+    const result = transcript([
+      event('tool_call', { id: 'a', tool: 'ivaldi_update_plan', input: { plan: 'First' } }),
+      event('plan_updated', { plan: 'First' }),
+      event('tool_result', { id: 'a', output: 'ok' }),
+      event('plan_updated', { plan: 'Second' }),
+      event('pull_request', pullRequest),
+      event('pull_request', { ...pullRequest, commits: ['abc'], change_id: 'chg_1' }),
+      event('usage', { input_tokens: 10, output_tokens: 5, cost_usd: 0.1 }),
+      event('usage', { input_tokens: 1, cache_read_tokens: 4, cost_usd: 0.2 }),
+    ]);
+    expect(result.entries.map((e) => e.kind)).toEqual(['note', 'note', 'pull_request']);
+    expect(result.plan).toBe('Second');
+    expect(result.pullRequests).toMatchObject([{ number: 1, changeId: 'chg_1', commits: ['abc'] }]);
+    expect(result.usage?.tokens).toBe(20);
+    expect(result.usage?.costUsd).toBeCloseTo(0.3);
+  });
+});

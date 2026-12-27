@@ -1,0 +1,91 @@
+<section class="border-border flex flex-col gap-6 border p-5" aria-labelledby="add-worker-heading">
+  <header>
+    <h2 id="add-worker-heading" class="text-heading text-lg font-semibold">Add a worker</h2>
+    <p class="text-muted-foreground mt-1 max-w-180 text-sm">
+      A worker is a process you run yourself, on any machine with Docker that can reach Ivaldi. Your
+      sandbox and model keys stay on that machine; Ivaldi never sees them.
+    </p>
+  </header>
+
+  @if (connected(); as worker) {
+    <div hlmAlert role="status">
+      <ng-icon name="lucideCircleCheck" aria-hidden="true" />
+      <h3 hlmAlertTitle>{{ worker.display_name }} is connected</h3>
+      <p hlmAlertDescription>
+        @if (worker.runs_sessions) {
+          It can run {{ worker.free_slots }}
+          {{ worker.free_slots === 1 ? 'Session' : 'Sessions' }} at once.
+        } @else {
+          It has no sandbox provider set up, so it takes no Sessions yet. Check its configuration
+          and restart it.
+        }
+      </p>
+    </div>
+    <div>
+      <button hlmBtn type="button" (click)="closed.emit()">Done</button>
+    </div>
+  } @else {
+    <ol class="flex list-none flex-col gap-8">
+      <li class="flex min-w-0 flex-col gap-4">
+        <h3 class="text-heading font-semibold">1. Save its configuration</h3>
+        <div hlmField class="max-w-80">
+          <label hlmFieldLabel for="worker-model">Whose models will your Agents use?</label>
+          <select
+            id="worker-model"
+            class="border-input bg-background text-foreground h-9 border px-2"
+            (change)="pickModel($event)"
+          >
+            @for (service of modelServices; track service.name) {
+              <option [value]="service.name">{{ service.label }}</option>
+            }
+          </select>
+        </div>
+        <app-code-block heading="worker.yaml" [text]="config()" />
+        <p class="text-muted-foreground text-[13px]">
+          Save it in a new folder. Agents name the model key by its key in this file,
+          <code>{{ modelService() }}</code
+          >.
+        </p>
+      </li>
+
+      <li class="flex min-w-0 flex-col gap-4">
+        <h3 class="text-heading font-semibold">2. Create its enrolment token</h3>
+        @if (enrolment(); as issued) {
+          <app-code-block heading="Enrolment token" [text]="issued.token" />
+          <p class="text-muted-foreground text-[13px]">
+            It works once, for one worker, until {{ issued.expires_at | dayAndTime }}. It isn't
+            shown again after you leave this page.
+          </p>
+        } @else {
+          <div>
+            <button hlmBtn type="button" [disabled]="request.saving()" (click)="createToken()">
+              {{ request.saving() ? 'Creating…' : 'Create token' }}
+            </button>
+          </div>
+        }
+        @if (request.error(); as message) {
+          <p role="alert" class="text-destructive-text text-sm">{{ message }}</p>
+        }
+      </li>
+
+      <li class="flex min-w-0 flex-col gap-4">
+        <h3 class="text-heading font-semibold">3. Start it</h3>
+        <app-code-block heading="In that folder, run" [text]="commands()" />
+        <p class="text-muted-foreground text-[13px]">
+          Each key and the token are read at a prompt, so they stay out of your shell's history.
+          Replace <code>X.Y.Z</code> with the version your control plane runs. To use Kubernetes
+          instead, see <code>docs/self-hosting/workers.md</code>.
+        </p>
+      </li>
+    </ol>
+
+    <div class="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+      <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">
+        @if (enrolment()) {
+          <hlm-spinner aria-hidden="true" /> Waiting for the worker to connect…
+        }
+      </p>
+      <button hlmBtn variant="outline" type="button" (click)="closed.emit()">Close</button>
+    </div>
+  }
+</section>

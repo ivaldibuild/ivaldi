@@ -38,13 +38,16 @@ export function workProject(id: Signal<string>) {
     loader: async ({ params }) => {
       const [project, grants] = await Promise.all([
         projects.project(params),
-        permissions.granted(params, ['work_item.create', 'work_item.manage']).catch(() => null),
+        permissions
+          .granted(params, ['work_item.create', 'work_item.manage', 'session.create'])
+          .catch(() => null),
       ]);
       return {
         project,
         grants,
         create: !project.archived_at && grants?.has('work_item.create'),
         manage: !project.archived_at && grants?.has('work_item.manage'),
+        startSessions: !project.archived_at && !!grants?.has('session.create'),
       };
     },
   });

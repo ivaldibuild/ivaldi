@@ -1,5 +1,5 @@
 @let criteria = items();
-<section aria-labelledby="criteria-title" class="mt-10">
+<section id="criteria" aria-labelledby="criteria-title" class="mt-10 scroll-mt-6">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h2 id="criteria-title" class="text-heading text-xl font-semibold">Acceptance criteria</h2>
     @if (editable()) {
@@ -17,6 +17,18 @@
         >{{ met() }} of {{ criteria.length }} met</span
       >
     </div>
+    @if (proposed() > 0) {
+      <p class="border-primary mb-5 border-l-2 pl-3 text-sm" role="status">
+        {{
+          proposed() === 1
+            ? 'An Agent says one criterion is met.'
+            : 'Agents say ' + proposed() + ' criteria are met.'
+        }}
+        {{
+          editable() ? 'Check the evidence, then confirm or dismiss.' : 'A person has to confirm.'
+        }}
+      </p>
+    }
     @if (error(); as error) {
       <p role="alert">{{ error }}</p>
     }
@@ -31,17 +43,68 @@
             size="18"
           />
           <div class="min-w-0 flex-1">
-            <p class="font-medium wrap-anywhere">
+            <p class="font-medium wrap-anywhere" [id]="'criterion-' + c.id">
               <span class="sr-only">{{ c.met ? 'Met' : 'Unmet' }}. </span>{{ c.description }}
             </p>
             @if (c.evidence; as evidence) {
               <div class="text-muted-foreground mt-2 text-sm wrap-anywhere">
                 <span class="font-medium">{{ evidenceLabels[evidence.kind] }}</span>
-                · <span class="whitespace-pre-wrap">{{ evidence.reference }}</span>
+                ·
+                @if (link(evidence.reference); as url) {
+                  <a target="_blank" rel="noopener noreferrer" [href]="url">{{ url }}</a>
+                } @else {
+                  <span class="whitespace-pre-wrap">{{ evidence.reference }}</span>
+                }
                 <p class="mt-1 text-xs">
                   Verified by {{ directory.name(evidence.met_by_principal_id) }} ·
                   {{ formatTime(evidence.met_at) }}
                 </p>
+              </div>
+            }
+            @if (c.proposal; as proposal) {
+              <div class="bg-muted/30 mt-3 flex flex-col gap-3 p-4 text-sm wrap-anywhere">
+                <p class="flex items-start gap-2 font-medium">
+                  <ng-icon name="lucideBot" class="mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>An Agent says this is met</span>
+                </p>
+                <div>
+                  <p class="text-muted-foreground mb-1 text-xs">
+                    Its evidence: {{ evidenceLabels[proposal.kind].toLowerCase() }}
+                  </p>
+                  @if (link(proposal.reference); as url) {
+                    <a target="_blank" rel="noopener noreferrer" [href]="url">{{ url }}</a>
+                  } @else {
+                    <span class="whitespace-pre-wrap">{{ proposal.reference }}</span>
+                  }
+                </div>
+                <p class="text-muted-foreground text-xs">
+                  {{ formatTime(proposal.proposed_at) }} ·
+                  <a [routerLink]="['/sessions', proposal.session_id]">See the Session</a>
+                </p>
+                @if (editable()) {
+                  <div class="flex flex-wrap gap-2">
+                    <button
+                      hlmBtn
+                      size="sm"
+                      [disabled]="busy()"
+                      [attr.aria-labelledby]="'confirm-' + c.id + ' criterion-' + c.id"
+                      [id]="'confirm-' + c.id"
+                      (click)="answer.emit({ criterion: c, confirmed: true })"
+                    >
+                      <ng-icon name="lucideCheck" aria-hidden="true" /> Confirm it's met
+                    </button>
+                    <button
+                      hlmBtn
+                      size="sm"
+                      variant="outline"
+                      [disabled]="busy()"
+                      [attr.aria-label]="'Dismiss: ' + c.description"
+                      (click)="answer.emit({ criterion: c, confirmed: false })"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                }
               </div>
             }
             @if (editable()) {
@@ -50,17 +113,19 @@
                 role="group"
                 [attr.aria-label]="c.description"
               >
-                <button
-                  hlmBtn
-                  size="sm"
-                  [variant]="c.met ? 'ghost' : 'outline'"
-                  [disabled]="busy()"
-                  (click)="action.emit({ kind: c.met ? 'unmet' : 'meet', criterion: c })"
-                >
-                  <ng-icon [name]="c.met ? 'lucideUndo2' : 'lucideCheck'" aria-hidden="true" />{{
-                    c.met ? 'Mark unmet' : 'Mark met'
-                  }}
-                </button>
+                @if (!c.proposal) {
+                  <button
+                    hlmBtn
+                    size="sm"
+                    [variant]="c.met ? 'ghost' : 'outline'"
+                    [disabled]="busy()"
+                    (click)="action.emit({ kind: c.met ? 'unmet' : 'meet', criterion: c })"
+                  >
+                    <ng-icon [name]="c.met ? 'lucideUndo2' : 'lucideCheck'" aria-hidden="true" />{{
+                      c.met ? 'Mark unmet' : 'Mark met'
+                    }}
+                  </button>
+                }
                 <button
                   hlmBtn
                   size="sm"

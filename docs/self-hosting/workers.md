@@ -6,6 +6,16 @@ A worker runs Sessions once it has a sandbox provider, [exe.dev](#sandboxes-on-e
 
 A Session pushes its commits to a branch of its own. It can open a pull request from it when it has [Ivaldi's tools](#ivaldis-tools). Otherwise, open one from the branch yourself.
 
+## In the web app
+
+The web app does everything in the next two sections:
+
+1. **Infrastructure > Worker Pools**: create a pool, then choose **Add a worker**. It gives you an enrolment token, the worker's configuration, and the commands that start it with Docker, and says when the worker has connected.
+2. **A Project > Session setup**: choose the pool, create a Sandbox Profile, and give Agents a role. It says what each Agent still lacks.
+3. **A Work Item > Start Session**: choose the Agent and follow it.
+
+An Agent's model and tools are set through the API for now ([Model credentials](#model-credentials), [Ivaldi's tools](#ivaldis-tools)).
+
 ## Create a pool and a token
 
 You need `worker_pool.manage` on the Organization. `$TOKEN` is an access token or an API token.

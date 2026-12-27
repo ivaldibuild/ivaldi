@@ -28,6 +28,7 @@
         <span class="flex gap-x-4">
           <a routerLink="." fragment="sources">Sources</a>
           <a routerLink="." fragment="variables">Variables</a>
+          <a [routerLink]="['/projects', project()!.id, 'session-setup']">Session setup</a>
         </span>
       </p>
       <ng-container pageActions>

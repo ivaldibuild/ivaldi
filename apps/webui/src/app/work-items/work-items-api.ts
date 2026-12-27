@@ -42,6 +42,10 @@ export class WorkItemsApi {
     return this.api.get(`${collection(project)}/${encodeURIComponent(number)}`);
   }
 
+  byId(id: string): Promise<WorkItem> {
+    return this.api.get(item(id));
+  }
+
   create(project: string, body: NewWorkItem): Promise<WorkItem> {
     return this.api.send('POST', collection(project), body);
   }

@@ -31,6 +31,16 @@ Signed in, the web app opens on the delivery screens, for the Workspace chosen i
 
 The control plane doesn't serve Builds, Releases or Deployments yet, so these screens show configuration, not which version runs where.
 
+## Sessions
+
+- **A Work Item** (`/projects/:id/work-items/:number`): its Sessions, and the acceptance criteria a Session says are met, with the evidence, for a person to confirm or dismiss.
+- **Start a Session** (`…/work-items/:number/sessions/new`): the Agent, instructions and repositories, beside the Worker Pool and Sandbox Profile it gets. It says what is missing when none can start.
+- **A Session** (`/sessions/:id`): its activity as it happens, a box to steer it, and its pull requests, Changes, plan and usage. `sessions/transcript.ts` turns the event log into what the page shows, and `sessions/session-events.ts` follows the event stream.
+- **Session setup** (`/projects/:id/session-setup`): the Project's Worker Pool, its Sandbox Profiles, and what each Agent needs before it can work there.
+- **Worker Pools** (`/worker-pools`): the Organisation's pools and their workers, and the steps to add one.
+
+What Agents write is shown through `shared/markdown.ts`, which renders no HTML and loads no images. A page that refreshes itself reads through `shared/latest.ts`, so a dropped connection doesn't blank it.
+
 ## Organisation settings
 
 Owners and admins manage the Organisation's people, service accounts, Teams, Workspaces, and

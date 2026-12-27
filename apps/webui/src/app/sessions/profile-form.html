@@ -1,0 +1,131 @@
+<form
+  class="border-border flex max-w-205 flex-col gap-5 border p-5"
+  novalidate
+  [attr.aria-labelledby]="headingId()"
+  (submit)="save($event)"
+>
+  <h3 [id]="headingId()" class="text-heading font-semibold">
+    @if (existing(); as profile) {
+      Change {{ profile.name }}
+    } @else {
+      New Sandbox Profile
+    }
+  </h3>
+  <div hlmField>
+    <label hlmFieldLabel for="profile-name">Name</label>
+    <input hlmInput id="profile-name" placeholder="Default" [formField]="fields.name" />
+    @if (fields.name().touched() && fields.name().invalid()) {
+      <hlm-field-error forceShow>{{ fields.name().errors()[0].message }}</hlm-field-error>
+    }
+  </div>
+  <div hlmField>
+    <label hlmFieldLabel for="profile-base">Starts from</label>
+    <input
+      hlmInput
+      id="profile-base"
+      [placeholder]="image + '@sha256:…'"
+      aria-describedby="profile-base-hint"
+      autocomplete="off"
+      [formField]="fields.base"
+    />
+    <p id="profile-base-hint" class="text-muted-foreground text-[13px]">
+      An image your Worker Pool’s provider can pull without a login. Use Ivaldi’s,
+      <code class="wrap-anywhere">{{ image }}</code
+      >, or one built from it with your tools, named by its digest so that it never changes under
+      you.
+    </p>
+    @if (fields.base().touched() && fields.base().invalid()) {
+      <hlm-field-error forceShow>{{ fields.base().errors()[0].message }}</hlm-field-error>
+    }
+  </div>
+  <div hlmField>
+    <label hlmFieldLabel for="profile-setup">Setup commands</label>
+    <textarea
+      id="profile-setup"
+      rows="3"
+      class="border-input bg-background text-foreground placeholder:text-muted-foreground focus-visible:ring-ring w-full border px-3 py-2 font-mono text-[13px] focus-visible:ring-2 focus-visible:outline-none"
+      placeholder="cd my-app && npm ci"
+      aria-describedby="profile-setup-hint"
+      [formField]="fields.setup"
+    ></textarea>
+    <p id="profile-setup-hint" class="text-muted-foreground text-[13px]">
+      One per line. They run in the folder that holds the repositories, before the Agent starts. If
+      one fails, so does the Session.
+    </p>
+  </div>
+  <div hlmField>
+    <label hlmFieldLabel for="profile-egress">Hosts it may reach</label>
+    <textarea
+      id="profile-egress"
+      rows="3"
+      class="border-input bg-background text-foreground placeholder:text-muted-foreground focus-visible:ring-ring w-full border px-3 py-2 font-mono text-[13px] focus-visible:ring-2 focus-visible:outline-none"
+      placeholder="registry.npmjs.org"
+      aria-describedby="profile-egress-hint"
+      [formField]="fields.egress"
+    ></textarea>
+    <p id="profile-egress-hint" class="text-muted-foreground text-[13px]">
+      One per line, over HTTPS. Its model and its repositories always work. Package installs need
+      their registry here.
+    </p>
+    @if (fields.egress().touched() && fields.egress().invalid()) {
+      <hlm-field-error forceShow>{{ fields.egress().errors()[0].message }}</hlm-field-error>
+    }
+  </div>
+  <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+    <div hlmField>
+      <label hlmFieldLabel for="profile-cpus">CPUs</label>
+      <input
+        hlmInput
+        id="profile-cpus"
+        inputmode="numeric"
+        placeholder="Provider’s default"
+        [formField]="fields.cpus"
+      />
+      @if (fields.cpus().touched() && fields.cpus().invalid()) {
+        <hlm-field-error forceShow>{{ fields.cpus().errors()[0].message }}</hlm-field-error>
+      }
+    </div>
+    <div hlmField>
+      <label hlmFieldLabel for="profile-memory">Memory, GiB</label>
+      <input
+        hlmInput
+        id="profile-memory"
+        inputmode="numeric"
+        placeholder="Provider’s default"
+        [formField]="fields.memory"
+      />
+      @if (fields.memory().touched() && fields.memory().invalid()) {
+        <hlm-field-error forceShow>{{ fields.memory().errors()[0].message }}</hlm-field-error>
+      }
+    </div>
+    <div hlmField>
+      <label hlmFieldLabel for="profile-disk">Disk, GiB</label>
+      <input
+        hlmInput
+        id="profile-disk"
+        inputmode="numeric"
+        placeholder="Provider’s default"
+        [formField]="fields.disk"
+      />
+      @if (fields.disk().touched() && fields.disk().invalid()) {
+        <hlm-field-error forceShow>{{ fields.disk().errors()[0].message }}</hlm-field-error>
+      }
+    </div>
+    <div hlmField>
+      <label hlmFieldLabel for="profile-duration">Stops after</label>
+      <input hlmInput id="profile-duration" placeholder="4h" [formField]="fields.maxDuration" />
+      @if (fields.maxDuration().touched() && fields.maxDuration().invalid()) {
+        <hlm-field-error forceShow>{{ fields.maxDuration().errors()[0].message }}</hlm-field-error>
+      }
+    </div>
+  </div>
+  @if (request.error(); as message) {
+    <p role="alert" class="text-destructive-text text-sm">{{ message }}</p>
+  }
+  <div class="flex flex-wrap gap-2">
+    <button hlmBtn type="submit" [disabled]="request.saving()">
+      {{ request.saving() ? 'Saving…' : existing() ? 'Save changes' : 'Create profile' }}
+    </button>
+    <button hlmBtn variant="outline" type="button" (click)="cancelled.emit()">Cancel</button>
+  </div>
+</form>

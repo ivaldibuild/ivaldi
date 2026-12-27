@@ -1,0 +1,162 @@
+@if (failure(); as message) {
+  <div hlmAlert variant="destructive" role="alert">
+    <h1 hlmAlertTitle>The Worker Pool didn't load</h1>
+    <p hlmAlertDescription>{{ message }}</p>
+  </div>
+} @else if (pool(); as p) {
+  <div class="flex flex-col gap-8">
+    <app-page-header
+      [heading]="p.display_name"
+      [crumbs]="[{ label: 'Worker Pools', link: '/worker-pools' }, { label: p.display_name }]"
+    >
+      <p pageMeta class="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        @if (p.archived_at) {
+          <span hlmBadge variant="outline">Archived</span>
+        }
+        <span
+          >Sandboxes on <span class="text-foreground">{{ p.sandbox_provider }}</span></span
+        >
+      </p>
+      @if (canManage()) {
+        <ng-container pageActions>
+          @if (p.archived_at) {
+            <button hlmBtn type="button" [disabled]="request.saving()" (click)="restore()">
+              <ng-icon name="lucideUndo2" aria-hidden="true" /> Restore
+            </button>
+          } @else {
+            <button hlmBtn variant="outline" type="button" (click)="confirmingArchive.set(true)">
+              <ng-icon name="lucideArchive" aria-hidden="true" /> Archive
+            </button>
+            <button hlmBtn variant="outline" type="button" (click)="renaming.set(true)">
+              <ng-icon name="lucidePencil" aria-hidden="true" /> Rename
+            </button>
+            <button hlmBtn type="button" [disabled]="adding()" (click)="adding.set(true)">
+              <ng-icon name="lucidePlus" aria-hidden="true" /> Add a worker
+            </button>
+          }
+        </ng-container>
+      }
+    </app-page-header>
+
+    @if (renaming()) {
+      <form
+        class="border-border flex flex-wrap items-end gap-3 border p-5"
+        novalidate
+        (submit)="rename($event)"
+      >
+        <div hlmField class="max-w-100 min-w-60 flex-1">
+          <label hlmFieldLabel for="pool-rename">Name</label>
+          <input hlmInput id="pool-rename" [formField]="fields.name" />
+          @if (fields.name().touched() && fields.name().invalid()) {
+            <hlm-field-error forceShow>{{ fields.name().errors()[0].message }}</hlm-field-error>
+          }
+        </div>
+        <button hlmBtn type="submit" [disabled]="request.saving()">Save</button>
+        <button hlmBtn variant="outline" type="button" (click)="renaming.set(false)">Cancel</button>
+      </form>
+    }
+    @if (request.error(); as message) {
+      <p role="alert" class="text-destructive-text text-sm">{{ message }}</p>
+    }
+
+    @if (adding()) {
+      <app-add-worker [pool]="p" [workers]="workers()" (closed)="adding.set(false)" />
+    }
+
+    <section aria-labelledby="workers-heading">
+      <h2 id="workers-heading" class="text-heading mb-4 text-xl font-semibold">Workers</h2>
+      @if (workers().length > 0) {
+        <ul class="border-border divide-border flex flex-col divide-y border">
+          @for (worker of workers(); track worker.id) {
+            <li class="flex flex-col gap-3 p-4">
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span class="text-heading font-semibold wrap-anywhere">{{
+                  worker.display_name
+                }}</span>
+                <span class="flex items-center gap-2 text-sm">
+                  <span
+                    class="size-2 rounded-full"
+                    [class.bg-emerald-600]="worker.online"
+                    [class.dark:bg-emerald-400]="worker.online"
+                    [class.bg-muted-foreground]="!worker.online"
+                    aria-hidden="true"
+                  ></span>
+                  @if (worker.online) {
+                    Connected
+                  } @else if (worker.last_report_at) {
+                    Not connected since {{ worker.last_report_at | dayAndTime }}
+                  } @else {
+                    Has never reported
+                  }
+                </span>
+                @if (worker.version) {
+                  <span class="text-muted-foreground text-xs">{{ worker.version }}</span>
+                }
+              </div>
+              @if (worker.online && !worker.runs_sessions) {
+                <p class="text-sm">
+                  It takes no Sessions, because it has no sandbox provider set up.
+                </p>
+              } @else if (worker.online) {
+                <dl class="flex flex-wrap gap-x-10 gap-y-3 text-sm">
+                  <div>
+                    <dt class="text-muted-foreground mb-1 text-xs">Room for</dt>
+                    <dd>
+                      {{ worker.free_slots ?? 0 }}
+                      {{ worker.free_slots === 1 ? 'more Session' : 'more Sessions' }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-muted-foreground mb-1 text-xs">Model credentials</dt>
+                    <dd class="wrap-anywhere">
+                      @if (worker.model_credentials; as names) {
+                        {{ names.join(', ') || 'None' }}
+                      } @else {
+                        Not reported
+                      }
+                    </dd>
+                  </div>
+                  <div class="max-w-120">
+                    <dt class="text-muted-foreground mb-1 text-xs">Sandboxes' internet access</dt>
+                    <dd><app-outbound-label [outbound]="worker.outbound" explained /></dd>
+                  </div>
+                </dl>
+              }
+            </li>
+          }
+        </ul>
+      } @else if (workersRead()) {
+        <p class="text-sm">
+          No worker has joined this pool yet, so Sessions sent to it can't start.
+          @if (canManage() && !p.archived_at && !adding()) {
+            <button
+              type="button"
+              class="cursor-pointer underline underline-offset-4"
+              (click)="adding.set(true)"
+            >
+              Add one
+            </button>
+          }
+        </p>
+      } @else if (workersFailed()) {
+        <p role="alert" class="text-sm">The workers couldn't be read.</p>
+      }
+    </section>
+  </div>
+  @if (confirmingArchive()) {
+    <app-confirm-dialog
+      [heading]="'Archive ' + p.display_name + '?'"
+      confirmLabel="Archive"
+      busyLabel="Archiving…"
+      [work]="archive"
+      (closed)="confirmingArchive.set(false)"
+    >
+      Projects that use this pool can't start Sessions until they use another. You can restore it
+      later.
+    </app-confirm-dialog>
+  }
+} @else {
+  <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">
+    <hlm-spinner aria-hidden="true" /> Loading the Worker Pool…
+  </p>
+}

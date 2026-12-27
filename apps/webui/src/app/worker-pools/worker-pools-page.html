@@ -1,0 +1,115 @@
+<div class="flex flex-col gap-8">
+  <app-page-header heading="Worker Pools">
+    <p pageMeta class="text-muted-foreground max-w-180 text-sm">
+      Workers run your Agents' Sessions, each in a sandbox of its own. A Project's Sessions go to
+      the pool it uses.
+    </p>
+    @if (canManage()) {
+      <button
+        hlmBtn
+        size="lg"
+        type="button"
+        pageActions
+        [disabled]="creating()"
+        (click)="creating.set(true)"
+      >
+        <ng-icon name="lucidePlus" aria-hidden="true" /> New Worker Pool
+      </button>
+    }
+  </app-page-header>
+
+  @if (creating()) {
+    <form
+      class="border-border grid gap-4 border p-5 md:grid-cols-2"
+      novalidate
+      aria-labelledby="new-pool-heading"
+      (submit)="create($event)"
+    >
+      <h2 id="new-pool-heading" class="text-heading text-lg font-semibold md:col-span-2">
+        New Worker Pool
+      </h2>
+      <div hlmField>
+        <label hlmFieldLabel for="pool-name">Name</label>
+        <input hlmInput id="pool-name" placeholder="Main" [formField]="fields.name" />
+        @if (fields.name().touched() && fields.name().invalid()) {
+          <hlm-field-error forceShow>{{ fields.name().errors()[0].message }}</hlm-field-error>
+        }
+      </div>
+      <div hlmField>
+        <label hlmFieldLabel for="pool-provider">Where sandboxes run</label>
+        <select
+          id="pool-provider"
+          class="border-input bg-background text-foreground h-9 border px-2"
+          aria-describedby="pool-provider-hint"
+          [formField]="fields.provider"
+        >
+          @for (option of providers; track option.value) {
+            <option [value]="option.value">{{ option.label }}</option>
+          }
+        </select>
+        <p id="pool-provider-hint" class="text-muted-foreground text-[13px]">
+          {{ provider()?.hint }} It can't be changed later.
+        </p>
+      </div>
+      @if (request.error(); as message) {
+        <p role="alert" class="text-destructive-text text-sm md:col-span-2">{{ message }}</p>
+      }
+      <div class="flex flex-wrap gap-2 md:col-span-2">
+        <button hlmBtn type="submit" [disabled]="request.saving()">
+          {{ request.saving() ? 'Creating…' : 'Create Worker Pool' }}
+        </button>
+        <button hlmBtn variant="outline" type="button" (click)="cancel()">Cancel</button>
+      </div>
+    </form>
+  }
+
+  <label class="flex items-center gap-2 self-start text-sm">
+    <input
+      type="checkbox"
+      class="accent-primary size-4"
+      [checked]="showArchived()"
+      (change)="showArchived.set($any($event.target).checked)"
+    />
+    Show archived pools
+  </label>
+
+  @if (failure(); as message) {
+    <div hlmAlert variant="destructive" role="alert">
+      <h2 hlmAlertTitle>Worker Pools didn't load</h2>
+      <p hlmAlertDescription>{{ message }}</p>
+    </div>
+  } @else if (!data.hasValue()) {
+    <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">
+      <hlm-spinner aria-hidden="true" /> Loading Worker Pools…
+    </p>
+  } @else if (rows().length === 0) {
+    <p class="text-sm">
+      No Worker Pools yet.
+      @if (canManage()) {
+        Create one and connect a worker to it, so that Agents can start working.
+      } @else {
+        An owner or admin of your Organisation can create one.
+      }
+    </p>
+  } @else {
+    <ul class="border-border divide-border flex flex-col divide-y border">
+      @for (row of rows(); track row.id) {
+        <li class="flex flex-wrap items-center justify-between gap-3 p-4">
+          <span class="flex min-w-0 flex-wrap items-center gap-2">
+            <ng-icon name="lucideCpu" aria-hidden="true" class="text-muted-foreground" />
+            <a
+              class="text-heading font-semibold underline-offset-4 wrap-anywhere hover:underline"
+              [routerLink]="['/worker-pools', row.id]"
+              >{{ row.display_name }}</a
+            >
+            <span hlmBadge variant="outline">{{ row.sandbox_provider }}</span>
+            @if (row.archived_at) {
+              <span hlmBadge variant="outline">Archived</span>
+            }
+          </span>
+          <span class="text-muted-foreground text-sm">{{ row.workers }}</span>
+        </li>
+      }
+    </ul>
+  }
+</div>

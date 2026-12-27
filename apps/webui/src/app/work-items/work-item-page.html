@@ -152,6 +152,12 @@
           [error]="moving.error()"
           (action)="action.set($event)"
           (reorder)="move(w, $event.criterion, $event.delta)"
+          (answer)="answer(w, $event.criterion, $event.confirmed)"
+        />
+        <app-work-item-sessions
+          [item]="w"
+          [canStart]="ctx.startSessions && open(w)"
+          (moved)="sessionMoved(w)"
         />
       </div>
     </div>

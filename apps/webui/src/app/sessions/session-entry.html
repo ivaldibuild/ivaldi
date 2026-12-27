@@ -1,0 +1,131 @@
+@let e = entry();
+@switch (e.kind) {
+  @case ('message') {
+    <div class="py-2">
+      <p class="text-muted-foreground mb-1.5 flex items-baseline gap-2 text-xs">
+        <span class="text-foreground font-semibold">{{ agentName() }}</span>
+        <time [attr.datetime]="e.at">{{ time() }}</time>
+      </p>
+      <app-markdown-text [text]="e.text" />
+    </div>
+  }
+  @case ('steer') {
+    <div class="flex justify-end py-2">
+      <div class="bg-secondary text-secondary-foreground max-w-[85%] px-4 py-3">
+        <p class="mb-1 flex items-baseline gap-2 text-xs">
+          <span class="font-semibold">{{ names().get(e.principalId) ?? 'Someone' }}</span>
+          <time [attr.datetime]="e.at">{{ time() }}</time>
+        </p>
+        <p class="text-sm whitespace-pre-wrap wrap-anywhere" [textContent]="e.text"></p>
+      </div>
+    </div>
+  }
+  @case ('error') {
+    <div class="flex gap-3 border-l-2 border-red-700 py-1 pl-3 text-sm dark:border-red-300">
+      <ng-icon
+        name="lucideCircleAlert"
+        class="mt-0.5 shrink-0 text-red-700 dark:text-red-300"
+        aria-hidden="true"
+      />
+      <p class="min-w-0">
+        <span class="sr-only">Error: </span>
+        <span class="whitespace-pre-wrap wrap-anywhere" [textContent]="e.text"></span>
+      </p>
+    </div>
+  }
+  @case ('status') {
+    <div class="text-muted-foreground flex items-center gap-3 py-2 text-xs">
+      <span class="font-medium">{{ statuses[e.status] }}</span>
+      <time [attr.datetime]="e.at">{{ time() }}</time>
+      <span class="border-border flex-1 border-t" aria-hidden="true"></span>
+    </div>
+  }
+  @case ('note') {
+    <p class="text-muted-foreground flex items-baseline gap-2 text-sm">
+      {{ e.text }} <time class="text-xs" [attr.datetime]="e.at">{{ time() }}</time>
+    </p>
+  }
+  @case ('pull_request') {
+    <div class="border-border flex flex-wrap items-center gap-3 border p-3 text-sm">
+      <ng-icon name="lucideGitPullRequest" class="text-primary" aria-hidden="true" />
+      <span class="min-w-0">
+        Opened
+        <a
+          class="font-semibold underline underline-offset-4"
+          target="_blank"
+          rel="noopener noreferrer"
+          [href]="e.pullRequest.url"
+          >pull request #{{ e.pullRequest.number }}</a
+        >
+        @if (names().get(e.pullRequest.sourceId); as repository) {
+          in {{ repository }}
+        }
+      </span>
+    </div>
+  }
+}
+
+@if (step(); as s) {
+  <ng-template #line>
+    <ng-icon
+      size="15"
+      class="shrink-0"
+      [name]="s.look.icon"
+      [class]="s.look.color"
+      [class.motion-safe:animate-spin]="s.state === 'running'"
+      aria-hidden="true"
+    />
+    <span class="sr-only">{{ s.look.label }}: </span>
+    <span class="min-w-0 truncate">
+      {{ s.action }}
+      @if (s.isCode) {
+        <code class="text-foreground">{{ s.subject }}</code>
+      } @else {
+        <span class="text-foreground">{{ s.subject }}</span>
+      }
+      @if (s.note) {
+        <span class="ml-1.5 text-xs">{{ s.note }}</span>
+      }
+    </span>
+    @if (s.took) {
+      <span class="shrink-0 text-xs tabular-nums">{{ s.took }}</span>
+    }
+  </ng-template>
+  @if (s.hasDetails) {
+    <details class="group" [open]="s.open">
+      <summary
+        class="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex w-fit max-w-full cursor-pointer list-none items-center gap-2 py-1 text-sm focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden"
+      >
+        <ng-container [ngTemplateOutlet]="line" />
+        <ng-icon
+          name="lucideChevronRight"
+          size="14"
+          class="shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+          aria-hidden="true"
+        />
+      </summary>
+      <div class="border-border mt-1 mb-2 ml-1.75 flex flex-col gap-2 border-l pl-4">
+        @if (s.input) {
+          <pre
+            class="bg-muted/30 max-h-80 overflow-auto p-3 text-[13px] leading-normal whitespace-pre-wrap wrap-anywhere"
+            tabindex="0"
+            aria-label="Input"
+          ><code>{{ s.input }}</code></pre>
+        }
+        @if (s.output) {
+          <pre
+            class="border-border max-h-96 overflow-auto border p-3 text-[13px] leading-normal whitespace-pre-wrap wrap-anywhere"
+            tabindex="0"
+            aria-label="Output"
+          ><code>{{ s.output }}</code></pre>
+        } @else if (s.state === 'done') {
+          <p class="text-muted-foreground text-xs">It printed nothing.</p>
+        }
+      </div>
+    </details>
+  } @else {
+    <p class="text-muted-foreground flex items-center gap-2 py-1 text-sm">
+      <ng-container [ngTemplateOutlet]="line" />
+    </p>
+  }
+}

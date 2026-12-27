@@ -1,0 +1,311 @@
+@if (loaded(); as page) {
+  <div class="flex flex-col gap-10">
+    <app-page-header
+      heading="Session setup"
+      [crumbs]="[
+        { label: 'Projects', link: '/projects' },
+        { label: page.project.display_name, link: ['/projects', projectId()] },
+        { label: 'Session setup' },
+      ]"
+    >
+      <p pageMeta class="text-muted-foreground max-w-180 text-sm">
+        What Agents' Sessions in this Project run on, start from, and who can run them. Sessions are
+        started from a
+        <a [routerLink]="['/projects', projectId(), 'work-items']">Work Item</a>.
+      </p>
+    </app-page-header>
+
+    <section aria-labelledby="setup-pool-heading" class="flex flex-col gap-4">
+      <h2 id="setup-pool-heading" class="text-heading text-xl font-semibold">Worker Pool</h2>
+      <p class="flex items-start gap-2 text-sm">
+        @if (poolProblem(); as problem) {
+          <ng-icon
+            name="lucideCircleAlert"
+            class="text-primary mt-0.5 shrink-0"
+            aria-hidden="true"
+          />
+          <span>
+            {{ problem }}
+            @if (page.pools.length === 0) {
+              <a routerLink="/worker-pools">Create a Worker Pool</a>
+            } @else if (pool(); as p) {
+              <a [routerLink]="['/worker-pools', p.id]">See the pool</a>
+            }
+          </span>
+        } @else if (pool(); as p) {
+          <ng-icon
+            name="lucideCircleCheck"
+            class="mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-300"
+            aria-hidden="true"
+          />
+          <span
+            ><a [routerLink]="['/worker-pools', p.id]">{{ p.display_name }}</a> is ready, with room
+            for {{ p.free_slots }} {{ p.free_slots === 1 ? 'Session' : 'Sessions' }}.</span
+          >
+        }
+      </p>
+      @if (pool(); as p) {
+        @if (p.online_workers > 0) {
+          <app-outbound-label class="max-w-160" [outbound]="p.outbound" explained />
+        }
+      }
+      @if (page.poolSetting.locked) {
+        <p class="text-muted-foreground text-sm">
+          Your {{ inheritedFrom() ?? 'Organisation' }} fixes the pool, so it can't be changed here.
+        </p>
+      } @else if (canPool() && page.pools.length > 0) {
+        <div class="flex max-w-120 flex-col gap-2">
+          <label class="text-sm font-medium" for="setup-pool">Run this Project's Sessions on</label>
+          <select
+            id="setup-pool"
+            class="border-input bg-background text-foreground h-10 border px-2"
+            [disabled]="poolRequest.saving()"
+            (change)="choosePool($event)"
+          >
+            <option value="" [selected]="!page.storedPool" [disabled]="!page.storedPool">
+              {{
+                page.storedPool
+                  ? 'Whatever the Workspace or Organisation uses'
+                  : inheritedFrom()
+                    ? 'The ' + inheritedFrom() + '’s: ' + (pool()?.display_name ?? 'archived')
+                    : 'Choose a pool…'
+              }}
+            </option>
+            @for (option of page.pools; track option.id) {
+              <option [value]="option.id" [selected]="page.storedPool?.value === option.id">
+                {{ option.display_name }} · {{ option.sandbox_provider }}
+              </option>
+            }
+          </select>
+        </div>
+      } @else if (inheritedFrom(); as level) {
+        <p class="text-muted-foreground text-sm">Set by your {{ level }}.</p>
+      }
+      @if (poolRequest.error(); as message) {
+        <p role="alert" class="text-destructive-text text-sm">{{ message }}</p>
+      }
+    </section>
+
+    <section aria-labelledby="setup-profiles-heading" class="flex flex-col gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="setup-profiles-heading" class="text-heading text-xl font-semibold">
+          Sandbox Profiles
+        </h2>
+        @if (canProfiles()) {
+          <button
+            hlmBtn
+            size="sm"
+            type="button"
+            [disabled]="editing() === 'new'"
+            (click)="editing.set('new')"
+          >
+            <ng-icon name="lucidePlus" aria-hidden="true" /> New profile
+          </button>
+        }
+      </div>
+      <p class="text-muted-foreground max-w-180 text-sm">
+        A profile says what a Session's sandbox starts from, how big it is, and which hosts it may
+        reach. New Sessions get the default one.
+      </p>
+      @if (page.profiles.length > 0 && !defaultProfileId()) {
+        <p class="flex items-start gap-2 text-sm">
+          <ng-icon
+            name="lucideCircleAlert"
+            class="text-primary mt-0.5 shrink-0"
+            aria-hidden="true"
+          />
+          No profile is the default, so Sessions can't start.
+        </p>
+      }
+      @if (profileRequest.error(); as message) {
+        <p role="alert" class="text-destructive-text text-sm">{{ message }}</p>
+      }
+      @if (editing() === 'new') {
+        <app-profile-form
+          [projectId]="projectId()"
+          (saved)="profileSaved($event)"
+          (cancelled)="editing.set(null)"
+        />
+      }
+      @if (page.profiles.length > 0) {
+        <ul class="border-border divide-border flex flex-col divide-y border">
+          @for (profile of page.profiles; track profile.id) {
+            <li class="p-4">
+              @if (editing() === profile.id) {
+                <app-profile-form
+                  [projectId]="projectId()"
+                  [existing]="profile"
+                  (saved)="profileSaved($event)"
+                  (cancelled)="editing.set(null)"
+                />
+              } @else {
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="flex min-w-0 flex-1 basis-80 flex-col gap-1.5 text-sm">
+                    <h3
+                      class="text-heading flex flex-wrap items-center gap-2 text-base font-semibold"
+                    >
+                      <span class="wrap-anywhere">{{ profile.name }}</span>
+                      @if (profile.id === defaultProfileId()) {
+                        <span hlmBadge>Default</span>
+                      }
+                      @if (profile.archived_at) {
+                        <span hlmBadge variant="outline">Archived</span>
+                      }
+                    </h3>
+                    <code class="text-muted-foreground text-xs wrap-anywhere">{{
+                      profile.base
+                    }}</code>
+                    <p class="text-muted-foreground text-xs wrap-anywhere">
+                      Stops after {{ duration(profile.max_duration) }} ·
+                      {{ profile.setup.length || 'No' }}
+                      {{ profile.setup.length === 1 ? 'setup command' : 'setup commands' }} ·
+                      {{
+                        profile.egress.length > 0
+                          ? 'May reach ' + profile.egress.join(', ')
+                          : 'Reaches only its model and repositories'
+                      }}
+                    </p>
+                  </div>
+                  @if (canProfiles()) {
+                    <div class="flex flex-wrap gap-1" role="group" [attr.aria-label]="profile.name">
+                      @if (profile.archived_at) {
+                        <button
+                          hlmBtn
+                          size="sm"
+                          variant="outline"
+                          type="button"
+                          [disabled]="profileRequest.saving()"
+                          (click)="archive(profile, false)"
+                        >
+                          Restore
+                        </button>
+                      } @else {
+                        @if (profile.id !== defaultProfileId()) {
+                          <button
+                            hlmBtn
+                            size="sm"
+                            variant="outline"
+                            type="button"
+                            [disabled]="profileRequest.saving()"
+                            (click)="makeDefault(profile)"
+                          >
+                            Make default
+                          </button>
+                        }
+                        <button
+                          hlmBtn
+                          size="sm"
+                          variant="ghost"
+                          type="button"
+                          (click)="editing.set(profile.id)"
+                        >
+                          Edit
+                        </button>
+                        @if (profile.id !== defaultProfileId()) {
+                          <button
+                            hlmBtn
+                            size="sm"
+                            variant="ghost"
+                            type="button"
+                            [disabled]="profileRequest.saving()"
+                            (click)="archive(profile, true)"
+                          >
+                            Archive
+                          </button>
+                        }
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      } @else if (editing() !== 'new') {
+        <p class="text-sm">
+          No profiles yet, so Sessions can't start.
+          {{
+            canProfiles()
+              ? 'Create one; the first becomes the default.'
+              : 'Someone who manages this Project can create one.'
+          }}
+        </p>
+      }
+      <label class="flex items-center gap-2 self-start text-sm">
+        <input
+          type="checkbox"
+          class="accent-primary size-4"
+          [checked]="showArchived()"
+          (change)="showArchived.set($any($event.target).checked)"
+        />
+        Show archived profiles
+      </label>
+    </section>
+
+    <section aria-labelledby="setup-agents-heading" class="flex flex-col gap-4">
+      <h2 id="setup-agents-heading" class="text-heading text-xl font-semibold">Agents</h2>
+      <p class="text-muted-foreground max-w-180 text-sm">
+        An Agent can work here once it has a role on the Project, and a model whose credential the
+        Worker Pool has.
+      </p>
+      @if (grantRequest.error(); as message) {
+        <p role="alert" class="text-destructive-text text-sm">{{ message }}</p>
+      }
+      @if (agents().length > 0) {
+        <ul class="border-border divide-border flex flex-col divide-y border">
+          @for (agent of agents(); track agent.id) {
+            <li class="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+              <div class="flex min-w-0 items-start gap-2">
+                <ng-icon
+                  class="mt-0.5 shrink-0"
+                  [name]="agent.problem ? 'lucideCircleAlert' : 'lucideCircleCheck'"
+                  [class]="
+                    agent.problem ? 'text-primary' : 'text-emerald-700 dark:text-emerald-300'
+                  "
+                  aria-hidden="true"
+                />
+                <div class="min-w-0">
+                  <a
+                    class="text-heading font-semibold wrap-anywhere"
+                    [routerLink]="['/settings', 'agents', agent.id]"
+                    >{{ agent.display_name }}</a
+                  >
+                  <p class="text-muted-foreground wrap-anywhere">
+                    {{ agent.problem ?? 'Ready · ' + agent.model }}
+                  </p>
+                </div>
+              </div>
+              @if (!agent.has_access && canGrant()) {
+                <button
+                  hlmBtn
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  [attr.aria-label]="'Give it the member role: ' + agent.display_name"
+                  [disabled]="grantRequest.saving()"
+                  (click)="giveAccess(agent.id)"
+                >
+                  Give it the member role
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="text-sm">
+          Your Organisation has no Agents yet. They are created under
+          <a [routerLink]="['/settings', 'agents']">Settings</a>.
+        </p>
+      }
+    </section>
+  </div>
+} @else if (failure(); as message) {
+  <div hlmAlert variant="destructive" role="alert">
+    <h1 hlmAlertTitle>The Session setup didn't load</h1>
+    <p hlmAlertDescription>{{ message }}</p>
+  </div>
+} @else {
+  <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">
+    <hlm-spinner aria-hidden="true" /> Loading the Session setup…
+  </p>
+}

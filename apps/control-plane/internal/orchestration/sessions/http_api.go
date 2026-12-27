@@ -192,7 +192,7 @@ func httpError(ctx context.Context, err error) error {
 	case errors.Is(err, o.ErrNotFound), errors.Is(err, workspace.ErrNotFound), errors.Is(err, runner.ErrNotFound), errors.Is(err, iam.ErrNotFound), errors.Is(err, workitem.ErrNotFound), errors.Is(err, versioncontrol.ErrNotFound):
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, o.ErrNoWorker):
-		return huma.Error409Conflict(o.ErrNoWorker.Error())
+		return huma.Error409Conflict("no worker in this Worker Pool can take a Session now; try again shortly")
 	case errors.Is(err, versioncontrol.ErrLookupInDataPlane):
 		return huma.Error409Conflict("the control plane cannot issue Git credentials for a data-plane Connection")
 	case errors.Is(err, versioncontrol.ErrInactiveConnection), errors.Is(err, runner.ErrUnsupportedContract), errors.Is(err, o.ErrConflict), errors.Is(err, iam.ErrStatus), errors.Is(err, workitem.ErrArchived):

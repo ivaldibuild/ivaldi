@@ -10,7 +10,7 @@ A Session pushes its commits to a branch of its own. It can open a pull request 
 
 The web app does everything in the next two sections:
 
-1. **Infrastructure > Worker Pools**: create a pool, then choose **Add a worker**. It gives you an enrolment token, the worker's configuration, and the commands that start it with Docker, and says when the worker has connected.
+1. **Infrastructure > Worker Pools**: create a pool. Under **Keys**, choose the secrets that hold its sandbox provider key and model keys ([Keys from a Secret Store](#keys-from-a-secret-store)), or skip this to keep them in files on each worker. Then choose **Add a worker**. It gives you an enrolment token, the worker's configuration, and the commands that start it with Docker, and says when the worker has connected.
 2. **A Project > Session setup**: choose the pool, create a Sandbox Profile, and give Agents a role. It says what each Agent still lacks.
 3. **A Work Item > Start Session**: choose the Agent and follow it.
 
@@ -111,6 +111,8 @@ worker:
 | `allow_insecure_http` | `IVALDI_WORKER_ALLOW_INSECURE_HTTP` | Allow `http://` in `control_plane_url`, `mcp_url` and the model credentials' `base_url`. Credentials then travel in plaintext, so use it only for local development. |
 | `mcp_url` | `IVALDI_WORKER_MCP_URL` | The gateway's MCP endpoint, which Sessions use through the worker. Default: `/mcp` under `control_plane_url`. |
 | `model_credentials` | None | The model API keys that Agents can name. See [Model credentials](#model-credentials). |
+| `secret_store_addresses` | `IVALDI_WORKER_SECRET_STORE_ADDRESSES` | The Vaults and self-hosted Infisicals that the worker may log in to for its pool's keys. See [Keys from a Secret Store](#keys-from-a-secret-store). |
+| `sandbox.provider` | `IVALDI_WORKER_SANDBOX_PROVIDER` | `exedev` or `boxd`: where sandboxes run, with the pool's key. Not needed with a key file. |
 | `sandbox.boxd` | `IVALDI_WORKER_BOXD_API_KEY_FILE`, `IVALDI_WORKER_BOXD_API_URL`, `IVALDI_WORKER_BOXD_ORG` | The boxd account that sandboxes run in. See [Sandboxes on boxd](#sandboxes-on-boxd). |
 | `sandbox.exedev` | `IVALDI_WORKER_EXEDEV_API_TOKEN_FILE` | The exe.dev account that sandboxes run in, instead of boxd. See [Sandboxes on exe.dev](#sandboxes-on-exedev). |
 | `max_sessions` | `IVALDI_WORKER_MAX_SESSIONS` | How many Sessions the worker runs at once, each in a sandbox of its own. Default 4. |
@@ -122,9 +124,58 @@ The `logging` section has the same keys as the control plane's. The worker uses 
 
 **Keep the state file.** The enrolment token is spent once the worker has used it, so a worker that loses its state needs a new one. The file holds the worker's credential: keep it private, and never share it between two workers.
 
+### Keys from a Secret Store
+
+A Worker Pool can keep its sandbox provider key and its model keys in a [Secret Store](secret-stores.md) ([design](../design/worker-keys.md)). Every worker in the pool then reads them itself, and nothing is copied to its machine. Ivaldi keeps only where each key is.
+
+1. Add a Secret Store in `federated` or `brokered` mode, on Vault, AWS Secrets Manager, Doppler, or Infisical. Workers can't open a store in `runtime_agent` mode, or a `kubernetes` one. Use a store for workers alone, so that its role or identity can read their keys and nothing else. A Doppler or Infisical store still asks for an Environment. It doesn't limit workers, but Deployments to it can use the store.
+2. On the pool's page, under **Keys**, choose the store and the path of each key. You need `worker_pool.manage` on the Organization and `secret_store.manage` on the store's Workspace. For a model credential, also give the name Agents use and where the key is sent.
+3. For a `federated` store, let the store trust the pool. The form shows the issuer, the audience, and the subject, `org:<Organization ID>:store:<store ID>:pool:<Worker Pool ID>`. For Vault:
+
+   ```sh
+   vault write auth/jwt/role/ivaldi-workers \
+     role_type=jwt user_claim=sub \
+     bound_audiences="ivaldi:sst_…" \
+     bound_subject="org:org_…:store:sst_…:pool:wpl_…" \
+     token_policies=ivaldi-workers token_ttl=5m
+   ```
+
+4. Choose the provider in each worker's configuration, and list the store's address when you run the store yourself. **Add a worker** writes both:
+
+   ```yaml
+   worker:
+     control_plane_url: https://ivaldi.example.com
+     secret_store_addresses:
+       - https://vault.example.com
+     sandbox:
+       provider: exedev
+   ```
+
+The pool's page then says whether its workers could read each key, or why not.
+
+- **Replacing a key:** change it in the store. Workers read their keys again every hour, and when the provider refuses one, so running Sessions go on with the new key. To be sure of no interruption, revoke the old key an hour later. A key that names a version stays at that version.
+- **Key files win.** A worker with a key file for the same provider or the same model credential name uses the file, and the pool's page says so. To move a worker to the pool's keys, set `sandbox.provider` and remove the files from its configuration.
+- **Who gets the keys:** every worker in the pool, so anyone who can add one, with `worker_pool.manage`, can get them. If someone who ran a worker should no longer have a key, replace it at its provider.
+- **When the store can't be reached,** workers keep the keys they have. One that has just started takes no Sessions until it has read the sandbox provider's key.
+- **Certificates:** stores are checked with the system's CAs. `worker.ca_file` is only for Ivaldi.
+- **Every access is audited** on the pool as `secret_store.access_granted`, for each worker about once an hour.
+
+The same keys can be set through the API:
+
+```sh
+curl -sS -X POST https://ivaldi.example.com/v1/worker-pools/wpl_…/keys \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"purpose": "sandbox_provider", "secret_store_id": "sst_…", "path": "ivaldi/exe-dev", "field": "token"}'
+
+curl -sS -X POST https://ivaldi.example.com/v1/worker-pools/wpl_…/keys \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"purpose": "model", "name": "openai", "base_url": "https://api.openai.com",
+       "secret_store_id": "sst_…", "path": "ivaldi/openai", "field": "key"}'
+```
+
 ### Model credentials
 
-An Agent's configuration names a model credential, and the key itself stays on the worker. A Session's sandbox never holds it: the worker's egress proxy adds it to requests on their way to the model.
+An Agent's configuration names a model credential, set on the pool ([Keys from a Secret Store](#keys-from-a-secret-store)) or in the worker's configuration. The key itself stays on the worker. A Session's sandbox never holds it: the worker's egress proxy adds it to requests on their way to the model.
 
 ```yaml
 worker:
@@ -142,9 +193,9 @@ worker:
 |---|---|
 | `base_url` | Where the sandbox's model requests go. The path the harness asks for is added to it. Required. |
 | `header` | The header that carries the key. Default `Authorization`, as `Bearer <key>`. Any other header carries the key alone. |
-| `key_file` | File holding the key. Required. The worker does not start if it cannot read it, and reads it again for each Session, so a new key needs no restart. |
+| `key_file` | File holding the key. Required. The worker does not start if it cannot read it, and reads it again for each request, so a new key needs no restart. |
 
-The worker reports the credentials' names to the control plane, never the keys.
+`base_url` and `header` mean the same for a credential set on the pool. The worker reports the credentials' names to the control plane, never the keys.
 
 The Agent's configuration also names the model, as `provider/model`, such as `anthropic/claude-sonnet-5-5`:
 
@@ -165,8 +216,8 @@ A Session reaches the hosts in its Sandbox Profile's `egress` list through the w
 
 Each Session gets a virtual machine of its own at [boxd](https://boxd.sh), which the worker creates, reaches over SSH, and deletes when the Session ends. The machine cannot reach the internet, only the worker's proxy.
 
-1. Create an API key in the [boxd console](https://app.boxd.sh) and save it in a file that only the worker can read. The key can manage every machine in its account, so use an account or an organization that holds nothing else.
-2. Name the file in the worker's configuration:
+1. Create an API key in the [boxd console](https://app.boxd.sh). The key can manage every machine in its account, so use an account or an organization that holds nothing else.
+2. Set it as the pool's [key](#keys-from-a-secret-store), or save it in a file that only the worker can read, and name the file in the worker's configuration:
 
    ```yaml
    worker:
@@ -215,7 +266,7 @@ Each Session gets a virtual machine of its own at [exe.dev](https://exe.dev), wh
      --cmds="new,ls,ssh,rm,share receive-email,ssh-key list,ssh-key add,ssh-key remove"
    ```
 
-4. Save the token in a file that only the worker can read, and name the file in the worker's configuration:
+4. Set it as the pool's [key](#keys-from-a-secret-store), or save it in a file that only the worker can read, and name the file in the worker's configuration:
 
    ```yaml
    worker:

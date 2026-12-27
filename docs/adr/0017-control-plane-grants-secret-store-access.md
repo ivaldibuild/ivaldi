@@ -51,6 +51,16 @@ The federation issuer is not the API's token issuer ([ADR 0012](0012-token-issue
 
 Infisical becomes a Secret Store kind (`infisical`), in all three modes: OIDC or JWT auth when federated, Universal Auth when brokered, and a named credential or Kubernetes auth in `agent` mode.
 
+### Workers (added 2026-12-27)
+
+A Worker Pool's workers read their sandbox provider's key and model keys from Secret Stores with the same two modes and the same issuer and brokers ([worker keys](../design/worker-keys.md)). Their grants are a second path, with rules of their own:
+
+- **Access is granted to a worker for its own pool's keys.** The request names no store and no path. The pool comes from the worker's credential, and the stores from the keys set on the pool.
+- **Choosing the secret is the authorization.** Setting a pool's key needs `worker_pool.manage` on the Organization and `secret_store.manage` on the store's Workspace, and so does changing where a model key is sent. A store's Environments say which Deployments may read it, and don't apply.
+- **A federated JWT's subject names the pool,** `org:<id>:store:<id>:pool:<id>`, so a store's rule for an Environment never lets a worker in.
+- **A grant is recorded as a `worker_grants` row and audited on the pool.** It ends by expiring. A key whose store refuses comes back with the reason, and the others still work.
+- **`runtime_agent` mode is not available to workers,** because it needs a credential on the reader's machine.
+
 ## Consequences
 
 - An agent on any runtime needs nothing store-specific to read a `federated` or `brokered` store, only its Ivaldi workload credential. A VM or platform agent can read Doppler, Infisical, Vault, and AWS stores without its operator setting up credentials.

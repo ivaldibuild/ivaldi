@@ -10,6 +10,17 @@ A store has **settings**, which say where it is, and an **access**, which says h
 
 Add stores under **Secret Stores** in the web app, or with `POST /v1/workspaces/{workspace_id}/secret-stores`. A store belongs to a Workspace. Reading stores needs `secret_store.read` on the Workspace and changing them needs `secret_store.manage`.
 
+## Worker Pools' keys
+
+A Worker Pool's workers can read their sandbox provider key and model keys from a store in `federated` or `brokered` mode ([Keys from a Secret Store](workers.md#keys-from-a-secret-store)). What differs from a Deployment:
+
+- The store's Environments don't apply. Whoever sets the key needs `secret_store.manage` on the store's Workspace.
+- A federated JWT's subject is `org:<Organization ID>:store:<store ID>:pool:<Worker Pool ID>`, with the claims `org`, `workspace`, `worker_pool`, and `worker`. In AWS, the role session is named `ivaldi-worker`.
+- What the control plane mints from a brokered store isn't revoked. It expires, after 15 minutes where the store lets the control plane choose.
+- A Vault or a self-hosted Infisical must be listed in the worker's `secret_store_addresses`.
+
+The **Secret Stores** page names the pools that keep keys in each store. A store can't be archived while one does.
+
 ## Whether a Cluster's runtime agent can open a store
 
 Each runtime agent reports in its heartbeat which kinds of store it can read, which modes it can open them in, and the names of the credentials configured on it. A Deployment that reads a store its Cluster's runtime agent can't open is refused before it starts. A runtime agent that reports no modes opens stores in `runtime_agent` mode only.

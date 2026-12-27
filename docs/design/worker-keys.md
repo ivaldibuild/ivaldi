@@ -83,7 +83,7 @@ The egress proxy looks the key up for each model request instead of once when th
 
 ## Key files
 
-- A key file on a worker wins over the pool's key for the same purpose or name. The worker's page then shows "Uses a key file on this machine", so a key replaced in the store never fails to apply without anyone knowing.
+- A key file on a worker wins over the pool's key for the same purpose or name. The pool's page then says that the worker "uses a key file on its machine instead", so a key replaced in the store never fails to apply without anyone knowing.
 - `worker.sandbox.provider` (`exedev` or `boxd`) chooses the provider. A key file still chooses it without the setting, so existing configurations need no change.
 - boxd's `api_url` and `org` stay in the worker's configuration, so the control plane can't choose where a sandbox key is sent.
 - As in the runtime agent, a store at an address of the customer's own (Vault, self-hosted Infisical) is used only when the worker's configuration lists it in `worker.secret_store_addresses`.

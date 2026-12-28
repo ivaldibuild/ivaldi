@@ -5528,7 +5528,7 @@ export interface components {
       created_at: string;
       id: string;
       /** @enum {string} */
-      kind: 'approval_requested' | 'approval_decided';
+      kind: 'approval_requested' | 'approval_decided' | 'session_waiting' | 'session_failed';
       link: string;
       organization_id: string;
       owner_team_id: string | null;

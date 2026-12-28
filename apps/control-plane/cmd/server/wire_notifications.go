@@ -10,10 +10,12 @@ import (
 	notificationspg "github.com/ivaldibuild/ivaldi-control-plane/internal/notifications/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/notifications/routing"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/notifications/smtpmail"
+	orchestrationpg "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy/approvals"
 	policypg "github.com/ivaldibuild/ivaldi-control-plane/internal/policy/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/team"
 	teampg "github.com/ivaldibuild/ivaldi-control-plane/internal/team/postgres"
+	workitempg "github.com/ivaldibuild/ivaldi-control-plane/internal/workitem/postgres"
 	"github.com/ivaldibuild/ivaldi/pkg/events"
 	"github.com/ivaldibuild/ivaldi/pkg/events/redisstream"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
@@ -36,6 +38,8 @@ func (a *app) wireNotifications(cfg *config.Config, logger logging.Logger) error
 		routing.WithApprovals(lookup),
 		routing.WithTeamMembers(team.NewMemberLookup(teampg.NewTeamRepository(a.db))),
 		routing.WithContacts(iampg.NewContactReader(a.db)),
+		routing.WithSessions(orchestrationpg.NewSessionStore(a.db)),
+		routing.WithWorkItems(workitempg.NewWorkItemRepository(a.db)),
 		routing.WithTransactor(a.tx),
 		routing.WithLogger(logger),
 	}

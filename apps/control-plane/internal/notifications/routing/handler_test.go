@@ -15,7 +15,9 @@ import (
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/notifications"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/policy"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
 	"github.com/ivaldibuild/ivaldi/pkg/aggregate"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/events"
@@ -40,6 +42,8 @@ type world struct {
 	teams   map[string][]string
 	could   []string
 	stored  []*notifications.Notification
+	run     *orchestration.Session
+	item    *workitem.WorkItem
 	// onCreate runs after notifications are stored.
 	onCreate func()
 }
@@ -164,7 +168,7 @@ func newWorld(t *testing.T, opts ...Option) (*world, *events.Router) {
 	logger := logging.NewMockLogger()
 	logger.On("Warn", mock.Anything, mock.Anything, mock.Anything).Maybe()
 	logger.On("Info", mock.Anything, mock.Anything).Maybe()
-	h, err := NewHandler(append([]Option{WithNotificationRepo(w), WithApprovals(w), WithTeamMembers(w), WithContacts(w),
+	h, err := NewHandler(append([]Option{WithNotificationRepo(w), WithApprovals(w), WithTeamMembers(w), WithContacts(w), WithSessions(w), WithWorkItems(w),
 		WithTransactor(w), WithLogger(logger)}, opts...)...)
 	require.NoError(t, err)
 	var router events.Router

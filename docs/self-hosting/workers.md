@@ -74,6 +74,7 @@ Ivaldi can give a Session tools of its own. They come from the gateway's MCP mod
 | `update_plan` | Reports the Session's plan, which its events show. |
 | `propose_criterion_met` | Proposes that an acceptance criterion is met, with evidence. It stays unmet until a person confirms it. |
 | `open_pull_request` | Opens a pull request from the Session's branch, records its commits as a Change, and moves the Work Item to `in_review`. |
+| `ask_question` | Asks a person a question and pauses the Session until they answer on its page, for up to 24 hours in all. |
 
 To use them:
 
@@ -83,11 +84,13 @@ To use them:
    ```sh
    curl -sS -X PATCH https://ivaldi.example.com/v1/agents/prn_… \
      -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-     -d '{"tools": ["get_work_item", "update_plan", "propose_criterion_met", "open_pull_request"]}'
+     -d '{"tools": ["get_work_item", "update_plan", "propose_criterion_met", "open_pull_request", "ask_question"]}'
    ```
 
 3. Give the Agent the `member` role on the Project. The person who starts the Session needs it too, because a Session never has more access than that person.
 4. For `open_pull_request`, give the GitHub App write access to pull requests ([Connecting GitHub](version-control.md#register-the-github-app)).
+
+A Session that waits for an answer keeps its sandbox and its slot on the worker, so allow for that in `worker.max_sessions` and in what the sandbox provider charges. Its maximum duration stands still meanwhile. Stopping the worker ends it, after pushing its commits. When the 24 hours are up, it fails as `unanswered`. `ask_question` needs workers as new as this version of the control plane; with an older worker, the Agent is told to go on without an answer.
 
 Sessions reach the gateway at `/mcp` under the control plane's URL. When it has an address of its own, such as `https://gateway.example.com/mcp`, set that address in three places: `gateway.mcp.resource` on the gateway, `auth.session_token_audiences` on the control plane, and `worker.mcp_url` on the worker.
 

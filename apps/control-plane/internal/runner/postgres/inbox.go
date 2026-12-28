@@ -87,6 +87,7 @@ func (s *inboxStore) WorkerReports(ctx context.Context, org string, workers []st
 		WorkerVersion    string
 		HeartbeatAt      time.Time
 		RunsSessions     bool
+		TakesAnswers     bool
 		FreeSlots        *int32
 		Outbound         string
 		ModelCredentials *string
@@ -95,9 +96,10 @@ func (s *inboxStore) WorkerReports(ctx context.Context, org string, workers []st
 	const query = `
 		SELECT principal_id, worker_version, heartbeat_at, free_slots, model_credentials, pool_keys,
 		       contracts @> jsonb_build_object(?::text, jsonb_build_array(1)) AS runs_sessions,
+		       contracts @> jsonb_build_object(?::text, jsonb_build_array(1)) AS takes_answers,
 		       COALESCE(outbound, 'unknown') AS outbound
 		FROM runner.inboxes WHERE organization_id = ? AND principal_id IN ?`
-	err := database.Conn(ctx, s.db).Raw(query, runner.WorkAvailable, org, workers).Scan(&rows).Error
+	err := database.Conn(ctx, s.db).Raw(query, runner.WorkAvailable, runner.Answer, org, workers).Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("read worker reports: %w", err)
 	}
@@ -108,6 +110,7 @@ func (s *inboxStore) WorkerReports(ctx context.Context, org string, workers []st
 			Version:      row.WorkerVersion,
 			HeartbeatAt:  row.HeartbeatAt.UTC(),
 			RunsSessions: row.RunsSessions,
+			TakesAnswers: row.TakesAnswers,
 			FreeSlots:    row.FreeSlots,
 			Outbound:     runner.Outbound(row.Outbound),
 		}

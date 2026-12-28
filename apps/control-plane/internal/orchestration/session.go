@@ -81,9 +81,12 @@ type Session struct {
 	Tools          []string            `json:"tools" gorm:"-" doc:"Ivaldi's own tools that the Session may call"`
 	Status         SessionStatus       `json:"status" enum:"queued,provisioning,running,waiting,succeeded,failed,cancelled"`
 	StatusReason   string              `json:"status_reason,omitempty"`
-	CreatedAt      time.Time           `json:"created_at" gorm:"autoCreateTime:false"`
-	StartedAt      *time.Time          `json:"started_at,omitempty"`
-	EndedAt        *time.Time          `json:"ended_at,omitempty"`
+	// Question is the last one the Session asked.
+	Question      *Question  `json:"question,omitempty" gorm:"serializer:json"`
+	WaitedSeconds int64      `json:"-"` // for answers, before Question
+	CreatedAt     time.Time  `json:"created_at" gorm:"autoCreateTime:false"`
+	StartedAt     *time.Time `json:"started_at,omitempty"`
+	EndedAt       *time.Time `json:"ended_at,omitempty"`
 }
 
 func (Session) Prefix() string { return "ses" }

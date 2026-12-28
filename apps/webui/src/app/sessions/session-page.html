@@ -264,7 +264,12 @@
       <ol class="flex flex-col gap-1">
         @for (entry of activity().entries; track entry.key) {
           <li class="min-w-0">
-            <app-session-entry [entry]="entry" [names]="labels()" [agentName]="agentName()" />
+            <app-session-entry
+              [entry]="entry"
+              [names]="labels()"
+              [agentName]="agentName()"
+              [answering]="!!openQuestion() && canControl()"
+            />
           </li>
         }
       </ol>
@@ -274,7 +279,16 @@
         >
           <div class="flex min-h-8 flex-wrap items-center justify-between gap-2 text-sm">
             <span class="flex items-center gap-3">
-              <hlm-spinner class="shrink-0" aria-hidden="true" />
+              @if (openQuestion()) {
+                <ng-icon
+                  name="lucideCirclePause"
+                  size="16"
+                  class="shrink-0 text-violet-700 dark:text-violet-300"
+                  aria-hidden="true"
+                />
+              } @else {
+                <hlm-spinner class="shrink-0" aria-hidden="true" />
+              }
               <span>
                 @switch (s.status) {
                   @case ('queued') {
@@ -288,7 +302,15 @@
                     Preparing the sandbox. This can take a few minutes.
                   }
                   @default {
-                    {{ agentName() }} is working
+                    @if (!openQuestion()) {
+                      {{ agentName() }} is working
+                    } @else if (canControl()) {
+                      {{ agentName() }} is waiting for your answer
+                    } @else {
+                      {{ agentName() }} is waiting for an answer{{
+                        startedBy() ? ' from ' + startedBy() : ''
+                      }}
+                    }
                   }
                 }
               </span>
@@ -304,7 +326,13 @@
             }
           </div>
           @if (canControl()) {
-            <app-steer-box [sessionId]="s.id" [status]="s.status" [agentName]="agentName()" />
+            <app-steer-box
+              [sessionId]="s.id"
+              [status]="s.status"
+              [agentName]="agentName()"
+              [question]="openQuestion()"
+              (sent)="data.set($event)"
+            />
           }
         </div>
       }

@@ -48,7 +48,7 @@ func (h *Handler) sessionWaiting(ctx context.Context, e events.Envelope, ev orch
 		return nil
 	}
 	n, err := h.sessionNotification(ctx, e, run, notifications.KindSessionWaiting,
-		"The Session you started needs you before it can go on.")
+		"The Agent has a question, and has stopped until you answer it.")
 	if err != nil || n == nil {
 		return err
 	}

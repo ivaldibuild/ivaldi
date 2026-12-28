@@ -356,3 +356,60 @@ func (s *Service) recordPullRequest(ctx context.Context, who identity.Caller, ru
 		return s.recordTool(ctx, who, run.ID, "pull_request", "session.pull_request_opened", pr)
 	})
 }
+
+// ErrCannotWait is for the model to read.
+var ErrCannotWait = errors.New("this Session's worker is too old to wait for an answer: go on with your best judgement, and say what you assumed")
+
+const afterAsking = "The person can see your question and its choices. End your turn now: call no other tool, and say only that you are waiting for the answer, which arrives as your next message."
+
+// AskQuestion makes the Session wait for a person's answer.
+func (s *Service) AskQuestion(ctx context.Context, who identity.Caller, id string, in sessionapi.QuestionInput) (*sessionapi.QuestionAsked, error) {
+	run, err := s.calling(ctx, who, id, sessionapi.ToolAskQuestion)
+	if err != nil {
+		return nil, err
+	}
+	// A worker that takes no answers would finish the Session at the end of
+	// this turn.
+	reports, err := s.d.Inbox.WorkerReports(ctx, run.OrganizationID, []string{run.WorkerPrincipalID})
+	if err != nil {
+		return nil, err
+	}
+	if len(reports) != 1 || !reports[0].TakesAnswers {
+		return nil, ErrCannotWait
+	}
+	if ctx, err = s.allow(ctx, who, run.ProjectID, o.PermissionSessionCreate, "session.ask_question"); err != nil {
+		return nil, err
+	}
+	var asked o.Question
+	err = s.d.Writer.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		run, err := s.d.Store.Session(ctx, who.OrganizationID, id, true)
+		if err != nil {
+			return err
+		}
+		// The harness can be ahead of its worker's report that it started, or
+		// that it has the last answer.
+		started := run.Status == o.Provisioning
+		answered := run.Status == o.Waiting && !run.AwaitsAnswer()
+		if started || answered {
+			if err := s.resume(ctx, who, run); err != nil {
+				return err
+			}
+		}
+		before := *run
+		if err := run.Ask(in.Question, in.Choices); err != nil {
+			return err
+		}
+		asked = *run.Question
+		if err := s.d.Store.UpdateStatus(ctx, run); err != nil {
+			return err
+		}
+		if err := s.recordTool(ctx, who, id, "question", "session.question_asked", asked); err != nil {
+			return err
+		}
+		return s.recordStatus(ctx, who, run, &before)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &sessionapi.QuestionAsked{QuestionID: asked.ID, AnswerBy: asked.AnswerBy, Next: afterAsking}, nil
+}

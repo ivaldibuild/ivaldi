@@ -7,6 +7,7 @@ type Schemas = components['schemas'];
 /** One run of an Agent on a Work Item. */
 export type Session = Schemas['Session'];
 export type SessionStatus = Session['status'];
+export type Question = NonNullable<Session['question']>;
 export type StartSession = Omit<Schemas['StartSessionInput'], '$schema'>;
 export type SandboxProfile = Schemas['SandboxProfile'];
 export type SandboxProfileInput = Omit<Schemas['ProfileInput'], '$schema'>;

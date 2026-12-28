@@ -179,7 +179,7 @@ func (s *Service) forwardQueued(ctx context.Context, run *o.Session) error {
 			if err := json.Unmarshal(event.Body, &msg); err != nil {
 				return err
 			}
-			if err := s.sendControl(ctx, run, "steer", msg.Message); err != nil {
+			if err := s.sendControl(ctx, run, "steer", w.Control{Message: msg.Message}); err != nil {
 				return err
 			}
 		}

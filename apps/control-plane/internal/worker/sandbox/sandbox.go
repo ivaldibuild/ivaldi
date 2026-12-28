@@ -27,6 +27,9 @@ type Provider interface {
 type Spec struct {
 	SessionID string
 	Profile   workerapi.WorkerProfile
+	// Waiting is how much longer than the Profile's maximum duration the
+	// sandbox may be needed, while its Session waits for a person.
+	Waiting time.Duration
 }
 
 type Instance struct {

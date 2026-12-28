@@ -182,7 +182,7 @@ describe('AgentPage', () => {
     await type(fixture, '#agent-max-turns', '');
     await type(fixture, '#agent-max-cost', '2.50');
     const tools = [...el.querySelectorAll<HTMLInputElement>('fieldset input[type=checkbox]')];
-    expect(tools.map((t) => t.checked)).toEqual([true, false, false, false]);
+    expect(tools.map((t) => t.checked)).toEqual([true, false, false, false, false]);
     tools[3].click();
     await submitRun(fixture);
 

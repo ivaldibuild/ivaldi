@@ -56,6 +56,13 @@ func (t *tools) register(server *mcp.Server) {
 			"If your branch already has an open pull request, this returns it and records the commits you pushed since.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: &no, OpenWorldHint: &yes},
 	}, http.MethodPost, func(in sessionapi.PullRequestInput) (string, any) { return "/pull-requests", in })
+
+	add(t, server, &mcp.Tool{
+		Name: sessionapi.ToolAskQuestion,
+		Description: "Ask the people you work for one question, and stop until they answer. It can take them hours, so ask only when you cannot go on without the answer, " +
+			"and look in the Work Item and the code first. After calling this, end your turn: the answer arrives as your next message.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: &no, OpenWorldHint: &no},
+	}, http.MethodPost, func(in sessionapi.QuestionInput) (string, any) { return "/questions", in })
 }
 
 // add registers a tool that calls one operation under /v1/sessions/{id}.

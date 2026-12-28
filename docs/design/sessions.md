@@ -93,8 +93,8 @@ stateDiagram-v2
     queued --> provisioning : a worker claims it
     queued --> failed : invalid specification
     provisioning --> running : the harness started
-    running --> waiting : it asks a person, or its plan needs approval
-    waiting --> running : a person answers
+    running --> waiting : it asks a person
+    waiting --> running : the harness has the answer
     running --> succeeded : a turn ended with nothing left to do
     running --> failed
     provisioning --> failed
@@ -105,7 +105,7 @@ stateDiagram-v2
     waiting --> cancelled
 ```
 
-- `succeeded` means the harness finished its work. The worker decides that, not the harness. A server harness such as OpenCode waits for more input after every turn, so a Session in `direct` mode succeeds when a turn ends with no steer queued and no command running in the background (see [OpenCode first](#opencode-first)). It does not mean the Work Item is done: the Work Item's acceptance criteria and its review decide that.
+- `succeeded` means the harness finished its work. The worker decides that, not the harness. A server harness such as OpenCode waits for more input after every turn, so a Session in `direct` mode succeeds when a turn ends with no steer queued, no question open, and no command running in the background (see [OpenCode first](#opencode-first)). It does not mean the Work Item is done: the Work Item's acceptance criteria and its review decide that.
 - `failed` carries a reason:
   - `invalid_spec`: the Work Item or a Source became unavailable before the worker could claim the Session. The claim continues to the next queued Session. Transient lookup errors leave the Session queued.
   - `harness_failed`: the harness failed, or its process exited;
@@ -123,19 +123,34 @@ stateDiagram-v2
   - `sandbox_key_refused`: the sandbox provider did not accept the worker's key, or does not let it do what the worker needs;
   - `sandbox_lost`: the worker could not reconnect to the sandbox for `sandbox.reconnect_timeout`, 10 minutes by default;
   - `runner_lost`: the worker stopped renewing its lease for three heartbeat intervals;
-  - `timed_out`: the Session ran past its Sandbox Profile's maximum duration, 4 hours by default;
-  - `unanswered`: it waited for a person past `waiting_timeout`, 24 hours by default.
+  - `timed_out`: the Session ran past its Sandbox Profile's maximum duration, 4 hours by default, not counting the time it waited for answers;
+  - `unanswered`: nobody answered its question in time (see [Asking a person](#asking-a-person)).
 - Before it deletes the sandbox, the worker pushes the Session's branch in each Source where it has commits that the remote lacks. It does so when the Session failed too, after stopping the harness, but not when a person stopped it or the sandbox is lost. Work that was not committed is gone.
 - A lost worker is not retried in another sandbox. Anything not pushed is gone. A person can start a Session that continues the branch.
 - Ending a Session, in any final status, revokes its `agent_session` principal and its Git token, and asks the worker to destroy the sandbox.
 
 **The Work Item moves forward with its Sessions, never backward.** Starting a Session on an `open` or `ready` Work Item moves it to `in_progress`, and opening a pull request moves it from `in_progress` to `in_review`, both as the system. Nothing a Session does moves a Work Item back, or to `done` or `cancelled`. People do that.
 
+### Asking a person
+
+An Agent that lists the `ask_question` tool can ask a question, with up to six choices, when it cannot go on without the answer.
+
+1. **The Session starts to wait.** The gateway passes the call to `POST /v1/sessions/{id}/questions`. In one transaction the control plane records a `question` event, keeps the question on the Session (`question`, prefix `qst`), and moves the Session to `waiting`, which [notifies](notifications.md#a-session-waits-moves-on-or-fails) the person who started it. The tool's result tells the model to end its turn.
+2. **The worker keeps the sandbox.** When the turn ends, the worker asks the control plane whether a question is open. If one is, it waits instead of finishing the Session.
+3. **A person answers.** Whatever a person sends to a waiting Session with `POST /v1/sessions/{id}/messages` is the answer, whether or not it is one of the choices. It is recorded as a `steer` event that names the question, and reaches the worker as an `answer` message. An Agent's Session cannot answer. Whoever may steer the Session may answer.
+4. **The Session goes on.** The worker gives the answer to the harness and reports `running`. Until then the Session stays `waiting`, so an answer on its way is never lost to a worker that finishes the Session first.
+
+A Session has one question open at a time, and asking another is refused. Its questions share 24 hours in all, because its identity expires that long after its maximum duration. The worker fails the Session as `unanswered` when the time is up, after pushing its commits. If the worker is lost meanwhile, the lease expires as usual.
+
+`max_duration` stands still while the Session only waits for an answer. The Agent's `max_turns` and `max_cost` still hold: a Session that has reached one fails as `limit_reached` when it asks, since an answer could not move it on. The Session keeps its slot on the worker and its sandbox while it waits, and ends as `worker_stopped` if the worker is stopped.
+
+A worker that does not advertise `answer` would finish the Session at the end of the turn, so the tool refuses there and tells the model to go on without an answer. Upgrade the control plane before its workers.
+
 ### Session events (`orchestration.session_events`)
 
 The control plane assigns a sequence number to every event in a Session, including human messages and status changes. Readers use that number as their cursor. Each entry also carries the Session ID, kind, time and body.
 
-The worker numbers its own inputs separately, starting at 1. Send up to 64 events at a time with `sequence`, `kind`, `occurred_at` and a JSON object as `body`. The control plane ignores already committed inputs and rejects gaps atomically. A worker can retry an upload even if a person has steered the Session since its last request. To report `running` or `waiting`, send `status_changed` with a `status` in the body. The control plane validates the transition and records the canonical event. Use `finish` for `succeeded` or `failed`.
+The worker numbers its own inputs separately, starting at 1. Send up to 64 events at a time with `sequence`, `kind`, `occurred_at` and a JSON object as `body`. The control plane ignores already committed inputs and rejects gaps atomically. A worker can retry an upload even if a person has steered the Session since its last request. To report `running`, send `status_changed` with that `status` in the body, and with the `question_id` when the harness has just been given an answer. The control plane validates the transition and records the canonical event. It ignores the report when the Session already runs or has asked another question since. Only a question makes a Session wait, so a worker cannot report `waiting`. Use `finish` for `succeeded` or `failed`.
 
 | Kind | From | Body |
 |---|---|---|
@@ -147,8 +162,8 @@ The worker numbers its own inputs separately, starting at 1. Send up to 64 event
 | `check` | Ivaldi tool | command, exit code, summary, and the acceptance criterion it is evidence for, if any |
 | `commit` | worker | SHA, branch, message |
 | `pull_request` | Ivaldi tool | URL, the Change recorded |
-| `question` | Ivaldi tool | what it asks a person |
-| `steer` | person | the message, and who sent it |
+| `question` | Ivaldi tool | what it asks a person: its ID, the text, the choices offered, and when it must be answered by |
+| `steer` | person | the message, who sent it, and the `question_id` it answers, if any |
 | `usage` | harness | tokens in and out, tokens read from and written to the cache, cost, model |
 | `setup` | worker | a command that prepares the sandbox (see [Preparing the sandbox](#preparing-the-sandbox)) |
 | `error` | worker | what failed |
@@ -164,7 +179,7 @@ Bodies are capped at 64 KB. In a larger body the longest text is cut, and the ev
 - `harness`: `opencode` first;
 - `model`: a model name the harness accepts;
 - `model_credential`: the name of a credential configured on the worker (see [Credentials and egress](#credentials-and-egress));
-- `tools`: which of Ivaldi's MCP tools its Sessions may call: `get_work_item`, `update_plan`, `propose_criterion_met`, and `open_pull_request`. A tool that is not listed is not offered, so an empty list allows none. External MCP servers may join it later;
+- `tools`: which of Ivaldi's MCP tools its Sessions may call: `get_work_item`, `update_plan`, `propose_criterion_met`, `open_pull_request`, and `ask_question`. A tool that is not listed is not offered, so an empty list allows none. External MCP servers may join it later;
 - `max_turns` and `max_cost`: limits after which the worker stops the harness.
 
 ### Sandbox Profile (`orchestration.sandbox_profiles`, prefix `sbp`)
@@ -208,7 +223,7 @@ A Project names its pool with the setting `orchestration.worker_pool`, which the
    A `work_available` message only tells the worker to look. The worker claims while it has a free slot (`worker.max_sessions`), and looks again when a Session ends and every minute, so a Session that was queued while the worker was full is not forgotten. A steer or a stop can reach the inbox before the answer to the claim does. The worker handles neither while a claim is being answered.
 4. **The worker asks for its credentials.** `POST /v1/worker/sessions/{id}/credentials` returns the Session's Ivaldi access token, 15 minutes, and a Git token for its Sources: for GitHub, an installation token limited to those repositories with `contents: write` and `pull_requests: read`, for at most an hour. The worker refreshes both on the same path while the Session runs. Each issuance is audited on the Session ([ADR 0004](../adr/0004-credentials-and-keys.md)). The worker keeps them in memory only.
 5. **The worker provisions the sandbox.** It creates the sandbox from the Sandbox Profile with an SSH key it generated for this sandbox alone, connects over SSH, and opens the reverse tunnel to its egress proxy. It clones each Source through the tunnel, creates the branch, and runs the setup commands. Their output goes up as events (see [Preparing the sandbox](#preparing-the-sandbox)).
-6. **The worker starts the harness.** It gives the harness its configuration, pointing the model, Git, and Ivaldi's MCP server at the tunnel, and starts the harness's server. It sends the first prompt: the system prompt, the Work Item, and the instructions. The Session moves to `running`. In `plan_first` mode the harness is told to call `update_plan` and stop. The Session waits until a person approves the plan with a `steer`.
+6. **The worker starts the harness.** It gives the harness its configuration, pointing the model, Git, and Ivaldi's MCP server at the tunnel, and starts the harness's server. It sends the first prompt: the system prompt, the Work Item, and the instructions. The Session moves to `running`. `plan_first` mode is not built yet: the harness would call `update_plan` and stop, and the Session would wait until a person approves the plan.
 7. **While it runs:**
    - the worker turns the harness's output into Session events and uploads them in batches, `POST /v1/worker/sessions/{id}/events`, every 500 ms or 64 events;
    - it renews its lease in the same request;
@@ -448,7 +463,7 @@ OpenCode runs as a server inside the sandbox, and the worker uses its HTTP API t
 1. **Configure.** The configuration is passed in `OPENCODE_CONFIG_CONTENT`, because a repository's own `opencode.json` wins over a file in the home directory but not over that variable. The repository's `AGENTS.md` still applies. It sets:
    - the model provider's `settings.baseURL` at the tunnel's `/model/v1`. The Agent's model is written `provider/model`. Anthropic and OpenAI use their own APIs, and any other provider is called through the API that is compatible with OpenAI's;
    - Ivaldi's MCP server as a `remote` server at the tunnel's `/ivaldi/mcp` path, with `oauth: false` and no headers, because the proxy adds the token, and `codemode: false`. OpenCode's v2 API reaches MCP servers through its Code Mode by default, so without it Ivaldi's tools would not be offered to the model as tools;
-   - `permissions` allowing every action, because the sandbox and the proxy are the boundary, and Ivaldi's tools are authorized on each call. Three tools are denied, which also hides them from the model: `subagent`, because a subagent in the background outlives its parent's turn and its cost is missing from the parent's; `question`, because nobody can answer it; and `websearch`, because it sends queries to a third party the Sandbox Profile did not name.
+   - `permissions` allowing every action, because the sandbox and the proxy are the boundary, and Ivaldi's tools are authorized on each call. Three tools are denied, which also hides them from the model: `subagent`, because a subagent in the background outlives its parent's turn and its cost is missing from the parent's; `question`, because what it asks reaches nobody, so an Agent asks with Ivaldi's `ask_question` instead; and `websearch`, because it sends queries to a third party the Sandbox Profile did not name.
 2. **Start.** It runs `opencode serve --port 0` in the background, on localhost, with `OPENCODE_PASSWORD` set to a random password it keeps. It reads the port that OpenCode chose from its log. With one Source, OpenCode opens in its checkout. With several, it opens in the directory above them.
 3. **Run.** It creates a session, `POST /api/session`, and sends the first prompt, `POST /api/session/{id}/prompt`. Both take IDs the caller chooses and return what already exists for an ID they have seen, so a retry creates nothing twice.
 4. **Follow.** Every second it reads the session's newest messages, `GET /api/session/{id}/message`, and turns what is new and final in them into Session events: `message`, `tool_call`, `tool_result`, and `usage`, which has the tokens and cost of one call to the model.
@@ -566,11 +581,11 @@ Workers use, besides the inbox and heartbeat ([ADR 0020](../adr/0020-runner-chan
 - `POST /v1/worker/sessions/{id}/credentials`;
 - `POST /v1/worker/sessions/{id}/events`;
 - `POST /v1/worker/sessions/{id}/finish`;
-- `POST /v1/worker/sessions/status`, which says which of the given Sessions have ended, for the reaper.
+- `POST /v1/worker/sessions/status`, which says which of the given Sessions have ended, for the reaper, and which question one waits on.
 
 A claim returns `data.session` when work is available and an empty `data` object otherwise. Only the holder can upload, finish or refresh credentials. Each accepted upload or heartbeat extends a live lease to three heartbeat intervals. Send `active_session_ids` on heartbeats, including an empty array after restarting, so abandoned leases can expire. Omitting the field renews all live leases belonging to that worker.
 
-Advertise `work_available`, [`steer`](../../schemas/steer.v1.json) and [`stop`](../../schemas/stop.v1.json) at version 1. The worker claims on a work notification and routes controls by Session ID. The claim transaction forwards steering messages submitted before a worker held the lease. Cancellation ends the Session at once. The worker then interrupts the harness and sends its last events in a batch marked `stopped`, the only one a cancelled Session accepts, so the log still shows what the last call to the model cost. A call that is interrupted while the model still answers reports no usage. Cancellation revokes the Session identity even if a downgraded worker no longer supports `stop`.
+Advertise `work_available`, [`steer`](../../schemas/steer.v1.json), [`answer`](../../schemas/answer.v1.json) and [`stop`](../../schemas/stop.v1.json) at version 1. The worker claims on a work notification and routes controls by Session ID. The claim transaction forwards steering messages submitted before a worker held the lease. Cancellation ends the Session at once. The worker then interrupts the harness and sends its last events in a batch marked `stopped`, the only one a cancelled Session accepts, so the log still shows what the last call to the model cost. A call that is interrupted while the model still answers reports no usage. Cancellation revokes the Session identity even if a downgraded worker no longer supports `stop`.
 
 GitHub credentials are issued separately for each Connection and identify their Source IDs. They expire within an hour. The control plane revokes the Ivaldi identity on termination and blocks further Git credential requests. An already issued GitHub token stays valid until its provider expiry.
 

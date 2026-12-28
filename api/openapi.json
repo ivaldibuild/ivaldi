@@ -2316,7 +2316,7 @@
             "type": "string"
           },
           "tools": {
-            "description": "Ivaldi's own tools that the Agent's Sessions may call: get_work_item, update_plan, propose_criterion_met, open_pull_request",
+            "description": "Ivaldi's own tools that the Agent's Sessions may call: get_work_item, update_plan, propose_criterion_met, open_pull_request, ask_question",
             "items": {
               "type": "string"
             },
@@ -5539,6 +5539,23 @@
         ],
         "type": "object"
       },
+      "OpenQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "answer_by": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "answer_by"
+        ],
+        "type": "object"
+      },
       "Organization": {
         "additionalProperties": false,
         "properties": {
@@ -6553,6 +6570,94 @@
         },
         "required": [
           "title"
+        ],
+        "type": "object"
+      },
+      "Question": {
+        "additionalProperties": false,
+        "properties": {
+          "answer_by": {
+            "description": "The Session fails as unanswered at this time",
+            "format": "date-time",
+            "type": "string"
+          },
+          "answered_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "asked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "choices": {
+            "description": "Answers to choose from; any other text answers it too",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "choices",
+          "asked_at",
+          "answer_by"
+        ],
+        "type": "object"
+      },
+      "QuestionAsked": {
+        "additionalProperties": false,
+        "properties": {
+          "answer_by": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "question_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_id",
+          "answer_by",
+          "next"
+        ],
+        "type": "object"
+      },
+      "QuestionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/QuestionInput.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "type": "array"
+          },
+          "question": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
         ],
         "type": "object"
       },
@@ -9390,6 +9495,35 @@
           },
           "data": {
             "$ref": "#/components/schemas/PullRequest",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponseQuestionAsked": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseQuestionAsked.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/QuestionAsked",
             "description": "Response payload, always present: an empty list is [], not omitted"
           },
           "message": {
@@ -12549,6 +12683,9 @@
           "project_id": {
             "type": "string"
           },
+          "question": {
+            "$ref": "#/components/schemas/Question"
+          },
           "sandbox_profile_id": {
             "type": "string"
           },
@@ -13786,7 +13923,7 @@
             "type": "string"
           },
           "tools": {
-            "description": "Ivaldi's own tools that the Agent's Sessions may call: get_work_item, update_plan, propose_criterion_met, open_pull_request",
+            "description": "Ivaldi's own tools that the Agent's Sessions may call: get_work_item, update_plan, propose_criterion_met, open_pull_request, ask_question",
             "items": {
               "type": "string"
             },
@@ -15019,6 +15156,9 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "question": {
+            "$ref": "#/components/schemas/OpenQuestion"
           },
           "status": {
             "type": "string"
@@ -25065,6 +25205,62 @@
           }
         ],
         "summary": "Open a pull request from the calling Session's branch",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/questions": {
+      "post": {
+        "operationId": "ask-session-question",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseQuestionAsked"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ask a person a question and make the calling Session wait for the answer",
         "tags": [
           "sessions"
         ]

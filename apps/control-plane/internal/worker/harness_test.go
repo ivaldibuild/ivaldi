@@ -107,9 +107,9 @@ func TestDriveCountsTurnsAcrossSteers(t *testing.T) {
 	require.Equal(t, "limit_reached", reasonOf(err))
 
 	// Each steer starts one more turn. The second is past the limit.
-	steers := make(chan string, 2)
-	steers <- "again"
-	steers <- "and again"
+	steers := make(chan steer, 2)
+	steers <- steer{text: "again"}
+	steers <- steer{text: "and again"}
 	h = &turns{usage: []Usage{last}, events: make(chan Event)}
 	in.Session.MaxTurns = 0
 	_, err = drive(t.Context(), h, in, steers, make(chan Event, 10))
@@ -120,9 +120,92 @@ func TestDriveCountsTurnsAcrossSteers(t *testing.T) {
 }
 
 func TestDriveDeliversASteerThatArrivesAsTheHarnessFinishes(t *testing.T) {
-	steers := make(chan string, 1)
-	steers <- "one more thing"
+	steers := make(chan steer, 1)
+	steers <- steer{text: "one more thing"}
 	result, err := drive(t.Context(), &turns{events: make(chan Event)}, Input{Logger: logging.Nop()}, steers, make(chan Event, 1))
 	require.NoError(t, err)
 	require.Equal(t, "one more thing", result.Summary)
+}
+
+// asking is a harness that asks a question in its first turn. The control
+// plane says that the Session waits until the worker reports the answer.
+type asking struct {
+	*turns
+	open  *w.OpenQuestion
+	turn  chan struct{}
+	waits int
+}
+
+func (h *asking) Start(context.Context, Input) (Running, error) { return h, nil }
+func (h *asking) Wait(ctx context.Context) (Result, error) {
+	h.waits++
+	h.turn <- struct{}{}
+	return h.turns.Wait(ctx)
+}
+
+func TestDriveWaitsForAnAnswer(t *testing.T) {
+	start := func(session w.ClaimedSession, answerBy time.Time, usage ...Usage) (*asking, chan steer, chan Event, *timeLimit, chan error, *Result) {
+		h := &asking{
+			turns: &turns{usage: usage, events: make(chan Event)},
+			open:  &w.OpenQuestion{ID: "qst_1", AnswerBy: answerBy},
+			turn:  make(chan struct{}, 5),
+		}
+		limit := newTimeLimit(time.Hour, func() {})
+		in := Input{Session: session, Logger: logging.Nop(), limit: limit,
+			question: func(context.Context) (*w.OpenQuestion, error) { return h.open, nil }}
+		steers, output, done, result := make(chan steer), make(chan Event, 10), make(chan error, 1), &Result{}
+		go func() {
+			var err error
+			*result, err = drive(t.Context(), h, in, steers, output)
+			done <- err
+		}()
+		return h, steers, output, limit, done, result
+	}
+	paused := func(l *timeLimit) func() bool {
+		return func() bool {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			return !l.running
+		}
+	}
+
+	h, steers, output, limit, done, result := start(w.ClaimedSession{}, time.Now().Add(time.Hour))
+	<-h.turn
+	require.Eventually(t, paused(limit), 5*time.Second, time.Millisecond)
+	// Another message gives it a turn, but does not answer the question.
+	steers <- steer{text: "hurry"}
+	<-h.turn
+	require.Eventually(t, paused(limit), 5*time.Second, time.Millisecond)
+	// The control plane still names the question after the harness has its
+	// answer, until the event below reaches it.
+	steers <- steer{text: "Blue", answers: "qst_1"}
+	require.NoError(t, <-done)
+	require.Equal(t, 3, h.waits)
+	require.Equal(t, "The answer to your question:\n\nBlue", result.Summary)
+	require.Equal(t, map[string]any{"status": "running"}, (<-output).Body)
+	require.Equal(t, map[string]any{"status": "running", "question_id": "qst_1"}, (<-output).Body)
+
+	_, _, _, _, done, _ = start(w.ClaimedSession{}, time.Now().Add(10*time.Millisecond))
+	require.Equal(t, "unanswered", reasonOf(<-done))
+
+	// Nobody is kept waiting for a Session that cannot go on.
+	_, _, _, _, done, _ = start(w.ClaimedSession{MaxTurns: 1}, time.Now().Add(time.Hour), Usage{Turn: true})
+	require.Equal(t, "limit_reached", reasonOf(<-done))
+}
+
+func TestTimeLimitStandsStillWhilePaused(t *testing.T) {
+	expired := make(chan struct{})
+	limit := newTimeLimit(200*time.Millisecond, func() { close(expired) })
+	limit.pause()
+	select {
+	case <-expired:
+		t.Fatal("it expired while paused")
+	case <-time.After(400 * time.Millisecond):
+	}
+	limit.resume()
+	select {
+	case <-expired:
+	case <-time.After(5 * time.Second):
+		t.Fatal("it did not expire")
+	}
 }

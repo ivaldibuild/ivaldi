@@ -16,9 +16,8 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
+	"github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
-
-const waitingTimeout = 24 * time.Hour
 
 // Start creates the Session principal, queue entry, log, Work Item change
 // and runner notifications in one transaction. A failed dispatch rolls back all of them.
@@ -51,7 +50,7 @@ func (s *Service) Start(ctx context.Context, who identity.Caller, item string, i
 		if err != nil {
 			return err
 		}
-		expires := run.CreatedAt.Add(duration + waitingTimeout)
+		expires := run.CreatedAt.Add(duration + workerapi.WaitingTimeout)
 		principal, err := s.d.Identities.Create(ctx, who.Actor, iam.NewAgentSessionProps{
 			PrincipalProps: iam.PrincipalProps{OrganizationID: org, DisplayName: "Session " + run.ID},
 			SessionID:      run.ID, WorkItemID: item, AgentPrincipalID: run.AgentID, DelegatorPrincipalID: run.DelegatorPrincipalID,

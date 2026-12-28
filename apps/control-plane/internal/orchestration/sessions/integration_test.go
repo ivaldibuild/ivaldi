@@ -74,12 +74,16 @@ func (s failingSources) GetSource(context.Context, string, string) (*vc.Source, 
 type gitMinter struct {
 	t     *testing.T
 	calls int
+	err   error
 }
 
 func (g *gitMinter) ScopedInstallationToken(_ context.Context, at vcs.Endpoint, ids []string) (string, time.Time, error) {
 	g.calls++
 	require.Equal(g.t, "42", at.InstallationID)
 	require.Equal(g.t, []string{"99"}, ids)
+	if g.err != nil {
+		return "", time.Time{}, g.err
+	}
 	return "git-secret", time.Now().Add(time.Hour), nil
 }
 
@@ -499,6 +503,17 @@ func TestSessionLifecycle(t *testing.T) {
 	post(first.ID+"/credentials", "", 409)
 	require.Zero(t, minter.calls)
 	require.NoError(t, db.Exec("UPDATE version_control.connections SET lookup_from='control_plane', lookup_pool=NULL WHERE id=?", conn.ID()).Error)
+	// The worker reads the type, so that it fails the Session at once and says why.
+	minter.err = &vcs.PermissionError{Missing: []string{"Contents: Read and write"}}
+	ask := httptest.NewRequest(http.MethodPost, api.BasePath+"/worker/sessions/"+first.ID+"/credentials", nil)
+	ask.Header.Set("Authorization", "Bearer worker")
+	refused := httptest.NewRecorder()
+	server.Handler().ServeHTTP(refused, ask)
+	require.Equal(t, http.StatusConflict, refused.Code)
+	require.Contains(t, refused.Header().Get("Content-Type"), "application/problem+json")
+	require.Contains(t, refused.Body.String(), w.ProblemRepositoryPermission)
+	require.Contains(t, refused.Body.String(), "Contents: Read and write")
+	minter.err = nil
 	for range 2 {
 		var issued w.SessionCredentials
 		require.NoError(t, json.Unmarshal(post(first.ID+"/credentials", "", 200), &issued))

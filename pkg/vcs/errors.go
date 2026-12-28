@@ -1,6 +1,9 @@
 package vcs
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 var (
 	// ErrNotFound means the provider has no such repository, commit, or range.
@@ -30,3 +33,18 @@ var (
 	// a provider lists in one lookup.
 	ErrTooManyRepositories = errors.New("the account holds too many repositories to list")
 )
+
+// PermissionError means the provider refused because the account that installed
+// Ivaldi's App has not given it permissions it needs. It matches
+// ErrUnauthorized.
+type PermissionError struct {
+	// Missing are the permissions as the provider's settings name them, such
+	// as "Contents: Read and write".
+	Missing []string
+}
+
+func (e *PermissionError) Error() string {
+	return "the version-control provider refused the request: Ivaldi's App lacks " + strings.Join(e.Missing, ", ")
+}
+
+func (e *PermissionError) Unwrap() error { return ErrUnauthorized }

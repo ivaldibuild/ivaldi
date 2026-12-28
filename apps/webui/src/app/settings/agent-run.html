@@ -1,10 +1,10 @@
 <section class="flex flex-col gap-4" aria-labelledby="run-heading">
   <h2 id="run-heading" class="text-heading text-xl font-semibold">How it runs</h2>
-  @if (!agent().model || !agent().model_credential) {
+  @if (missing(); as needs) {
     <div hlmAlert role="note" class="max-w-205">
       <h3 hlmAlertTitle>This Agent can't run Sessions yet</h3>
       <p hlmAlertDescription>
-        It needs a model, and the credential that opens it.
+        {{ needs }}
         @if (!canManage()) {
           An owner or admin of your Organisation can set them.
         }

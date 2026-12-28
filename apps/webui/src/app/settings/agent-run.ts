@@ -107,6 +107,14 @@ export class AgentRun {
     });
   });
   protected readonly request = new RequestStatus();
+  /** What the saved Agent still needs before it can run Sessions; null when nothing. */
+  protected readonly missing = computed(() => {
+    const { model, model_credential } = this.agent();
+    if (model && model_credential) return null;
+    if (model) return 'It needs the credential that opens its model.';
+    if (model_credential) return 'It needs a model.';
+    return 'It needs a model, and the credential that opens it.';
+  });
   private readonly savedAgent = signal<AgentDetail | null>(null);
   /** Whether what is shown was just saved, until something is changed. */
   protected readonly justSaved = computed(
@@ -185,6 +193,10 @@ export class AgentRun {
       }
       return undefined;
     });
+    // The form is taller than most windows, so the first problem can be out of sight.
+    if (this.fields().invalid()) {
+      this.fields().errorSummary()[0]?.fieldTree().focusBoundControl();
+    }
   }
 }
 

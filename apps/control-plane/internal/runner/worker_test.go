@@ -45,3 +45,14 @@ func TestSummarize(t *testing.T) {
 
 	require.Equal(t, OutboundOpen, Summarize(pool, []Worker{silent, worker(OutboundOpen, 1)}).Outbound)
 }
+
+func TestMergeModels(t *testing.T) {
+	merged := MergeModels([][]CredentialModels{
+		{{Credential: "openrouter", Models: []string{"b", "a"}}},
+		{{Credential: "openai", Models: []string{"a"}}, {Credential: "openrouter", Models: []string{"a", "c"}}},
+	})
+	require.Equal(t, []CredentialModels{
+		{Credential: "openai", Models: []string{"a"}},
+		{Credential: "openrouter", Models: []string{"b", "a", "c"}},
+	}, merged)
+}

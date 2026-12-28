@@ -138,11 +138,7 @@ func (s *session) model() (*url.URL, func(http.Header), error) {
 		// JoinPath makes a relative path of an empty one.
 		base.Path = "/"
 	}
-	header, value := http.CanonicalHeaderKey(credential.Header), key
-	if header == "" || header == "Authorization" {
-		header, value = "Authorization", "Bearer "+key
-	}
-	return base, func(h http.Header) { h.Set(header, value) }, nil
+	return base, func(h http.Header) { credential.Authorize(h, key) }, nil
 }
 
 func (s *session) forwardToModel(rw http.ResponseWriter, r *http.Request, path string) {

@@ -203,6 +203,14 @@ The Agent's configuration also names the model, as `provider/model`, such as `an
 
 The harness asks for paths under `/v1`, such as `/v1/messages`, so `base_url` is the part before it: `https://openrouter.ai/api` for OpenRouter.
 
+#### Suggested models
+
+The Agent's page suggests the models that the workers' keys can use, and takes any other name that is typed. Each worker asks every credential's provider for its list when it starts, when a key or its `base_url` changes, and every hour: `GET <base_url>/v1/models`, or `/v1/models/user` at OpenRouter, which leaves out what your account's settings don't allow. It sends the names to the control plane, never the key.
+
+- A model that its provider says can't call tools is left out, and so are OpenAI's models for images, audio, and embeddings, by their names.
+- At a server that Ivaldi doesn't know, the credential's name is used as the provider, as in `my-server/llama`. A credential there whose name has a slash or a space gets no suggestions.
+- Without a list, for example because the key isn't allowed to read it, the page suggests nothing and Sessions run as before. The worker's log says why.
+
 An Agent with a `max_cost` needs a model that OpenCode knows the price of. Its Sessions fail at the start otherwise.
 
 ### What Sessions can reach

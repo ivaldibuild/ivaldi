@@ -12,6 +12,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/credential"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/keys"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/models"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
@@ -51,6 +52,8 @@ type Options struct {
 	Sessions *Sessions
 	// Keys are the sandbox provider's and the models'.
 	Keys *keys.Keys
+	// Models lists the models that Keys can use. It is nil when nothing should.
+	Models *models.Models
 	// Sandboxes is the sandbox provider, whose sandboxes of ended Sessions the
 	// worker deletes. It is nil without a provider.
 	Sandboxes sandbox.Provider
@@ -70,6 +73,7 @@ func New(o Options) Worker {
 		sessions:         o.Sessions,
 		activeSessionIDs: func() []string { return []string{} },
 		keys:             o.Keys,
+		models:           o.Models,
 	}
 	handlers := o.Handlers
 	if o.Sessions != nil {
@@ -103,6 +107,7 @@ type worker struct {
 	sessions         *Sessions // or nil
 	activeSessionIDs func() []string
 	keys             *keys.Keys
+	models           *models.Models // or nil
 	// reaper is nil without a sandbox provider.
 	reaper *reaper
 }
@@ -163,6 +168,9 @@ func (k *worker) work(ctx context.Context) error {
 		case wait := <-inboxWait:
 			if k.sessions != nil {
 				group.Go(func() error { k.sessions.claims(ctx); return nil })
+			}
+			if k.models != nil {
+				group.Go(func() error { k.models.Run(ctx); return nil })
 			}
 			k.inbox(ctx, wait)
 		}

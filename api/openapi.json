@@ -3308,6 +3308,29 @@
         ],
         "type": "object"
       },
+      "CredentialModels": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "description": "The model credential's name",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "models": {
+            "description": "As an Agent names them, provider/model, newest first",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3000,
+            "type": "array"
+          }
+        },
+        "required": [
+          "credential",
+          "models"
+        ],
+        "type": "object"
+      },
       "Criterion": {
         "additionalProperties": false,
         "properties": {
@@ -5095,6 +5118,29 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ModelsReport": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ModelsReport.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "credentials": {
+            "items": {
+              "$ref": "#/components/schemas/CredentialModels"
+            },
+            "maxItems": 64,
+            "type": "array"
+          }
+        },
+        "required": [
+          "credentials"
+        ],
         "type": "object"
       },
       "MoveLifecyclePhaseRequestBody": {
@@ -8385,6 +8431,38 @@
             "description": "Response payload, always present: an empty list is [], not omitted",
             "items": {
               "$ref": "#/components/schemas/ConnectionSnapshot"
+            },
+            "type": "array"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponseListCredentialModels": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseListCredentialModels.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "description": "Response payload, always present: an empty list is [], not omitted",
+            "items": {
+              "$ref": "#/components/schemas/CredentialModels"
             },
             "type": "array"
           },
@@ -23375,6 +23453,45 @@
         ]
       }
     },
+    "/v1/runner/models": {
+      "post": {
+        "operationId": "runner-models",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelsReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace the list of models that a worker's keys can use",
+        "tags": [
+          "runner"
+        ]
+      }
+    },
     "/v1/runner/pool-keys": {
       "post": {
         "description": "The pool is the caller's. Each store is granted on its own, and one that is not says why. The keys themselves are never sent: the worker reads them from the stores.",
@@ -28395,6 +28512,54 @@
           }
         ],
         "summary": "Change where a Worker Pool's key is kept, or where a model credential's key is sent",
+        "tags": [
+          "worker-pools"
+        ]
+      }
+    },
+    "/v1/worker-pools/{worker_pool_id}/models": {
+      "get": {
+        "operationId": "list-worker-pool-models",
+        "parameters": [
+          {
+            "description": "The Worker Pool's ID",
+            "in": "path",
+            "name": "worker_pool_id",
+            "required": true,
+            "schema": {
+              "description": "The Worker Pool's ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseListCredentialModels"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the models that the keys of a Worker Pool's online workers can use, for each model credential",
         "tags": [
           "worker-pools"
         ]

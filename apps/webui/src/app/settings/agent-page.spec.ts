@@ -65,6 +65,7 @@ describe('AgentPage', () => {
     data = agent,
     teams = [team('tem_pay', 'Payments')],
     workers = [worker(['openai', 'openrouter'])],
+    models: { credential: string; models: string[] }[] = [],
   ): Promise<{ fixture: ComponentFixture<AgentPage>; el: HTMLElement }> {
     TestBed.configureTestingModule({
       imports: [AgentPage],
@@ -96,6 +97,8 @@ describe('AgentPage', () => {
         .flush(page([{ id: 'wpl_1', display_name: 'Main' }]));
       await settle(fixture);
       http.expectOne(`${v1}/worker-pools/wpl_1/workers`).flush(ok(workers));
+      await settle(fixture);
+      http.expectOne(`${v1}/worker-pools/wpl_1/models`).flush(ok(models));
       await settle(fixture);
     }
     return { fixture, el: fixture.nativeElement as HTMLElement };
@@ -229,6 +232,62 @@ describe('AgentPage', () => {
     await type(fixture, '#agent-credential', 'openrouter');
     expect(el.textContent).not.toContain('No connected worker has');
     expect(el.textContent).toContain('Workers in Main have it.');
+  });
+
+  describe('suggesting models', () => {
+    const models = [
+      { credential: 'openai', models: ['openai/gpt-6.1-sol', 'openai/gpt-5'] },
+      { credential: 'openrouter', models: ['openrouter/deepseek/flash', 'openrouter/qwen/coder'] },
+    ];
+    const workers = [worker(['openai', 'openrouter'])];
+    const options = () => [...document.querySelectorAll('[role=option]')];
+    const names = () => options().map((option) => option.textContent?.trim());
+
+    // jsdom doesn't have it.
+    beforeEach(() => (Element.prototype.scrollIntoView = () => undefined));
+
+    it('suggests the models of the chosen credential, and narrows them while typing', async () => {
+      const { fixture, el } = await render('admin', agent, undefined, workers, models);
+      const box = el.querySelector<HTMLInputElement>('#agent-model')!;
+      expect(box.value).toBe('openai/gpt-5');
+
+      box.click();
+      await settle(fixture);
+      expect(names()).toEqual(['openai/gpt-6.1-sol', 'openai/gpt-5']);
+
+      await type(fixture, '#agent-credential', 'openrouter');
+      expect(el.textContent).toContain("The list from “openrouter” doesn't have this model.");
+      await type(fixture, '#agent-model', 'openrouter/deepseek/flashy');
+      expect(el.textContent).toContain("The list from “openrouter” doesn't have this model.");
+      box.value = 'router FLASH';
+      box.dispatchEvent(new Event('input'));
+      await settle(fixture);
+      expect(names()).toEqual(['openrouter/deepseek/flash']);
+
+      (options()[0] as HTMLElement).click();
+      await settle(fixture);
+      expect(box.value).toBe('openrouter/deepseek/flash');
+      expect(box.getAttribute('aria-expanded')).toBe('false');
+      expect(el.textContent).not.toContain("doesn't have this model");
+    });
+
+    it('chooses the credential of a model when none is chosen', async () => {
+      const bare = { ...agent, model: '', model_credential: '' };
+      const { fixture, el } = await render('admin', bare, undefined, workers, models);
+
+      el.querySelector<HTMLInputElement>('#agent-model')!.click();
+      await settle(fixture);
+      expect(options().length).toBe(4);
+      (options()[3] as HTMLElement).click();
+      await settle(fixture);
+      await submitRun(fixture);
+
+      const patch = http.expectOne(`${v1}/agents/prn_bot`);
+      const body = { model: 'openrouter/qwen/coder', model_credential: 'openrouter' };
+      expect(patch.request.body).toEqual(body);
+      patch.flush(ok({ ...agent, ...body }));
+      await settle(fixture);
+    });
   });
 
   it('suspends and reactivates the Agent', async () => {

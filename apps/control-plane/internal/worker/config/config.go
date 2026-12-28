@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"net/url"
 	"os"
 	"regexp"
@@ -179,6 +180,15 @@ type ModelCredential struct {
 	Header string `yaml:"header"`
 	// KeyFile holds the key. It is read for every request.
 	KeyFile string `yaml:"key_file"`
+}
+
+// Authorize puts the key in the header that carries it.
+func (c ModelCredential) Authorize(h http.Header, key string) {
+	header := http.CanonicalHeaderKey(c.Header)
+	if header == "" || header == "Authorization" {
+		header, key = "Authorization", "Bearer "+key
+	}
+	h.Set(header, key)
 }
 
 var headerName = regexp.MustCompile(`^[A-Za-z0-9-]+$`)

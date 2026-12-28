@@ -75,6 +75,13 @@ func (a *authorized) ListWorkers(ctx context.Context, actor identity.Actor, orga
 	return a.next.ListWorkers(ctx, actor, organizationID, poolID)
 }
 
+func (a *authorized) ListModels(ctx context.Context, actor identity.Actor, organizationID, poolID string) ([]runner.CredentialModels, error) {
+	if err := a.read(ctx, actor, organizationID, runner.ActionWorkerPoolListModels); err != nil {
+		return nil, err
+	}
+	return a.next.ListModels(ctx, actor, organizationID, poolID)
+}
+
 func (a *authorized) UpdateWorkerPool(ctx context.Context, actor identity.Actor, organizationID, poolID, name string) (*runner.WorkerPool, error) {
 	ctx, err := a.manage(ctx, actor, organizationID, runner.ActionWorkerPoolUpdate, name)
 	if err != nil {

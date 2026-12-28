@@ -28,6 +28,7 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 		}
 	}
 	huma.Register(h, operation("runner-heartbeat", http.MethodPost, "/runner/heartbeat", "Advertise a worker's supported message versions and get its polling intervals"), c.Heartbeat)
+	huma.Register(h, operation("runner-models", http.MethodPost, "/runner/models", "Replace the list of models that a worker's keys can use"), c.Models)
 	huma.Register(h, operation("runner-inbox", http.MethodGet, "/runner/inbox", "Acknowledge handled messages and wait for up to 100 messages for this worker"), c.Poll)
 }
 
@@ -65,6 +66,19 @@ func (c *Controller) Heartbeat(ctx context.Context, req *HeartbeatRequest) (*Hea
 		InboxWaitSeconds:         int(maxWait / time.Second),
 		PoolKeysRevision:         revision,
 	})}, nil
+}
+
+type ModelsRequest struct{ Body workerapi.ModelsReport }
+
+func (c *Controller) Models(ctx context.Context, req *ModelsRequest) (*struct{}, error) {
+	caller, ok := identity.CallerFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("a credential is required")
+	}
+	if err := c.service.Models(ctx, caller, req.Body); err != nil {
+		return nil, httpError(ctx, err)
+	}
+	return nil, nil
 }
 
 type PollRequest struct {

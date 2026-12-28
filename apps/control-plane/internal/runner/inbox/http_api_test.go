@@ -13,18 +13,25 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
+	"github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 type testStore struct {
 	runner.InboxStore
 	to        runner.Recipient
 	heartbeat runner.Heartbeat
+	models    []runner.CredentialModels
 	reads     int
 }
 
 func (s *testStore) RecordHeartbeat(_ context.Context, to runner.Recipient, h runner.Heartbeat) error {
 	s.to = to
 	s.heartbeat = h
+	return nil
+}
+
+func (s *testStore) RecordModels(_ context.Context, _ runner.Recipient, models []runner.CredentialModels) error {
+	s.models = models
 	return nil
 }
 
@@ -66,8 +73,12 @@ func TestRunnerAPI(t *testing.T) {
 	require.Equal(t, 200, resp.Code)
 	require.Equal(t, "no-store", resp.Header().Get("Cache-Control"))
 	require.JSONEq(t, `{"status":"success","data":[]}`, resp.Body.String())
+	report := workerapi.ModelsReport{Credentials: []runner.CredentialModels{{Credential: "openai", Models: []string{"openai/gpt-6.1-sol"}}}}
+	require.Equal(t, 204, h.PostCtx(ctx, "/runner/models", report).Code)
+	require.Equal(t, report.Credentials, store.models)
 	require.NoError(t, workers.worker.Suspend())
 	require.Equal(t, 403, h.GetCtx(ctx, "/runner/inbox?wait=0s").Code)
+	require.Equal(t, 403, h.PostCtx(ctx, "/runner/models", report).Code)
 }
 
 func TestOnlyWorkersCanReadAndHeartbeat(t *testing.T) {

@@ -1,0 +1,50 @@
+<div
+  hlmAutocompleteSearch
+  [value]="value()"
+  [search]="value()"
+  (valueChange)="value.set($event ?? '')"
+  (stateChanged)="stateChanged($event)"
+>
+  <div brnAutocompleteAnchor class="relative">
+    <input
+      #box
+      hlmInput
+      brnAutocompleteInput
+      class="w-full pr-9"
+      placeholder="provider/model"
+      [id]="inputId()"
+      [attr.aria-describedby]="describedBy()"
+      [aria-invalid]="invalid() && touched()"
+      (input)="typed.set(box.value)"
+      (click)="open()"
+      (blur)="touch.emit()"
+    />
+    @if (suggestions().length > 0) {
+      <button
+        type="button"
+        tabindex="-1"
+        class="text-muted-foreground hover:text-foreground absolute inset-y-0 right-0 flex w-9 items-center justify-center"
+        aria-label="Show models"
+        (mousedown)="$event.preventDefault()"
+        (click)="toggle()"
+      >
+        <ng-icon name="lucideChevronDown" aria-hidden="true" />
+      </button>
+    }
+  </div>
+  <div *hlmAutocompletePortal hlmAutocompleteContent class="bg-background border-border border">
+    <div hlmAutocompleteEmpty>None of the listed models match. You can still use this name.</div>
+    <div hlmAutocompleteList aria-label="Models">
+      @for (name of shown(); track name) {
+        <hlm-autocomplete-item [value]="name">
+          <span class="min-w-0 wrap-anywhere">{{ name }}</span>
+        </hlm-autocomplete-item>
+      }
+    </div>
+    @if (hiddenCount() > 0) {
+      <p class="border-border text-muted-foreground border-t px-3 py-2 text-xs">
+        {{ hiddenCount() }} more. Type part of a name to find it.
+      </p>
+    }
+  </div>
+</div>

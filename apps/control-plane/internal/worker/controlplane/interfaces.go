@@ -22,6 +22,8 @@ type Client interface {
 	// their Secret Stores.
 	PoolKeys(ctx context.Context) (w.PoolKeys, error)
 	Heartbeat(ctx context.Context, h w.Heartbeat) (w.RunnerIntervals, error)
+	// ReportModels replaces the models that the worker's keys can use.
+	ReportModels(ctx context.Context, report w.ModelsReport) error
 	// Poll acknowledges messages up to after and waits up to wait for more.
 	Poll(ctx context.Context, after int64, wait time.Duration) ([]w.Message, error)
 }

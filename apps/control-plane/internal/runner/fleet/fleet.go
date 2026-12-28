@@ -23,6 +23,7 @@ type Workloads interface {
 
 type Reports interface {
 	WorkerReports(ctx context.Context, organizationID string, workers []string) ([]runner.WorkerReport, error)
+	WorkerModels(ctx context.Context, organizationID string, workers []string) ([][]runner.CredentialModels, error)
 }
 
 type reader struct {
@@ -43,6 +44,24 @@ func NewReader(workloads Workloads, principals iam.PrincipalReader, reports Repo
 // OnlineSince is the earliest last heartbeat of a worker that counts as online.
 func OnlineSince(interval time.Duration) time.Time {
 	return clock.Now().Add(-missedHeartbeats * interval)
+}
+
+func (r *reader) PoolModels(ctx context.Context, organizationID, poolID string) ([]runner.CredentialModels, error) {
+	workers, err := r.PoolWorkers(ctx, organizationID, poolID)
+	if err != nil {
+		return nil, err
+	}
+	var online []string
+	for _, w := range workers {
+		if w.Online {
+			online = append(online, w.ID)
+		}
+	}
+	reports, err := r.reports.WorkerModels(ctx, organizationID, online)
+	if err != nil {
+		return nil, err
+	}
+	return runner.MergeModels(reports), nil
 }
 
 func (r *reader) PoolWorkers(ctx context.Context, organizationID, poolID string) ([]runner.Worker, error) {

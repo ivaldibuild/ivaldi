@@ -1979,6 +1979,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/runner/models': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Replace the list of models that a worker's keys can use */
+    post: operations['runner-models'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/runner/pool-keys': {
     parameters: {
       query?: never;
@@ -3193,6 +3210,23 @@ export interface paths {
     post?: never;
     /** Stop a Worker Pool's workers using a key */
     delete: operations['remove-worker-pool-key'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/worker-pools/{worker_pool_id}/models': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the models that the keys of a Worker Pool's online workers can use, for each model credential */
+    get: operations['list-worker-pool-models'];
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -4821,6 +4855,12 @@ export interface components {
       application: components['schemas']['ApplicationSnapshot'];
       default_channel: components['schemas']['ChannelSnapshot'];
     };
+    CredentialModels: {
+      /** @description The model credential's name */
+      credential: string;
+      /** @description As an Agent names them, provider/model, newest first */
+      models: string[];
+    };
     Criterion: {
       description: string;
       id: string;
@@ -5407,6 +5447,15 @@ export interface components {
       secret_id?: string;
       /** @description For doppler: a service account token that can manage the config's service tokens */
       token?: string;
+    };
+    ModelsReport: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ModelsReport.json
+       */
+      readonly $schema?: string;
+      credentials: components['schemas']['CredentialModels'][];
     };
     MoveLifecyclePhaseRequestBody: {
       /**
@@ -6630,6 +6679,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['ConnectionSnapshot'][];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseListCredentialModels: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseListCredentialModels.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['CredentialModels'][];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -14114,6 +14177,37 @@ export interface operations {
       };
     };
   };
+  'runner-models': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ModelsReport'];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
   'runner-pool-keys': {
     parameters: {
       query?: never;
@@ -17237,6 +17331,38 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'list-worker-pool-models': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Worker Pool's ID */
+        worker_pool_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseListCredentialModels'];
+        };
       };
       /** @description Error */
       default: {

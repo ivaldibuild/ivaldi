@@ -64,6 +64,13 @@ func (s *service) ListWorkers(ctx context.Context, _ identity.Actor, org, poolID
 	return s.workers.PoolWorkers(ctx, org, poolID)
 }
 
+func (s *service) ListModels(ctx context.Context, _ identity.Actor, org, poolID string) ([]runner.CredentialModels, error) {
+	if _, err := s.pools.GetWorkerPool(ctx, org, poolID); err != nil {
+		return nil, err
+	}
+	return s.workers.PoolModels(ctx, org, poolID)
+}
+
 func (s *service) ListWorkerPools(ctx context.Context, _ identity.Actor, q runner.ListWorkerPoolsQuery) (*pagination.Result[*runner.WorkerPool], error) {
 	return s.pools.ListWorkerPools(ctx, q)
 }

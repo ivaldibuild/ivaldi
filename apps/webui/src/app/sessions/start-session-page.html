@@ -240,8 +240,40 @@
           class="border-border bg-muted/15 flex flex-col gap-4 border p-5 text-sm"
           aria-labelledby="runs-in-heading"
         >
-          <h2 id="runs-in-heading" class="text-heading font-semibold">What it runs in</h2>
+          <h2 id="runs-in-heading" class="text-heading font-semibold">What it runs with</h2>
           <dl class="flex flex-col gap-4">
+            @if (agent(); as a) {
+              <div>
+                <dt class="text-muted-foreground mb-1 text-xs">Agent</dt>
+                <dd>
+                  <a
+                    class="underline underline-offset-4 wrap-anywhere"
+                    [routerLink]="['/settings', 'agents', a.id]"
+                    >{{ a.display_name }}</a
+                  >
+                  <span class="text-muted-foreground"> · {{ harnessLabel(a.harness) }}</span>
+                </dd>
+                <dd class="mt-1 wrap-anywhere">{{ a.model }}</dd>
+                <dd class="text-muted-foreground mt-1 text-xs wrap-anywhere">
+                  Credential {{ a.model_credential }}
+                </dd>
+                <dd class="text-muted-foreground mt-2 text-xs">
+                  @if (limitWords(a); as limits) {
+                    Stops after {{ limits }}.
+                  } @else {
+                    No turn or cost limit.
+                  }
+                </dd>
+              </div>
+              <div>
+                <dt class="text-muted-foreground mb-1 text-xs">Ivaldi's tools</dt>
+                @for (label of toolLabels(a.tools); track label) {
+                  <dd class="wrap-anywhere">{{ label }}</dd>
+                } @empty {
+                  <dd>None</dd>
+                }
+              </div>
+            }
             <div>
               <dt class="text-muted-foreground mb-1 text-xs">Worker Pool</dt>
               @if (pool(); as p) {

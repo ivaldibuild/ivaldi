@@ -3695,20 +3695,29 @@ export interface components {
       harness: 'opencode';
       id: string;
       kind: string;
-      /** Format: double */
+      /**
+       * Format: double
+       * @description Cost limit in USD, zero for no limit
+       */
       max_cost: number;
-      /** Format: int32 */
+      /**
+       * Format: int32
+       * @description Turn limit, zero for no limit
+       */
       max_turns: number;
       metadata: {
         [key: string]: string;
       };
+      /** @description The model as provider/model; empty when none is set */
       model: string;
+      /** @description The name of the credential a worker needs to reach the model */
       model_credential: string;
       organization_id: string;
       slug: string;
       status: string;
       system_prompt: string;
       teams: components['schemas']['Membership'][];
+      /** @description Ivaldi's own tools that the Agent's Sessions may call */
       tools: string[];
       /** Format: date-time */
       updated_at: string;
@@ -3736,16 +3745,34 @@ export interface components {
       /** Format: date-time */
       created_at: string;
       display_name: string;
+      /** @enum {string} */
+      harness: 'opencode';
       has_system_prompt: boolean;
       id: string;
       kind: string;
+      /**
+       * Format: double
+       * @description Cost limit in USD, zero for no limit
+       */
+      max_cost: number;
+      /**
+       * Format: int32
+       * @description Turn limit, zero for no limit
+       */
+      max_turns: number;
       metadata: {
         [key: string]: string;
       };
+      /** @description The model as provider/model; empty when none is set */
+      model: string;
+      /** @description The name of the credential a worker needs to reach the model */
+      model_credential: string;
       organization_id: string;
       slug: string;
       status: string;
       teams: components['schemas']['Membership'][];
+      /** @description Ivaldi's own tools that the Agent's Sessions may call */
+      tools: string[];
       /** Format: date-time */
       updated_at: string;
     };
@@ -8345,13 +8372,27 @@ export interface components {
     };
     SetupAgent: {
       display_name: string;
-      harness: string;
+      /** @enum {string} */
+      harness: 'opencode';
       /** @description Whether the Agent holds a role that lets it read the Project's Work Items */
       has_access: boolean;
       id: string;
+      /**
+       * Format: double
+       * @description Cost limit in USD, zero for no limit
+       */
+      max_cost: number;
+      /**
+       * Format: int32
+       * @description Turn limit, zero for no limit
+       */
+      max_turns: number;
+      /** @description The model as provider/model; empty when none is set */
       model: string;
       /** @description The name of the credential a worker needs to reach the model */
       model_credential: string;
+      /** @description Ivaldi's own tools that the Agent's Sessions may call */
+      tools: string[];
     };
     SignUpInputBody: {
       /**

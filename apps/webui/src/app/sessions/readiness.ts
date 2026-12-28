@@ -5,8 +5,11 @@ export function agentProblem(agent: SetupAgent, pool: PoolSummary | null): strin
   if (!agent.has_access) {
     return 'It has no role on this Project.';
   }
-  if (!agent.model || !agent.model_credential) {
+  if (!agent.model) {
     return 'It has no model yet.';
+  }
+  if (!agent.model_credential) {
+    return 'It has no model credential yet.';
   }
   if (lacksPoolKey(agent, pool)) {
     return `${pool?.display_name} has no key for its model credential, “${agent.model_credential}”.`;

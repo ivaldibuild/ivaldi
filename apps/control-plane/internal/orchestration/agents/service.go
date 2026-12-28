@@ -315,24 +315,31 @@ func summary(agent *iam.Agent, config *orchestration.AgentConfig, teams []team.M
 	return orchestration.AgentSummary{
 		ID: s.ID, OrganizationID: s.OrganizationID, Kind: s.Kind, DisplayName: s.DisplayName,
 		Status: s.Status, Metadata: s.Metadata, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
-		Slug: s.Slug, Teams: nonNil(teams),
+		Slug: s.Slug, RunConfig: runConfig(config), Teams: nonNil(teams),
 		HasSystemPrompt: config != nil && config.SystemPrompt() != "",
 	}
 }
 
 func detail(agent *iam.Agent, config *orchestration.AgentConfig, teams []team.Membership) *orchestration.AgentDetail {
 	s := agent.Snapshot()
-	run := orchestration.RunConfig{Harness: "opencode", Tools: []string{}}
 	prompt := ""
 	if config != nil {
-		run = config.Snapshot().RunConfig
 		prompt = config.SystemPrompt()
 	}
 	return &orchestration.AgentDetail{
 		ID: s.ID, OrganizationID: s.OrganizationID, Kind: s.Kind, DisplayName: s.DisplayName,
 		Status: s.Status, Metadata: s.Metadata, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
-		Slug: s.Slug, SystemPrompt: prompt, RunConfig: run, Teams: nonNil(teams),
+		Slug: s.Slug, SystemPrompt: prompt, RunConfig: runConfig(config), Teams: nonNil(teams),
 	}
+}
+
+// runConfig is how the Agent runs; one without a configuration gets the
+// defaults.
+func runConfig(config *orchestration.AgentConfig) orchestration.RunConfig {
+	if config == nil {
+		return orchestration.RunConfig{Harness: "opencode", Tools: []string{}}
+	}
+	return config.Snapshot().RunConfig
 }
 
 func nonNil(memberships []team.Membership) []team.Membership {

@@ -26,6 +26,7 @@ export type Agent = Schemas['AgentSnapshot'];
 export type AgentSummary = Schemas['AgentSummary'];
 /** One Agent with its system prompt and Teams. */
 export type AgentDetail = Schemas['AgentDetail'];
+export type UpdateAgent = Omit<Schemas['UpdateAgentRequestBody'], '$schema'>;
 
 export type Cluster = Schemas['ClusterSnapshot'];
 /** A Cluster's enrolled runtime agent and credential state, from `GET /v1/clusters/{id}/runtime-agent`. */

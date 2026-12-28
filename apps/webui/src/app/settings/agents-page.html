@@ -73,7 +73,9 @@
           }
         </select>
         @if (createForm.team_id().touched() && createForm.team_id().invalid()) {
-          <hlm-field-error forceShow>{{ createForm.team_id().errors()[0].message }}</hlm-field-error>
+          <hlm-field-error forceShow>{{
+            createForm.team_id().errors()[0].message
+          }}</hlm-field-error>
         }
       </div>
       <div hlmField>
@@ -149,11 +151,12 @@
     </p>
   } @else if (agents().length > 0) {
     <div class="border-border relative overflow-x-auto border">
-      <table class="w-full min-w-170 border-collapse text-sm">
+      <table class="w-full min-w-200 border-collapse text-sm">
         <thead>
           <tr class="text-muted-foreground text-left">
             <th scope="col" class="border-border border-b px-4 py-3 font-semibold">Agent</th>
             <th scope="col" class="border-border border-b px-4 py-3 font-semibold">Teams</th>
+            <th scope="col" class="border-border border-b px-4 py-3 font-semibold">Runs with</th>
             <th scope="col" class="border-border border-b px-4 py-3 font-semibold">Status</th>
             <th scope="col" class="border-border border-b px-4 py-3 font-semibold">Prompt</th>
             <th scope="col" class="border-border border-b px-4 py-3 font-semibold">Created</th>
@@ -184,9 +187,22 @@
                       class="underline-offset-4 hover:underline"
                       [routerLink]="['/settings/teams', team.team_id]"
                       >{{ team.display_name }}</a
-                    >@if (!last) {<span>, </span>}
+                    >
+                    @if (!last) {
+                      <span>, </span>
+                    }
                   }
                 }
+              </td>
+              <td class="border-border max-w-72 border-b px-4 py-3 align-top">
+                @if (agent.model) {
+                  <span class="wrap-anywhere">{{ agent.model }}</span>
+                } @else {
+                  <span class="text-muted-foreground">No model yet</span>
+                }
+                <div class="text-muted-foreground text-[13px] wrap-anywhere">
+                  {{ runDetails(agent) }}
+                </div>
               </td>
               <td class="border-border border-b px-4 py-3 align-top">
                 <span

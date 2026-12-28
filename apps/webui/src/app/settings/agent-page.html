@@ -23,7 +23,9 @@
           [variant]="agent.status === 'active' ? 'secondary' : 'outline'"
           >{{ agent.status }}</span
         >
-        <span class="text-muted-foreground text-sm"><code>{{ agent.slug }}</code></span>
+        <span class="text-muted-foreground text-sm"
+          ><code>{{ agent.slug }}</code></span
+        >
       </div>
       @if (canManage()) {
         <div pageActions>
@@ -90,8 +92,8 @@
               [formField]="detailsForm.system_prompt"
             ></textarea>
             <p class="text-muted-foreground text-sm">
-              The prompt is given to the Agent at the start of every Session. An empty prompt
-              clears it.
+              The prompt is given to the Agent at the start of every Session. An empty prompt clears
+              it.
             </p>
           </div>
           <div>
@@ -111,13 +113,14 @@
         @if (agent.system_prompt) {
           <pre
             class="border-border bg-muted text-foreground max-w-205 overflow-x-auto border p-4 font-mono text-sm whitespace-pre-wrap"
-            >{{ agent.system_prompt }}</pre
-          >
+            >{{ agent.system_prompt }}</pre>
         } @else {
           <p class="text-foreground text-sm">No system prompt is set.</p>
         }
       </section>
     }
+
+    <app-agent-run [agent]="agent" [canManage]="canManage()" (saved)="runSaved($event)" />
 
     <!-- Teams -->
     <section class="flex flex-col gap-4" aria-labelledby="teams-heading">

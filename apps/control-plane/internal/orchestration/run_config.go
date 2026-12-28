@@ -10,11 +10,11 @@ import (
 // credential. It never holds the credential itself.
 type RunConfig struct {
 	Harness         string   `json:"harness" enum:"opencode"`
-	Model           string   `json:"model"`
-	ModelCredential string   `json:"model_credential"`
-	Tools           []string `json:"tools" gorm:"serializer:json"`
-	MaxTurns        int32    `json:"max_turns"`
-	MaxCost         float64  `json:"max_cost"`
+	Model           string   `json:"model" doc:"The model as provider/model; empty when none is set"`
+	ModelCredential string   `json:"model_credential" doc:"The name of the credential a worker needs to reach the model"`
+	Tools           []string `json:"tools" gorm:"serializer:json" doc:"Ivaldi's own tools that the Agent's Sessions may call"`
+	MaxTurns        int32    `json:"max_turns" doc:"Turn limit, zero for no limit"`
+	MaxCost         float64  `json:"max_cost" doc:"Cost limit in USD, zero for no limit"`
 }
 
 // RunOptions distinguishes an omitted limit or tool list from an explicit

@@ -230,7 +230,13 @@ func TestSessionLifecycle(t *testing.T) {
 	require.Equal(t, pool.ID(), *ready.WorkerPoolID)
 	require.Len(t, ready.WorkerPools, 1)
 	require.Zero(t, ready.WorkerPools[0].OnlineWorkers)
-	require.Equal(t, []sessions.SetupAgent{{ID: agent.ID(), DisplayName: "Builder", Harness: "opencode", Model: "example", ModelCredential: "model-key", HasAccess: true}}, ready.Agents)
+	builder := sessions.SetupAgent{
+		RunConfig:   o.RunConfig{Harness: "opencode", Model: "example", ModelCredential: "model-key", Tools: []string{"read"}, MaxTurns: 5, MaxCost: 1.2},
+		ID:          agent.ID(),
+		DisplayName: "Builder",
+		HasAccess:   true,
+	}
+	require.Equal(t, []sessions.SetupAgent{builder}, ready.Agents)
 	checkRollback := func() {
 		t.Helper()
 		call("POST", start, input, 409)

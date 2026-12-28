@@ -8,13 +8,12 @@ A Session pushes its commits to a branch of its own. It can open a pull request 
 
 ## In the web app
 
-The web app does everything in the next two sections:
+The web app does everything in the next two sections, and sets what an Agent runs with:
 
 1. **Infrastructure > Worker Pools**: create a pool. Under **Keys**, choose the secrets that hold its sandbox provider key and model keys ([Keys from a Secret Store](#keys-from-a-secret-store)), or skip this to keep them in files on each worker. Then choose **Add a worker**. It gives you an enrolment token, the worker's configuration, and the commands that start it with Docker, and says when the worker has connected.
 2. **A Project > Session setup**: choose the pool, create a Sandbox Profile, and give Agents a role. It says what each Agent still lacks.
-3. **A Work Item > Start Session**: choose the Agent and follow it.
-
-An Agent's model and tools are set through the API for now ([Model credentials](#model-credentials), [Ivaldi's tools](#ivaldis-tools)).
+3. **Settings > Agents**: on the Agent's page, under **How it runs**, set its model, the [credential](#model-credentials) for it, which of [Ivaldi's tools](#ivaldis-tools) it may call, and its limits. The page warns when no connected worker has the credential. A change affects only Sessions started afterwards.
+4. **A Work Item > Start Session**: choose the Agent and follow it.
 
 ## Create a pool and a token
 
@@ -79,7 +78,7 @@ Ivaldi can give a Session tools of its own. They come from the gateway's MCP mod
 To use them:
 
 1. Run the gateway with `gateway.mcp.enabled: true` and its own key ([Kubernetes](kubernetes.md#the-gateway), [PaaS](paas.md#gateway)).
-2. List the tools in the Agent's configuration. An Agent with no `tools` gets none:
+2. List the tools in the Agent's configuration, on its page or through the API. An Agent with no `tools` gets none:
 
    ```sh
    curl -sS -X PATCH https://ivaldi.example.com/v1/agents/prn_… \

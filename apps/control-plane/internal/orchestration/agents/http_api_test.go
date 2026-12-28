@@ -74,6 +74,8 @@ func TestOverHTTP(t *testing.T) {
 	listed := out["data"].(map[string]any)["items"].([]any)
 	require.Len(t, listed, 1)
 	assert.Equal(t, true, listed[0].(map[string]any)["has_system_prompt"])
+	assert.Equal(t, "m1", listed[0].(map[string]any)["model"])
+	assert.Equal(t, []any{"read"}, listed[0].(map[string]any)["tools"])
 
 	code, out = call(http.MethodGet, "/agents/"+id, "ada", "")
 	require.Equal(t, http.StatusOK, code, out)

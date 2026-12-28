@@ -27,12 +27,10 @@ type Setup struct {
 }
 
 type SetupAgent struct {
-	ID              string `json:"id"`
-	DisplayName     string `json:"display_name"`
-	Harness         string `json:"harness"`
-	Model           string `json:"model"`
-	ModelCredential string `json:"model_credential" doc:"The name of the credential a worker needs to reach the model"`
-	HasAccess       bool   `json:"has_access" doc:"Whether the Agent holds a role that lets it read the Project's Work Items"`
+	o.RunConfig
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+	HasAccess   bool   `json:"has_access" doc:"Whether the Agent holds a role that lets it read the Project's Work Items"`
 }
 
 func (s *Service) Setup(ctx context.Context, who identity.Caller, projectID string) (*Setup, error) {
@@ -153,14 +151,11 @@ func (s *Service) setupAgents(ctx context.Context, scope workspace.Scope) ([]Set
 			if err != nil {
 				return nil, err
 			}
-			run := config.Snapshot().RunConfig
 			out = append(out, SetupAgent{
-				ID:              agent.ID(),
-				DisplayName:     agent.DisplayName(),
-				Harness:         run.Harness,
-				Model:           run.Model,
-				ModelCredential: run.ModelCredential,
-				HasAccess:       hasAccess,
+				RunConfig:   config.Snapshot().RunConfig,
+				ID:          agent.ID(),
+				DisplayName: agent.DisplayName(),
+				HasAccess:   hasAccess,
 			})
 		}
 		if !page.HasNext {

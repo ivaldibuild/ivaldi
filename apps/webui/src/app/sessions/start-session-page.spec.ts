@@ -22,6 +22,10 @@ const agent = (id: string, name: string, more = {}) => ({
   has_access: true,
   model: 'openai/gpt',
   model_credential: 'openai',
+  harness: 'opencode',
+  tools: ['open_pull_request'],
+  max_turns: 40,
+  max_cost: 0,
   ...more,
 });
 const ready = {
@@ -96,6 +100,10 @@ describe('StartSessionPage', () => {
     const el = await open();
     expect(el.textContent).toContain('It has no role on this Project.');
     expect(submit(el).disabled).toBe(false);
+    const runsWith = el.querySelector('aside')!.textContent;
+    expect(runsWith).toContain('openai/gpt');
+    expect(runsWith).toContain('Open pull requests');
+    expect(runsWith).toContain('Stops after 40 turns.');
     const pools = el.querySelector('select')!;
     pools.value = 'wpl_2';
     pools.dispatchEvent(new Event('change'));

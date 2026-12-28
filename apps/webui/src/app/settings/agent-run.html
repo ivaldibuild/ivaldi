@@ -1,0 +1,250 @@
+<section class="flex flex-col gap-4" aria-labelledby="run-heading">
+  <h2 id="run-heading" class="text-heading text-xl font-semibold">How it runs</h2>
+  @if (!agent().model || !agent().model_credential) {
+    <div hlmAlert role="note" class="max-w-205">
+      <h3 hlmAlertTitle>This Agent can't run Sessions yet</h3>
+      <p hlmAlertDescription>
+        It needs a model, and the credential that opens it.
+        @if (!canManage()) {
+          An owner or admin of your Organisation can set them.
+        }
+      </p>
+    </div>
+  }
+
+  @if (canManage()) {
+    <p class="text-foreground max-w-205 text-sm leading-relaxed">
+      A Session keeps what the Agent had when it started, so a change here affects only Sessions
+      started afterwards.
+    </p>
+    <form
+      class="border-border grid max-w-205 gap-6 border p-5"
+      novalidate
+      aria-labelledby="run-heading"
+      (submit)="save($event)"
+    >
+      <div class="grid items-start gap-5 md:grid-cols-2">
+        <div hlmField class="md:col-span-2">
+          <label hlmFieldLabel for="agent-model">Model</label>
+          <input
+            hlmInput
+            id="agent-model"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+            placeholder="provider/model"
+            aria-describedby="agent-model-hint"
+            [formField]="fields.model"
+          />
+          @if (fields.model().touched() && fields.model().invalid()) {
+            <hlm-field-error forceShow>{{ fields.model().errors()[0].message }}</hlm-field-error>
+          }
+          <p id="agent-model-hint" class="text-muted-foreground text-[13px]">
+            The provider, then its name for the model, such as
+            <code class="wrap-anywhere">anthropic/claude-sonnet-5-5</code>.
+          </p>
+        </div>
+
+        <div hlmField>
+          <label hlmFieldLabel for="agent-credential">Model credential</label>
+          <select
+            id="agent-credential"
+            class="border-input bg-background text-foreground h-9 w-full border px-2 text-sm"
+            aria-describedby="agent-credential-hint"
+            [formField]="fields.model_credential"
+          >
+            <option value="">
+              {{ credentials().length > 0 ? 'None chosen' : 'None to choose' }}
+            </option>
+            @for (name of credentials(); track name) {
+              <option [value]="name">{{ name }}</option>
+            }
+          </select>
+          <div
+            id="agent-credential-hint"
+            class="text-muted-foreground flex flex-col gap-1 text-[13px]"
+            role="status"
+          >
+            @if (poolData.isLoading()) {
+              <p>Asking which credentials your workers have…</p>
+            } @else if (poolData.error()) {
+              <p>
+                Your Worker Pools didn't load, so the credentials to choose from are missing.
+                <button
+                  type="button"
+                  class="text-foreground underline underline-offset-4"
+                  (click)="poolData.reload()"
+                >
+                  Try again
+                </button>
+              </p>
+            } @else if (availability(); as at) {
+              @if (at.all.length > 0) {
+                <p>Workers in {{ names(at.all) }} have it.</p>
+              }
+              @if (at.some.length > 0) {
+                <p class="text-foreground">
+                  Only some workers in {{ names(at.some) }} have it, so Sessions there may fail.
+                </p>
+              }
+              @if (at.all.length === 0 && at.some.length === 0) {
+                <p class="border-primary text-foreground border-l-4 pl-3">
+                  No connected worker has “{{ credential() }}”, so this Agent's Sessions can't run.
+                  Add the key to a
+                  <a class="underline underline-offset-4" routerLink="/worker-pools">Worker Pool</a
+                  >, or choose another.
+                </p>
+              }
+            } @else if (credentials().length === 0) {
+              <p class="text-foreground">
+                None of your workers has a model key. Add one to a
+                <a class="underline underline-offset-4" routerLink="/worker-pools">Worker Pool</a>
+                first.
+              </p>
+            } @else {
+              <p>The key for the model's provider. It stays on the workers.</p>
+            }
+          </div>
+        </div>
+
+        <div hlmField>
+          <label hlmFieldLabel for="agent-harness">Harness</label>
+          <select
+            id="agent-harness"
+            class="border-input bg-background text-foreground h-9 w-full border px-2 text-sm"
+            aria-describedby="agent-harness-hint"
+            [formField]="fields.harness"
+          >
+            @for (harness of harnesses; track harness.value) {
+              <option [value]="harness.value">{{ harness.label }}</option>
+            }
+          </select>
+          <p id="agent-harness-hint" class="text-muted-foreground text-[13px]">
+            The coding tool the model works in. OpenCode is the only one for now.
+          </p>
+        </div>
+      </div>
+
+      <fieldset class="flex min-w-0 flex-col gap-3" aria-describedby="agent-tools-hint">
+        <legend class="text-heading mb-1 font-semibold">Ivaldi's tools</legend>
+        <p id="agent-tools-hint" class="text-muted-foreground text-[13px]">
+          What it may do in Ivaldi. It can always edit code, run commands, and push to its own
+          branch. These tools work only when your gateway's MCP module is on.
+        </p>
+        @for (tool of tools(); track tool.name) {
+          <label class="flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              class="accent-primary mt-0.5 size-4 shrink-0"
+              [checked]="chosenTools().includes(tool.name)"
+              (change)="toggleTool(tool.name, $event)"
+            />
+            <span class="min-w-0">
+              <span class="font-medium wrap-anywhere">{{ tool.label }}</span>
+              <span class="text-muted-foreground block text-[13px]">{{ tool.detail }}</span>
+            </span>
+          </label>
+        }
+        <div role="status">
+          @if (needsWorkItem()) {
+            <p class="border-primary border-l-4 pl-3 text-[13px]">
+              To propose that a criterion is met, it must also be able to read the Work Item.
+            </p>
+          }
+        </div>
+      </fieldset>
+
+      <fieldset class="flex min-w-0 flex-col gap-3">
+        <legend class="text-heading mb-3 font-semibold">Limits for each Session</legend>
+        <div class="grid items-start gap-5 md:grid-cols-2">
+          <div hlmField>
+            <label hlmFieldLabel for="agent-max-turns">Most turns</label>
+            <input
+              hlmInput
+              id="agent-max-turns"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="No limit"
+              aria-describedby="agent-max-turns-hint"
+              [formField]="fields.max_turns"
+            />
+            @if (fields.max_turns().touched() && fields.max_turns().invalid()) {
+              <hlm-field-error forceShow>{{
+                fields.max_turns().errors()[0].message
+              }}</hlm-field-error>
+            }
+            <p id="agent-max-turns-hint" class="text-muted-foreground text-[13px]">
+              A turn is one answer from the model.
+            </p>
+          </div>
+          <div hlmField>
+            <label hlmFieldLabel for="agent-max-cost">Most it may cost, in US dollars</label>
+            <input
+              hlmInput
+              id="agent-max-cost"
+              inputmode="decimal"
+              autocomplete="off"
+              placeholder="No limit"
+              aria-describedby="agent-max-cost-hint"
+              [formField]="fields.max_cost"
+            />
+            @if (fields.max_cost().touched() && fields.max_cost().invalid()) {
+              <hlm-field-error forceShow>{{
+                fields.max_cost().errors()[0].message
+              }}</hlm-field-error>
+            }
+            <p id="agent-max-cost-hint" class="text-muted-foreground text-[13px]">
+              Only for a model whose price the harness knows. With any other, a Session with a cost
+              limit fails at the start.
+            </p>
+          </div>
+        </div>
+      </fieldset>
+
+      @if (request.error(); as message) {
+        <p role="alert" class="text-destructive-text text-sm">{{ message }}</p>
+      }
+      <div class="flex flex-wrap items-center gap-3">
+        <button hlmBtn type="submit" [disabled]="request.saving() || !changed()">
+          @if (request.saving()) {
+            <hlm-spinner aria-hidden="true" /> Saving…
+          } @else {
+            Save changes
+          }
+        </button>
+        <span class="text-muted-foreground text-sm" role="status">
+          @if (justSaved()) {
+            Saved. New Sessions will use it.
+          }
+        </span>
+      </div>
+    </form>
+  } @else {
+    <dl class="border-border grid max-w-205 gap-5 border p-5 text-sm md:grid-cols-2">
+      <div>
+        <dt class="text-muted-foreground mb-1 text-xs">Model</dt>
+        <dd class="wrap-anywhere">{{ agent().model || 'None' }}</dd>
+      </div>
+      <div>
+        <dt class="text-muted-foreground mb-1 text-xs">Model credential</dt>
+        <dd class="wrap-anywhere">{{ agent().model_credential || 'None' }}</dd>
+      </div>
+      <div>
+        <dt class="text-muted-foreground mb-1 text-xs">Harness</dt>
+        <dd>{{ harnessLabel(agent().harness) }}</dd>
+      </div>
+      <div>
+        <dt class="text-muted-foreground mb-1 text-xs">Each Session stops after</dt>
+        <dd>{{ limitWords(agent()) ?? 'No limit' }}</dd>
+      </div>
+      <div class="md:col-span-2">
+        <dt class="text-muted-foreground mb-1 text-xs">Ivaldi's tools</dt>
+        @for (label of toolLabels(agent().tools); track label) {
+          <dd class="wrap-anywhere">{{ label }}</dd>
+        } @empty {
+          <dd>None</dd>
+        }
+      </div>
+    </dl>
+  }
+</section>

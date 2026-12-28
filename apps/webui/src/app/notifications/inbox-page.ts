@@ -12,11 +12,13 @@ import { RequestStatus } from '../shared/request-status';
 const kindLabels: Record<Notification['kind'], string> = {
   approval_requested: 'Approval needed',
   approval_decided: 'Approval decided',
+  session_waiting: 'Session waiting for you',
+  session_failed: 'Session failed',
 };
 
 /**
- * The signed-in person's notifications, newest first: what waits for them to decide, and how
- * what they asked for was decided. Opening one marks it read.
+ * The signed-in person's notifications, newest first: what waits for them, how what
+ * they asked for was decided, and which of their Sessions failed. Opening one marks it read.
  */
 @Component({
   selector: 'app-inbox-page',
@@ -47,9 +49,8 @@ export class InboxPage {
 
   protected readonly kindLabel = (n: Notification) => kindLabels[n.kind];
   protected readonly at = (n: Notification) => formatDayAndTime(n.created_at);
-  /** An ask that no longer waits, because the request was decided or cancelled. */
-  protected readonly closed = (n: Notification) =>
-    n.kind === 'approval_requested' && !!n.resolved_at;
+  /** An ask that no longer waits: only asks are ever resolved. */
+  protected readonly closed = (n: Notification) => !!n.resolved_at;
 
   constructor() {
     void this.load(true);

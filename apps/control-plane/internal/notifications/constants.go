@@ -14,6 +14,10 @@ const (
 // policy approval request.
 const SubjectApprovalRequest = "policy.approval_request"
 
+// SubjectSession is the subject type of a notification about an agent
+// Session.
+const SubjectSession = "orchestration.session"
+
 // Limits on what a notification holds, in characters. Text copied from
 // elsewhere is cut to fit with Shorten.
 const (

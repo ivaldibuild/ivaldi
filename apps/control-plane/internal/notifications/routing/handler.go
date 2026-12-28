@@ -36,6 +36,12 @@ func WithTeamMembers(m team.MemberLookup) Option { return func(h *Handler) { h.t
 // (iam's ContactReader).
 func WithContacts(c iam.ContactReader) Option { return func(h *Handler) { h.contacts = c } }
 
+// WithSessions reads the Sessions whose status changed.
+func WithSessions(s SessionReader) Option { return func(h *Handler) { h.sessions = s } }
+
+// WithWorkItems reads the Work Items that Sessions work on.
+func WithWorkItems(w WorkItemReader) Option { return func(h *Handler) { h.workItems = w } }
+
 func WithTransactor(tx transaction.Transactor) Option { return func(h *Handler) { h.tx = tx } }
 
 func WithLogger(l logging.Logger) Option { return func(h *Handler) { h.logger = l } }
@@ -60,6 +66,8 @@ type Handler struct {
 	approvals policy.ApprovalLookup
 	teams     team.MemberLookup
 	contacts  iam.ContactReader
+	sessions  SessionReader
+	workItems WorkItemReader
 	tx        transaction.Transactor
 	logger    logging.Logger
 	mailer    notifications.Mailer
@@ -82,6 +90,8 @@ func NewHandler(opts ...Option) (*Handler, error) {
 		{"Approvals", h.approvals != nil},
 		{"TeamMembers", h.teams != nil},
 		{"Contacts", h.contacts != nil},
+		{"Sessions", h.sessions != nil},
+		{"WorkItems", h.workItems != nil},
 		{"Transactor", h.tx != nil},
 		{"Logger", h.logger != nil},
 		{"the web app's address for email links", h.mailer == nil || h.webBase != ""},
@@ -106,6 +116,7 @@ func (h *Handler) Register(r *events.Router) {
 	events.On(r, func(ctx context.Context, e events.Envelope, ev policy.ApprovalRequestCancelled) error {
 		return h.approvalClosed(ctx, e, ev.ApprovalRequest)
 	})
+	events.On(r, h.sessionStatusChanged)
 }
 
 // approvalRequested tells the people who could decide a new request that it
@@ -322,16 +333,19 @@ func (h *Handler) sendEmails(ctx context.Context, organizationID, eventID string
 	return nil
 }
 
+var subjectPrefixes = map[notifications.Kind]string{
+	notifications.KindApprovalRequested: "Approval needed",
+	notifications.KindApprovalDecided:   "Approval decided",
+	notifications.KindSessionWaiting:    "Session waiting for you",
+	notifications.KindSessionFailed:     "Session failed",
+}
+
 // message is a notification as an email: its title, with what it asks for,
 // as the subject, and its body with the full address of its link.
 func (h *Handler) message(n *notifications.Notification, address string) notifications.Message {
-	subject := "Approval needed: " + n.Title()
-	if n.Kind() == notifications.KindApprovalDecided {
-		subject = "Approval decided: " + n.Title()
-	}
 	return notifications.Message{
 		To:      address,
-		Subject: subject,
+		Subject: subjectPrefixes[n.Kind()] + ": " + n.Title(),
 		Body:    n.Body() + "\n\n" + h.webBase + n.Link(),
 	}
 }

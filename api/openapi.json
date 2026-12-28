@@ -5281,7 +5281,9 @@
           "kind": {
             "enum": [
               "approval_requested",
-              "approval_decided"
+              "approval_decided",
+              "session_waiting",
+              "session_failed"
             ],
             "type": "string"
           },

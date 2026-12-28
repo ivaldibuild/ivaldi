@@ -83,6 +83,28 @@ describe('InboxPage', () => {
     http.expectNone(`${v1}/notifications/ntf_2/read`);
   });
 
+  it('shows the Sessions that wait and those that failed', async () => {
+    const { el } = await render(
+      [
+        notification({ kind: 'session_failed', link: '/sessions/ses_1' }),
+        notification({
+          id: 'ntf_2',
+          kind: 'session_waiting',
+          link: '/sessions/ses_1',
+          resolved_at: '2026-11-19T08:30:00Z',
+        }),
+      ],
+      1,
+    );
+
+    const links = [...el.querySelectorAll('ul[aria-label="Notifications"] a')];
+    expect(links[0].getAttribute('href')).toBe('/sessions/ses_1');
+    expect(links[0].textContent).toContain('Session failed');
+    expect(links[0].textContent).not.toContain('No longer waiting');
+    expect(links[1].textContent).toContain('Session waiting for you');
+    expect(links[1].textContent).toContain('No longer waiting');
+  });
+
   it('keeps the filter it shows when an earlier load answers late', async () => {
     TestBed.configureTestingModule({
       imports: [InboxPage],

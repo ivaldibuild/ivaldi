@@ -5,7 +5,8 @@
 // the messages it sends: a Notification is one message to one person,
 // pointing at what it is about, which stays the source of truth. So far it
 // tells the people who could decide an approval request that one waits, and
-// the person who asked how it was decided.
+// the person who asked how it was decided. It also tells the person who
+// started a Session when it waits for them and when it fails.
 //
 // This package holds the domain type and the interfaces. The routing
 // sub-package handles the events, inbox serves the inbox over HTTP, and

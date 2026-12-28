@@ -210,6 +210,13 @@ describe('AgentPage', () => {
 
     http.expectNone(`${v1}/agents/prn_bot`);
     expect(el.querySelectorAll('hlm-field-error').length).toBe(3);
+    expect(document.activeElement?.id).toBe('agent-model');
+  });
+
+  it('names only what the Agent still needs to run', async () => {
+    const { el } = await render('admin', { ...agent, model_credential: '' });
+
+    expect(el.textContent).toContain('It needs the credential that opens its model.');
   });
 
   it('warns when no connected worker has the model credential', async () => {

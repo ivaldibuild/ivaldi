@@ -56,6 +56,10 @@ const failures: Record<string, Failure> = {
     what: 'The worker couldn’t get the Session’s credentials.',
     next: 'Check the Connection to the repository’s account, then try again.',
   },
+  repository_permission_missing: {
+    what: 'Ivaldi’s GitHub App lacks a permission it needs on the repository.',
+    next: 'Give the App “Read and write” for both Contents and Pull requests in its settings on GitHub, accept the change where it is installed, then try again.',
+  },
   clone_failed: {
     what: 'A repository couldn’t be cloned, or none has the branch it was told to start from.',
     next: 'The activity below shows which, and what Git answered.',

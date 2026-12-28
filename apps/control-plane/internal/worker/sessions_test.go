@@ -244,6 +244,41 @@ func TestWorkerSessions(t *testing.T) {
 	require.Empty(t, s.ActiveSessionIDs())
 }
 
+func TestSessionWithoutRepositoryPermission(t *testing.T) {
+	const detail = "Ivaldi's App lacks Contents: Read and write"
+	var asked int
+	var events w.EventBatch
+	var finish w.FinishSession
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		var data any = w.WorkerStatus{ID: "ses_1"}
+		switch req.URL.Path {
+		case "/v1/worker/sessions/claim":
+			data = w.ClaimResult{Session: &w.ClaimedSession{ID: "ses_1"}}
+		case "/v1/worker/sessions/ses_1/credentials":
+			asked++
+			rw.Header().Set("Content-Type", "application/problem+json")
+			rw.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(rw).Encode(map[string]any{"type": w.ProblemRepositoryPermission, "status": http.StatusConflict, "detail": detail})
+			return
+		case "/v1/worker/sessions/ses_1/events":
+			assert.NoError(t, json.NewDecoder(req.Body).Decode(&events))
+		case "/v1/worker/sessions/ses_1/finish":
+			assert.NoError(t, json.NewDecoder(req.Body).Decode(&finish))
+		}
+		_ = json.NewEncoder(rw).Encode(map[string]any{"data": data})
+	}))
+	defer server.Close()
+	s := NewSessions(SessionOptions{Client: Client{BaseURL: server.URL, HTTP: server.Client()}, Logger: loggingtest.NewRecorder(), Max: 1})
+	run, err := s.claim(t.Context())
+	require.NoError(t, err)
+	require.ErrorContains(t, run.Execute(t.Context(), scriptedHarness{}), detail)
+	require.Equal(t, 1, asked, "asking again cannot help")
+	require.Equal(t, w.FinishSession{Status: "failed", Reason: "repository_permission_missing"}, finish)
+	require.Len(t, events.Events, 1)
+	require.Equal(t, "error", events.Events[0].Kind)
+	require.JSONEq(t, `{"error":"`+detail+`"}`, string(events.Events[0].Body))
+}
+
 // refusingProvider does not accept the worker's key.
 type refusingProvider struct{ sandbox.Provider }
 

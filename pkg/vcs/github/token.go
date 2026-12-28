@@ -130,8 +130,16 @@ func (c *Client) ScopedInstallationToken(ctx context.Context, at vcs.Endpoint, r
 		return "", time.Time{}, err
 	}
 	path := c.apiURL + "/app/installations/" + url.PathEscape(at.InstallationID) + "/access_tokens"
+	res, err := c.doRequest(ctx, http.MethodPost, jwt, body, path)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode == http.StatusUnprocessableEntity {
+		return "", time.Time{}, c.explainRefusedScope(ctx, jwt, at.InstallationID)
+	}
 	var token tokenResponse
-	if err := c.do(ctx, http.MethodPost, jwt, body, path, &token); err != nil {
+	if err := decodeResponse(res, &token); err != nil {
 		return "", time.Time{}, err
 	}
 	expires, err := time.Parse(time.RFC3339, token.ExpiresAt)
@@ -139,4 +147,33 @@ func (c *Client) ScopedInstallationToken(ctx context.Context, at vcs.Endpoint, r
 		return "", time.Time{}, fmt.Errorf("github: invalid scoped token or expiry")
 	}
 	return token.Token, expires, nil
+}
+
+// explainRefusedScope says why GitHub answered 422 to a scoped token: the
+// installation lacks a permission the token asks for, or cannot reach one of
+// the repositories.
+func (c *Client) explainRefusedScope(ctx context.Context, jwt, installationID string) error {
+	var installation struct {
+		Permissions struct {
+			Contents     string `json:"contents"`
+			PullRequests string `json:"pull_requests"`
+		} `json:"permissions"`
+	}
+	if err := c.get(ctx, jwt, c.apiURL+"/app/installations/"+url.PathEscape(installationID), &installation); err != nil {
+		return fmt.Errorf("github: read the installation's permissions: %w", err)
+	}
+	granted := installation.Permissions
+	if granted.Contents == "write" && granted.PullRequests != "" {
+		return fmt.Errorf("%w: the installation cannot reach every repository", vcs.ErrNotFound)
+	}
+	// Sessions also open pull requests, with another token, so a person who
+	// changes the App is told about that permission too.
+	refused := &vcs.PermissionError{}
+	if granted.Contents != "write" {
+		refused.Missing = append(refused.Missing, "Contents: Read and write")
+	}
+	if granted.PullRequests != "write" {
+		refused.Missing = append(refused.Missing, "Pull requests: Read and write")
+	}
+	return refused
 }

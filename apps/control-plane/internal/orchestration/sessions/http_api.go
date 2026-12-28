@@ -18,6 +18,7 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/pagination"
 	"github.com/ivaldibuild/ivaldi/pkg/vcs"
+	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 type Controller struct{ service *Service }
@@ -166,6 +167,7 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 func httpError(ctx context.Context, err error) error {
 	var invalid *o.ErrInvalidInput
 	var approval *authorization.ApprovalRequiredError
+	var permission *vcs.PermissionError
 	switch {
 	case errors.As(err, &invalid):
 		return huma.Error422UnprocessableEntity(invalid.Message)
@@ -179,6 +181,15 @@ func httpError(ctx context.Context, err error) error {
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, provenance.ErrAlreadyExists):
 		return huma.Error409Conflict("another Change has just recorded these commits; try again")
+	case errors.As(err, &permission):
+		return &huma.ErrorModel{
+			Type:   w.ProblemRepositoryPermission,
+			Title:  http.StatusText(http.StatusConflict),
+			Status: http.StatusConflict,
+			Detail: permission.Error(),
+		}
+	case errors.Is(err, vcs.ErrNotFound):
+		return huma.Error409Conflict("the version-control provider has no such repository, or Ivaldi's App cannot reach it")
 	case errors.Is(err, vcs.ErrUnauthorized):
 		return huma.Error409Conflict("the version-control provider refused; the Ivaldi App may lack write access to pull requests")
 	case errors.Is(err, vcs.ErrRangeTooLarge), errors.Is(err, vcs.ErrUnsupportedProvider):

@@ -306,11 +306,14 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 	creds := &credentials{mask: mask, client: r.owner.Client, id: r.spec.ID}
 	delay, err := creds.refresh(ctx)
 	if err != nil {
-		return fail("credentials_failed", err)
+		if refused, ok := errors.AsType[*repositoryPermissionError](err); ok {
+			r.explain(ctx, logger, refused.detail)
+		}
+		return fail(credentialsReason(err), err)
 	}
 	go func() {
 		if err := creds.maintain(ctx, delay); err != nil {
-			end(&sessionError{"credentials_failed", err})
+			end(&sessionError{credentialsReason(err), err})
 		}
 	}()
 
@@ -497,6 +500,27 @@ type sessionError struct {
 
 func (e *sessionError) Error() string { return e.err.Error() }
 func (e *sessionError) Unwrap() error { return e.err }
+
+// credentialsReason is why a Session without credentials failed.
+func credentialsReason(err error) string {
+	if _, ok := errors.AsType[*repositoryPermissionError](err); ok {
+		return "repository_permission_missing"
+	}
+	return "credentials_failed"
+}
+
+// explain shows people text among the Session's events. It is only for a
+// Session that has sent none yet, because it numbers its event as the first.
+func (r *Run) explain(ctx context.Context, logger logging.Logger, text string) {
+	body, err := json.Marshal(map[string]string{"error": text})
+	if err == nil {
+		event := w.WorkerEvent{Sequence: 1, Kind: "error", Body: body, OccurredAt: time.Now().UTC()}
+		err = r.owner.Client.upload(ctx, r.spec.ID, w.EventBatch{Events: []w.WorkerEvent{event}})
+	}
+	if err != nil {
+		logger.Warn("could not send why the Session failed", logging.F("error", err))
+	}
+}
 
 // fail reports nothing once session has ended, because it was stopped. When
 // only ctx has ended, what ended it is the reason rather than its effects.

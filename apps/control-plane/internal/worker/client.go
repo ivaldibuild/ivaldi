@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
@@ -73,9 +74,20 @@ func (c Client) attempt(ctx context.Context, endpoint string, body []byte, out a
 	return resp.StatusCode >= 400 && resp.StatusCode < 500, decode(resp, out)
 }
 
+// repositoryPermissionError means that Ivaldi's App lacks a permission on the
+// Session's repositories. It says which.
+type repositoryPermissionError struct{ detail string }
+
+func (e *repositoryPermissionError) Error() string { return e.detail }
+
 func decode(resp *http.Response, out any) error {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		var problem struct{ Type, Detail string }
+		if controlplane.IsProblem(resp) && json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&problem) == nil &&
+			problem.Type == w.ProblemRepositoryPermission {
+			return &repositoryPermissionError{problem.Detail}
+		}
 		// Error responses may contain request data or credentials.
 		return fmt.Errorf("Session request returned HTTP %d", resp.StatusCode)
 	}

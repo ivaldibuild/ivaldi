@@ -115,6 +115,7 @@ stateDiagram-v2
   - `unsupported_harness`: the worker does not have the Agent's harness, for example because it is older than the control plane;
   - `worker_stopped`: the worker was stopped while it ran the Session;
   - `credentials_failed`: the worker could not get or renew the Session's credentials;
+  - `repository_permission_missing`: Ivaldi's App lacks a permission it needs on the account that holds the Session's repositories. The worker does not ask again, its log names the permission, and so does an `error` event when the Session had not started;
   - `clone_failed`: a Source could not be cloned, or no Source has the base ref;
   - `setup_failed`: one of the Sandbox Profile's setup commands failed;
   - `model_credential_missing`: the worker does not have the model credential the Agent names, or cannot read it. No sandbox is created;

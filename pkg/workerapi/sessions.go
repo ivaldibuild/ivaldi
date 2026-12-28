@@ -9,6 +9,11 @@ import (
 const MaxBatch = 64
 const MaxSummaryBytes = 16 * 1024
 
+// ProblemRepositoryPermission is the type of the problem document that refuses
+// a Session's credentials because Ivaldi's App lacks a permission on the
+// account that holds its repositories. The detail names the permission.
+const ProblemRepositoryPermission = "urn:ivaldi:problem:repository-permission-missing"
+
 type ClaimResult struct {
 	Session *ClaimedSession `json:"session,omitempty"`
 }

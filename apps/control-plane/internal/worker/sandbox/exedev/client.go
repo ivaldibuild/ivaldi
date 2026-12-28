@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 )
 
 const (
@@ -62,6 +64,13 @@ type apiError struct {
 
 func (e *apiError) Error() string {
 	return fmt.Sprintf("exe.dev answered %d: %s", e.Status, cmp.Or(e.Message, "no reason given"))
+}
+
+// Is reports a token that exe.dev refused, or that may not run the command, as
+// sandbox.ErrKeyRefused.
+func (e *apiError) Is(target error) bool {
+	return target == sandbox.ErrKeyRefused &&
+		(e.Status == http.StatusUnauthorized || e.Status == http.StatusForbidden)
 }
 
 // run runs one command and decodes its answer into out, unless out is nil.
@@ -139,10 +148,11 @@ func (c *client) send(ctx context.Context, words []string) ([]byte, http.Header,
 			continue
 		}
 		if response.StatusCode/100 != 2 {
-			if c.refused != nil && (response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden) {
+			err := refusal(response.StatusCode, body)
+			if c.refused != nil && errors.Is(err, sandbox.ErrKeyRefused) {
 				c.refused()
 			}
-			return nil, nil, refusal(response.StatusCode, body)
+			return nil, nil, err
 		}
 		return body, response.Trailer, nil
 	}

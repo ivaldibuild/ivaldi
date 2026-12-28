@@ -80,6 +80,9 @@ type Config struct {
 var (
 	ErrLost    = errors.New("sandbox connection lost")
 	ErrHostKey = errors.New("sandbox SSH host key missing or changed")
+	// ErrKeyRefused is a provider that did not accept its key, or does not
+	// let that key do what the worker asked.
+	ErrKeyRefused = errors.New("the sandbox provider did not accept the key")
 )
 
 var _ Sandbox = (*Machine)(nil)

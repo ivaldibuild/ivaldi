@@ -280,6 +280,16 @@ func TestCreateCleansUp(t *testing.T) {
 	}
 }
 
+func TestCreateWithRefusedKey(t *testing.T) {
+	for code, refused := range map[codes.Code]bool{codes.Unauthenticated: true, codes.PermissionDenied: true, codes.InvalidArgument: false} {
+		fake := &fakeBoxd{createErr: status.Error(code, "no")}
+		provider := fake.start(t)
+		_, err := provider.Create(t.Context(), sandbox.Spec{SessionID: "ses_01ABC", Profile: workerapi.WorkerProfile{Base: "image"}}, newKey(t))
+		require.Error(t, err)
+		require.Equal(t, refused, errors.Is(err, sandbox.ErrKeyRefused), code)
+	}
+}
+
 func TestCreateRefusesProfile(t *testing.T) {
 	tests := map[string]workerapi.WorkerProfile{
 		"no machine with":        {Base: "image", CPUMillis: 9000},

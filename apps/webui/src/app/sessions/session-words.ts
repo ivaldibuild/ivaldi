@@ -72,8 +72,12 @@ const failures: Record<string, Failure> = {
   },
   sandbox_failed: {
     what: 'The sandbox couldn’t be created.',
-    next: 'Check the Sandbox Profile’s base image, and the worker’s log.',
+    next: 'The worker’s log says why. If it couldn’t start the base image, change it in the Sandbox Profile.',
     inSetup: true,
+  },
+  sandbox_key_refused: {
+    what: 'The sandbox provider refused the worker’s key.',
+    next: 'It may have expired, or lack a permission that the worker needs. The worker’s log says which request was refused. Replace the key where the Worker Pool or the worker reads it, then try again.',
   },
   sandbox_lost: {
     what: 'The worker lost its connection to the sandbox.',

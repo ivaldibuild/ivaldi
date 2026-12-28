@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/ssh"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
@@ -236,5 +237,16 @@ func TestWorkerSessions(t *testing.T) {
 	err = run.ExecuteInSandbox(ctx, h, sandbox.Config{}, func(Input) (http.Handler, error) { return nil, config.ErrModelCredential })
 	require.ErrorIs(t, err, config.ErrModelCredential)
 	require.Equal(t, w.FinishSession{Status: "failed", Reason: "model_credential_missing"}, <-finishes)
+	run = claim()
+	err = run.ExecuteInSandbox(ctx, h, sandbox.Config{Provider: refusingProvider{}}, func(Input) (http.Handler, error) { return http.NotFoundHandler(), nil })
+	require.ErrorIs(t, err, sandbox.ErrKeyRefused)
+	require.Equal(t, w.FinishSession{Status: "failed", Reason: "sandbox_key_refused"}, <-finishes)
 	require.Empty(t, s.ActiveSessionIDs())
+}
+
+// refusingProvider does not accept the worker's key.
+type refusingProvider struct{ sandbox.Provider }
+
+func (refusingProvider) Create(context.Context, sandbox.Spec, ssh.PublicKey) (sandbox.Endpoint, error) {
+	return sandbox.Endpoint{}, sandbox.ErrKeyRefused
 }

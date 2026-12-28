@@ -328,8 +328,11 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 		opened()
 		if err != nil {
 			reason := "sandbox_failed"
-			if errors.Is(err, config.ErrModelCredential) {
+			switch {
+			case errors.Is(err, config.ErrModelCredential):
 				reason = "model_credential_missing"
+			case errors.Is(err, sandbox.ErrKeyRefused):
+				reason = "sandbox_key_refused"
 			}
 			return fail(reason, err)
 		}

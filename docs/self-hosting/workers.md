@@ -254,6 +254,8 @@ If a worker dies, boxd deletes its machines itself, 30 minutes after the Session
 
 ### Sandboxes on exe.dev
 
+**exe.dev may refuse the worker's SSH keys.** On 28 December 2026, `ssh-key add` with an API token failed on an account without a team: `Cannot grant command "team": the current key does not allow it`. Adding `team` to the token's commands did not help, and the same step had worked two days before. Sessions then fail with "The sandbox couldn't be created", and the worker's log has that message. Ask exe.dev's support, or use [boxd](#sandboxes-on-boxd) to try Sessions.
+
 Each Session gets a virtual machine of its own at [exe.dev](https://exe.dev), which the worker creates, reaches through exe.dev's SSH proxy, and deletes when the Session ends. Creating one can take a few minutes the first time an image is used.
 
 1. Use an exe.dev account that holds nothing but Ivaldi's machines.
@@ -261,9 +263,10 @@ Each Session gets a virtual machine of its own at [exe.dev](https://exe.dev), wh
 3. Create an API token that is limited to machines tagged `ivaldi`, and to the commands the worker runs:
 
    ```sh
-   ssh exe.dev ssh-key generate-api-key --label=ivaldi-worker --tag=ivaldi --exp=90d \
-     --cmds="new,ls,ssh,rm,share receive-email,ssh-key list,ssh-key add,ssh-key remove"
+   ssh exe.dev 'ssh-key generate-api-key --label=ivaldi-worker --tag=ivaldi --exp=90d --cmds="new,ls,ssh,rm,share receive-email,ssh-key list,ssh-key add,ssh-key remove"'
    ```
+
+   Keep the single quotes. Without them, your shell removes the quotes around the list, which then breaks at its first space.
 
 4. Set it as the pool's [key](#keys-from-a-secret-store), or save it in a file that only the worker can read, and name the file in the worker's configuration:
 

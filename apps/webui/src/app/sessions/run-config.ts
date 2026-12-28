@@ -1,5 +1,5 @@
 import type { AgentDetail } from '../api/models';
-import type { Worker, WorkerPool } from '../worker-pools/worker-pools-api';
+import type { CredentialModels, Worker, WorkerPool } from '../worker-pools/worker-pools-api';
 
 /** How an Agent's Sessions run. */
 export type RunConfig = Pick<
@@ -73,6 +73,15 @@ export interface PoolWorkers {
 export function reportedCredentials(pools: PoolWorkers[]): string[] {
   const names = pools.flatMap((p) => p.workers.flatMap((w) => w.model_credentials ?? []));
   return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+}
+
+/** The models of each credential, joined from what several pools' workers list. */
+export function modelsByCredential(lists: CredentialModels[]): Map<string, string[]> {
+  const models = new Map<string, string[]>();
+  for (const { credential, models: listed } of lists) {
+    models.set(credential, [...new Set([...(models.get(credential) ?? []), ...listed])]);
+  }
+  return models;
 }
 
 /**

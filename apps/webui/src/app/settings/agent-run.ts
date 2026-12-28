@@ -22,6 +22,7 @@ import {
   harnessLabel,
   ivaldiTools,
   limitWords,
+  modelsByCredential,
   poolsWith,
   reportedCredentials,
   RunConfig,
@@ -29,6 +30,7 @@ import {
 } from '../sessions/run-config';
 import { RequestStatus } from '../shared/request-status';
 import { WorkerPoolsApi } from '../worker-pools/worker-pools-api';
+import { ModelInput } from './model-input';
 
 /** The most turns the control plane can store. */
 const maxTurns = 2 ** 31 - 1;
@@ -57,6 +59,7 @@ interface RunFields {
     HlmFieldImports,
     HlmInputImports,
     HlmSpinnerImports,
+    ModelInput,
   ],
   templateUrl: './agent-run.html',
 })
@@ -148,6 +151,38 @@ export class AgentRun {
     const credential = this.credential();
     return pools && credential ? poolsWith(credential, pools) : null;
   });
+  /** The models that workers list; a pool whose list doesn't load has no suggestions. */
+  private readonly modelData = resource({
+    params: () => this.poolWorkers()?.map(({ pool }) => pool.id),
+    loader: async ({ params }) => {
+      const lists = await Promise.all(params.map((id) => this.pools.models(id).catch(() => [])));
+      return modelsByCredential(lists.flat());
+    },
+  });
+  private readonly models = computed(() =>
+    this.modelData.hasValue() ? this.modelData.value() : new Map<string, string[]>(),
+  );
+  /** The models of the chosen credential, or of every one while none is chosen. */
+  protected readonly suggestions = computed(() => {
+    const credential = this.credential();
+    return credential
+      ? (this.models().get(credential) ?? [])
+      : [...new Set([...this.models().values()].flat())];
+  });
+  /** Whether the chosen credential's provider doesn't list the model. */
+  protected readonly unlisted = computed(() => {
+    const field = this.fields.model();
+    const name = field.value().trim();
+    const settled = field.touched() || !field.dirty();
+    return (
+      settled &&
+      field.valid() &&
+      name !== '' &&
+      this.credential() !== '' &&
+      this.suggestions().length > 0 &&
+      !this.suggestions().includes(name)
+    );
+  });
   protected readonly names = (pools: string[]) =>
     new Intl.ListFormat('en', { type: 'conjunction' }).format(pools);
 
@@ -169,6 +204,15 @@ export class AgentRun {
   protected readonly changed = computed(
     () => Object.keys(changes(this.agent(), configOf(this.model()))).length > 0,
   );
+
+  /** Chooses the credential of a listed model, when only one can use it and none is chosen. */
+  protected chooseCredential(model: string): void {
+    if (this.credential()) return;
+    const having = [...this.models()].filter(([, models]) => models.includes(model));
+    if (having.length === 1) {
+      this.model.update((m) => ({ ...m, model_credential: having[0][0] }));
+    }
+  }
 
   protected toggleTool(name: string, event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;

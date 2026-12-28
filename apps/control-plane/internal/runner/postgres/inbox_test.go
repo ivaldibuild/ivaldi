@@ -48,8 +48,17 @@ func TestInbox(t *testing.T) {
 	require.NoError(t, store.RecordHeartbeat(ctx, worker, heartbeat))
 	require.Equal(t, "blocked", *reported().Outbound)
 	require.JSONEq(t, `["anthropic"]`, *reported().ModelCredentials)
+	models := []runner.CredentialModels{{Credential: "anthropic", Models: []string{"anthropic/claude-b", "anthropic/claude-a"}}}
+	require.NoError(t, store.RecordModels(ctx, worker, models))
+	require.NoError(t, store.RecordHeartbeat(ctx, worker, heartbeat), "a heartbeat keeps the models")
 	require.NoError(t, store.RecordHeartbeat(ctx, other, heartbeat))
-	_, err := store.Append(ctx, worker, input)
+	reports, err := store.WorkerModels(ctx, "org1", []string{"worker1", "worker2"})
+	require.NoError(t, err)
+	require.Equal(t, [][]runner.CredentialModels{models}, reports)
+	reports, err = store.WorkerModels(ctx, "org2", []string{"worker1"})
+	require.NoError(t, err)
+	require.Empty(t, reports)
+	_, err = store.Append(ctx, worker, input)
 	require.ErrorIs(t, err, database.ErrNoTransaction)
 	rollback := errors.New("rollback")
 	err = tx.WithinTx(ctx, func(ctx context.Context) error {

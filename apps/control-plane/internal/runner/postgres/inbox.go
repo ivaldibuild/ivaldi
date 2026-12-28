@@ -177,6 +177,38 @@ func (s *inboxStore) RecordHeartbeat(ctx context.Context, to runner.Recipient, h
 	})
 }
 
+func (s *inboxStore) RecordModels(ctx context.Context, to runner.Recipient, credentials []runner.CredentialModels) error {
+	encoded, err := json.Marshal(credentials)
+	if err != nil {
+		return err
+	}
+	const update = `
+		UPDATE runner.inboxes SET models = ?::jsonb
+		WHERE organization_id = ? AND principal_id = ?`
+	err = database.Conn(ctx, s.db).Exec(update, string(encoded), to.OrganizationID, to.PrincipalID).Error
+	if err != nil {
+		return fmt.Errorf("record a worker's models: %w", err)
+	}
+	return nil
+}
+
+func (s *inboxStore) WorkerModels(ctx context.Context, org string, workers []string) ([][]runner.CredentialModels, error) {
+	var rows []string
+	err := database.Conn(ctx, s.db).Table("runner.inboxes").
+		Where("organization_id = ? AND principal_id IN ? AND models IS NOT NULL", org, workers).
+		Order("principal_id").Pluck("models", &rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("read the workers' models: %w", err)
+	}
+	reports := make([][]runner.CredentialModels, len(rows))
+	for i, row := range rows {
+		if err := json.Unmarshal([]byte(row), &reports[i]); err != nil {
+			return nil, fmt.Errorf("read a worker's models: %w", err)
+		}
+	}
+	return reports, nil
+}
+
 // jsonOrNull encodes what p points to, or returns nil for a nil p.
 func jsonOrNull[T any](p *T) (*string, error) {
 	if p == nil {

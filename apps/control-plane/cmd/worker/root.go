@@ -19,6 +19,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/credential"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/keys"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/models"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/opencode"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/proxy"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
@@ -84,6 +85,12 @@ func run(cmd *cobra.Command, version string) error {
 		Logger: logger,
 		Masker: masker,
 	})
+	// It reaches model providers and the gateway, with none of the worker's own
+	// credentials.
+	transport, err := credential.NewTransport(cfg.Worker.CAFile)
+	if err != nil {
+		return fmt.Errorf("worker: %w", err)
+	}
 	provider, err := newProvider(cfg.Worker.Sandbox, workerKeys)
 	if err != nil {
 		return err
@@ -94,6 +101,12 @@ func run(cmd *cobra.Command, version string) error {
 		ControlPlane: controlPlane,
 		Logger:       logger,
 		Keys:         workerKeys,
+		Models: models.New(models.Options{
+			Keys:      workerKeys,
+			Transport: transport,
+			Report:    controlPlane.ReportModels,
+			Logger:    logger,
+		}),
 	}
 	if provider == nil {
 		logger.Warn("this worker runs no Sessions, because worker.sandbox sets up no provider")
@@ -102,9 +115,7 @@ func run(cmd *cobra.Command, version string) error {
 		options.Outbound = provider.Outbound()
 		options.Sandboxes = provider
 		options.SessionStatuses = client
-		if options.Sessions, err = newSessions(cfg.Worker, workerKeys, provider, client, logger); err != nil {
-			return fmt.Errorf("worker: %w", err)
-		}
+		options.Sessions = newSessions(cfg.Worker, workerKeys, provider, client, transport, logger)
 	}
 
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
@@ -115,13 +126,8 @@ func run(cmd *cobra.Command, version string) error {
 }
 
 // newSessions joins what running a Session takes. client authenticates as the
-// worker.
-func newSessions(cfg workerconfig.Worker, workerKeys *keys.Keys, provider sandbox.Provider, client worker.Client, logger logging.Logger) (*worker.Sessions, error) {
-	// The proxy adds each Session's own credentials, never the worker's.
-	transport, err := credential.NewTransport(cfg.CAFile)
-	if err != nil {
-		return nil, err
-	}
+// worker, and transport adds no credential: the proxy adds each Session's own.
+func newSessions(cfg workerconfig.Worker, workerKeys *keys.Keys, provider sandbox.Provider, client worker.Client, transport http.RoundTripper, logger logging.Logger) *worker.Sessions {
 	proxies := proxy.New(cfg, workerKeys, transport)
 	return worker.NewSessions(worker.SessionOptions{
 		Client:    client,
@@ -137,7 +143,7 @@ func newSessions(cfg workerconfig.Worker, workerKeys *keys.Keys, provider sandbo
 			})
 		},
 		Max: cfg.MaxSessions,
-	}), nil
+	})
 }
 
 // newProvider returns the sandbox provider that is set up, or defaultProvider.

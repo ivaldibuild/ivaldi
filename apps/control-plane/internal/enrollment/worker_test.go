@@ -231,6 +231,13 @@ func TestWorkerPoolOverHTTP(t *testing.T) {
 	assert.Equal(t, "blocked", top["outbound"])
 	assert.Equal(t, []any{"openai"}, top["model_credentials"])
 	assert.EqualValues(t, 2, top["free_slots"])
+
+	require.NoError(t, inboxes.RecordModels(ctx, runner.Recipient{OrganizationID: org, PrincipalID: reporting}, []runner.CredentialModels{
+		{Credential: "openai", Models: []string{"openai/gpt-6.1-sol"}},
+	}))
+	models := request("GET", path+"/models", "ada", "")
+	require.Equal(t, 200, models.Code, models.Body)
+	assert.JSONEq(t, `[{"credential":"openai","models":["openai/gpt-6.1-sol"]}]`, dataOf(t, models))
 	const renew = "/worker/credentials/renew"
 	// Simultaneous retries must produce only one successor.
 	responses := make(chan *httptest.ResponseRecorder, 2)
@@ -262,4 +269,12 @@ func TestWorkerPoolOverHTTP(t *testing.T) {
 		call("POST", renew, token, "", 401)
 	}
 	call("POST", renew, enrol(), "", 200)
+}
+
+// dataOf returns the data of a successful answer, as JSON.
+func dataOf(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	var out struct{ Data json.RawMessage }
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+	return string(out.Data)
 }

@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -146,8 +147,41 @@ func sharedCredentials(workers []Worker) *[]string {
 	return &shared
 }
 
+// CredentialModels are the models that a model credential's key can use, as its
+// provider lists them; the worker shares its definition.
+type CredentialModels = workerapi.CredentialModels
+
+// MergeModels joins what several workers reported. A model is listed when any
+// worker lists it, because workers of a pool can hold different keys under one
+// name, and the first worker's order wins.
+func MergeModels(reports [][]CredentialModels) []CredentialModels {
+	merged := []CredentialModels{}
+	positions := make(map[string]int)
+	seen := make(map[[2]string]bool)
+	for _, report := range reports {
+		for _, listed := range report {
+			at, known := positions[listed.Credential]
+			if !known {
+				at = len(merged)
+				positions[listed.Credential] = at
+				merged = append(merged, CredentialModels{Credential: listed.Credential})
+			}
+			for _, model := range listed.Models {
+				if key := [2]string{listed.Credential, model}; !seen[key] {
+					seen[key] = true
+					merged[at].Models = append(merged[at].Models, model)
+				}
+			}
+		}
+	}
+	slices.SortFunc(merged, func(a, b CredentialModels) int { return cmp.Compare(a.Credential, b.Credential) })
+	return merged
+}
+
 // WorkerReader reads a pool's workers. It does not authorize.
 type WorkerReader interface {
 	// PoolWorkers returns the pool's active workers, online ones first.
 	PoolWorkers(ctx context.Context, organizationID, poolID string) ([]Worker, error)
+	// PoolModels returns the models that the pool's online workers can use.
+	PoolModels(ctx context.Context, organizationID, poolID string) ([]CredentialModels, error)
 }

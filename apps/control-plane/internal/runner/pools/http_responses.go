@@ -18,6 +18,10 @@ type WorkerListResponse struct {
 	Body api.Response[[]runner.Worker]
 }
 
+type ModelListResponse struct {
+	Body api.Response[[]runner.CredentialModels]
+}
+
 func poolResponse(c *runner.WorkerPool) *WorkerPoolResponse {
 	return &WorkerPoolResponse{Body: api.SuccessResponse(nil, c.Snapshot())}
 }

@@ -8,6 +8,8 @@ export type WorkerPool = Schemas['WorkerPoolSnapshot'];
 export type IssuedWorkerEnrolment = Schemas['IssuedWorkerEnrolment'];
 export type PoolKeyList = Schemas['PoolKeyList'];
 export type PoolKey = Schemas['PoolKeyDetails'];
+/** The models that a model credential's key can use, as an Agent names them. */
+export type CredentialModels = Schemas['CredentialModels'];
 /** Where a key is kept and, for a model credential, where it is sent. */
 export type KeyLocation = Omit<Schemas['PoolKeyLocation'], '$schema'>;
 export type NewPoolKey = Omit<Schemas['NewPoolKey'], '$schema'>;
@@ -54,6 +56,11 @@ export class WorkerPoolsApi {
 
   workers(id: string): Promise<Worker[]> {
     return this.api.get(`${pool(id)}/workers`);
+  }
+
+  /** The models that the keys of the pool's connected workers can use. */
+  models(id: string): Promise<CredentialModels[]> {
+    return this.api.get(`${pool(id)}/models`);
   }
 
   /** Where the pool's keys are kept, never the keys. */

@@ -66,6 +66,10 @@ func (c *client) Heartbeat(ctx context.Context, h w.Heartbeat) (w.RunnerInterval
 	return out, err
 }
 
+func (c *client) ReportModels(ctx context.Context, report w.ModelsReport) error {
+	return c.do(ctx, http.MethodPost, "/runner/models", report, nil, requestTimeout)
+}
+
 func (c *client) Poll(ctx context.Context, after int64, wait time.Duration) ([]w.Message, error) {
 	query := url.Values{"after": {strconv.FormatInt(after, 10)}, "wait": {wait.String()}}
 	var out []w.Message
@@ -97,7 +101,7 @@ func (c *client) do(ctx context.Context, method, path string, in, out any, timeo
 	}
 	defer func() { _ = resp.Body.Close() }()
 	limited := io.LimitReader(resp.Body, maxResponseBytes)
-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		status := &StatusError{Status: resp.StatusCode, FromControlPlane: IsProblem(resp)}
 		if status.FromControlPlane {
 			var problem struct {
@@ -108,6 +112,9 @@ func (c *client) do(ctx context.Context, method, path string, in, out any, timeo
 			status.Detail = problem.Detail
 		}
 		return status
+	}
+	if out == nil {
+		return nil
 	}
 	if err := json.NewDecoder(limited).Decode(&struct {
 		Data any `json:"data"`

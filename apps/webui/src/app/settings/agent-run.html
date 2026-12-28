@@ -26,23 +26,33 @@
       <div class="grid items-start gap-5 md:grid-cols-2">
         <div hlmField class="md:col-span-2">
           <label hlmFieldLabel for="agent-model">Model</label>
-          <input
-            hlmInput
-            id="agent-model"
-            autocomplete="off"
-            autocapitalize="none"
-            spellcheck="false"
-            placeholder="provider/model"
-            aria-describedby="agent-model-hint"
+          <app-model-input
+            inputId="agent-model"
+            describedBy="agent-model-hint"
+            [suggestions]="suggestions()"
             [formField]="fields.model"
+            (valueChange)="chooseCredential($event)"
           />
           @if (fields.model().touched() && fields.model().invalid()) {
             <hlm-field-error forceShow>{{ fields.model().errors()[0].message }}</hlm-field-error>
           }
-          <p id="agent-model-hint" class="text-muted-foreground text-[13px]">
-            The provider, then its name for the model, such as
-            <code class="wrap-anywhere">anthropic/claude-sonnet-5-5</code>.
-          </p>
+          <div id="agent-model-hint" class="text-muted-foreground flex flex-col gap-1 text-[13px]">
+            <p>
+              @if (suggestions().length > 0) {
+                Choose one that your keys can use, or type another.
+              }
+              Write the provider, then its name for the model, such as
+              <code class="wrap-anywhere">anthropic/claude-sonnet-5-5</code>.
+            </p>
+            <div role="status">
+              @if (unlisted()) {
+                <p class="border-primary text-foreground border-l-4 pl-3">
+                  The list from “{{ credential() }}” doesn't have this model. Check the name,
+                  because a Session fails when the provider doesn't know its model.
+                </p>
+              }
+            </div>
+          </div>
         </div>
 
         <div hlmField>

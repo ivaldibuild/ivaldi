@@ -11,6 +11,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
+	"github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 const maxWait = 25 * time.Second
@@ -90,6 +91,15 @@ func (s *Service) Heartbeat(ctx context.Context, caller identity.Caller, h runne
 		return "", err
 	}
 	return runner.KeysRevision(keys), nil
+}
+
+// Models records the models that a worker's keys can use.
+func (s *Service) Models(ctx context.Context, caller identity.Caller, report workerapi.ModelsReport) error {
+	w, err := s.Worker(ctx, caller)
+	if err != nil {
+		return err
+	}
+	return s.store.RecordModels(ctx, recipient(w), report.Credentials)
 }
 
 // SetLeaseRenewer connects orchestration at startup before serving traffic.

@@ -101,6 +101,16 @@ The heartbeat carries `pool_keys`: the revision it holds, where each key came fr
 - **Without a usable store:** the section links to adding one, and explains key files as the other way.
 - **Session set-up:** readiness names the missing key and links to this section.
 
+## Models a key can use
+
+A model's name has to match its provider's exactly, so the Agent's page suggests names. Only the worker can ask a provider, because only it has the key.
+
+- **The worker** (`internal/worker/models`) asks for each credential's list and sends it with `POST /v1/runner/models` when it changes, at most 3000 names in all. It is not in the heartbeat, which would carry the same names every 30 seconds.
+- **The control plane** keeps each worker's last report in `runner.inboxes.models`. `GET /v1/worker-pools/{id}/models` joins those of the pool's online workers, for anyone with `worker_pool.read`.
+- **The Agent's page** suggests the models of the chosen credential. A name that isn't listed is still accepted, with a note, because a list can be incomplete.
+
+No Session depends on a list. An older control plane answers the report with 404, and the worker tries again after an hour.
+
 ## Where the code is
 
 - `pkg/secretstore`: opening a store from its settings and a grant, shared with the runtime agent; `pkg/workerapi`: the types a worker and the control plane share.

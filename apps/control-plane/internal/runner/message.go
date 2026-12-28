@@ -70,6 +70,12 @@ type InboxStore interface {
 	AvailableWorkers(ctx context.Context, org string, workers []string, since time.Time) ([]string, error)
 	MessageWriter
 	RecordHeartbeat(ctx context.Context, to Recipient, heartbeat Heartbeat) error
+	// RecordModels replaces the models that a worker reported. It does nothing
+	// for one that has sent no heartbeat.
+	RecordModels(ctx context.Context, to Recipient, credentials []CredentialModels) error
+	// WorkerModels returns what each of the workers last reported, in the order
+	// of their IDs.
+	WorkerModels(ctx context.Context, org string, workers []string) ([][]CredentialModels, error)
 	Read(ctx context.Context, to Recipient, after int64) ([]Message, error)
 	DeleteExpired(ctx context.Context) error
 }

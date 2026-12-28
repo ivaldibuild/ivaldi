@@ -238,10 +238,12 @@
             "type": "string"
           },
           "max_cost": {
+            "description": "Cost limit in USD, zero for no limit",
             "format": "double",
             "type": "number"
           },
           "max_turns": {
+            "description": "Turn limit, zero for no limit",
             "format": "int32",
             "type": "integer"
           },
@@ -252,9 +254,11 @@
             "type": "object"
           },
           "model": {
+            "description": "The model as provider/model; empty when none is set",
             "type": "string"
           },
           "model_credential": {
+            "description": "The name of the credential a worker needs to reach the model",
             "type": "string"
           },
           "organization_id": {
@@ -276,6 +280,7 @@
             "type": "array"
           },
           "tools": {
+            "description": "Ivaldi's own tools that the Agent's Sessions may call",
             "items": {
               "type": "string"
             },
@@ -382,6 +387,12 @@
           "display_name": {
             "type": "string"
           },
+          "harness": {
+            "enum": [
+              "opencode"
+            ],
+            "type": "string"
+          },
           "has_system_prompt": {
             "type": "boolean"
           },
@@ -391,11 +402,29 @@
           "kind": {
             "type": "string"
           },
+          "max_cost": {
+            "description": "Cost limit in USD, zero for no limit",
+            "format": "double",
+            "type": "number"
+          },
+          "max_turns": {
+            "description": "Turn limit, zero for no limit",
+            "format": "int32",
+            "type": "integer"
+          },
           "metadata": {
             "additionalProperties": {
               "type": "string"
             },
             "type": "object"
+          },
+          "model": {
+            "description": "The model as provider/model; empty when none is set",
+            "type": "string"
+          },
+          "model_credential": {
+            "description": "The name of the credential a worker needs to reach the model",
+            "type": "string"
           },
           "organization_id": {
             "type": "string"
@@ -409,6 +438,13 @@
           "teams": {
             "items": {
               "$ref": "#/components/schemas/Membership"
+            },
+            "type": "array"
+          },
+          "tools": {
+            "description": "Ivaldi's own tools that the Agent's Sessions may call",
+            "items": {
+              "type": "string"
             },
             "type": "array"
           },
@@ -428,7 +464,13 @@
           "updated_at",
           "slug",
           "teams",
-          "has_system_prompt"
+          "has_system_prompt",
+          "harness",
+          "model",
+          "model_credential",
+          "tools",
+          "max_turns",
+          "max_cost"
         ],
         "type": "object"
       },
@@ -12829,6 +12871,9 @@
             "type": "string"
           },
           "harness": {
+            "enum": [
+              "opencode"
+            ],
             "type": "string"
           },
           "has_access": {
@@ -12838,21 +12883,42 @@
           "id": {
             "type": "string"
           },
+          "max_cost": {
+            "description": "Cost limit in USD, zero for no limit",
+            "format": "double",
+            "type": "number"
+          },
+          "max_turns": {
+            "description": "Turn limit, zero for no limit",
+            "format": "int32",
+            "type": "integer"
+          },
           "model": {
+            "description": "The model as provider/model; empty when none is set",
             "type": "string"
           },
           "model_credential": {
             "description": "The name of the credential a worker needs to reach the model",
             "type": "string"
+          },
+          "tools": {
+            "description": "Ivaldi's own tools that the Agent's Sessions may call",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
           "id",
           "display_name",
+          "has_access",
           "harness",
           "model",
           "model_credential",
-          "has_access"
+          "tools",
+          "max_turns",
+          "max_cost"
         ],
         "type": "object"
       },

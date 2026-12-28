@@ -42,6 +42,7 @@ type UpdateAgentProps struct {
 // AgentSummary is an Agent as a list shows it. The prompt itself is omitted
 // because it can be large; HasSystemPrompt says whether one is set.
 type AgentSummary struct {
+	RunConfig
 	ID              string              `json:"id"`
 	OrganizationID  string              `json:"organization_id"`
 	Kind            iam.PrincipalKind   `json:"kind"`

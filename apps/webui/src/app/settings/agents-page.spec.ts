@@ -29,6 +29,12 @@ const agent = {
   created_at: '2026-11-01T10:00:00Z',
   updated_at: '2026-11-01T10:00:00Z',
   slug: 'release-helper',
+  harness: 'opencode',
+  model: 'openai/gpt-5',
+  model_credential: 'openai',
+  tools: ['get_work_item'],
+  max_turns: 40,
+  max_cost: 2.5,
   teams: [membership],
   has_system_prompt: true,
 };
@@ -100,6 +106,8 @@ describe('AgentsPage', () => {
     expect(el.textContent).toContain('Payments');
     expect(el.textContent).toContain('active');
     expect(el.textContent).toContain('Set');
+    expect(el.textContent).toContain('openai/gpt-5');
+    expect(el.textContent).toContain('1 Ivaldi tool · Up to 40 turns or $2.50');
   });
 
   it('is read-only for members', async () => {

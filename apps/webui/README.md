@@ -44,8 +44,10 @@ What Agents write is shown through `shared/markdown.ts`, which renders no HTML a
 ## Organisation settings
 
 Owners and admins manage the Organisation's people, service accounts, Teams, Workspaces, and
-Agents under `/settings`. An Agent's page holds its Team memberships and the system prompt given
-to every Session; Agents are created there or from a Team's page.
+Agents under `/settings`. An Agent's page holds its Team memberships and the system prompt given to
+every Session, and how its Sessions run: the harness, the model and its credential (chosen from
+those the workers report), which of Ivaldi's tools it may call, and its limits. Agents are created
+there or from a Team's page.
 
 ## Development server
 

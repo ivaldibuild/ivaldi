@@ -13,6 +13,7 @@ import { AgentDetail, Team, TeamRole } from '../api/models';
 import { teamRoleLabels, TeamsApi } from '../api/teams-api';
 import { PageHeader } from '../delivery/page-header';
 import { RequestStatus } from '../shared/request-status';
+import { AgentRun } from './agent-run';
 
 interface TeamRow {
   team_id: string;
@@ -25,12 +26,13 @@ interface TeamRow {
 const teamRoles: TeamRole[] = ['lead', 'member'];
 
 /**
- * One Agent: its name, its system prompt, suspending and reactivating it, and the Teams it
- * belongs to. Owners and admins change it; everyone else reads it.
+ * One Agent: its name, its system prompt, how it runs, suspending and reactivating it, and the
+ * Teams it belongs to. Owners and admins change it; everyone else reads it.
  */
 @Component({
   selector: 'app-agent-page',
   imports: [
+    AgentRun,
     FormField,
     PageHeader,
     RouterLink,
@@ -120,6 +122,11 @@ export class AgentPage {
       await this.detailsStatus.run(async () => this.show(await this.api.update(this.id(), body)));
       return undefined;
     });
+  }
+
+  /** Shows the saved Agent, and keeps a name or prompt that is typed but not saved. */
+  protected runSaved(agent: AgentDetail): void {
+    this.agent.set(agent);
   }
 
   protected async suspend(): Promise<void> {

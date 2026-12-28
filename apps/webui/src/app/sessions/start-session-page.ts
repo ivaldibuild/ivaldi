@@ -18,6 +18,7 @@ import { RequestStatus } from '../shared/request-status';
 import { WorkItemsApi } from '../work-items/work-items-api';
 import { OutboundLabel } from './outbound-label';
 import { agentProblem, defaultPool, poolProblem } from './readiness';
+import { harnessLabel, limitWords, toolLabels } from './run-config';
 import { shortDuration } from './session-words';
 import { SessionsApi } from './sessions-api';
 
@@ -133,6 +134,12 @@ export class StartSessionPage {
       (ready.length === 1 ? ready[0].id : null)
     );
   });
+  protected readonly agent = computed(
+    () => this.agents().find((a) => a.id === this.agentId()) ?? null,
+  );
+  protected readonly harnessLabel = harnessLabel;
+  protected readonly limitWords = limitWords;
+  protected readonly toolLabels = toolLabels;
 
   protected readonly sources = computed(() =>
     (this.loaded()?.sources ?? []).filter((s) => !s.archived_at),

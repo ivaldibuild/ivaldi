@@ -14,6 +14,7 @@ import { CurrentUser } from '../api/current-user';
 import { AgentDetail, AgentSummary, Team, TeamRole } from '../api/models';
 import { teamRoleLabels, TeamsApi } from '../api/teams-api';
 import { PageHeader } from '../delivery/page-header';
+import { runDetails } from '../sessions/run-config';
 import { formatDay } from '../shared/dates';
 import { RequestStatus } from '../shared/request-status';
 
@@ -21,7 +22,8 @@ const teamRoles: TeamRole[] = ['lead', 'member'];
 
 /**
  * The Organisation's Agents: durable identities that belong to Teams and act with their roles.
- * Their page holds the system prompt that tells every Session how they should work.
+ * Their page holds the system prompt that tells every Session how they should work, and the model,
+ * tools, and limits it runs with.
  */
 @Component({
   selector: 'app-agents-page',
@@ -56,6 +58,7 @@ export class AgentsPage {
   protected readonly teamRoles = teamRoles;
   protected readonly roleLabels = teamRoleLabels;
   protected readonly formatDay = formatDay;
+  protected readonly runDetails = runDetails;
 
   private readonly model = signal({
     display_name: '',

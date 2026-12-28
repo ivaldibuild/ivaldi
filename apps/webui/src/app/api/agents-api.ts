@@ -1,6 +1,6 @@
 import { inject, Service } from '@angular/core';
 import { ApiClient } from './api-client';
-import { AgentDetail, AgentSummary, CursorPage } from './models';
+import { AgentDetail, AgentSummary, CursorPage, UpdateAgent } from './models';
 
 /** The Organisation's Agents, their Team memberships, and system prompts. */
 @Service()
@@ -40,11 +40,8 @@ export class AgentsApi {
     return this.api.send('POST', '/agents', body);
   }
 
-  /** Changes the name, the system prompt, or both; an empty prompt clears it. */
-  update(
-    id: string,
-    body: { display_name?: string; system_prompt?: string },
-  ): Promise<AgentDetail> {
+  /** Changes only what the body names. An empty prompt clears it, and a zero limit means none. */
+  update(id: string, body: UpdateAgent): Promise<AgentDetail> {
     return this.api.send('PATCH', `/agents/${encodeURIComponent(id)}`, body);
   }
 

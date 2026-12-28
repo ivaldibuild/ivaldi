@@ -30,8 +30,21 @@ const agent = {
   updated_at: '2026-11-01T10:00:00Z',
   slug: 'release-helper',
   system_prompt: 'Ship carefully.',
+  harness: 'opencode',
+  model: 'openai/gpt-5',
+  model_credential: 'openai',
+  tools: ['get_work_item'],
+  max_turns: 40,
+  max_cost: 0,
   teams: [membership],
 };
+const worker = (credentials: string[], online = true) => ({
+  id: 'prn_worker',
+  display_name: 'worker-1',
+  online,
+  runs_sessions: true,
+  model_credentials: credentials,
+});
 const team = (id: string, name: string) => ({
   id,
   organization_id: 'org_1',
@@ -51,6 +64,7 @@ describe('AgentPage', () => {
     role: string,
     data = agent,
     teams = [team('tem_pay', 'Payments')],
+    workers = [worker(['openai', 'openrouter'])],
   ): Promise<{ fixture: ComponentFixture<AgentPage>; el: HTMLElement }> {
     TestBed.configureTestingModule({
       imports: [AgentPage],
@@ -76,6 +90,14 @@ describe('AgentPage', () => {
     http.expectOne(`${v1}/agents/prn_bot`).flush(ok(data));
     http.expectOne(`${v1}/teams?limit=100`).flush(page(teams));
     await settle(fixture);
+    if (role !== 'member') {
+      http
+        .expectOne(`${v1}/worker-pools?limit=100`)
+        .flush(page([{ id: 'wpl_1', display_name: 'Main' }]));
+      await settle(fixture);
+      http.expectOne(`${v1}/worker-pools/wpl_1/workers`).flush(ok(workers));
+      await settle(fixture);
+    }
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
 
@@ -84,6 +106,23 @@ describe('AgentPage', () => {
       await new Promise((resolve) => setTimeout(resolve));
       fixture.detectChanges();
     }
+  }
+
+  async function type(fixture: ComponentFixture<unknown>, selector: string, value: string) {
+    const field = (fixture.nativeElement as HTMLElement).querySelector<
+      HTMLInputElement | HTMLSelectElement
+    >(selector)!;
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new Event('blur'));
+    await settle(fixture);
+  }
+
+  async function submitRun(fixture: ComponentFixture<unknown>) {
+    (fixture.nativeElement as HTMLElement)
+      .querySelector('form[aria-labelledby="run-heading"]')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle(fixture);
   }
 
   function button(el: HTMLElement, text: string): HTMLButtonElement | undefined {
@@ -119,6 +158,70 @@ describe('AgentPage', () => {
     expect((el.querySelector('#agent-prompt') as HTMLTextAreaElement).value).toBe(
       'Prefer the graph.',
     );
+  });
+
+  it('shows how the Agent runs to someone who cannot change it', async () => {
+    const { el } = await render('member');
+
+    const run = el.querySelector('section[aria-labelledby="run-heading"]')!;
+    expect(run.querySelector('form')).toBeNull();
+    expect(run.textContent).toContain('openai/gpt-5');
+    expect(run.textContent).toContain('Read the Work Item');
+    expect(run.textContent).toContain('40 turns');
+  });
+
+  it('saves only what changed in how it runs, and keeps an unsaved prompt', async () => {
+    const { fixture, el } = await render('admin');
+
+    await type(fixture, '#agent-prompt', 'Not saved yet.');
+    await type(fixture, '#agent-credential', 'openrouter');
+    await type(fixture, '#agent-model', ' openrouter/deepseek/flash ');
+    await type(fixture, '#agent-max-turns', '');
+    await type(fixture, '#agent-max-cost', '2.50');
+    const tools = [...el.querySelectorAll<HTMLInputElement>('fieldset input[type=checkbox]')];
+    expect(tools.map((t) => t.checked)).toEqual([true, false, false, false]);
+    tools[3].click();
+    await submitRun(fixture);
+
+    const patch = http.expectOne(`${v1}/agents/prn_bot`);
+    const body = {
+      model: 'openrouter/deepseek/flash',
+      model_credential: 'openrouter',
+      tools: ['get_work_item', 'open_pull_request'],
+      max_turns: 0,
+      max_cost: 2.5,
+    };
+    expect(patch.request.body).toEqual(body);
+    patch.flush(ok({ ...agent, ...body }));
+    await settle(fixture);
+
+    expect(el.textContent).toContain('Saved. New Sessions will use it.');
+    expect(el.querySelector<HTMLInputElement>('#agent-model')!.value).toBe(body.model);
+    expect(el.querySelector<HTMLTextAreaElement>('#agent-prompt')!.value).toBe('Not saved yet.');
+  });
+
+  it('refuses a model without its provider, and limits that are not numbers', async () => {
+    const { fixture, el } = await render('admin');
+
+    await type(fixture, '#agent-model', 'gpt-5');
+    await type(fixture, '#agent-max-turns', '1.5');
+    await type(fixture, '#agent-max-cost', '$5');
+    await submitRun(fixture);
+
+    http.expectNone(`${v1}/agents/prn_bot`);
+    expect(el.querySelectorAll('hlm-field-error').length).toBe(3);
+  });
+
+  it('warns when no connected worker has the model credential', async () => {
+    const { fixture, el } = await render('admin', agent, undefined, [
+      worker(['openai'], false),
+      worker(['openrouter']),
+    ]);
+
+    expect(el.textContent).toContain('No connected worker has “openai”');
+    await type(fixture, '#agent-credential', 'openrouter');
+    expect(el.textContent).not.toContain('No connected worker has');
+    expect(el.textContent).toContain('Workers in Main have it.');
   });
 
   it('suspends and reactivates the Agent', async () => {

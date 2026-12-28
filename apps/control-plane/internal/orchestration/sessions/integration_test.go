@@ -546,12 +546,12 @@ func TestSessionLifecycle(t *testing.T) {
 	require.True(t, readRun(first.ID).LeaseExpiresAt.After(*renewed.LeaseExpiresAt))
 	must(svc.Steer(ctx, caller, first.ID, "during"))
 	upload(200)
+	// Only a question makes a Session wait.
 	batch.Events = append(batch.Events, w.WorkerEvent{Kind: "status_changed", Body: json.RawMessage(`{"status":"waiting"}`), OccurredAt: time.Now(), Sequence: 3})
-	upload(200)
-	require.Equal(t, o.Waiting, readRun(first.ID).Status)
+	upload(422)
 	batch.Events = []w.WorkerEvent{
-		{Kind: "status_changed", Body: json.RawMessage(`{"status":"running"}`), OccurredAt: time.Now(), Sequence: 4},
-		{Kind: "setup", Body: json.RawMessage(`{"command":"make"}`), OccurredAt: time.Now(), Sequence: 5},
+		{Kind: "status_changed", Body: json.RawMessage(`{"status":"running"}`), OccurredAt: time.Now(), Sequence: 3},
+		{Kind: "setup", Body: json.RawMessage(`{"command":"make"}`), OccurredAt: time.Now(), Sequence: 4},
 	}
 	upload(200)
 	for range 2 {
@@ -561,7 +561,7 @@ func TestSessionLifecycle(t *testing.T) {
 	require.True(t, must(repo.Get(ctx, org.ID(), first.PrincipalID)).Revoked())
 	require.Equal(t, "done", readRun(first.ID).Summary)
 	events := must(store.Events(ctx, org.ID(), first.ID, 0, 100))
-	require.Len(t, events, 10)
+	require.Len(t, events, 8)
 	require.Equal(t, "message", events[4].Kind)
 	require.Contains(t, string(post("status", `{"session_ids":["`+first.ID+`"]}`, 200)), "succeeded")
 	must(svc.Cancel(ctx, caller, second.ID))
@@ -597,7 +597,7 @@ func TestSessionLifecycle(t *testing.T) {
 		require.NoError(t, resources.RegisterResource(ctx, iam.Resource{ID: src.ID(), OrganizationID: org.ID(), Type: iam.ResourceSource, ParentID: project.ID()}))
 		grant(agent.ID(), iam.RoleMember)
 		beat()
-		testTools(t, toolFixture{
+		tools := toolFixture{
 			service:  svc,
 			provider: provider,
 			db:       db,
@@ -614,6 +614,15 @@ func TestSessionLifecycle(t *testing.T) {
 				require.Equal(t, run.ID, claim().ID)
 				return run
 			},
+		}
+		testTools(t, tools)
+		testQuestions(t, tools, func() {
+			heartbeat.Contracts[runner.Answer] = []int32{1}
+			beat()
+		}, func() w.Message {
+			messages := must(inbox.Read(ctx, recipient, 0))
+			last := messages[len(messages)-1]
+			return w.Message{Type: last.Type, Body: last.Body}
 		})
 	})
 

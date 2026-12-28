@@ -9,6 +9,11 @@ import (
 const MaxBatch = 64
 const MaxSummaryBytes = 16 * 1024
 
+// WaitingTimeout is how long one Session may wait for people's answers in all.
+// Its sandbox and its credentials last that much longer than its maximum
+// duration.
+const WaitingTimeout = 24 * time.Hour
+
 // ProblemRepositoryPermission is the type of the problem document that refuses
 // a Session's credentials because Ivaldi's App lacks a permission on the
 // account that holds its repositories. The detail names the permission.
@@ -94,6 +99,17 @@ type FinishSession struct {
 type WorkerStatus struct {
 	ID     string `json:"id"`
 	Status string `json:"status"`
+	// Question is set while the Session is waiting. The worker keeps the
+	// Session until it has passed on the answer to this question.
+	Question *OpenQuestion `json:"question,omitempty"`
+}
+
+// OpenQuestion is a question whose answer the worker has not reported passing
+// on to the harness.
+type OpenQuestion struct {
+	ID string `json:"id"`
+	// AnswerBy is when the worker gives up and fails the Session.
+	AnswerBy time.Time `json:"answer_by"`
 }
 
 // Ended reports whether the Session is over, which it never leaves.
@@ -113,8 +129,10 @@ type StatusResult struct {
 	Sessions []WorkerStatus `json:"sessions"`
 }
 
-// Control is the v1 inbox payload. Only steer carries a message.
+// Control is the v1 inbox payload. Only steer and answer carry a message, and
+// only answer names a question.
 type Control struct {
-	SessionID string `json:"session_id"`
-	Message   string `json:"message,omitempty"`
+	SessionID  string `json:"session_id"`
+	Message    string `json:"message,omitempty"`
+	QuestionID string `json:"question_id,omitempty"`
 }

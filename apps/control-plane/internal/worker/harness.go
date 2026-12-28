@@ -54,6 +54,11 @@ type Input struct {
 	Credentials func() w.SessionCredentials
 	// Mask hides further secrets in the Session's logs, events and summary.
 	Mask func(secrets ...string)
+
+	// question returns the question the Session waits on, or nil. It is nil
+	// itself when the Session cannot ask one.
+	question func(context.Context) (*w.OpenQuestion, error)
+	limit    *timeLimit
 }
 
 type Event struct {
@@ -74,12 +79,13 @@ type Usage struct {
 }
 
 const (
-	reasonHarness = "harness_failed"
-	reasonLimit   = "limit_reached"
-	reasonMode    = "unsupported_mode"
-	reasonPush    = "push_failed"
-	reasonUnknown = "unsupported_harness"
-	reasonStopped = "worker_stopped"
+	reasonHarness    = "harness_failed"
+	reasonLimit      = "limit_reached"
+	reasonMode       = "unsupported_mode"
+	reasonPush       = "push_failed"
+	reasonUnknown    = "unsupported_harness"
+	reasonStopped    = "worker_stopped"
+	reasonUnanswered = "unanswered"
 )
 
 const (
@@ -98,10 +104,12 @@ type ending struct {
 	err error
 }
 
-// drive runs the harness until it has nothing left to do and no steer waits,
-// passing on its events and enforcing the Agent's limits. When it returns an
+// drive runs the harness until it has nothing left to do, no steer waits, and
+// no question of its own is open, passing on its events and enforcing the
+// Agent's limits. While only an answer can move the Session on, its maximum
+// duration stands still. When it returns an
 // error, it has stopped the harness first.
-func drive(ctx context.Context, h Harness, in Input, steers <-chan string, output chan<- Event) (_ Result, err error) {
+func drive(ctx context.Context, h Harness, in Input, steers <-chan steer, output chan<- Event) (_ Result, err error) {
 	running, err := h.Start(ctx, in)
 	if err != nil {
 		return Result{}, err
@@ -133,16 +141,40 @@ func drive(ctx context.Context, h Harness, in Input, steers <-chan string, outpu
 	}
 	limits := limits{maxTurns: in.Session.MaxTurns, maxCost: in.Session.MaxCost}
 	steered := false
-	steer := func(text string) error {
+	var answered string // the question whose answer the harness has
+	pass := func(s steer) error {
 		if err := limits.reached(); err != nil {
 			return err
 		}
 		steered = true
+		text := s.text
+		if s.answers != "" {
+			text = "The answer to your question:\n\n" + text
+		}
 		if err := running.Steer(ctx, text); err != nil {
 			return fmt.Errorf("steer the harness: %w", err)
 		}
-		return nil
+		if s.answers == "" {
+			return nil
+		}
+		answered = s.answers
+		return send(ctx, output, Event{Kind: "status_changed", Body: map[string]any{"status": "running", "question_id": s.answers}})
 	}
+	// waitsFor returns the open question that the harness has no answer to.
+	waitsFor := func() (*w.OpenQuestion, error) {
+		if in.question == nil {
+			return nil, nil
+		}
+		q, err := in.question(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("check whether the Session waits for an answer: %w", err)
+		}
+		if q == nil || q.ID == answered {
+			return nil, nil
+		}
+		return q, limits.reached() // an answer would come to nothing
+	}
+	var unanswered <-chan time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -154,10 +186,18 @@ func drive(ctx context.Context, h Harness, in Input, steers <-chan string, outpu
 			if err := limits.add(event.Usage); err != nil {
 				return Result{}, err
 			}
-		case text := <-steers:
-			if err := steer(text); err != nil {
+		case s := <-steers:
+			if err := pass(s); err != nil {
 				return Result{}, err
 			}
+			if done == nil { // it was waiting
+				steered = false
+				unanswered = nil
+				in.limit.resume()
+				wait()
+			}
+		case <-unanswered:
+			return Result{}, &sessionError{reasonUnanswered, errors.New("nobody answered the Session's question in time")}
 		case ended := <-done:
 			done = nil
 			if ended.err != nil {
@@ -165,14 +205,24 @@ func drive(ctx context.Context, h Harness, in Input, steers <-chan string, outpu
 			}
 			// A steer may have arrived as the harness finished.
 			select {
-			case text := <-steers:
-				if err := steer(text); err != nil {
+			case s := <-steers:
+				if err := pass(s); err != nil {
 					return Result{}, err
 				}
 			default:
 			}
 			if !steered {
-				return ended.Result, nil
+				question, err := waitsFor()
+				if err != nil {
+					return Result{}, err
+				}
+				if question == nil {
+					return ended.Result, nil
+				}
+				in.Logger.Info("the Session waits for an answer", logging.F("question_id", question.ID), logging.F("until", question.AnswerBy))
+				in.limit.pause()
+				unanswered = time.After(time.Until(question.AnswerBy))
+				continue
 			}
 			steered = false
 			wait()
@@ -294,6 +344,7 @@ func toolGuide(s w.ClaimedSession) string {
 	add(sessionapi.ToolGetWorkItem, "read the Work Item again, with the IDs of its acceptance criteria.")
 	add(sessionapi.ToolUpdatePlan, "report your plan before you start, and again whenever it changes.")
 	add(sessionapi.ToolProposeCriterionMet, "propose that an acceptance criterion is met once you have evidence. A person confirms it.")
+	add(sessionapi.ToolAskQuestion, "ask the people you work for a question when you cannot go on without the answer. Commit your work first, then end your turn after asking: the answer arrives as your next message.")
 	if len(s.Sources) > 0 {
 		add(sessionapi.ToolOpenPullRequest, "open a pull request when your work is ready for review. Commit it and run `git push origin HEAD` first.")
 	}

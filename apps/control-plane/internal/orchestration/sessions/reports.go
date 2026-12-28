@@ -12,7 +12,11 @@ import (
 )
 
 func statusOf(run *o.Session) w.WorkerStatus {
-	return w.WorkerStatus{ID: run.ID, Status: string(run.Status)}
+	status := w.WorkerStatus{ID: run.ID, Status: string(run.Status)}
+	if run.Status == o.Waiting && run.Question != nil {
+		status.Question = &w.OpenQuestion{ID: run.Question.ID, AnswerBy: run.Question.AnswerBy}
+	}
+	return status
 }
 
 func (s *Service) owned(ctx context.Context, who identity.Caller, id string, lock bool) (*o.Session, error) {
@@ -102,6 +106,15 @@ func (s *Service) Upload(ctx context.Context, who identity.Caller, id string, in
 	})
 }
 
+// resume moves a prepared or waiting Session to running. The caller saves it.
+func (s *Service) resume(ctx context.Context, who identity.Caller, run *o.Session) error {
+	before := *run
+	if err := run.Transition(o.Running, ""); err != nil {
+		return err
+	}
+	return s.recordStatus(ctx, who, run, &before)
+}
+
 func (s *Service) applyEvent(ctx context.Context, who identity.Caller, run *o.Session, e w.WorkerEvent) error {
 	if len(e.Body) == 0 || len(e.Body) > 64*1024 || e.Body[0] != '{' || e.OccurredAt.IsZero() {
 		return o.ErrInvalid
@@ -110,15 +123,17 @@ func (s *Service) applyEvent(ctx context.Context, who identity.Caller, run *o.Se
 	case "status_changed":
 		var change struct {
 			Status o.SessionStatus `json:"status"`
+			// QuestionID says that the harness has its answer.
+			QuestionID string `json:"question_id"`
 		}
-		if json.Unmarshal(e.Body, &change) != nil || change.Status != o.Running && change.Status != o.Waiting {
+		// Only a question makes a Session wait, and the Session asks it itself.
+		if json.Unmarshal(e.Body, &change) != nil || change.Status != o.Running {
 			return o.ErrInvalid
 		}
-		before := *run
-		if err := run.Transition(change.Status, ""); err != nil {
-			return err
+		if !run.ResumedBy(change.QuestionID) {
+			return nil // it runs already, or has asked another question since
 		}
-		return s.recordStatus(ctx, who, run, &before)
+		return s.resume(ctx, who, run)
 	case "message", "tool_call", "tool_result", "commit", "usage", "error", "setup":
 		return s.d.Store.AppendEvent(ctx, run, e.Kind, e.Body, e.OccurredAt)
 	default:

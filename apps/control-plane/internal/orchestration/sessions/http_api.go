@@ -175,6 +175,8 @@ func httpError(ctx context.Context, err error) error {
 		return huma.Error422UnprocessableEntity("invalid request")
 	case errors.Is(err, ErrToolNotAllowed):
 		return huma.Error403Forbidden(err.Error())
+	case errors.Is(err, o.ErrQuestionOpen), errors.Is(err, ErrCannotWait):
+		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, workitem.ErrInvalid), errors.Is(err, provenance.ErrInvalid):
 		return huma.Error422UnprocessableEntity("invalid request")
 	case errors.Is(err, workitem.ErrCriterionMet):

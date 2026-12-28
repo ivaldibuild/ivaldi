@@ -2466,6 +2466,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/sessions/{session_id}/questions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask a person a question and make the calling Session wait for the answer */
+    post: operations['ask-session-question'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/sessions/{session_id}/stop': {
     parameters: {
       query?: never;
@@ -4402,7 +4419,7 @@ export interface components {
       system_prompt?: string;
       /** @description The active Team the Agent joins first */
       team_id: string;
-      /** @description Ivaldi's own tools that the Agent's Sessions may call: get_work_item, update_plan, propose_criterion_met, open_pull_request */
+      /** @description Ivaldi's own tools that the Agent's Sessions may call: get_work_item, update_plan, propose_criterion_met, open_pull_request, ask_question */
       tools?: string[];
     };
     CreateAgentRequestBody: {
@@ -5606,6 +5623,11 @@ export interface components {
       /** @description The password of the user */
       password: string;
     };
+    OpenQuestion: {
+      /** Format: date-time */
+      answer_by: string;
+      id: string;
+    };
     Organization: {
       /** Format: date-time */
       created_at: string;
@@ -5946,6 +5968,37 @@ export interface components {
       body?: string;
       repository?: string;
       title: string;
+    };
+    Question: {
+      /**
+       * Format: date-time
+       * @description The Session fails as unanswered at this time
+       */
+      answer_by: string;
+      /** Format: date-time */
+      answered_at?: string;
+      /** Format: date-time */
+      asked_at: string;
+      /** @description Answers to choose from; any other text answers it too */
+      choices: string[];
+      id: string;
+      text: string;
+    };
+    QuestionAsked: {
+      /** Format: date-time */
+      answer_by: string;
+      next: string;
+      question_id: string;
+    };
+    QuestionInput: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/QuestionInput.json
+       */
+      readonly $schema?: string;
+      choices?: string[];
+      question: string;
     };
     RecordChangeRequestBody: {
       /**
@@ -7113,6 +7166,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['PullRequest'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseQuestionAsked: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseQuestionAsked.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['QuestionAsked'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -8295,6 +8362,7 @@ export interface components {
       organization_id: string;
       principal_id: string;
       project_id: string;
+      question?: components['schemas']['Question'];
       sandbox_profile_id: string;
       sources: string[];
       /** Format: date-time */
@@ -8713,7 +8781,7 @@ export interface components {
       model_credential?: string;
       /** @description New system prompt; an empty string clears it */
       system_prompt?: string;
-      /** @description Ivaldi's own tools that the Agent's Sessions may call: get_work_item, update_plan, propose_criterion_met, open_pull_request */
+      /** @description Ivaldi's own tools that the Agent's Sessions may call: get_work_item, update_plan, propose_criterion_met, open_pull_request, ask_question */
       tools?: string[];
     };
     UpdateApplicationRequestBody: {
@@ -9187,6 +9255,7 @@ export interface components {
     };
     WorkerStatus: {
       id: string;
+      question?: components['schemas']['OpenQuestion'];
       status: string;
     };
     WorkspaceRunsOn: {
@@ -15242,6 +15311,41 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponsePullRequest'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'ask-session-question': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['QuestionInput'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseQuestionAsked'];
         };
       };
       /** @description Error */

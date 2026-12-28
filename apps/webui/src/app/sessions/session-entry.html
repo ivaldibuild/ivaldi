@@ -9,6 +9,22 @@
       <app-markdown-text [text]="e.text" />
     </div>
   }
+  @case ('question') {
+    <div class="my-2 border-l-2 border-violet-700 py-1 pl-3 dark:border-violet-300">
+      <p class="text-muted-foreground mb-1.5 flex items-baseline gap-2 text-xs">
+        <span class="text-foreground font-semibold">{{ agentName() }} asked</span>
+        <time [attr.datetime]="e.at">{{ time() }}</time>
+      </p>
+      <app-markdown-text [text]="e.text" />
+      @if (e.choices.length > 0 && (e.answered || !answering())) {
+        <ul class="text-muted-foreground mt-2 list-disc pl-5 text-sm" aria-label="Choices">
+          @for (choice of e.choices; track choice) {
+            <li class="wrap-anywhere">{{ choice }}</li>
+          }
+        </ul>
+      }
+    </div>
+  }
   @case ('steer') {
     <div class="flex justify-end py-2">
       <div class="bg-secondary text-secondary-foreground max-w-[85%] px-4 py-3">

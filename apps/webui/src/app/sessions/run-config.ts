@@ -37,6 +37,12 @@ export const ivaldiTools: { name: string; label: string; detail: string }[] = [
     label: 'Open pull requests',
     detail: 'Opens one from the Session’s branch and puts the Work Item in review.',
   },
+  {
+    name: 'ask_question',
+    label: 'Ask questions',
+    detail:
+      'Stops until a person answers, for up to 24 hours in all. It keeps its place on the worker meanwhile.',
+  },
 ];
 
 /** The tools' labels, in one order; those this version doesn't know come last, by name. */

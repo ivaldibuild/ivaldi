@@ -73,7 +73,7 @@ On `orchestration.v1.session.status_changed` ([Sessions](sessions.md#status)), w
 2. `running`, `succeeded`, or `cancelled` resolves the Session's `session_waiting` notifications, unless the Session already waits again.
 3. `failed` resolves them too, and tells the delegator why with a `session_failed` notification.
 
-Emails go out the same way. What the Session asks stays in its own events, which are never written to the outbox, so the notification does not quote it. Workers don't move a Session to `waiting` yet, and nothing fails one as `unanswered`: OpenCode's questions are turned off and `plan_first` is refused. Until one of those is built, only failures are told.
+Emails go out the same way. What the Session asks stays in its own events, which are never written to the outbox, so the notification does not quote it. A Session waits when its Agent [asks a question](sessions.md#asking-a-person).
 
 ### Reading the inbox
 

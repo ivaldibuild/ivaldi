@@ -15,6 +15,7 @@ import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideArrowDown,
+  lucideCirclePause,
   lucideGitPullRequest,
   lucideRotateCcw,
   lucideSquare,
@@ -74,6 +75,7 @@ const nearEndPx = 120;
   providers: [
     provideIcons({
       lucideArrowDown,
+      lucideCirclePause,
       lucideGitPullRequest,
       lucideRotateCcw,
       lucideSquare,
@@ -197,6 +199,12 @@ export class SessionPage {
   protected readonly active = computed(() => {
     const session = this.session();
     return !!session && !hasEnded(session.status);
+  });
+  /** What the Session waits to be told. Once answered, it waits only for its worker. */
+  protected readonly openQuestion = computed(() => {
+    const session = this.session();
+    const question = session?.status === 'waiting' ? session.question : undefined;
+    return question && !question.answered_at ? question : null;
   });
   protected readonly statusWord = computed(() => {
     const status = this.session()?.status;
@@ -322,7 +330,7 @@ export class SessionPage {
     // they have gone to the end.
     const readingAlong = this.events().length > 0 && this.isAtEnd();
     this.events.update((all) => [...all, ...events]);
-    if (events.some((e) => e.kind === 'status_changed')) {
+    if (events.some((e) => e.kind === 'status_changed' || e.body['question_id'])) {
       this.data.reload();
       this.poolData.reload();
     }

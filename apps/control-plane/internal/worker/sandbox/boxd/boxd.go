@@ -175,7 +175,7 @@ func (p *Provider) start(ctx context.Context, spec sandbox.Spec) (string, error)
 		}
 		lifetime = d
 	}
-	deleteAfter := uint64((lifetime + deleteMargin).Seconds())
+	deleteAfter := uint64((lifetime + spec.Waiting + deleteMargin).Seconds())
 	// The name is unique in the account, so one Session never gets two machines.
 	name := "ivaldi-" + strings.ReplaceAll(strings.ToLower(spec.SessionID), "_", "-")
 	labels := map[string]string{sessionLabel: spec.SessionID}

@@ -20,6 +20,10 @@ type criterionProposalRequest struct {
 	CriterionID string `path:"criterion_id"`
 	Body        sessionapi.CriterionProposal
 }
+type questionRequest struct {
+	SessionRequest
+	Body sessionapi.QuestionInput
+}
 type pullRequestRequest struct {
 	SessionRequest
 	Body sessionapi.PullRequestInput
@@ -41,5 +45,8 @@ func (c *Controller) toolRoutes(h huma.API) {
 	})
 	register(h, operation("open-session-pull-request", http.MethodPost, session+"/pull-requests", "Open a pull request from the calling Session's branch"), func(ctx context.Context, who identity.Caller, r *pullRequestRequest) (*sessionapi.PullRequest, error) {
 		return s.OpenPullRequest(ctx, who, r.ID, r.Body)
+	})
+	register(h, operation("ask-session-question", http.MethodPost, session+"/questions", "Ask a person a question and make the calling Session wait for the answer"), func(ctx context.Context, who identity.Caller, r *questionRequest) (*sessionapi.QuestionAsked, error) {
+		return s.AskQuestion(ctx, who, r.ID, r.Body)
 	})
 }

@@ -28,10 +28,21 @@ export type Entry =
   | Step
   | { kind: 'message'; key: string; at: string; text: string }
   | { kind: 'steer'; key: string; at: string; text: string; principalId: string }
+  | Asked
   | { kind: 'error'; key: string; at: string; text: string }
   | { kind: 'status'; key: string; at: string; status: SessionStatus }
   | { kind: 'note'; key: string; at: string; text: string }
   | { kind: 'pull_request'; key: string; at: string; pullRequest: PullRequest };
+
+/** A question the Agent stopped for. Its answer is the `steer` entry that follows. */
+export interface Asked {
+  kind: 'question';
+  key: string;
+  at: string;
+  text: string;
+  choices: string[];
+  answered: boolean;
+}
 
 export interface PullRequest {
   url: string;
@@ -56,7 +67,7 @@ export interface Transcript {
 }
 
 /** Tools whose own event says the same thing better, unless the call failed. */
-const reportedByEvent = new Set(['update_plan', 'open_pull_request']);
+const reportedByEvent = new Set(['update_plan', 'open_pull_request', 'ask_question']);
 
 /**
  * Turns a Session's events into what a person reads. A step's start and end are separate events
@@ -66,6 +77,8 @@ export function transcript(events: SessionEvent[]): Transcript {
   const out: Transcript = { entries: [], plan: '', pullRequests: [], usage: null };
   const calls = new Map<string, Step>();
   let setup: Step | null = null;
+  const questions = new Map<string, Asked>();
+  let started = false;
   let ended = false;
 
   for (const event of events) {
@@ -77,7 +90,25 @@ export function transcript(events: SessionEvent[]): Transcript {
           out.entries.push({ kind: 'message', key, at, text: text(body['text']) });
         }
         break;
-      case 'steer':
+      case 'question': {
+        const choices = Array.isArray(body['choices']) ? body['choices'].map(text) : [];
+        const asked: Asked = {
+          kind: 'question',
+          key,
+          at,
+          text: text(body['text']),
+          choices,
+          answered: false,
+        };
+        questions.set(text(body['id']), asked);
+        out.entries.push(asked);
+        break;
+      }
+      case 'steer': {
+        const asked = questions.get(text(body['question_id']));
+        if (asked) {
+          asked.answered = true;
+        }
         out.entries.push({
           kind: 'steer',
           key,
@@ -86,12 +117,17 @@ export function transcript(events: SessionEvent[]): Transcript {
           principalId: text(body['principal_id']),
         });
         break;
+      }
       case 'error':
         out.entries.push({ kind: 'error', key, at, text: text(body['error']) });
         break;
       case 'status_changed': {
         const status = text(body['status']) as SessionStatus;
-        out.entries.push({ kind: 'status', key, at, status });
+        // The question and its answer already say that it waited and went on.
+        if (status !== 'waiting' && !(status === 'running' && started)) {
+          out.entries.push({ kind: 'status', key, at, status });
+        }
+        started ||= status === 'running';
         ended = ['succeeded', 'failed', 'cancelled'].includes(status);
         break;
       }
@@ -257,6 +293,12 @@ const tools: Record<string, ToolWords> = {
     did: 'Opened a pull request',
     couldNot: 'Couldn’t open a pull request',
     subject: ['title'],
+  },
+  ask_question: {
+    doing: 'Asking a question',
+    did: 'Asked a question',
+    couldNot: 'Couldn’t ask a question',
+    subject: [],
   },
 };
 

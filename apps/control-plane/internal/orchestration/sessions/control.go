@@ -76,7 +76,7 @@ func (s *Service) Cancel(ctx context.Context, who identity.Caller, id string) (*
 		}
 		if run.WorkerPrincipalID != "" {
 			// A downgrade must never prevent revocation.
-			if err := s.sendControl(ctx, run, "stop", ""); err != nil && !errors.Is(err, runner.ErrUnsupportedContract) {
+			if err := s.sendControl(ctx, run, "stop", w.Control{}); err != nil && !errors.Is(err, runner.ErrUnsupportedContract) {
 				return err
 			}
 		}
@@ -92,7 +92,25 @@ func (s *Service) Steer(ctx context.Context, who identity.Caller, id, message st
 		if run.Status.Terminal() {
 			return o.ErrConflict
 		}
-		body, err := json.Marshal(map[string]string{"message": message, "principal_id": who.Actor.PrincipalID})
+		// Whatever a person says to a waiting Session is its answer.
+		kind, audited := "steer", "session.steered"
+		control := w.Control{Message: message}
+		event := map[string]string{"message": message, "principal_id": who.Actor.PrincipalID}
+		if run.AwaitsAnswer() {
+			if who.Actor.IsAgent() {
+				return authorization.ErrDenied
+			}
+			if err := run.Answer(); err != nil {
+				return err
+			}
+			if err := s.d.Store.UpdateStatus(ctx, run); err != nil {
+				return err
+			}
+			kind, audited = "answer", "session.question_answered"
+			control.QuestionID = run.Question.ID
+			event["question_id"] = run.Question.ID
+		}
+		body, err := json.Marshal(event)
 		if err != nil {
 			return err
 		}
@@ -100,23 +118,24 @@ func (s *Service) Steer(ctx context.Context, who identity.Caller, id, message st
 			return err
 		}
 		if run.WorkerPrincipalID != "" {
-			if err := s.sendControl(ctx, run, "steer", message); err != nil {
+			if err := s.sendControl(ctx, run, kind, control); err != nil {
 				return err
 			}
 		}
-		return s.d.Writer.AuditRecord(ctx, audit.Event{Type: "session.steered", Actor: who.Actor, OrganizationID: run.OrganizationID, ResourceID: run.ID})
+		return s.d.Writer.AuditRecord(ctx, audit.Event{Type: audited, Actor: who.Actor, OrganizationID: run.OrganizationID, ResourceID: run.ID})
 	})
 }
 
-func (s *Service) sendControl(ctx context.Context, run *o.Session, kind, message string) error {
-	body, err := json.Marshal(w.Control{SessionID: run.ID, Message: message})
+func (s *Service) sendControl(ctx context.Context, run *o.Session, kind string, control w.Control) error {
+	control.SessionID = run.ID
+	body, err := json.Marshal(control)
 	if err != nil {
 		return err
 	}
 	if len(body) > runner.MaxBodyBytes {
 		return o.ErrInvalid
 	}
-	_, err = s.d.Inbox.Append(ctx, runner.Recipient{OrganizationID: run.OrganizationID, PrincipalID: run.WorkerPrincipalID}, runner.MessageInput{Type: kind, ContractVersion: 1, Body: body, ExpiresAt: clock.Now().Add(waitingTimeout)})
+	_, err = s.d.Inbox.Append(ctx, runner.Recipient{OrganizationID: run.OrganizationID, PrincipalID: run.WorkerPrincipalID}, runner.MessageInput{Type: kind, ContractVersion: 1, Body: body, ExpiresAt: clock.Now().Add(w.WaitingTimeout)})
 	return err
 }
 

@@ -4,7 +4,7 @@ export const sessionStatuses: Record<SessionStatus, string> = {
   queued: 'Queued',
   provisioning: 'Preparing',
   running: 'Running',
-  waiting: 'Waiting for you',
+  waiting: 'Waiting for an answer',
   succeeded: 'Finished',
   failed: 'Failed',
   cancelled: 'Stopped',

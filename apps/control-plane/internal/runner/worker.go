@@ -14,6 +14,10 @@ import (
 // Sessions.
 const WorkAvailable = "work_available"
 
+// Answer is the message that carries a person's answer to a Session's
+// question. A worker that advertises it keeps a waiting Session until then.
+const Answer = "answer"
+
 // Outbound says whether a pool's sandboxes can reach the internet other than
 // through Ivaldi's egress proxy.
 type Outbound string
@@ -30,6 +34,7 @@ type WorkerReport struct {
 	Version          string
 	HeartbeatAt      time.Time
 	RunsSessions     bool
+	TakesAnswers     bool
 	FreeSlots        *int32
 	Outbound         Outbound
 	ModelCredentials *[]string

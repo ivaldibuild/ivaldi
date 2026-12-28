@@ -131,7 +131,7 @@ func (s *Sessions) claim(ctx context.Context) (*Run, error) {
 	if err != nil || spec == nil {
 		return nil, err
 	}
-	run := &Run{owner: s, spec: *spec, stop: make(chan struct{}), steers: make(chan string, 64), seen: make(map[string]bool)}
+	run := &Run{owner: s, spec: *spec, stop: make(chan struct{}), steers: make(chan steer, 64), seen: make(map[string]bool)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.active[spec.ID] = run
@@ -159,7 +159,7 @@ type Run struct {
 	owner  *Sessions
 	spec   w.ClaimedSession
 	stop   chan struct{}
-	steers chan string
+	steers chan steer
 
 	// The owner's mu guards what follows.
 	stopped bool
@@ -187,7 +187,7 @@ func (s *Sessions) control(m w.Message) error {
 		return nil
 	}
 	select {
-	case r.steers <- ctrl.Message:
+	case r.steers <- steer{text: ctrl.Message, answers: ctrl.QuestionID}:
 		r.seen[m.ID] = true
 		return nil
 	default:
@@ -199,7 +199,10 @@ func (s *Sessions) control(m w.Message) error {
 const (
 	typeWork  = "work_available"
 	typeSteer = "steer"
-	typeStop  = "stop"
+	// typeAnswer is a steer that answers the Session's question. Advertising it
+	// tells the control plane that the Session may ask one.
+	typeAnswer = "answer"
+	typeStop   = "stop"
 )
 
 // handlers are Sessions' part of the inbox.
@@ -207,6 +210,7 @@ func (s *Sessions) handlers() []Handler {
 	return []Handler{
 		sessionHandler{typeWork, func(w.Message) error { s.notify(); return nil }},
 		sessionHandler{typeSteer, s.control},
+		sessionHandler{typeAnswer, s.control},
 		sessionHandler{typeStop, s.control},
 	}
 }
@@ -236,7 +240,7 @@ func (r *Run) ExecuteInSandbox(ctx context.Context, h Harness, machines sandbox.
 		if proxy == nil {
 			return nil, errors.New("missing Session proxy")
 		}
-		spec := sandbox.Spec{SessionID: in.Session.ID, Profile: in.Session.Profile}
+		spec := sandbox.Spec{SessionID: in.Session.ID, Profile: in.Session.Profile, Waiting: waitingTime(in.Session)}
 		handler, err := proxy(in)
 		if err != nil {
 			return nil, err
@@ -292,15 +296,16 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 		}
 	}()
 	fail := func(reason string, cause error) error { return r.fail(session, ctx, reason, cause) }
-	if limit := r.spec.Profile.MaxDuration; limit != "" {
-		d, err := time.ParseDuration(limit)
+	var limit *timeLimit
+	if longest := r.spec.Profile.MaxDuration; longest != "" {
+		d, err := time.ParseDuration(longest)
 		if err != nil {
 			return fail("sandbox_failed", fmt.Errorf("max_duration: %w", err))
 		}
-		timer := time.AfterFunc(d, func() {
-			end(&sessionError{"timed_out", fmt.Errorf("the Session ran past its maximum duration, %s", limit)})
+		limit = newTimeLimit(d, func() {
+			end(&sessionError{"timed_out", fmt.Errorf("the Session ran past its maximum duration, %s", longest)})
 		})
-		defer timer.Stop()
+		defer limit.pause()
 	}
 
 	creds := &credentials{mask: mask, client: r.owner.Client, id: r.spec.ID}
@@ -317,7 +322,10 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 		}
 	}()
 
-	in := Input{Session: r.spec, Prompt: prompt(r.spec), Logger: logger, Credentials: creds.get, Mask: mask.Add}
+	in := Input{Session: r.spec, Prompt: prompt(r.spec), Logger: logger, Credentials: creds.get, Mask: mask.Add, limit: limit}
+	if waitingTime(r.spec) > 0 {
+		in.question = r.question
+	}
 	var lost <-chan struct{}
 	var machine *sandbox.Machine
 	if open != nil {
@@ -467,7 +475,7 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 
 // work prepares the sandbox, if there is one, and drives the harness in it.
 // It sends to prepared once there are checkouts whose commits must be saved.
-func work(ctx context.Context, h Harness, in Input, mask *redact.Masker, steers <-chan string, prepared chan<- *preparation, output chan<- Event) w.FinishSession {
+func work(ctx context.Context, h Harness, in Input, mask *redact.Masker, steers <-chan steer, prepared chan<- *preparation, output chan<- Event) w.FinishSession {
 	if in.Sandbox != nil {
 		checkouts, err := prepare(ctx, in, mask, output)
 		if err != nil {

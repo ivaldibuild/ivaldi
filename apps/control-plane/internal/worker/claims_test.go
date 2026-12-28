@@ -125,7 +125,7 @@ func TestAWorkerClaimsWhatItHasRoomFor(t *testing.T) {
 		stop := startSessions(t, q, fileKeys())
 		synctest.Wait()
 		first := q.heartbeats()[0]
-		assert.Equal(t, map[string][]int32{"work_available": {1}, "steer": {1}, "stop": {1}}, first.Contracts)
+		assert.Equal(t, map[string][]int32{"work_available": {1}, "steer": {1}, "answer": {1}, "stop": {1}}, first.Contracts)
 		assert.Equal(t, int32(1), *first.FreeSlots)
 		assert.Empty(t, *first.ActiveSessionIDs)
 

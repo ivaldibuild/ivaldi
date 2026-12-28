@@ -45,6 +45,8 @@ export class SessionEntry {
   /** What people, Sources, and acceptance criteria are called, by ID. */
   readonly names = input.required<ReadonlyMap<string, string>>();
   readonly agentName = input.required<string>();
+  /** Whether the reader is offered an open question's choices elsewhere, to answer with. */
+  readonly answering = input(false);
 
   protected readonly statuses = sessionStatuses;
   protected readonly time = computed(() => formatTimeOfDay(this.entry().at));

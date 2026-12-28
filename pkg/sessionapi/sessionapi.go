@@ -5,12 +5,15 @@
 // and the tool's arguments.
 package sessionapi
 
+import "time"
+
 // The tools' names, which an Agent's configuration lists to allow them.
 const (
 	ToolGetWorkItem         = "get_work_item"
 	ToolUpdatePlan          = "update_plan"
 	ToolProposeCriterionMet = "propose_criterion_met"
 	ToolOpenPullRequest     = "open_pull_request"
+	ToolAskQuestion         = "ask_question"
 )
 
 // Plan is what the Session intends to do and how far it has come.
@@ -22,6 +25,20 @@ type Plan struct {
 type CriterionProposal struct {
 	Kind      string `json:"kind" enum:"check,commit,pull_request,note" jsonschema:"What the evidence is: check, commit, pull_request or note."`
 	Reference string `json:"reference" minLength:"1" maxLength:"4096" jsonschema:"The evidence: the command you ran and its result, a commit SHA, a pull request's URL, or a note."`
+}
+
+// QuestionInput is what the Session asks a person. Its answer may be any text,
+// whether or not it offers choices.
+type QuestionInput struct {
+	Question string   `json:"question" minLength:"1" maxLength:"4096" jsonschema:"The question as Markdown, with what the person needs to know to answer it without reading your work. Give answers to choose from in choices, not here."`
+	Choices  []string `json:"choices,omitempty" maxItems:"6" jsonschema:"Set this whenever you suggest answers: up to 6, each at most 200 characters, which the person sees as buttons. They can also answer in their own words."`
+}
+
+// QuestionAsked tells the harness what to do while a person answers.
+type QuestionAsked struct {
+	QuestionID string    `json:"question_id"`
+	AnswerBy   time.Time `json:"answer_by"`
+	Next       string    `json:"next"`
 }
 
 // PullRequestInput describes the pull request to open from the Session's

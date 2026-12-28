@@ -47,6 +47,6 @@ func (r *SessionStore) RenewLeases(ctx context.Context, to runner.Recipient, ids
 
 func (r *SessionStore) PoolStatuses(ctx context.Context, org, pool string, ids []string) ([]o.Session, error) {
 	var rows []o.Session
-	err := database.Conn(ctx, r.db).Model(&sessionRow{}).Select("id", "status").Where("organization_id=? AND worker_pool_id=? AND id IN ?", org, pool, ids).Find(&rows).Error
+	err := database.Conn(ctx, r.db).Model(&sessionRow{}).Select("id", "status", "question").Where("organization_id=? AND worker_pool_id=? AND id IN ?", org, pool, ids).Find(&rows).Error
 	return rows, translate(err)
 }

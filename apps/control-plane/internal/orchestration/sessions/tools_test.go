@@ -2,7 +2,9 @@ package sessions_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -15,6 +17,7 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/sessionapi"
 	"github.com/ivaldibuild/ivaldi/pkg/vcs"
+	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 type activeTeams struct{}
@@ -147,4 +150,73 @@ func testTools(t *testing.T, f toolFixture) {
 	must(f.service.Cancel(ctx, f.person, limited.ID))
 	_, err = f.service.OpenPullRequest(ctx, who, run.ID, pull)
 	require.ErrorIs(t, err, o.ErrConflict)
+}
+
+// testQuestions runs a Session that asks a person. upgrade makes its worker
+// one that takes answers, and lastMessage reads what the worker was sent.
+func testQuestions(t *testing.T, f toolFixture, upgrade func(), lastMessage func() w.Message) {
+	ctx := t.Context()
+	run := f.start(sessionapi.ToolAskQuestion)
+	who := identity.Caller{OrganizationID: f.person.OrganizationID, Actor: identity.Actor{Kind: identity.ActorAgentSession, PrincipalID: run.PrincipalID, SessionID: run.ID}}
+	question := sessionapi.QuestionInput{Question: "Which colour?", Choices: []string{"Red", "Blue"}}
+	open := func() *w.OpenQuestion {
+		return must(f.service.Statuses(ctx, f.worker, []string{run.ID})).Sessions[0].Question
+	}
+	sequence := int64(0)
+	resume := func(questionID string) {
+		t.Helper()
+		sequence++
+		body := must(json.Marshal(map[string]string{"status": "running", "question_id": questionID}))
+		must(f.service.Upload(ctx, f.worker, run.ID, w.EventBatch{Events: []w.WorkerEvent{{Kind: "status_changed", Body: body, OccurredAt: time.Now(), Sequence: sequence}}}))
+	}
+
+	_, err := f.service.AskQuestion(ctx, who, run.ID, question)
+	require.ErrorIs(t, err, sessions.ErrCannotWait)
+	upgrade()
+	_, err = f.service.AskQuestion(ctx, who, run.ID, sessionapi.QuestionInput{Question: "Which?", Choices: []string{"Red", "Red"}})
+	require.ErrorIs(t, err, o.ErrInvalid)
+	require.Nil(t, open())
+
+	// The worker has not reported yet that the harness started.
+	first := must(f.service.AskQuestion(ctx, who, run.ID, question))
+	require.Equal(t, first.QuestionID, open().ID)
+	_, err = f.service.AskQuestion(ctx, who, run.ID, question)
+	require.ErrorIs(t, err, o.ErrQuestionOpen)
+	resume("")
+	waiting := must(f.service.Get(ctx, f.person, run.ID))
+	require.Equal(t, o.Waiting, waiting.Status)
+	require.Equal(t, question.Choices, waiting.Question.Choices)
+
+	// The Session waits on until the harness has the answer.
+	must(f.service.Steer(ctx, f.person, run.ID, "Blue"))
+	message := lastMessage()
+	require.Equal(t, "answer", message.Type)
+	var control w.Control
+	require.NoError(t, json.Unmarshal(message.Body, &control))
+	require.Equal(t, w.Control{SessionID: run.ID, Message: "Blue", QuestionID: first.QuestionID}, control)
+	require.Equal(t, first.QuestionID, open().ID)
+	must(f.service.Steer(ctx, f.person, run.ID, "Light blue"))
+	require.Equal(t, "steer", lastMessage().Type)
+
+	// The next question can overtake the worker's report about the last one.
+	second := must(f.service.AskQuestion(ctx, who, run.ID, sessionapi.QuestionInput{Question: "How light?"}))
+	resume(first.QuestionID)
+	require.Equal(t, second.QuestionID, open().ID)
+	must(f.service.Steer(ctx, f.person, run.ID, "Very"))
+	resume(second.QuestionID)
+	require.Nil(t, open())
+	require.Equal(t, o.Running, must(f.service.Get(ctx, f.person, run.ID)).Status)
+
+	var kinds []string
+	events, _, err := f.service.Events(ctx, f.person, run.ID, 0, 100)
+	require.NoError(t, err)
+	for _, e := range events {
+		kinds = append(kinds, e.Kind)
+	}
+	require.Equal(t, []string{
+		"status_changed", "status_changed", "status_changed", // queued, provisioning, running
+		"question", "status_changed", "steer", "steer", "status_changed",
+		"question", "status_changed", "steer", "status_changed",
+	}, kinds)
+	must(f.service.Cancel(ctx, f.person, run.ID))
 }

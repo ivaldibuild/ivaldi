@@ -82,4 +82,24 @@ describe('transcript', () => {
     expect(result.usage?.tokens).toBe(20);
     expect(result.usage?.costUsd).toBeCloseTo(0.3);
   });
+
+  it('shows a question and its answer in place of the wait between them', () => {
+    const { entries } = transcript([
+      event('status_changed', { status: 'running' }),
+      event('tool_call', { id: 'a', tool: 'ivaldi_ask_question', input: {} }),
+      event('question', { id: 'qst_1', text: 'Which colour?', choices: ['Red', 'Blue'] }),
+      event('status_changed', { status: 'waiting' }),
+      event('tool_result', { id: 'a', output: 'ok' }),
+      event('steer', { message: 'Blue', principal_id: 'prn_1', question_id: 'qst_1' }),
+      event('status_changed', { status: 'running' }),
+      event('question', { id: 'qst_2', text: 'How light?', choices: [] }),
+      event('status_changed', { status: 'waiting' }),
+    ]);
+    expect(entries).toMatchObject([
+      { kind: 'status', status: 'running' },
+      { kind: 'question', text: 'Which colour?', choices: ['Red', 'Blue'], answered: true },
+      { kind: 'steer', text: 'Blue' },
+      { kind: 'question', text: 'How light?', answered: false },
+    ]);
+  });
 });

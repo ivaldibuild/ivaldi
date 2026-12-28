@@ -191,6 +191,7 @@ func TestCreateFromImage(t *testing.T) {
 		Profile: workerapi.WorkerProfile{
 			Base: "ghcr.io/acme/sandbox@sha256:abc", MaxDuration: "1h", CPUMillis: 1500, MemoryMiB: 12000, DiskGiB: 20,
 		},
+		Waiting: 24 * time.Hour,
 	}, sessionKey)
 	require.NoError(t, err)
 
@@ -204,7 +205,7 @@ func TestCreateFromImage(t *testing.T) {
 	require.Equal(t, "ivaldi-ses-01abc", fake.image.GetName())
 	require.Equal(t, "ghcr.io/acme/sandbox@sha256:abc", fake.image.GetImageRef())
 	require.Equal(t, "acme", fake.image.GetOrg())
-	require.Equal(t, uint64(90*60), fake.image.GetDeleteAfterSecs())
+	require.Equal(t, uint64(24*60*60+90*60), fake.image.GetDeleteAfterSecs())
 	require.Equal(t, uint32(4), fake.image.GetConfig().GetVcpu())
 	require.Equal(t, uint64(16*gib), fake.image.GetConfig().GetMemoryBytes())
 	// Zero turns suspension off. Unset would leave boxd's default on.

@@ -206,7 +206,8 @@ func configuration(model modelRef, proxyAddr string) map[string]any {
 	}
 	// The sandbox and the proxy are the boundary, so everything is allowed but
 	// what would work around the worker: subagents outlive the turn and hide
-	// their cost, and nobody can answer OpenCode's own questions.
+	// their cost, and OpenCode's own questions reach nobody, unlike those
+	// asked with Ivaldi's ask_question.
 	permissions := []permission{{"*", "*", "allow"}}
 	for _, action := range []string{"subagent", "question", "websearch"} {
 		permissions = append(permissions, permission{action, "*", "deny"})

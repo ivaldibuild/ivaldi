@@ -119,6 +119,7 @@ stateDiagram-v2
   - `setup_failed`: one of the Sandbox Profile's setup commands failed;
   - `model_credential_missing`: the worker does not have the model credential the Agent names, or cannot read it. No sandbox is created;
   - `sandbox_failed`: the sandbox could not be created or died;
+  - `sandbox_key_refused`: the sandbox provider did not accept the worker's key, or does not let it do what the worker needs;
   - `sandbox_lost`: the worker could not reconnect to the sandbox for `sandbox.reconnect_timeout`, 10 minutes by default;
   - `runner_lost`: the worker stopped renewing its lease for three heartbeat intervals;
   - `timed_out`: the Session ran past its Sandbox Profile's maximum duration, 4 hours by default;

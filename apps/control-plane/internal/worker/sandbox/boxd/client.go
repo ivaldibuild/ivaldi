@@ -18,6 +18,7 @@ import (
 	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/status"
 
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox/boxd/boxdapi"
 )
 
@@ -51,10 +52,13 @@ func connect(apiURL string, key func() (string, error), refused func()) (*grpc.C
 		grpc.WithPerRPCCredentials(bearer{key: key, secure: secure}),
 		grpc.WithChainUnaryInterceptor(func(ctx context.Context, method string, in, out any, cc *grpc.ClientConn, invoke grpc.UnaryInvoker, opts ...grpc.CallOption) error {
 			err := invoke(ctx, method, in, out, cc, opts...)
-			if code := status.Code(err); refused != nil && (code == codes.Unauthenticated || code == codes.PermissionDenied) {
+			if code := status.Code(err); code != codes.Unauthenticated && code != codes.PermissionDenied {
+				return err
+			}
+			if refused != nil {
 				refused()
 			}
-			return err
+			return fmt.Errorf("%w: %w", sandbox.ErrKeyRefused, err)
 		}),
 		// As boxd's own clients do, so that a dead connection ends a call.
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: 45 * time.Second, Timeout: 20 * time.Second}),

@@ -258,6 +258,17 @@ func TestCreateCleansUp(t *testing.T) {
 	}
 }
 
+func TestCreateWithRefusedToken(t *testing.T) {
+	for _, status := range []int{401, 403} {
+		fake := newFake()
+		provider, _ := fake.start(t)
+		fake.instead["share receive-email"] = answer{status, `{"error":"command not allowed by token permissions"}`}
+		_, err := provider.Create(t.Context(), sandbox.Spec{SessionID: "ses_01ABC", Profile: workerapi.WorkerProfile{Base: "image"}}, newSigner(t).PublicKey())
+		require.ErrorIs(t, err, sandbox.ErrKeyRefused)
+		require.ErrorContains(t, err, "command not allowed by token permissions")
+	}
+}
+
 func keysOf[V any](m map[string]V) []string {
 	names := make([]string, 0, len(m))
 	for name := range m {

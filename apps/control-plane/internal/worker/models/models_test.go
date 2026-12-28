@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -20,13 +21,27 @@ import (
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
+// turn orders what a test does to the fakes before what Models then does with
+// them: synctest.Wait orders only the other direction, and the race detector
+// needs both. pass takes it before time moves on, and Models takes it through
+// fakeKeys at the start of each round.
+var turn sync.Mutex
+
+func takeTurn() {
+	turn.Lock()
+	defer turn.Unlock()
+}
+
 // fakeKeys has the same key for every credential.
 type fakeKeys struct {
 	credentials map[string]config.ModelCredential
 	key         string
 }
 
-func (k *fakeKeys) ModelNames() []string { return slices.Sorted(maps.Keys(k.credentials)) }
+func (k *fakeKeys) ModelNames() []string {
+	takeTurn()
+	return slices.Sorted(maps.Keys(k.credentials))
+}
 
 func (k *fakeKeys) Model(name string) (config.ModelCredential, string, error) {
 	return k.credentials[name], k.key, nil
@@ -72,6 +87,7 @@ func start(t *testing.T, keys Keys, providers *fakeProviders, refuse func() erro
 }
 
 func pass(d time.Duration) {
+	takeTurn()
 	time.Sleep(d)
 	synctest.Wait()
 }

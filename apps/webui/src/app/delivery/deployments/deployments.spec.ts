@@ -183,6 +183,7 @@ describe('deployments', () => {
       attempts: ReturnType<typeof deployment>[] = [],
       inputs: Record<string, unknown> = {},
       progress = nowhereYet('rel_2'),
+      running = 'rel_1',
     ) {
       const { fixture, el } = render(DeployPage, { id: 'rel_2', ...inputs });
       await settle(fixture);
@@ -194,15 +195,12 @@ describe('deployments', () => {
       http.expectOne(`${v1}/projects/prj_1`).flush(ok(project));
       http
         .expectOne(`${v1}/applications/app_1/placements`)
-        .flush(ok([placement('tgt_stg', 'rel_1'), placement('tgt_prd', null)]));
+        .flush(ok([placement('tgt_stg', running), placement('tgt_prd', null)]));
       http
         .expectOne((r) => r.url.startsWith(`${v1}/workspaces/wsp_1/environments`))
         .flush(page(environments));
       http.expectOne(`${v1}/applications/app_1/channels`).flush(ok([channel]));
       http.expectOne(`${v1}/workspaces/wsp_1/lifecycles`).flush(page([lifecycle]));
-      http
-        .expectOne(`${v1}/applications/app_1/releases?limit=100&sort_by=created_at&sort_order=desc`)
-        .flush(page([release(), release({ id: 'rel_1', version: '1.4.0' })]));
       http
         .expectOne(
           `${v1}/applications/app_1/deployments?limit=100&sort_by=requested_at&sort_order=desc&release_id=rel_2`,
@@ -215,6 +213,11 @@ describe('deployments', () => {
       http
         .expectOne((r) => r.url.startsWith(`${v1}/environments/env_stg/targets`))
         .flush(page(targets.env_stg));
+      if (running === 'rel_1') {
+        http
+          .expectOne(`${v1}/releases/rel_1`)
+          .flush(ok(release({ id: 'rel_1', version: '1.4.0' })));
+      }
       await settle(fixture);
       return { fixture, el };
     }
@@ -310,6 +313,12 @@ describe('deployments', () => {
       expect(groups[1]).toContain('prod-eu-1');
       expect(groups[1]).toContain('Nothing deployed yet');
       expect(button(el, 'Deploy 1.5.0')?.disabled).toBe(true);
+    });
+
+    it('names the Release itself on a Target already running it', async () => {
+      const { el } = await renderDeploy({}, [], {}, nowhereYet('rel_2'), 'rel_2');
+
+      expect(el.querySelector('fieldset')?.textContent).toContain('Runs 1.5.0');
     });
 
     it('starts with the Targets a link names chosen, and warns of an earlier problem', async () => {

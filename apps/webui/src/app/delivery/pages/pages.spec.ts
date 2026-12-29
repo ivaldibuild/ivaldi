@@ -642,12 +642,17 @@ describe('delivery pages', () => {
       .flush(
         page([
           dep('dep_2', 'healthy', 'env_stg', 'tgt_stg'),
-          dep('dep_1', 'failed', 'env_stg', 'tgt_stg'),
+          { ...dep('dep_1', 'failed', 'env_stg', 'tgt_stg'), release_id: 'rel_1' },
         ]),
       );
     http
       .expectOne(`${v1}/applications/app_1/releases?limit=50&sort_by=created_at&sort_order=desc`)
       .flush(page([{ id: 'rel_2', version: '2026.12.21-main.5168', status: 'published' }]));
+    await settle(fixture);
+    // Too old to be among the newest Releases, so it is looked up.
+    http
+      .expectOne(`${v1}/releases/rel_1`)
+      .flush(ok({ id: 'rel_1', version: '2026.11.02-main.4100', status: 'published' }));
     await settle(fixture);
     http.expectOne(`${v1}/releases/rel_2/progress`).flush(ok(readyForProduction('rel_2')));
     await settle(fixture);
@@ -674,6 +679,7 @@ describe('delivery pages', () => {
     expect(activity[0]).toContain('Healthy');
     expect(activity[1]).toContain('Earlier failure');
     expect(activity[1]).not.toContain('Failed');
+    expect(activity[1]).toContain('2026.11.02-main.4100 to Staging');
   });
 
   it('shows the default Channel and the Lifecycle it follows', async () => {

@@ -127,6 +127,10 @@ func checkSandbox(ctx context.Context, t *testing.T, p *Provider, session, base 
 		"timeout 5 bash -c '</dev/tcp/github.com/22'",
 		"timeout 5 bash -c '</dev/tcp/140.82.121.4/22'",
 		"curl -sS --noproxy '*' -m 5 http://169.254.169.254/",
+		// boxd's own way in, and what would reopen it.
+		"timeout 5 bash -c '</dev/tcp/127.0.0.1/57073'",
+		"sudo -n true",
+		"printenv BOXD_IDENTITY",
 	} {
 		require.Equal(t, "blocked", shell("if "+direct+" >/dev/null 2>&1; then echo reached; else echo blocked; fi"), direct)
 	}

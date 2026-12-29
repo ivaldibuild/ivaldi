@@ -36,12 +36,20 @@ func TestSSHInSandboxImage(t *testing.T) {
 		require.NoError(t, err)
 		return strings.TrimSpace(string(out))
 	}
-	container := docker("run", "--detach", "--init", "--publish", "127.0.0.1::"+strconv.Itoa(sshPort), "--entrypoint", "sleep", image, "infinity")
+	container := docker("run", "--detach", "--init", "--cap-add", "NET_ADMIN", "--publish", "127.0.0.1::"+strconv.Itoa(sshPort), "--entrypoint", "sleep", image, "infinity")
 	t.Cleanup(func() { docker("rm", "--force", container) })
 	host, port, err := net.SplitHostPort(docker("port", container, strconv.Itoa(sshPort)))
 	require.NoError(t, err)
 	number, err := strconv.Atoi(port)
 	require.NoError(t, err)
+
+	// What boxd leaves open in a machine: a port that anyone in it can reach.
+	docker("exec", "--detach", container, "python3", "-m", "http.server", "57073")
+	connect := "bash -c 'for host in 127.0.0.1 $(hostname -i); do timeout 1 bash -c \"</dev/tcp/$host/57073\" && echo reached; done 2>/dev/null; true'"
+	const reached = "reached\nreached"
+	require.Eventually(t, func() bool {
+		return docker("exec", "--user", "sandbox", container, "sh", "-c", connect) == reached
+	}, 10*time.Second, 100*time.Millisecond, "the port must be open to the Session's user at first")
 
 	fake := &fakeBoxd{
 		port: &boxdapi.ExposePortResponse{Dns: host, PublicPort: uint32(number)},
@@ -69,6 +77,11 @@ func TestSSHInSandboxImage(t *testing.T) {
 			result, err := machine.Exec(ctx, sandbox.Command{Args: []string{"sh", "-c", "id -un; curl -sS http://" + machine.ProxyAddr()}})
 			require.NoError(t, err)
 			require.Equal(t, "sandbox\n"+session, string(result.Stdout), string(result.Stderr))
+
+			result, err = machine.Exec(ctx, sandbox.Command{Args: []string{"sh", "-c", connect}})
+			require.NoError(t, err)
+			require.Empty(t, string(result.Stdout), "the Session can connect to boxd's exec port")
+			require.Equal(t, reached, docker("exec", container, "sh", "-c", connect), "boxd's own commands must still work")
 		}()
 	}
 }

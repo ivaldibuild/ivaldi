@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/audit"
@@ -218,6 +219,15 @@ func (s *Service) dispatch(ctx context.Context, run *o.Session, expires time.Tim
 	workers, err := s.d.Inbox.AvailableWorkers(ctx, org, active, fleet.OnlineSince(s.d.HeartbeatInterval))
 	if err != nil {
 		return err
+	}
+	if run.Mode == o.ModePlanFirst && len(workers) > 0 {
+		reports, err := s.d.Inbox.WorkerReports(ctx, org, workers)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(reports, func(r runner.WorkerReport) bool { return r.TakesPlans }) {
+			return ErrCannotPlan
+		}
 	}
 	body, err := json.Marshal(map[string]string{"session_id": run.ID})
 	if err != nil {

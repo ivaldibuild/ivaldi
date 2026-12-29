@@ -44,7 +44,7 @@ const refreshMs = 5000;
               <li
                 class="hover:bg-muted/20 relative flex flex-wrap items-start gap-x-5 gap-y-1 py-4"
               >
-                <app-session-status class="min-w-32 text-sm font-medium" [status]="row.status" />
+                <app-session-status class="min-w-32 text-sm font-medium" [session]="row.session" />
                 <a
                   class="focus-visible:after:ring-ring min-w-0 flex-1 basis-60 text-sm no-underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2"
                   [routerLink]="['/sessions', row.id]"
@@ -107,7 +107,7 @@ export class WorkItemSessions {
   protected readonly rows = computed(() =>
     this.sessions().map((session) => ({
       id: session.id,
-      status: session.status,
+      session,
       agent: this.directory.name(session.agent_id),
       note: note(session),
       when: [

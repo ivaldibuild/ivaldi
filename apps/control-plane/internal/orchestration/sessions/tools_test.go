@@ -74,6 +74,8 @@ type toolFixture struct {
 	person, worker identity.Caller
 	items          workitem.WorkItemRepository
 	itemID         string
+	agentID        string
+	claim          func() *w.ClaimedSession
 	changes        provenance.ChangeService
 	// start starts and claims a Session of an Agent with the tools.
 	start func(tools ...string) *o.Session
@@ -227,6 +229,92 @@ func testQuestions(t *testing.T, f toolFixture, upgrade func(), lastMessage func
 		"status_changed", "status_changed", "status_changed", // queued, provisioning, running
 		"question", "status_changed", "steer", "steer", "status_changed",
 		"question", "status_changed", "steer", "status_changed",
+	}, kinds)
+	must(f.service.Cancel(ctx, f.person, run.ID))
+}
+
+// testPlans runs a Session that proposes a plan first. upgrade makes its
+// worker one that waits for the decision.
+func testPlans(t *testing.T, f toolFixture, upgrade func(), lastMessage func() w.Message) {
+	ctx := t.Context()
+	run := f.start(sessionapi.ToolOpenPullRequest) // sets the Agent's tools
+	must(f.service.Cancel(ctx, f.person, run.ID))
+	in := o.StartSessionInput{AgentID: f.agentID, Mode: o.ModePlanFirst}
+	_, err := f.service.Start(ctx, f.person, f.itemID, in)
+	require.ErrorIs(t, err, sessions.ErrCannotPlan)
+	upgrade()
+	run = must(f.service.Start(ctx, f.person, f.itemID, in))
+	require.Equal(t, w.ModePlanFirst, f.claim().Mode)
+
+	who := identity.Caller{OrganizationID: f.person.OrganizationID, Actor: identity.Actor{Kind: identity.ActorAgentSession, PrincipalID: run.PrincipalID, SessionID: run.ID}}
+	sequence := int64(0)
+	report := func(kind string, body map[string]string) {
+		t.Helper()
+		sequence++
+		event := w.WorkerEvent{Kind: kind, Body: must(json.Marshal(body)), OccurredAt: time.Now(), Sequence: sequence}
+		must(f.service.Upload(ctx, f.worker, run.ID, w.EventBatch{Events: []w.WorkerEvent{event}}))
+	}
+	propose := func(plan string) *o.Question {
+		t.Helper()
+		report("plan_proposed", map[string]string{"plan": plan})
+		waiting := must(f.service.Get(ctx, f.person, run.ID))
+		require.Equal(t, o.Waiting, waiting.Status)
+		require.Equal(t, plan, waiting.Question.Text)
+		status := must(f.service.Statuses(ctx, f.worker, []string{run.ID})).Sessions[0]
+		require.Equal(t, w.OpenQuestion{ID: waiting.Question.ID, Plan: true, AnswerBy: waiting.Question.AnswerBy}, *status.Question)
+		return waiting.Question
+	}
+	decision := func() (control w.Control) {
+		t.Helper()
+		message := lastMessage()
+		require.Equal(t, "answer", message.Type)
+		require.EqualValues(t, 2, message.ContractVersion)
+		require.NoError(t, json.Unmarshal(message.Body, &control))
+		return control
+	}
+
+	report("status_changed", map[string]string{"status": "running"})
+	first := propose("Rewrite it")
+	_, err = f.service.OpenPullRequest(ctx, who, run.ID, sessionapi.PullRequestInput{Title: "x"})
+	require.ErrorIs(t, err, sessions.ErrPlanNotApproved)
+
+	// A message asks for changes, and never approves.
+	must(f.service.Steer(ctx, f.person, run.ID, "Fix it instead"))
+	require.Equal(t, w.Control{SessionID: run.ID, Message: "Fix it instead", QuestionID: first.ID, Decision: w.PlanChangesRequested}, decision())
+	report("status_changed", map[string]string{"status": "running", "question_id": first.ID})
+	require.Equal(t, o.Running, must(f.service.Get(ctx, f.person, run.ID)).Status)
+
+	// A plan revised before anyone decided replaces the one that waits, which
+	// can no longer be approved.
+	second := propose("Fix it")
+	third := propose("Fix it well")
+	require.Equal(t, second.AnswerBy, third.AnswerBy)
+	_, err = f.service.ApprovePlan(ctx, f.person, run.ID, second.ID)
+	require.ErrorIs(t, err, o.ErrPlanChanged)
+	_, err = f.service.ApprovePlan(ctx, who, run.ID, third.ID)
+	require.ErrorIs(t, err, authorization.ErrDenied)
+	require.NotNil(t, must(f.service.ApprovePlan(ctx, f.person, run.ID, third.ID)).PlanApprovedAt)
+	require.Equal(t, w.Control{SessionID: run.ID, QuestionID: third.ID, Decision: w.PlanApproved}, decision())
+
+	// The harness was still revising it when the approval was on its way.
+	report("plan_proposed", map[string]string{"plan": "Fix it better"})
+	report("status_changed", map[string]string{"status": "running", "question_id": third.ID})
+	approved := must(f.service.Get(ctx, f.person, run.ID))
+	require.Equal(t, o.Running, approved.Status)
+	require.Equal(t, "Fix it well", approved.Question.Text)
+
+	_, err = f.service.OpenPullRequest(ctx, who, run.ID, sessionapi.PullRequestInput{Title: "x"})
+	require.NotErrorIs(t, err, sessions.ErrPlanNotApproved)
+	var kinds []string
+	events, _, err := f.service.Events(ctx, f.person, run.ID, 0, 100)
+	require.NoError(t, err)
+	for _, e := range events {
+		kinds = append(kinds, e.Kind)
+	}
+	require.Equal(t, []string{
+		"status_changed", "status_changed", "status_changed", // queued, provisioning, running
+		"plan_proposed", "status_changed", "steer", "status_changed",
+		"plan_proposed", "status_changed", "plan_proposed", "plan_approved", "status_changed",
 	}, kinds)
 	must(f.service.Cancel(ctx, f.person, run.ID))
 }

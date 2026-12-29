@@ -21,18 +21,27 @@ const (
 // ErrQuestionOpen is for the model to read.
 var ErrQuestionOpen = errors.New("your last question has no answer yet: end your turn, and the answer arrives as your next message")
 
+// QuestionKind is what a Session waits for.
+type QuestionKind string
+
+const (
+	KindQuestion QuestionKind = "question" // any text answers it
+	KindPlan     QuestionKind = "plan"     // a person approves it or asks for changes
+)
+
 func init() { id.MustRegister(Question{}.Prefix(), "orchestration.Question") }
 
 // Question is what a Session asks a person. The Session waits from when it
 // asks until its worker reports that the harness has the answer, so that an
 // answer on its way is never lost to a Session that finishes first.
 type Question struct {
-	ID         string     `json:"id"`
-	Text       string     `json:"text"`
-	Choices    []string   `json:"choices" doc:"Answers to choose from; any other text answers it too"`
-	AskedAt    time.Time  `json:"asked_at"`
-	AnswerBy   time.Time  `json:"answer_by" doc:"The Session fails as unanswered at this time"`
-	AnsweredAt *time.Time `json:"answered_at,omitempty"`
+	ID         string       `json:"id"`
+	Kind       QuestionKind `json:"kind,omitempty" enum:"question,plan" doc:"A plan waits to be approved or sent back with changes; one without a kind is a question"`
+	Text       string       `json:"text" doc:"The question, or the plan as Markdown"`
+	Choices    []string     `json:"choices" doc:"Answers to choose from; any other text answers it too"`
+	AskedAt    time.Time    `json:"asked_at"`
+	AnswerBy   time.Time    `json:"answer_by" doc:"The Session fails at this time if nobody answers"`
+	AnsweredAt *time.Time   `json:"answered_at,omitempty"`
 }
 
 func (Question) Prefix() string { return "qst" }
@@ -65,10 +74,14 @@ func (s *Session) Ask(text string, choices []string) error {
 	if err := s.Transition(Waiting, ""); err != nil {
 		return err
 	}
+	s.waitFor(KindQuestion, text, offered)
+	return nil
+}
+
+func (s *Session) waitFor(kind QuestionKind, text string, choices []string) {
 	now := clock.Now()
 	left := workerapi.WaitingTimeout - time.Duration(s.WaitedSeconds)*time.Second
-	s.Question = &Question{ID: id.New(Question{}.Prefix()), Text: text, Choices: offered, AskedAt: now, AnswerBy: now.Add(left)}
-	return nil
+	s.Question = &Question{ID: id.New(Question{}.Prefix()), Kind: kind, Text: text, Choices: choices, AskedAt: now, AnswerBy: now.Add(left)}
 }
 
 // Answer records that a person has answered. The Session waits on until its

@@ -7,6 +7,7 @@ import {
   lucideCircleCheck,
   lucideCircleSlash,
   lucideCircleX,
+  lucideClipboardList,
   lucideGitMerge,
   lucideGitPullRequest,
   lucideGitPullRequestClosed,
@@ -15,13 +16,20 @@ import {
 import { formatDayAndTime, formatElapsed, formatTimeOfDay } from '../shared/dates';
 import { MarkdownText } from '../shared/markdown-text';
 import { pullRequestIcons, sessionStatuses } from './session-words';
-import type { Entry, StepState } from './transcript';
+import type { Entry, PlanState, StepState } from './transcript';
 
 const stepLooks: Record<StepState, { icon: string; color: string; label: string }> = {
   running: { icon: 'lucideLoaderCircle', color: 'text-primary', label: 'Running' },
   done: { icon: 'lucideCircleCheck', color: 'text-muted-foreground', label: 'Done' },
   failed: { icon: 'lucideCircleX', color: 'text-red-700 dark:text-red-300', label: 'Failed' },
   unfinished: { icon: 'lucideCircleSlash', color: 'text-muted-foreground', label: 'Cut off' },
+};
+
+const planStates: Record<PlanState, string> = {
+  waiting: 'Waiting for approval',
+  approved: 'Approved',
+  changes: 'Sent back with changes',
+  replaced: 'Replaced by a newer plan',
 };
 
 /** One entry of a Session's activity: what the Agent said or did, or what a person told it. */
@@ -35,6 +43,7 @@ const stepLooks: Record<StepState, { icon: string; color: string; label: string 
       lucideCircleCheck,
       lucideCircleSlash,
       lucideCircleX,
+      lucideClipboardList,
       lucideGitMerge,
       lucideGitPullRequest,
       lucideGitPullRequestClosed,
@@ -52,6 +61,7 @@ export class SessionEntry {
   /** Whether the reader is offered an open question's choices elsewhere, to answer with. */
   readonly answering = input(false);
 
+  protected readonly planStates = planStates;
   protected readonly statuses = sessionStatuses;
   protected readonly pullRequestIcons = pullRequestIcons;
   /** A pull request can be settled days after the rest. */

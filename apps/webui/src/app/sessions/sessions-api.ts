@@ -58,6 +58,11 @@ export class SessionsApi {
     return this.api.send('POST', `${session(id)}/messages`, { message });
   }
 
+  /** Lets the Session carry out its plan, which is the question with this ID. */
+  approvePlan(id: string, questionId: string): Promise<Session> {
+    return this.api.send('POST', `${session(id)}/plan/approve`, { question_id: questionId });
+  }
+
   /** The Worker Pool that runs the Session. */
   pool(id: string): Promise<PoolSummary> {
     return this.api.get(`${session(id)}/worker-pool`);

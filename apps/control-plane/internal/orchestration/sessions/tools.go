@@ -67,6 +67,9 @@ func (s *Service) calling(ctx context.Context, who identity.Caller, id, tool str
 	if !slices.Contains(run.AgentConfig.Tools, tool) {
 		return nil, ErrToolNotAllowed
 	}
+	if run.Planning() && (tool == sessionapi.ToolOpenPullRequest || tool == sessionapi.ToolProposeCriterionMet) {
+		return nil, ErrPlanNotApproved
+	}
 	return run, nil
 }
 

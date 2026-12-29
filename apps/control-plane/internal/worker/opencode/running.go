@@ -44,6 +44,10 @@ func (r *running) Steer(ctx context.Context, text string) error {
 	return r.api.post(ctx, r.path("/prompt"), map[string]any{"id": "msg_" + rand.Text(), "text": text})
 }
 
+func (r *running) AllowChanges(ctx context.Context) error {
+	return r.api.post(ctx, r.path("/agent"), map[string]any{"agent": agentBuild})
+}
+
 func (r *running) Interrupt(ctx context.Context) error {
 	return r.api.post(ctx, r.path("/interrupt"), nil)
 }

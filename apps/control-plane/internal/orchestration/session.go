@@ -12,6 +12,7 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/clock"
 	"github.com/ivaldibuild/ivaldi/pkg/id"
 	"github.com/ivaldibuild/ivaldi/pkg/slug"
+	"github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 const (
@@ -20,6 +21,9 @@ const (
 	PermissionSessionManage = "session.manage"
 	WorkAvailable           = runner.WorkAvailable
 	InvalidSpec             = "invalid_spec"
+
+	ModeDirect    = "direct"
+	ModePlanFirst = workerapi.ModePlanFirst
 )
 
 var ErrNoWorker = errors.New("no available worker in this pool supports work_available v1")
@@ -48,7 +52,7 @@ type StartSessionInput struct {
 	Instructions string   `json:"instructions,omitempty" maxLength:"16384"`
 	Sources      []string `json:"sources,omitempty" maxItems:"100"`
 	BaseRef      string   `json:"base_ref,omitempty" maxLength:"255"`
-	Mode         string   `json:"mode,omitempty" enum:"direct,plan_first"`
+	Mode         string   `json:"mode,omitempty" enum:"direct,plan_first" doc:"With plan_first, the Session proposes a plan and changes nothing before a person approves it"`
 	WorkerPoolID string   `json:"worker_pool_id,omitempty" doc:"The pool to run on instead of the Project's; needs worker_pool.manage"`
 }
 
@@ -66,7 +70,7 @@ type Session struct {
 	BaseRef              string     `json:"base_ref"`
 	Branch               string     `json:"branch"`
 	Instructions         string     `json:"instructions"`
-	Mode                 string     `json:"mode"`
+	Mode                 string     `json:"mode" enum:"direct,plan_first"`
 	WorkerPoolID         string     `json:"worker_pool_id"`
 	WorkerPrincipalID    string     `json:"worker_principal_id,omitempty"`
 	LeaseExpiresAt       *time.Time `json:"lease_expires_at,omitempty"`
@@ -81,12 +85,13 @@ type Session struct {
 	Tools          []string            `json:"tools" gorm:"-" doc:"Ivaldi's own tools that the Session may call"`
 	Status         SessionStatus       `json:"status" enum:"queued,provisioning,running,waiting,succeeded,failed,cancelled"`
 	StatusReason   string              `json:"status_reason,omitempty"`
-	// Question is the last one the Session asked.
-	Question      *Question  `json:"question,omitempty" gorm:"serializer:json"`
-	WaitedSeconds int64      `json:"-"` // for answers, before Question
-	CreatedAt     time.Time  `json:"created_at" gorm:"autoCreateTime:false"`
-	StartedAt     *time.Time `json:"started_at,omitempty"`
-	EndedAt       *time.Time `json:"ended_at,omitempty"`
+	// Question is the last one the Session asked, or its last plan.
+	Question       *Question  `json:"question,omitempty" gorm:"serializer:json"`
+	WaitedSeconds  int64      `json:"-"` // for answers, before Question
+	PlanApprovedAt *time.Time `json:"plan_approved_at,omitempty"`
+	CreatedAt      time.Time  `json:"created_at" gorm:"autoCreateTime:false"`
+	StartedAt      *time.Time `json:"started_at,omitempty"`
+	EndedAt        *time.Time `json:"ended_at,omitempty"`
 }
 
 func (Session) Prefix() string { return "ses" }
@@ -99,8 +104,8 @@ type SessionSpec struct {
 }
 
 func NewSession(spec SessionSpec, in StartSessionInput) (*Session, error) {
-	mode := cmp.Or(in.Mode, "direct")
-	if mode != "direct" && mode != "plan_first" {
+	mode := cmp.Or(in.Mode, ModeDirect)
+	if mode != ModeDirect && mode != ModePlanFirst {
 		return nil, NewErrInvalidInput("invalid Session mode")
 	}
 	if len(in.Instructions) > 16384 || len(in.BaseRef) > 255 || strings.HasPrefix(in.BaseRef, "-") || strings.ContainsAny(in.BaseRef, " \n\r\t") {

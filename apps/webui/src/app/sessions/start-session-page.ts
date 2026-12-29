@@ -20,7 +20,21 @@ import { OutboundLabel } from './outbound-label';
 import { agentProblem, defaultPool, poolProblem } from './readiness';
 import { harnessLabel, limitWords, toolLabels } from './run-config';
 import { shortDuration } from './session-words';
-import { SessionsApi } from './sessions-api';
+import { Session, SessionsApi } from './sessions-api';
+
+const modes: { mode: Session['mode']; label: string; detail: string }[] = [
+  {
+    mode: 'direct',
+    label: 'Work straight away',
+    detail: 'It starts at once. You can still steer it while it works.',
+  },
+  {
+    mode: 'plan_first',
+    label: 'Show me a plan first',
+    detail:
+      'It reads the code and writes a plan, then waits up to 24 hours for you to approve it or ask for changes.',
+  },
+];
 
 /** How often the page looks again while something a Session needs is missing. */
 const refreshMs = 5000;
@@ -153,6 +167,11 @@ export class StartSessionPage {
     return sources.length === 1 ? [sources[0].id] : [];
   });
 
+  protected readonly modes = modes;
+  protected readonly mode = linkedSignal<Session['mode']>(
+    () => this.loaded()?.previous?.mode ?? 'direct',
+  );
+
   /** What must be put right before a Session can start here, with where to do it. */
   protected readonly missing = computed(() => {
     const setup = this.setup();
@@ -248,6 +267,7 @@ export class StartSessionPage {
       const session = await this.api.start(loaded.item.id, {
         agent_id: agentId,
         instructions: this.draft().instructions.trim(),
+        mode: this.mode(),
         sources: this.sourceIds(),
         base_ref: this.sourceIds().length > 0 ? this.draft().baseRef.trim() : '',
         ...(pool.id === this.setup()?.worker_pool_id ? {} : { worker_pool_id: pool.id }),

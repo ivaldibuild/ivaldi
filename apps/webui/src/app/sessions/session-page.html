@@ -33,7 +33,7 @@
         {{ item?.title ?? 'Session' }}
       </h1>
       <p class="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-        <app-session-status class="text-foreground font-medium" [status]="s.status" />
+        <app-session-status class="text-foreground font-medium" [session]="s" />
         <span class="tabular-nums">{{ elapsed() }}</span>
         <span>
           <span class="text-foreground">{{ agentName() }}</span
@@ -121,7 +121,7 @@
         </section>
       }
 
-      @if (activity().plan; as plan) {
+      @if (!openPlan() && activity().plan; as plan) {
         <details class="border-border group border" [open]="wide">
           <summary
             class="text-heading focus-visible:ring-ring cursor-pointer p-4 text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none"
@@ -305,6 +305,9 @@
                   @default {
                     @if (!openQuestion()) {
                       {{ agentName() }} is working
+                    } @else if (openPlan()) {
+                      {{ agentName() }} is waiting for
+                      {{ canControl() ? 'you' : (startedBy() ?? 'someone') }} to approve its plan
                     } @else if (canControl()) {
                       {{ agentName() }} is waiting for your answer
                     } @else {
@@ -320,7 +323,11 @@
                 <span class="text-muted-foreground" role="status">Reconnecting…</span>
               }
             </span>
-            @if (!atEnd()) {
+            @if (openPlan() && !atEnd()) {
+              <button hlmBtn size="sm" variant="secondary" type="button" (click)="toPlan()">
+                <ng-icon name="lucideClipboardList" aria-hidden="true" /> Go to the plan
+              </button>
+            } @else if (!atEnd()) {
               <button hlmBtn size="sm" variant="secondary" type="button" (click)="toEnd()">
                 <ng-icon name="lucideArrowDown" aria-hidden="true" /> Latest activity
               </button>

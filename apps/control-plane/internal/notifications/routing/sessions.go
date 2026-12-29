@@ -48,8 +48,11 @@ func (h *Handler) sessionWaiting(ctx context.Context, e events.Envelope, ev orch
 		// It moved on before this event was handled.
 		return nil
 	}
-	n, err := h.sessionNotification(ctx, e, run, notifications.KindSessionWaiting,
-		"The Agent has a question, and has stopped until you answer it.")
+	body := "The Agent has a question, and has stopped until you answer it."
+	if run.Question != nil && run.Question.Kind == orchestration.KindPlan {
+		body = "The Agent has a plan, and waits for you to approve it or ask for changes."
+	}
+	n, err := h.sessionNotification(ctx, e, run, notifications.KindSessionWaiting, body)
 	if err != nil || n == nil {
 		return err
 	}
@@ -194,7 +197,7 @@ var failures = map[string]string{
 	"harness_failed":                "The Agent's harness stopped with an error, or the model did not answer.",
 	"limit_reached":                 "The Agent reached its turn or cost limit.",
 	"push_failed":                   "The Agent finished, but its commits could not be pushed.",
-	"unsupported_mode":              "The worker can't run a Session that waits for its plan to be approved.",
+	"unsupported_mode":              "The worker is too old to run a Session that waits for its plan to be approved.",
 	"unsupported_harness":           "The worker doesn't have the Agent's harness.",
 	"worker_stopped":                "The worker running it was shut down.",
 	"credentials_failed":            "The worker couldn't get the Session's credentials.",
@@ -208,6 +211,7 @@ var failures = map[string]string{
 	"runner_lost":                   "The worker running it stopped answering.",
 	"timed_out":                     "It ran for as long as the Sandbox Profile allows.",
 	"unanswered":                    "Nobody answered the Agent's question in time.",
+	"plan_not_approved":             "Nobody approved the Agent's plan in time.",
 }
 
 // failureText is why a Session failed, in words. A reason this version

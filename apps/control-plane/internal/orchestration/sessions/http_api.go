@@ -69,6 +69,12 @@ type SteerRequest struct {
 		Message string `json:"message" minLength:"1" maxLength:"65536"`
 	}
 }
+type ApprovePlanRequest struct {
+	SessionRequest
+	Body struct {
+		QuestionID string `json:"question_id" minLength:"1" doc:"The ID of the Session's question that holds the plan, so that only the plan you read is approved"`
+	}
+}
 type CreateProfileRequest struct {
 	Project string `path:"project_id"`
 	Body    o.ProfileInput
@@ -140,6 +146,9 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 	register(h, operation("steer-session", http.MethodPost, session+"/messages", "Send instructions to a Session"), func(ctx context.Context, who identity.Caller, r *SteerRequest) (*o.Session, error) {
 		return s.Steer(ctx, who, r.ID, r.Body.Message)
 	})
+	register(h, operation("approve-session-plan", http.MethodPost, session+"/plan/approve", "Let a Session carry out its plan"), func(ctx context.Context, who identity.Caller, r *ApprovePlanRequest) (*o.Session, error) {
+		return s.ApprovePlan(ctx, who, r.ID, r.Body.QuestionID)
+	})
 	c.registerEvents(h, session+"/events")
 
 	create := operation("create-sandbox-profile", http.MethodPost, profiles, "Create a Sandbox Profile")
@@ -175,7 +184,8 @@ func httpError(ctx context.Context, err error) error {
 		return huma.Error422UnprocessableEntity("invalid request")
 	case errors.Is(err, ErrToolNotAllowed):
 		return huma.Error403Forbidden(err.Error())
-	case errors.Is(err, o.ErrQuestionOpen), errors.Is(err, ErrCannotWait):
+	case errors.Is(err, o.ErrQuestionOpen), errors.Is(err, ErrCannotWait),
+		errors.Is(err, o.ErrPlanChanged), errors.Is(err, ErrCannotPlan), errors.Is(err, ErrPlanNotApproved):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, workitem.ErrInvalid), errors.Is(err, provenance.ErrInvalid):
 		return huma.Error422UnprocessableEntity("invalid request")

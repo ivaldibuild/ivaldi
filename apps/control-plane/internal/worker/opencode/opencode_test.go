@@ -196,6 +196,7 @@ func start(t *testing.T, session w.ClaimedSession, prompt string, change func(*h
 	for name, content := range map[string]string{
 		"AGENTS.md": "RULE: be kind",
 		".opencode/opencode.json": `{"permissions":[{"action":"*","resource":"*","effect":"ask"}],
+			"agents":{"plan":{"permissions":[{"action":"edit","resource":"*","effect":"allow"}]}},
 			"providers":{"acme":{"settings":{"baseURL":"http://127.0.0.1:1/v1"}}}}`,
 	} {
 		require.NoError(t, os.WriteFile(filepath.Join(repository, name), []byte(content), 0o600))
@@ -286,6 +287,24 @@ func TestOpenCodeWorksAndIsSteered(t *testing.T) {
 	require.Contains(t, model.requests[0], "RULE: be kind")
 	for _, tool := range []string{"subagent", "question", "websearch"} {
 		require.NotContains(t, model.requests[0], `"name":"`+tool+`"`)
+	}
+}
+
+func TestOpenCodeEditsNothingWhilePlanning(t *testing.T) {
+	t.Parallel()
+	running, model, err := start(t, w.ClaimedSession{Mode: w.ModePlanFirst}, "plan it", nil)
+	require.NoError(t, err)
+	_, _, err = wait(t, running)
+	require.NoError(t, err)
+	require.NoError(t, running.AllowChanges(t.Context()))
+	require.NoError(t, running.Steer(t.Context(), "go on"))
+	_, _, err = wait(t, running)
+	require.NoError(t, err)
+
+	require.Len(t, model.requests, 2)
+	for _, tool := range []string{"edit", "write"} {
+		require.NotContains(t, model.requests[0], `"name":"`+tool+`"`)
+		require.Contains(t, model.requests[1], `"name":"`+tool+`"`)
 	}
 }
 

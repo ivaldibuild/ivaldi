@@ -1067,6 +1067,27 @@
         ],
         "type": "object"
       },
+      "ApprovePlanRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ApprovePlanRequestBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "question_id": {
+            "description": "The ID of the Session's question that holds the plan, so that only the plan you read is approved",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_id"
+        ],
+        "type": "object"
+      },
       "ApproveRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -5580,6 +5601,9 @@
           },
           "id": {
             "type": "string"
+          },
+          "plan": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -6609,7 +6633,7 @@
         "additionalProperties": false,
         "properties": {
           "answer_by": {
-            "description": "The Session fails as unanswered at this time",
+            "description": "The Session fails at this time if nobody answers",
             "format": "date-time",
             "type": "string"
           },
@@ -6631,7 +6655,16 @@
           "id": {
             "type": "string"
           },
+          "kind": {
+            "description": "A plan waits to be approved or sent back with changes; one without a kind is a question",
+            "enum": [
+              "question",
+              "plan"
+            ],
+            "type": "string"
+          },
           "text": {
+            "description": "The question, or the plan as Markdown",
             "type": "string"
           }
         },
@@ -12701,12 +12734,20 @@
             "type": "string"
           },
           "mode": {
+            "enum": [
+              "direct",
+              "plan_first"
+            ],
             "type": "string"
           },
           "model": {
             "type": "string"
           },
           "organization_id": {
+            "type": "string"
+          },
+          "plan_approved_at": {
+            "format": "date-time",
             "type": "string"
           },
           "principal_id": {
@@ -13409,6 +13450,7 @@
             "type": "string"
           },
           "mode": {
+            "description": "With plan_first, the Session proposes a plan and changes nothing before a person approves it",
             "enum": [
               "direct",
               "plan_first"
@@ -15015,7 +15057,8 @@
               "usage",
               "error",
               "setup",
-              "status_changed"
+              "status_changed",
+              "plan_proposed"
             ],
             "type": "string"
           },
@@ -25181,6 +25224,62 @@
           }
         ],
         "summary": "Report the calling Session's plan",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/plan/approve": {
+      "post": {
+        "operationId": "approve-session-plan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovePlanRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Let a Session carry out its plan",
         "tags": [
           "sessions"
         ]

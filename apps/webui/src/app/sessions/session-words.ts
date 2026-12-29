@@ -11,6 +11,13 @@ export const sessionStatuses: Record<SessionStatus, string> = {
   cancelled: 'Stopped',
 };
 
+/** The status in words, which say what a waiting Session waits for. */
+export function statusLabel(session: Pick<Session, 'status' | 'question'>): string {
+  return session.status === 'waiting' && session.question?.kind === 'plan'
+    ? 'Waiting for approval'
+    : sessionStatuses[session.status];
+}
+
 /** A Session that has ended keeps its status for good. */
 export function hasEnded(status: SessionStatus): boolean {
   return status === 'succeeded' || status === 'failed' || status === 'cancelled';
@@ -42,8 +49,8 @@ const failures: Record<string, Failure> = {
     next: 'Check that Ivaldi’s App may write to the repository, then try again.',
   },
   unsupported_mode: {
-    what: 'The worker can’t run a Session that waits for its plan to be approved.',
-    next: 'Start one that works directly.',
+    what: 'The worker is too old to run a Session that waits for its plan to be approved.',
+    next: 'Update the worker, or start a Session that works straight away.',
   },
   unsupported_harness: {
     what: 'The worker doesn’t have the Agent’s harness.',
@@ -100,6 +107,10 @@ const failures: Record<string, Failure> = {
   unanswered: {
     what: 'Nobody answered the Agent’s question in time.',
     next: 'Start again with the answer in the instructions.',
+  },
+  plan_not_approved: {
+    what: 'Nobody approved the Agent’s plan in time.',
+    next: 'Nothing was changed. The plan is in the activity below. Try again to get a new one.',
   },
 };
 

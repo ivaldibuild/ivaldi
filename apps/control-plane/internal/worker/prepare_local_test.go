@@ -174,7 +174,7 @@ func (p *sessionPlane) start(t *testing.T, ctx context.Context, h Harness, baseR
 	done := make(chan error, 1)
 	go func() {
 		done <- run.ExecuteInSandbox(ctx, h, sandbox.Config{Provider: local.Provider{}}, func(in Input) (http.Handler, error) {
-			return proxies.Session(proxy.Session{Spec: in.Session, Credentials: in.Credentials, Mask: in.Mask, Logger: in.Logger})
+			return proxies.Session(proxy.Session{Spec: in.Session, Credentials: in.Credentials, Mask: in.Mask, MayPush: in.MayPush, Logger: in.Logger})
 		})
 	}()
 	return sessions, done

@@ -74,7 +74,7 @@ erDiagram
   - `continues_session_id`: an earlier Session whose branch it continues, if any.
   - `instructions`: what the person asked for on top of the Work Item, at most 16 KB.
 - **How it runs:** `harness`, `model`, `sandbox_profile_id`, `worker_pool_id`, and `mode`:
-  - `plan_first` stops after the plan until a person approves it;
+  - `plan_first` plans, and changes nothing until a person approves the plan (see [Approving a plan](#approving-a-plan));
   - `direct` goes straight to work.
 
   They are copied from the Agent's configuration and the Project's settings when the Session is created, so changing the Agent later does not change a Session already running.
@@ -83,7 +83,7 @@ erDiagram
   - `status`, `status_reason`, `started_at`, `ended_at`;
   - `usage`: model tokens in and out, and the sandbox's running seconds.
 
-  The plan and the pull requests are not fields of the Session. Its events hold them (`plan_updated` and `pull_request`), and the Change names the Session. What becomes of a pull request is kept beside the Session (see [After the pull request](#after-the-pull-request)).
+  The plan and the pull requests are not fields of the Session. Its events hold them (`plan_proposed`, `plan_updated` and `pull_request`), and the Change names the Session. Only `plan_approved_at`, when a person approved the plan, is kept on it. What becomes of a pull request is kept beside the Session (see [After the pull request](#after-the-pull-request)).
 
 ### Status
 
@@ -93,7 +93,7 @@ stateDiagram-v2
     queued --> provisioning : a worker claims it
     queued --> failed : invalid specification
     provisioning --> running : the harness started
-    running --> waiting : it asks a person
+    running --> waiting : it asks a person, or proposes its plan
     waiting --> running : the harness has the answer
     running --> succeeded : a turn ended with nothing left to do
     running --> failed
@@ -105,13 +105,13 @@ stateDiagram-v2
     waiting --> cancelled
 ```
 
-- `succeeded` means the harness finished its work. The worker decides that, not the harness. A server harness such as OpenCode waits for more input after every turn, so a Session in `direct` mode succeeds when a turn ends with no steer queued, no question open, and no command running in the background (see [OpenCode first](#opencode-first)). It does not mean the Work Item is done: the Work Item's acceptance criteria and its review decide that.
+- `succeeded` means the harness finished its work. The worker decides that, not the harness. A server harness such as OpenCode waits for more input after every turn, so a Session succeeds when a turn ends with no steer queued, no question open, and no command running in the background (see [OpenCode first](#opencode-first)). It does not mean the Work Item is done: the Work Item's acceptance criteria and its review decide that.
 - `failed` carries a reason:
   - `invalid_spec`: the Work Item or a Source became unavailable before the worker could claim the Session. The claim continues to the next queued Session. Transient lookup errors leave the Session queued.
   - `harness_failed`: the harness failed, or its process exited;
   - `limit_reached`: the harness would have gone on past the Agent's `max_turns` or `max_cost`;
   - `push_failed`: the harness finished, but its commits could not be pushed;
-  - `unsupported_mode`: the worker cannot run the Session's mode. This version runs only `direct` Sessions;
+  - `unsupported_mode`: the worker does not know the Session's mode, for example because it is older than the control plane;
   - `unsupported_harness`: the worker does not have the Agent's harness, for example because it is older than the control plane;
   - `worker_stopped`: the worker was stopped while it ran the Session;
   - `credentials_failed`: the worker could not get or renew the Session's credentials;
@@ -124,8 +124,9 @@ stateDiagram-v2
   - `sandbox_lost`: the worker could not reconnect to the sandbox for `sandbox.reconnect_timeout`, 10 minutes by default;
   - `runner_lost`: the worker stopped renewing its lease for three heartbeat intervals;
   - `timed_out`: the Session ran past its Sandbox Profile's maximum duration, 4 hours by default, not counting the time it waited for answers;
-  - `unanswered`: nobody answered its question in time (see [Asking a person](#asking-a-person)).
-- Before it deletes the sandbox, the worker pushes the Session's branch in each Source where it has commits that the remote lacks. It does so when the Session failed too, after stopping the harness, but not when a person stopped it or the sandbox is lost. Work that was not committed is gone.
+  - `unanswered`: nobody answered its question in time (see [Asking a person](#asking-a-person));
+  - `plan_not_approved`: nobody approved its plan, or asked for changes to it, in time (see [Approving a plan](#approving-a-plan)).
+- Before it deletes the sandbox, the worker pushes the Session's branch in each Source where it has commits that the remote lacks. It does so when the Session failed too, after stopping the harness, but not when a person stopped it, the sandbox is lost, or its plan was never approved. Work that was not committed is gone.
 - A lost worker is not retried in another sandbox. Anything not pushed is gone. A person can start a Session that continues the branch.
 - Ending a Session, in any final status, revokes its `agent_session` principal and its Git token, and asks the worker to destroy the sandbox.
 
@@ -161,6 +162,25 @@ A Session has one question open at a time, and asking another is refused. Its qu
 
 A worker that does not advertise `answer` would finish the Session at the end of the turn, so the tool refuses there and tells the model to go on without an answer. Upgrade the control plane before its workers.
 
+### Approving a plan
+
+A Session started with `mode: plan_first` shows a person its plan before it changes anything. It needs no tool of Ivaldi's, so it works without the gateway's MCP module.
+
+1. **It plans.** The first prompt asks for a plan and says that nothing may change yet. The harness runs without its tools for editing files: OpenCode has an agent `plan` for that. It can still read, search, and run commands.
+2. **It proposes the plan.** What the harness says last in the turn is the plan. The worker sends it as a `plan_proposed` event, and in the same transaction the control plane keeps it on the Session as an open question of the kind `plan` and moves the Session to `waiting`, which notifies the person who started it. If the turn ends without a word, the worker asks for the plan once more, and then fails the Session as `harness_failed`.
+3. **A person decides.**
+   - **Approve:** `POST /v1/sessions/{id}/plan/approve` with the plan's `question_id`. The ID makes sure that a person approves the plan they read: if another has replaced it, the answer is 409. It is recorded as a `plan_approved` event and as `session.plan_approved` in the audit log.
+   - **Ask for changes:** any message to the waiting Session. The harness plans again, and its next plan replaces this one.
+
+   Both need `session.steer`, and an Agent's Session can do neither. Both reach the worker as an [`answer`](../../schemas/answer.v2.json) message whose `decision` is `approved` or `changes_requested`.
+4. **It works.** Once the plan is approved, the worker gives the harness its editing tools back and tells it to carry out the plan. From there it is like any other Session.
+
+Until then nothing leaves the sandbox. The worker's proxy refuses every push, the control plane refuses `open_pull_request` and `propose_criterion_met`, and when the Session ends the worker does not push its commits. A command that the harness runs could still change files in the sandbox. The prompt forbids it, and the gates above hold even if the model does not listen.
+
+A Session can also ask questions while it plans. Plans and questions share the 24 hours and the rules on `max_duration`, `max_turns` and `max_cost` above. When the time is up on a plan, the Session fails as `plan_not_approved`.
+
+Starting such a Session is refused with 409 while the pool has workers but none that advertises `answer` version 2.
+
 ### Session events (`orchestration.session_events`)
 
 The control plane assigns a sequence number to every event in a Session, including human messages and status changes. Readers use that number as their cursor. Each entry also carries the Session ID, kind, time and body.
@@ -174,6 +194,8 @@ The worker numbers its own inputs separately, starting at 1. Send up to 64 event
 | `tool_call` | harness | the call's ID, tool name, input |
 | `tool_result` | harness | the call's ID, tool name, output, whether it failed |
 | `plan_updated` | Ivaldi tool | the plan |
+| `plan_proposed` | worker | the plan that a person has to approve, with its ID and when it must be approved by |
+| `plan_approved` | person | the plan's `question_id`, and who approved it |
 | `check` | Ivaldi tool | command, exit code, summary, and the acceptance criterion it is evidence for, if any |
 | `commit` | worker | SHA, branch, message |
 | `pull_request` | Ivaldi tool | URL, the Change recorded |
@@ -239,7 +261,7 @@ A Project names its pool with the setting `orchestration.worker_pool`, which the
    A `work_available` message only tells the worker to look. The worker claims while it has a free slot (`worker.max_sessions`), and looks again when a Session ends and every minute, so a Session that was queued while the worker was full is not forgotten. A steer or a stop can reach the inbox before the answer to the claim does. The worker handles neither while a claim is being answered.
 4. **The worker asks for its credentials.** `POST /v1/worker/sessions/{id}/credentials` returns the Session's Ivaldi access token, 15 minutes, and a Git token for its Sources: for GitHub, an installation token limited to those repositories with `contents: write` and `pull_requests: read`, for at most an hour. The worker refreshes both on the same path while the Session runs. Each issuance is audited on the Session ([ADR 0004](../adr/0004-credentials-and-keys.md)). The worker keeps them in memory only.
 5. **The worker provisions the sandbox.** It creates the sandbox from the Sandbox Profile with an SSH key it generated for this sandbox alone, connects over SSH, and opens the reverse tunnel to its egress proxy. It clones each Source through the tunnel, creates the branch, and runs the setup commands. Their output goes up as events (see [Preparing the sandbox](#preparing-the-sandbox)).
-6. **The worker starts the harness.** It gives the harness its configuration, pointing the model, Git, and Ivaldi's MCP server at the tunnel, and starts the harness's server. It sends the first prompt: the system prompt, the Work Item, and the instructions. The Session moves to `running`. `plan_first` mode is not built yet: the harness would call `update_plan` and stop, and the Session would wait until a person approves the plan.
+6. **The worker starts the harness.** It gives the harness its configuration, pointing the model, Git, and Ivaldi's MCP server at the tunnel, and starts the harness's server. It sends the first prompt: the system prompt, the Work Item, and the instructions. The Session moves to `running`. In `plan_first` mode it first [has its plan approved](#approving-a-plan).
 7. **While it runs:**
    - the worker turns the harness's output into Session events and uploads them in batches, `POST /v1/worker/sessions/{id}/events`, every 500 ms or 64 events;
    - it renews its lease in the same request;
@@ -465,6 +487,7 @@ type Harness interface {
 type Running interface {
 	Events() <-chan Event // message, tool_call, tool_result, usage, error
 	Steer(ctx context.Context, text string) error
+	AllowChanges(ctx context.Context) error // a person approved the plan
 	Interrupt(ctx context.Context) error // stop the current turn, keep the conversation
 	Wait(ctx context.Context) (Result, error)
 }
@@ -601,7 +624,7 @@ Workers use, besides the inbox and heartbeat ([ADR 0020](../adr/0020-runner-chan
 
 A claim returns `data.session` when work is available and an empty `data` object otherwise. Only the holder can upload, finish or refresh credentials. Each accepted upload or heartbeat extends a live lease to three heartbeat intervals. Send `active_session_ids` on heartbeats, including an empty array after restarting, so abandoned leases can expire. Omitting the field renews all live leases belonging to that worker.
 
-Advertise `work_available`, [`steer`](../../schemas/steer.v1.json), [`answer`](../../schemas/answer.v1.json) and [`stop`](../../schemas/stop.v1.json) at version 1. The worker claims on a work notification and routes controls by Session ID. The claim transaction forwards steering messages submitted before a worker held the lease. Cancellation ends the Session at once. The worker then interrupts the harness and sends its last events in a batch marked `stopped`, the only one a cancelled Session accepts, so the log still shows what the last call to the model cost. A call that is interrupted while the model still answers reports no usage. Cancellation revokes the Session identity even if a downgraded worker no longer supports `stop`.
+Advertise `work_available`, [`steer`](../../schemas/steer.v1.json), [`answer`](../../schemas/answer.v1.json) and [`stop`](../../schemas/stop.v1.json) at version 1, and `answer` at [version 2](../../schemas/answer.v2.json) too if it runs `plan_first` Sessions. The worker claims on a work notification and routes controls by Session ID. The claim transaction forwards steering messages submitted before a worker held the lease. Cancellation ends the Session at once. The worker then interrupts the harness and sends its last events in a batch marked `stopped`, the only one a cancelled Session accepts, so the log still shows what the last call to the model cost. A call that is interrupted while the model still answers reports no usage. Cancellation revokes the Session identity even if a downgraded worker no longer supports `stop`.
 
 GitHub credentials are issued separately for each Connection and identify their Source IDs. They expire within an hour. The control plane revokes the Ivaldi identity on termination and blocks further Git credential requests. An already issued GitHub token stays valid until its provider expiry.
 
@@ -618,7 +641,7 @@ Each step is a pull request that leaves `main` working. [#158](https://github.co
 5. **The exe.dev and boxd providers.**
 6. **The OpenCode adapter**, steering, stopping, and the live event stream.
 7. **Ivaldi's MCP tools in the gateway**, `open_pull_request`, and recording the Change ([#176](https://github.com/ivaldibuild/ivaldi/issues/176), [#49](https://github.com/ivaldibuild/ivaldi/issues/49)).
-8. **The web app:** start a Session from a Work Item, watch it, steer it, stop it, and confirm the criteria it proposes, with pages for Worker Pools and a Project's Session setup ([#177](https://github.com/ivaldibuild/ivaldi/issues/177)). Approving a plan is not built yet: workers refuse a Session that asks for it. Then edit an Agent's harness, model, and limits ([#179](https://github.com/ivaldibuild/ivaldi/issues/179)), and notify the person who started a Session when it waits for them or fails ([#180](https://github.com/ivaldibuild/ivaldi/issues/180), [notifications](notifications.md#a-session-waits-moves-on-or-fails)).
+8. **The web app:** start a Session from a Work Item, watch it, steer it, stop it, and confirm the criteria it proposes, with pages for Worker Pools and a Project's Session setup ([#177](https://github.com/ivaldibuild/ivaldi/issues/177)). Then edit an Agent's harness, model, and limits ([#179](https://github.com/ivaldibuild/ivaldi/issues/179)), and notify the person who started a Session when it waits for them or fails ([#180](https://github.com/ivaldibuild/ivaldi/issues/180), [notifications](notifications.md#a-session-waits-moves-on-or-fails)).
 9. **End-to-end test.** A worker, the `local` SSH provider, a Git server, and a fake model API that replays a recorded OpenCode run, beside the control plane the runtime agent's end-to-end test already starts. A real model and a real provider run only when their keys are set, as the Doppler tests do. It is `TestSessionOpensAPullRequest` in `apps/k8s-agent/e2e`, run by `make k8s_agent_e2e` and in CI; [`run.sh`](../../apps/k8s-agent/e2e/run.sh) lists the variables for a real model, a real provider, and a new recording ([#178](https://github.com/ivaldibuild/ivaldi/issues/178)).
 
 [#205](https://github.com/ivaldibuild/ivaldi/issues/205) joined steps 2 to 6 in `ivaldi worker`, which runs Sessions once it has a sandbox provider.

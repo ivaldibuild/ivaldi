@@ -94,6 +94,12 @@ A Session that waits for an answer keeps its sandbox and its slot on the worker,
 
 Sessions reach the gateway at `/mcp` under the control plane's URL. When it has an address of its own, such as `https://gateway.example.com/mcp`, set that address in three places: `gateway.mcp.resource` on the gateway, `auth.session_token_audiences` on the control plane, and `worker.mcp_url` on the worker.
 
+### Approving a plan first
+
+Whoever starts a Session can ask to see its plan first, with **Show me a plan first** in the web app or `"mode": "plan_first"` in the API. The Agent then reads the repository and proposes a plan, and the Session waits until a person approves it or asks for changes. Before that it cannot push, open a pull request, or propose that a criterion is met. It needs none of Ivaldi's tools.
+
+Waiting for approval costs the same as waiting for an answer: the Session keeps its sandbox and its slot, for up to 24 hours together with its questions. When the time is up, it fails as `plan_not_approved`. Workers must be as new as this version of the control plane; with only older ones in the pool, the start is refused.
+
 ## Configure it
 
 The worker reads a YAML file given with `--config`, and environment variables, which win.

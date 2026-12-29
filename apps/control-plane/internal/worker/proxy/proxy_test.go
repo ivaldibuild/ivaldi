@@ -45,6 +45,8 @@ type fixture struct {
 	finish  context.CancelFunc
 	tokens  atomic.Int32 // the generation of the Session's credentials
 	git     string       // the Git server's repositories
+
+	planning atomic.Bool // the Session's plan is not approved
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -112,6 +114,7 @@ func newFixture(t *testing.T) *fixture {
 			Sources: []w.CloneSource{{ID: "src_1", CloneURL: upstream.URL + "/app.git"}},
 			Profile: w.WorkerProfile{Egress: []string{"Example.com"}},
 		},
+		MayPush: func() bool { return !f.planning.Load() },
 		Credentials: func() w.SessionCredentials {
 			n := f.tokens.Load()
 			return w.SessionCredentials{
@@ -244,6 +247,13 @@ func (f *fixture) exercise(t *testing.T, base string) {
 		}
 		upstream := filepath.Join(f.git, "app.git")
 		require.Empty(t, git(t, upstream, "for-each-ref"), "one refused ref refuses the whole push")
+
+		f.planning.Store(true)
+		out, err := command(repo, "push", "origin", "HEAD:"+mine).CombinedOutput()
+		require.Error(t, err)
+		assert.Contains(t, string(out), "before a person approves its plan")
+		require.Empty(t, git(t, upstream, "for-each-ref"))
+		f.planning.Store(false)
 
 		git(t, repo, "push", "-q", "origin", "HEAD:"+mine)
 		assert.Equal(t, git(t, repo, "rev-parse", "HEAD"), git(t, upstream, "rev-parse", mine))

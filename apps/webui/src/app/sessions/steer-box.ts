@@ -1,16 +1,31 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { form, FormField } from '@angular/forms/signals';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideCheck } from '@ng-icons/lucide';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { formatDayAndTime } from '../shared/dates';
 import { RequestStatus } from '../shared/request-status';
 import { Question, Session, SessionsApi, SessionStatus } from './sessions-api';
 
-/** Tells a Session something, or answers the question it waits on. Ctrl or Command with Enter sends it. */
+/** Tells a Session something, answers its question, or decides on its plan. Ctrl or Command with Enter sends it. */
 @Component({
   selector: 'app-steer-box',
-  imports: [FormField, HlmButtonImports],
+  imports: [FormField, NgIcon, HlmButtonImports],
+  providers: [provideIcons({ lucideCheck })],
   template: `
     <form class="flex flex-col gap-2" (submit)="send($event)">
+      @if (plan(); as p) {
+        <button
+          hlmBtn
+          size="lg"
+          type="button"
+          class="md:self-start"
+          [disabled]="request.saving()"
+          (click)="approve(p.id)"
+        >
+          <ng-icon name="lucideCheck" aria-hidden="true" /> Approve plan
+        </button>
+      }
       @if (question()?.choices?.length) {
         <div class="flex flex-wrap gap-2" role="group" aria-label="Answer with">
           @for (choice of question()!.choices; track choice) {
@@ -28,7 +43,8 @@ import { Question, Session, SessionsApi, SessionStatus } from './sessions-api';
         </div>
       }
       <label class="sr-only" for="steer-message"
-        >{{ question() ? 'Answer for' : 'Message to' }} {{ agentName() }}</label
+        >{{ plan() ? 'Changes to the plan of' : question() ? 'Answer for' : 'Message to' }}
+        {{ agentName() }}</label
       >
       <div class="flex items-end gap-2">
         <textarea
@@ -41,8 +57,22 @@ import { Question, Session, SessionsApi, SessionStatus } from './sessions-api';
           (keydown.control.enter)="send($event)"
           (keydown.meta.enter)="send($event)"
         ></textarea>
-        <button hlmBtn size="lg" type="submit" [disabled]="empty() || request.saving()">
-          {{ request.saving() ? 'Sending…' : question() ? 'Answer' : 'Send' }}
+        <button
+          hlmBtn
+          size="lg"
+          type="submit"
+          [variant]="plan() ? 'outline' : 'default'"
+          [disabled]="empty() || request.saving()"
+        >
+          {{
+            request.saving()
+              ? 'Sending…'
+              : plan()
+                ? 'Ask for changes'
+                : question()
+                  ? 'Answer'
+                  : 'Send'
+          }}
         </button>
       </div>
       <p id="steer-hint" class="text-muted-foreground text-xs">
@@ -63,6 +93,11 @@ export class SteerBox {
   readonly agentName = input.required<string>();
   /** The question it waits on, if any. */
   readonly question = input<Question | null>(null);
+  /** The question, when it is a plan to decide on. */
+  protected readonly plan = computed(() => {
+    const question = this.question();
+    return question?.kind === 'plan' ? question : null;
+  });
   /** The Session as it is once it has been told. */
   readonly sent = output<Session>();
 
@@ -76,10 +111,16 @@ export class SteerBox {
     if (!question) {
       return `Tell ${this.agentName()} something…`;
     }
+    if (this.plan()) {
+      return 'Or say what to change…';
+    }
     return question.choices.length > 0 ? 'Or write another answer…' : 'Write your answer…';
   });
   protected readonly hint = computed(() => {
     const question = this.question();
+    if (this.plan()) {
+      return `Nothing is changed until you approve. The Session fails if nobody decides by ${formatDayAndTime(question!.answer_by)}.`;
+    }
     if (question) {
       return `The Session fails if nobody answers by ${formatDayAndTime(question.answer_by)}.`;
     }
@@ -98,13 +139,19 @@ export class SteerBox {
     }
   }
 
-  protected async say(message: string): Promise<boolean> {
+  protected say(message: string): Promise<boolean> {
+    return this.tell(() => this.api.steer(this.sessionId(), message), 'Sent');
+  }
+
+  protected approve(questionId: string): Promise<boolean> {
+    return this.tell(() => this.api.approvePlan(this.sessionId(), questionId), 'Plan approved');
+  }
+
+  private async tell(work: () => Promise<Session>, notice: string): Promise<boolean> {
     this.notice.set('');
-    const told = await this.request.run(async () => {
-      this.sent.emit(await this.api.steer(this.sessionId(), message));
-    });
+    const told = await this.request.run(async () => this.sent.emit(await work()));
     if (told) {
-      this.notice.set('Sent');
+      this.notice.set(notice);
     }
     return told;
   }

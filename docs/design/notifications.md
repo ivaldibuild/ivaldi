@@ -77,7 +77,7 @@ On `orchestration.v1.session.status_changed` ([Sessions](sessions.md#status)), w
 
 On `orchestration.v1.session.pull_request_changed` ([Sessions](sessions.md#after-the-pull-request)), the handler tells the Session's delegator with a `session_pull_request_merged` or `session_pull_request_closed` notification linking to the Session. The text says what it did to the Work Item: that it is done, that acceptance criteria are left to confirm, or that it is ready to be worked on again. A reopened pull request tells no one.
 
-Emails go out the same way. What the Session asks stays in its own events, which are never written to the outbox, so the notification does not quote it. A Session waits when its Agent [asks a question](sessions.md#asking-a-person).
+Emails go out the same way. What the Session asks stays in its own events, which are never written to the outbox, so the notification does not quote it. A Session waits when its Agent [asks a question](sessions.md#asking-a-person) or [proposes its plan](sessions.md#approving-a-plan), and the notification says which.
 
 ### Reading the inbox
 

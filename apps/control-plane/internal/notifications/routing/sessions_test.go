@@ -68,6 +68,14 @@ func TestTheDelegatorIsToldWhenTheirSessionWaits(t *testing.T) {
 	assert.NotNil(t, w.stored[0].Snapshot().ResolvedAt, "it no longer waits")
 }
 
+func TestTheDelegatorIsToldThatAPlanWaits(t *testing.T) {
+	w, router := newSessionWorld(t)
+	w.run.Question = &orchestration.Question{Kind: orchestration.KindPlan}
+	dispatch(t, router, w.move(t, orchestration.Waiting, ""))
+	require.Len(t, w.stored, 1)
+	assert.Contains(t, w.stored[0].Snapshot().Body, "approve it")
+}
+
 func TestStoppingAWaitingSessionResolvesItsAsk(t *testing.T) {
 	w, router := newSessionWorld(t)
 	dispatch(t, router, w.move(t, orchestration.Waiting, ""))

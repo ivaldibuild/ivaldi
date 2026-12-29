@@ -18,7 +18,8 @@ import (
 // Harness starts one coding tool in a sandbox and turns its output into
 // Session events. It translates and decides nothing: limits are the worker's.
 type Harness interface {
-	// Start returns once the harness is working on in.Prompt.
+	// Start returns once the harness is working on in.Prompt. In a Session with
+	// the mode plan_first, it changes nothing before AllowChanges.
 	Start(ctx context.Context, in Input) (Running, error)
 }
 
@@ -31,6 +32,8 @@ type Running interface {
 	// Steer gives the harness another message. The harness reads it at its
 	// next step, or starts working again if it had finished.
 	Steer(ctx context.Context, text string) error
+	// AllowChanges ends the planning of a plan_first Session.
+	AllowChanges(ctx context.Context) error
 	// Interrupt stops the current turn and keeps the conversation.
 	Interrupt(ctx context.Context) error
 	// Wait returns when the harness has nothing left to do, or has failed. It
@@ -59,7 +62,11 @@ type Input struct {
 	// itself when the Session cannot ask one.
 	question func(context.Context) (*w.OpenQuestion, error)
 	limit    *timeLimit
+	plan     *planGate
 }
+
+// MayPush reports whether the Session may push its commits.
+func (in Input) MayPush() bool { return in.plan == nil || in.plan.approved.Load() }
 
 type Event struct {
 	Kind string
@@ -79,13 +86,14 @@ type Usage struct {
 }
 
 const (
-	reasonHarness    = "harness_failed"
-	reasonLimit      = "limit_reached"
-	reasonMode       = "unsupported_mode"
-	reasonPush       = "push_failed"
-	reasonUnknown    = "unsupported_harness"
-	reasonStopped    = "worker_stopped"
-	reasonUnanswered = "unanswered"
+	reasonHarness     = "harness_failed"
+	reasonLimit       = "limit_reached"
+	reasonMode        = "unsupported_mode"
+	reasonPush        = "push_failed"
+	reasonUnknown     = "unsupported_harness"
+	reasonStopped     = "worker_stopped"
+	reasonUnanswered  = "unanswered"
+	reasonNotApproved = "plan_not_approved"
 )
 
 const (
@@ -106,9 +114,10 @@ type ending struct {
 
 // drive runs the harness until it has nothing left to do, no steer waits, and
 // no question of its own is open, passing on its events and enforcing the
-// Agent's limits. While only an answer can move the Session on, its maximum
-// duration stands still. When it returns an
-// error, it has stopped the harness first.
+// Agent's limits. A plan_first Session first proposes what its harness says at
+// the end of a turn as its plan, until a person approves one. While only an
+// answer can move the Session on, its maximum duration stands still. When it
+// returns an error, it has stopped the harness first.
 func drive(ctx context.Context, h Harness, in Input, steers <-chan steer, output chan<- Event) (_ Result, err error) {
 	running, err := h.Start(ctx, in)
 	if err != nil {
@@ -141,6 +150,7 @@ func drive(ctx context.Context, h Harness, in Input, steers <-chan steer, output
 	}
 	limits := limits{maxTurns: in.Session.MaxTurns, maxCost: in.Session.MaxCost}
 	steered := false
+	reminded := false   // that its last message must be the plan
 	var answered string // the question whose answer the harness has
 	pass := func(s steer) error {
 		if err := limits.reached(); err != nil {
@@ -148,7 +158,16 @@ func drive(ctx context.Context, h Harness, in Input, steers <-chan steer, output
 		}
 		steered = true
 		text := s.text
-		if s.answers != "" {
+		switch {
+		case s.decision == w.PlanApproved:
+			if err := running.AllowChanges(ctx); err != nil {
+				return fmt.Errorf("let the harness carry out its plan: %w", err)
+			}
+			in.plan.approved.Store(true)
+			text = approvedText
+		case s.decision == w.PlanChangesRequested:
+			text = fmt.Sprintf(changesText, text)
+		case s.answers != "":
 			text = "The answer to your question:\n\n" + text
 		}
 		if err := running.Steer(ctx, text); err != nil {
@@ -174,7 +193,34 @@ func drive(ctx context.Context, h Harness, in Input, steers <-chan steer, output
 		}
 		return q, limits.reached() // an answer would come to nothing
 	}
+	// propose sends the plan to a person, and reports whether there was one.
+	// The control plane then has a question for it.
+	propose := func(plan string) (bool, error) {
+		if err := limits.reached(); err != nil {
+			return false, err
+		}
+		if strings.TrimSpace(plan) != "" {
+			return true, send(ctx, output, Event{Kind: "plan_proposed", Body: map[string]any{"plan": plan}})
+		}
+		if reminded {
+			return false, errNoPlan
+		}
+		reminded = true
+		return false, running.Steer(ctx, missingPlanText)
+	}
 	var unanswered <-chan time.Time
+	var proposed <-chan time.Time // until the control plane has the plan
+	var tooLate error             // why the Session fails when unanswered fires
+	// waitUntil lets only an answer that arrives in time move the Session on.
+	waitUntil := func(q *w.OpenQuestion) {
+		tooLate = &sessionError{reasonUnanswered, errors.New("nobody answered the Session's question in time")}
+		if q.Plan {
+			tooLate = &sessionError{reasonNotApproved, errors.New("nobody approved the Session's plan in time")}
+		}
+		in.Logger.Info("the Session waits for an answer", logging.F("question_id", q.ID), logging.F("plan", q.Plan), logging.F("until", q.AnswerBy))
+		in.limit.pause()
+		unanswered = time.After(time.Until(q.AnswerBy))
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -192,12 +238,22 @@ func drive(ctx context.Context, h Harness, in Input, steers <-chan steer, output
 			}
 			if done == nil { // it was waiting
 				steered = false
-				unanswered = nil
+				unanswered, proposed = nil, nil
 				in.limit.resume()
 				wait()
 			}
+		case <-proposed:
+			question, err := waitsFor()
+			if err != nil {
+				return Result{}, err
+			}
+			proposed = time.After(proposalPoll)
+			if question != nil {
+				proposed = nil
+				waitUntil(question)
+			}
 		case <-unanswered:
-			return Result{}, &sessionError{reasonUnanswered, errors.New("nobody answered the Session's question in time")}
+			return Result{}, tooLate
 		case ended := <-done:
 			done = nil
 			if ended.err != nil {
@@ -216,13 +272,22 @@ func drive(ctx context.Context, h Harness, in Input, steers <-chan steer, output
 				if err != nil {
 					return Result{}, err
 				}
-				if question == nil {
+				if question != nil && !question.Plan {
+					waitUntil(question)
+					continue
+				}
+				if in.MayPush() {
 					return ended.Result, nil
 				}
-				in.Logger.Info("the Session waits for an answer", logging.F("question_id", question.ID), logging.F("until", question.AnswerBy))
-				in.limit.pause()
-				unanswered = time.After(time.Until(question.AnswerBy))
-				continue
+				sent, err := propose(ended.Summary)
+				if err != nil {
+					return Result{}, err
+				}
+				if sent {
+					in.limit.pause()
+					proposed = time.After(proposalPoll)
+					continue
+				}
 			}
 			steered = false
 			wait()
@@ -330,6 +395,7 @@ func prompt(s w.ClaimedSession) string {
 	}
 	section("Earlier pull requests", earlierPullRequests(s))
 	section("Ivaldi's tools", toolGuide(s))
+	section("Plan first", planGuide(s))
 	return strings.TrimSpace(b.String())
 }
 
@@ -365,7 +431,11 @@ func toolGuide(s w.ClaimedSession) string {
 		}
 	}
 	add(sessionapi.ToolGetWorkItem, "read the Work Item again, with the IDs of its acceptance criteria.")
-	add(sessionapi.ToolUpdatePlan, "report your plan before you start, and again whenever it changes.")
+	if s.Mode == w.ModePlanFirst {
+		add(sessionapi.ToolUpdatePlan, "once your plan is approved, report its steps, and again whenever they change. It does not ask for approval.")
+	} else {
+		add(sessionapi.ToolUpdatePlan, "report your plan before you start, and again whenever it changes.")
+	}
 	add(sessionapi.ToolProposeCriterionMet, "propose that an acceptance criterion is met once you have evidence. A person confirms it.")
 	add(sessionapi.ToolAskQuestion, "ask the people you work for a question when you cannot go on without the answer. Commit your work first, then end your turn after asking: the answer arrives as your next message.")
 	if len(s.Sources) > 0 {

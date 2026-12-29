@@ -77,6 +77,10 @@ func (s *session) checkPush(rw http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	refused := slices.DeleteFunc(slices.Clone(push.refs), s.mayPush)
+	reason := "this Session may push only to " + strings.TrimPrefix(s.branches, "refs/heads/")
+	if !s.MayPush() {
+		refused, reason = push.refs, "this Session may not push before a person approves its plan"
+	}
 	if len(refused) == 0 {
 		r.Body = struct {
 			io.Reader
@@ -89,7 +93,6 @@ func (s *session) checkPush(rw http.ResponseWriter, r *http.Request) bool {
 		httplog.Annotate(r.Context(), logging.F("error", err))
 		panic(http.ErrAbortHandler) // closes the connection
 	}
-	reason := "this Session may push only to " + strings.TrimPrefix(s.branches, "refs/heads/")
 	if !push.has("report-status") && !push.has("report-status-v2") {
 		http.Error(rw, reason, http.StatusForbidden)
 		return false

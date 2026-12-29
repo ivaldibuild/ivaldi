@@ -29,6 +29,8 @@ export type Entry =
   | { kind: 'message'; key: string; at: string; text: string }
   | { kind: 'steer'; key: string; at: string; text: string; principalId: string }
   | Asked
+  | Proposed
+  | { kind: 'approval'; key: string; at: string; principalId: string }
   | { kind: 'error'; key: string; at: string; text: string }
   | { kind: 'status'; key: string; at: string; status: SessionStatus }
   | { kind: 'note'; key: string; at: string; text: string }
@@ -55,6 +57,19 @@ export interface Asked {
   answered: boolean;
 }
 
+/** `replaced` means that a newer plan came before anyone decided on this one. */
+export type PlanState = 'waiting' | 'approved' | 'changes' | 'replaced';
+
+/** A plan the Agent stopped with, for a person to decide on. */
+export interface Proposed {
+  kind: 'plan';
+  key: string;
+  at: string;
+  id: string;
+  text: string;
+  state: PlanState;
+}
+
 export interface PullRequest {
   url: string;
   number: number;
@@ -73,6 +88,7 @@ export interface Usage {
 /** What a Session's log adds up to. */
 export interface Transcript {
   entries: Entry[];
+  /** The plan that was approved, or the steps the Agent has reported since. */
   plan: string;
   pullRequests: PullRequest[];
   usage: Usage | null;
@@ -90,6 +106,7 @@ export function transcript(events: SessionEvent[]): Transcript {
   const calls = new Map<string, Step>();
   let setup: Step | null = null;
   const questions = new Map<string, Asked>();
+  let proposed: Proposed | null = null;
   let started = false;
   let ended = false;
 
@@ -121,6 +138,9 @@ export function transcript(events: SessionEvent[]): Transcript {
         if (asked) {
           asked.answered = true;
         }
+        if (proposed && proposed.id === body['question_id']) {
+          proposed.state = 'changes';
+        }
         out.entries.push({
           kind: 'steer',
           key,
@@ -130,12 +150,33 @@ export function transcript(events: SessionEvent[]): Transcript {
         });
         break;
       }
+      case 'plan_proposed': {
+        const plan = text(body['text']);
+        // The plan is what the Agent said last.
+        const said = out.entries.filter((e) => e.kind === 'message').at(-1);
+        if (said?.text.trim() === plan.trim()) {
+          out.entries.splice(out.entries.indexOf(said), 1);
+        }
+        if (proposed?.state === 'waiting') {
+          proposed.state = 'replaced';
+        }
+        proposed = { kind: 'plan', key, at, id: text(body['id']), text: plan, state: 'waiting' };
+        out.entries.push(proposed);
+        break;
+      }
+      case 'plan_approved':
+        if (proposed) {
+          proposed.state = 'approved';
+          out.plan = proposed.text;
+        }
+        out.entries.push({ kind: 'approval', key, at, principalId: text(body['principal_id']) });
+        break;
       case 'error':
         out.entries.push({ kind: 'error', key, at, text: text(body['error']) });
         break;
       case 'status_changed': {
         const status = text(body['status']) as SessionStatus;
-        // The question and its answer already say that it waited and went on.
+        // The question or plan and its answer already say that it waited and went on.
         if (status !== 'waiting' && !(status === 'running' && started)) {
           out.entries.push({ kind: 'status', key, at, status });
         }
@@ -178,7 +219,7 @@ export function transcript(events: SessionEvent[]): Transcript {
           kind: 'note',
           key,
           at,
-          text: out.plan ? 'Updated its plan' : 'Made a plan',
+          text: proposed ? 'Updated its steps' : out.plan ? 'Updated its plan' : 'Made a plan',
         });
         out.plan = text(body['plan']);
         break;

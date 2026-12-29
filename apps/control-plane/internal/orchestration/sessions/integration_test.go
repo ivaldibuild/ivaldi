@@ -226,7 +226,7 @@ func TestSessionLifecycle(t *testing.T) {
 	require.Equal(t, int64(1), updates)
 	require.Contains(t, string(call("GET", profiles, "", 200)), p.ID)
 	start := "/work-items/" + item.ID() + "/sessions"
-	input := `{"agent_id":"` + agent.ID() + `","instructions":"Fix","mode":"plan_first"}`
+	input := `{"agent_id":"` + agent.ID() + `","instructions":"Fix","mode":"direct"}`
 	call("POST", start, input, 422)
 	require.False(t, setup().Agents[0].HasAccess)
 	grant(agent.ID(), iam.RoleViewer)
@@ -607,6 +607,8 @@ func TestSessionLifecycle(t *testing.T) {
 			worker:   holder,
 			items:    items,
 			itemID:   item.ID(),
+			agentID:  agent.ID(),
+			claim:    claim,
 			changes:  recordedChanges,
 			start: func(tools ...string) *o.Session {
 				_, err := cfg.Update("Build", o.RunConfig{Harness: "opencode", Tools: tools})
@@ -621,11 +623,15 @@ func TestSessionLifecycle(t *testing.T) {
 		lastMessage := func() w.Message {
 			messages := must(inbox.Read(ctx, recipient, 0))
 			last := messages[len(messages)-1]
-			return w.Message{Type: last.Type, Body: last.Body}
+			return w.Message{Type: last.Type, ContractVersion: last.ContractVersion, Body: last.Body}
 		}
 		testTools(t, fixture)
 		testQuestions(t, fixture, func() {
 			heartbeat.Contracts[runner.Answer] = []int32{1}
+			beat()
+		}, lastMessage)
+		testPlans(t, fixture, func() {
+			heartbeat.Contracts[runner.Answer] = []int32{1, 2}
 			beat()
 		}, lastMessage)
 		testPullRequestOutcomes(t, &fixture, src.ID(), lastMessage)

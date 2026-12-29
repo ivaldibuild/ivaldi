@@ -26,6 +26,7 @@ func (f harnessFunc) Start(_ context.Context, in Input) (Running, error) {
 
 func (calledFunc) Events() <-chan Event                { return nil }
 func (calledFunc) Steer(context.Context, string) error { return nil }
+func (calledFunc) AllowChanges(context.Context) error  { return nil }
 func (calledFunc) Interrupt(context.Context) error     { return nil }
 func (c calledFunc) Wait(ctx context.Context) (Result, error) {
 	summary, err := c.run(ctx, c.in)
@@ -40,6 +41,7 @@ type turns struct {
 	mu          sync.Mutex
 	said        string
 	interrupted bool
+	changes     bool
 }
 
 func (h *turns) Start(context.Context, Input) (Running, error) { return h, nil }
@@ -50,7 +52,8 @@ func (h *turns) Steer(_ context.Context, text string) error {
 	h.said = text
 	return nil
 }
-func (h *turns) Interrupt(context.Context) error { h.interrupted = true; return nil }
+func (h *turns) AllowChanges(context.Context) error { h.changes = true; return nil }
+func (h *turns) Interrupt(context.Context) error    { h.interrupted = true; return nil }
 func (h *turns) Wait(ctx context.Context) (Result, error) {
 	for _, usage := range h.usage {
 		select {
@@ -191,6 +194,62 @@ func TestDriveWaitsForAnAnswer(t *testing.T) {
 	// Nobody is kept waiting for a Session that cannot go on.
 	_, _, _, _, done, _ = start(w.ClaimedSession{MaxTurns: 1}, time.Now().Add(time.Hour), Usage{Turn: true})
 	require.Equal(t, "limit_reached", reasonOf(<-done))
+}
+
+func TestDriveWaitsForItsPlanToBeApproved(t *testing.T) {
+	session := w.ClaimedSession{Mode: w.ModePlanFirst}
+	h := &turns{events: make(chan Event)}
+	in := Input{Session: session, Logger: logging.Nop(), plan: newPlanGate(session)}
+	var mu sync.Mutex
+	var open *w.OpenQuestion
+	in.question = func(context.Context) (*w.OpenQuestion, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return open, nil
+	}
+	wait := func(id string, answerBy time.Time) {
+		mu.Lock()
+		defer mu.Unlock()
+		open = &w.OpenQuestion{ID: id, Plan: true, AnswerBy: answerBy}
+	}
+	steers, output, done := make(chan steer), make(chan Event), make(chan error, 1)
+	run := func() {
+		go func() {
+			_, err := drive(t.Context(), h, in, steers, output)
+			done <- err
+		}()
+		require.Equal(t, "status_changed", (<-output).Kind)
+	}
+
+	// It says nothing in its first turn, so it is asked for the plan again.
+	run()
+	plan := <-output
+	require.Equal(t, Event{Kind: "plan_proposed", Body: map[string]any{"plan": missingPlanText}}, plan)
+	wait("qst_1", time.Now().Add(time.Hour))
+	steers <- steer{text: "Use less", answers: "qst_1", decision: w.PlanChangesRequested}
+	require.Equal(t, "qst_1", (<-output).Body["question_id"])
+	require.Contains(t, (<-output).Body["plan"], "asks for changes:\n\nUse less")
+	require.False(t, in.MayPush())
+	require.False(t, h.changes)
+
+	wait("qst_2", time.Now().Add(time.Hour))
+	steers <- steer{answers: "qst_2", decision: w.PlanApproved}
+	require.Equal(t, "qst_2", (<-output).Body["question_id"])
+	require.NoError(t, <-done)
+	require.True(t, in.MayPush())
+	require.True(t, h.changes)
+	require.Equal(t, approvedText, h.said)
+
+	in.plan = newPlanGate(session)
+	wait("qst_3", time.Now())
+	run()
+	require.Equal(t, "plan_proposed", (<-output).Kind)
+	require.Equal(t, "plan_not_approved", reasonOf(<-done))
+
+	h.said = ""
+	h2 := harnessFunc(func(context.Context, Input) (string, error) { return "", nil })
+	_, err := drive(t.Context(), h2, in, nil, make(chan Event, 5))
+	require.ErrorIs(t, err, errNoPlan)
 }
 
 func TestTimeLimitStandsStillWhilePaused(t *testing.T) {

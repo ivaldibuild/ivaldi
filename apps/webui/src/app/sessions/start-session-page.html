@@ -135,6 +135,30 @@
           </div>
 
           <fieldset class="flex flex-col gap-3">
+            <legend class="text-heading mb-3 text-lg font-semibold">How it starts</legend>
+            <div class="grid gap-3 sm:grid-cols-2">
+              @for (option of modes; track option.mode) {
+                <label
+                  class="border-border has-checked:border-primary has-focus-visible:ring-ring flex min-w-0 cursor-pointer items-start gap-3 border p-4 has-checked:bg-muted/30 has-focus-visible:ring-2"
+                >
+                  <input
+                    type="radio"
+                    name="mode"
+                    class="accent-primary mt-1 size-4 shrink-0"
+                    [value]="option.mode"
+                    [checked]="option.mode === mode()"
+                    (change)="mode.set(option.mode)"
+                  />
+                  <span class="flex min-w-0 flex-col gap-1">
+                    <span class="text-heading font-semibold">{{ option.label }}</span>
+                    <span class="text-muted-foreground text-xs">{{ option.detail }}</span>
+                  </span>
+                </label>
+              }
+            </div>
+          </fieldset>
+
+          <fieldset class="flex flex-col gap-3">
             <legend class="text-heading mb-3 text-lg font-semibold">Repositories</legend>
             @for (source of sources(); track source.id) {
               <label class="flex items-center gap-3 text-sm">

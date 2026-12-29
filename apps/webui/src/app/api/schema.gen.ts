@@ -2449,6 +2449,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/sessions/{session_id}/plan/approve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Let a Session carry out its plan */
+    post: operations['approve-session-plan'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/sessions/{session_id}/pull-requests': {
     parameters: {
       query?: never;
@@ -4010,6 +4027,16 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
       workspace_id: string;
+    };
+    ApprovePlanRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ApprovePlanRequestBody.json
+       */
+      readonly $schema?: string;
+      /** @description The ID of the Session's question that holds the plan, so that only the plan you read is approved */
+      question_id: string;
     };
     ApproveRequestBody: {
       /**
@@ -5640,6 +5667,7 @@ export interface components {
       /** Format: date-time */
       answer_by: string;
       id: string;
+      plan?: boolean;
     };
     Organization: {
       /** Format: date-time */
@@ -5985,7 +6013,7 @@ export interface components {
     Question: {
       /**
        * Format: date-time
-       * @description The Session fails as unanswered at this time
+       * @description The Session fails at this time if nobody answers
        */
       answer_by: string;
       /** Format: date-time */
@@ -5995,6 +6023,12 @@ export interface components {
       /** @description Answers to choose from; any other text answers it too */
       choices: string[];
       id: string;
+      /**
+       * @description A plan waits to be approved or sent back with changes; one without a kind is a question
+       * @enum {string}
+       */
+      kind?: 'question' | 'plan';
+      /** @description The question, or the plan as Markdown */
       text: string;
     };
     QuestionAsked: {
@@ -8370,9 +8404,12 @@ export interface components {
       instructions: string;
       /** Format: date-time */
       lease_expires_at?: string;
-      mode: string;
+      /** @enum {string} */
+      mode: 'direct' | 'plan_first';
       model: string;
       organization_id: string;
+      /** Format: date-time */
+      plan_approved_at?: string;
       principal_id: string;
       project_id: string;
       question?: components['schemas']['Question'];
@@ -8615,7 +8652,10 @@ export interface components {
       agent_id: string;
       base_ref?: string;
       instructions?: string;
-      /** @enum {string} */
+      /**
+       * @description With plan_first, the Session proposes a plan and changes nothing before a person approves it
+       * @enum {string}
+       */
       mode?: 'direct' | 'plan_first';
       sources?: string[];
       /** @description The pool to run on instead of the Project's; needs worker_pool.manage */
@@ -9220,7 +9260,8 @@ export interface components {
         | 'usage'
         | 'error'
         | 'setup'
-        | 'status_changed';
+        | 'status_changed'
+        | 'plan_proposed';
       /** Format: date-time */
       occurred_at: string;
       /** Format: int64 */
@@ -15289,6 +15330,41 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponsePlan'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'approve-session-plan': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApprovePlanRequestBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseSession'];
         };
       };
       /** @description Error */

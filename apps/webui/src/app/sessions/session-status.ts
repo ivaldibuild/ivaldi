@@ -9,8 +9,8 @@ import {
   lucideCircleX,
   lucideLoaderCircle,
 } from '@ng-icons/lucide';
-import { sessionStatuses } from './session-words';
-import type { SessionStatus } from './sessions-api';
+import { statusLabel } from './session-words';
+import type { Session, SessionStatus } from './sessions-api';
 
 const looks: Record<SessionStatus, { icon: string; color: string }> = {
   queued: { icon: 'lucideCircleDashed', color: 'text-muted-foreground' },
@@ -44,10 +44,11 @@ const looks: Record<SessionStatus, { icon: string; color: string }> = {
       [class]="look().color"
       [class.motion-safe:animate-pulse]="status() === 'running'"
       [class.motion-safe:animate-spin]="status() === 'provisioning'"
-    />{{ labels[status()] }}`,
+    />{{ label() }}`,
 })
 export class SessionStatusLabel {
-  readonly status = input.required<SessionStatus>();
-  protected readonly labels = sessionStatuses;
+  readonly session = input.required<Pick<Session, 'status' | 'question'>>();
+  protected readonly status = computed(() => this.session().status);
+  protected readonly label = computed(() => statusLabel(this.session()));
   protected readonly look = computed(() => looks[this.status()]);
 }

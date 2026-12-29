@@ -187,7 +187,7 @@ func (s *Sessions) control(m w.Message) error {
 		return nil
 	}
 	select {
-	case r.steers <- steer{text: ctrl.Message, answers: ctrl.QuestionID}:
+	case r.steers <- steer{text: ctrl.Message, answers: ctrl.QuestionID, decision: ctrl.Decision}:
 		r.seen[m.ID] = true
 		return nil
 	default:
@@ -199,8 +199,9 @@ func (s *Sessions) control(m w.Message) error {
 const (
 	typeWork  = "work_available"
 	typeSteer = "steer"
-	// typeAnswer is a steer that answers the Session's question. Advertising it
-	// tells the control plane that the Session may ask one.
+	// typeAnswer is a steer that answers the Session's question, or in version 2
+	// decides on its plan. Advertising it tells the control plane that the
+	// Session may ask one.
 	typeAnswer = "answer"
 	typeStop   = "stop"
 )
@@ -208,20 +209,21 @@ const (
 // handlers are Sessions' part of the inbox.
 func (s *Sessions) handlers() []Handler {
 	return []Handler{
-		sessionHandler{typeWork, func(w.Message) error { s.notify(); return nil }},
-		sessionHandler{typeSteer, s.control},
-		sessionHandler{typeAnswer, s.control},
-		sessionHandler{typeStop, s.control},
+		sessionHandler{typeWork, []int32{1}, func(w.Message) error { s.notify(); return nil }},
+		sessionHandler{typeSteer, []int32{1}, s.control},
+		sessionHandler{typeAnswer, []int32{1, 2}, s.control},
+		sessionHandler{typeStop, []int32{1}, s.control},
 	}
 }
 
 type sessionHandler struct {
-	kind   string
-	handle func(w.Message) error
+	kind     string
+	versions []int32
+	handle   func(w.Message) error
 }
 
 func (h sessionHandler) Type() string                                { return h.kind }
-func (h sessionHandler) Versions() []int32                           { return []int32{1} }
+func (h sessionHandler) Versions() []int32                           { return h.versions }
 func (h sessionHandler) Handle(_ context.Context, m w.Message) error { return h.handle(m) }
 
 // Execute runs the scripted harness without provisioning a machine.
@@ -277,9 +279,8 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 			cancel()
 		}
 	}()
-	if r.spec.Mode == "plan_first" {
-		// The worker cannot yet stop at the plan and wait for a person.
-		return r.fail(session, session, reasonMode, errors.New("this worker cannot run plan_first Sessions"))
+	if mode := r.spec.Mode; mode != "" && mode != "direct" && mode != w.ModePlanFirst {
+		return r.fail(session, session, reasonMode, fmt.Errorf("this worker cannot run Sessions with the mode %q", mode))
 	}
 	if h == nil {
 		return r.fail(session, session, reasonUnknown, fmt.Errorf("this worker has no harness %q", r.spec.Harness))
@@ -322,7 +323,7 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 		}
 	}()
 
-	in := Input{Session: r.spec, Prompt: prompt(r.spec), Logger: logger, Credentials: creds.get, Mask: mask.Add, limit: limit}
+	in := Input{Session: r.spec, Prompt: prompt(r.spec), Logger: logger, Credentials: creds.get, Mask: mask.Add, limit: limit, plan: newPlanGate(r.spec)}
 	if waitingTime(r.spec) > 0 {
 		in.question = r.question
 	}
@@ -389,8 +390,12 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 		batch = append(batch, w.WorkerEvent{Sequence: sequence, Kind: event.Kind, Body: body, OccurredAt: time.Now().UTC()})
 		return nil
 	}
-	// save pushes the Session's commits, unless a person stopped it.
+	// save pushes the Session's commits, unless a person stopped it or has not
+	// approved its plan.
 	save := func() error {
+		if !in.MayPush() {
+			return nil
+		}
 		select {
 		case checkouts := <-prepared:
 			err := publish(session, in, checkouts)

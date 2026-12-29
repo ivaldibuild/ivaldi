@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "answer v2",
+  "description": "A person's decision on the Session's plan. When it is approved, let the harness make changes and tell it to carry the plan out. Otherwise forward the message, and propose the revised plan. Then report the Session running with the question's ID.",
+  "type": "object",
+  "required": ["session_id", "question_id", "decision"],
+  "properties": {
+    "session_id": { "type": "string", "pattern": "^ses_[0-9A-HJKMNP-TV-Z]{26}$" },
+    "question_id": { "type": "string", "pattern": "^qst_[0-9A-HJKMNP-TV-Z]{26}$" },
+    "decision": { "enum": ["approved", "changes_requested"] },
+    "message": { "type": "string", "minLength": 1 }
+  },
+  "if": { "properties": { "decision": { "const": "changes_requested" } } },
+  "then": { "required": ["message"] },
+  "additionalProperties": false
+}

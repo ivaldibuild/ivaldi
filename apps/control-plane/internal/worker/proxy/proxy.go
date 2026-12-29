@@ -43,6 +43,8 @@ type Session struct {
 	Credentials func() w.SessionCredentials
 	// Mask hides the model key in the Session's logs and events.
 	Mask func(secrets ...string)
+	// MayPush says whether the Session may push now.
+	MayPush func() bool
 	// Logger must mask what Mask is given, and name the Session.
 	Logger logging.Logger
 }

@@ -16,6 +16,7 @@ const WorkAvailable = "work_available"
 
 // Answer is the message that carries a person's answer to a Session's
 // question. A worker that advertises it keeps a waiting Session until then.
+// Version 2 carries a decision on a Session's plan.
 const Answer = "answer"
 
 // Outbound says whether a pool's sandboxes can reach the internet other than
@@ -35,6 +36,7 @@ type WorkerReport struct {
 	HeartbeatAt      time.Time
 	RunsSessions     bool
 	TakesAnswers     bool
+	TakesPlans       bool // it waits for a decision on a Session's plan
 	FreeSlots        *int32
 	Outbound         Outbound
 	ModelCredentials *[]string

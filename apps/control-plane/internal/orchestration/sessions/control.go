@@ -92,7 +92,8 @@ func (s *Service) Steer(ctx context.Context, who identity.Caller, id, message st
 		if run.Status.Terminal() {
 			return o.ErrConflict
 		}
-		// Whatever a person says to a waiting Session is its answer.
+		// Whatever a person says to a waiting Session is its answer. Said about a
+		// plan, it asks for changes: only ApprovePlan approves one.
 		kind, audited := "steer", "session.steered"
 		control := w.Control{Message: message}
 		event := map[string]string{"message": message, "principal_id": who.Actor.PrincipalID}
@@ -108,6 +109,10 @@ func (s *Service) Steer(ctx context.Context, who identity.Caller, id, message st
 			}
 			kind, audited = "answer", "session.question_answered"
 			control.QuestionID = run.Question.ID
+			if run.Question.Kind == o.KindPlan {
+				audited = "session.plan_changes_requested"
+				control.Decision = w.PlanChangesRequested
+			}
 			event["question_id"] = run.Question.ID
 		}
 		body, err := json.Marshal(event)
@@ -128,6 +133,10 @@ func (s *Service) Steer(ctx context.Context, who identity.Caller, id, message st
 
 func (s *Service) sendControl(ctx context.Context, run *o.Session, kind string, control w.Control) error {
 	control.SessionID = run.ID
+	version := int32(1)
+	if control.Decision != "" {
+		version = 2
+	}
 	body, err := json.Marshal(control)
 	if err != nil {
 		return err
@@ -135,7 +144,7 @@ func (s *Service) sendControl(ctx context.Context, run *o.Session, kind string, 
 	if len(body) > runner.MaxBodyBytes {
 		return o.ErrInvalid
 	}
-	_, err = s.d.Inbox.Append(ctx, runner.Recipient{OrganizationID: run.OrganizationID, PrincipalID: run.WorkerPrincipalID}, runner.MessageInput{Type: kind, ContractVersion: 1, Body: body, ExpiresAt: clock.Now().Add(w.WaitingTimeout)})
+	_, err = s.d.Inbox.Append(ctx, runner.Recipient{OrganizationID: run.OrganizationID, PrincipalID: run.WorkerPrincipalID}, runner.MessageInput{Type: kind, ContractVersion: version, Body: body, ExpiresAt: clock.Now().Add(w.WaitingTimeout)})
 	return err
 }
 

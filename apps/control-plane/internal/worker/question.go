@@ -15,19 +15,21 @@ type steer struct {
 	text string
 	// answers is the ID of the question it answers, if any.
 	answers string
+	// decision is what a person decided about a plan, if it answers one.
+	decision string
 }
 
 // waitingTime is how much longer than its maximum duration a Session may last
-// because it waits for answers.
+// because it waits for answers or for its plan to be approved.
 func waitingTime(s w.ClaimedSession) time.Duration {
-	if slices.Contains(s.Tools, sessionapi.ToolAskQuestion) {
+	if s.Mode == w.ModePlanFirst || slices.Contains(s.Tools, sessionapi.ToolAskQuestion) {
 		return w.WaitingTimeout
 	}
 	return 0
 }
 
-// question asks the control plane which question the Session waits on. The
-// tool call that asks it goes there directly, not through the worker.
+// question asks the control plane which question, or plan, the Session waits
+// on. The tool call that asks one goes there directly, not through the worker.
 func (r *Run) question(ctx context.Context) (*w.OpenQuestion, error) {
 	statuses, err := r.owner.Client.Statuses(ctx, []string{r.spec.ID})
 	if err != nil || len(statuses) == 0 {

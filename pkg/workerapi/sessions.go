@@ -14,6 +14,10 @@ const MaxSummaryBytes = 16 * 1024
 // duration.
 const WaitingTimeout = 24 * time.Hour
 
+// ModePlanFirst is the mode of a Session that proposes a plan, and changes
+// nothing before a person approves it. Any other Session works at once.
+const ModePlanFirst = "plan_first"
+
 // ProblemRepositoryPermission is the type of the problem document that refuses
 // a Session's credentials because Ivaldi's App lacks a permission on the
 // account that holds its repositories. The detail names the permission.
@@ -99,7 +103,7 @@ type EventBatch struct {
 }
 type WorkerEvent struct {
 	Sequence   int64           `json:"sequence" minimum:"1"`
-	Kind       string          `json:"kind" enum:"message,tool_call,tool_result,commit,usage,error,setup,status_changed"`
+	Kind       string          `json:"kind" enum:"message,tool_call,tool_result,commit,usage,error,setup,status_changed,plan_proposed"`
 	OccurredAt time.Time       `json:"occurred_at"`
 	Body       json.RawMessage `json:"body"`
 }
@@ -120,6 +124,8 @@ type WorkerStatus struct {
 // on to the harness.
 type OpenQuestion struct {
 	ID string `json:"id"`
+	// Plan says that it asks for a decision on the Session's plan.
+	Plan bool `json:"plan,omitempty"`
 	// AnswerBy is when the worker gives up and fails the Session.
 	AnswerBy time.Time `json:"answer_by"`
 }
@@ -141,10 +147,18 @@ type StatusResult struct {
 	Sessions []WorkerStatus `json:"sessions"`
 }
 
-// Control is the v1 inbox payload. Only steer and answer carry a message, and
-// only answer names a question.
+// What a person decided about a Session's plan.
+const (
+	PlanApproved         = "approved"
+	PlanChangesRequested = "changes_requested"
+)
+
+// Control is the inbox payload of steer, answer, and stop. Only steer and
+// answer carry a message, and only answer names a question. An answer to a
+// plan is version 2, which adds the decision; an approval has no message.
 type Control struct {
 	SessionID  string `json:"session_id"`
 	Message    string `json:"message,omitempty"`
 	QuestionID string `json:"question_id,omitempty"`
+	Decision   string `json:"decision,omitempty"`
 }

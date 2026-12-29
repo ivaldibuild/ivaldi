@@ -116,4 +116,33 @@ describe('transcript', () => {
       { kind: 'question', text: 'How light?', answered: false },
     ]);
   });
+
+  it('shows each plan once, with what became of it', () => {
+    const plan = (id: string, text: string) => [
+      event('message', { text: `${text}\n` }),
+      event('usage', {}),
+      event('plan_proposed', { id, kind: 'plan', text }),
+      event('status_changed', { status: 'waiting' }),
+    ];
+    const { entries, plan: approved } = transcript([
+      event('status_changed', { status: 'running' }),
+      event('message', { text: 'Let me look.' }),
+      ...plan('qst_1', 'Rewrite it'),
+      event('steer', { message: 'Fix it instead', principal_id: 'prn_1', question_id: 'qst_1' }),
+      ...plan('qst_2', 'Fix it'),
+      ...plan('qst_3', 'Fix it well'),
+      event('plan_approved', { question_id: 'qst_3', principal_id: 'prn_1' }),
+      event('status_changed', { status: 'running' }),
+    ]);
+    expect(entries).toMatchObject([
+      { kind: 'status', status: 'running' },
+      { kind: 'message', text: 'Let me look.' },
+      { kind: 'plan', text: 'Rewrite it', state: 'changes' },
+      { kind: 'steer', text: 'Fix it instead' },
+      { kind: 'plan', text: 'Fix it', state: 'replaced' },
+      { kind: 'plan', text: 'Fix it well', state: 'approved' },
+      { kind: 'approval', principalId: 'prn_1' },
+    ]);
+    expect(approved).toBe('Fix it well');
+  });
 });

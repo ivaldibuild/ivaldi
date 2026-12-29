@@ -109,12 +109,14 @@ describe('StartSessionPage', () => {
     pools.dispatchEvent(new Event('change'));
     harness.detectChanges();
 
+    el.querySelector<HTMLInputElement>('input[value=plan_first]')!.click();
     send.mockRejectedValueOnce(new ApiError(409, 'No worker can take it now'));
     el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await settle();
     expect(send).toHaveBeenCalledWith('POST', '/work-items/wki_1/sessions', {
       agent_id: 'prn_1',
       instructions: '',
+      mode: 'plan_first',
       sources: ['src_1'],
       base_ref: '',
       worker_pool_id: 'wpl_2',

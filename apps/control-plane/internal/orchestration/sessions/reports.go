@@ -14,7 +14,7 @@ import (
 func statusOf(run *o.Session) w.WorkerStatus {
 	status := w.WorkerStatus{ID: run.ID, Status: string(run.Status)}
 	if run.Status == o.Waiting && run.Question != nil {
-		status.Question = &w.OpenQuestion{ID: run.Question.ID, AnswerBy: run.Question.AnswerBy}
+		status.Question = &w.OpenQuestion{ID: run.Question.ID, Plan: run.Question.Kind == o.KindPlan, AnswerBy: run.Question.AnswerBy}
 	}
 	return status
 }
@@ -126,7 +126,7 @@ func (s *Service) applyEvent(ctx context.Context, who identity.Caller, run *o.Se
 			// QuestionID says that the harness has its answer.
 			QuestionID string `json:"question_id"`
 		}
-		// Only a question makes a Session wait, and the Session asks it itself.
+		// Only a question or a plan makes a Session wait.
 		if json.Unmarshal(e.Body, &change) != nil || change.Status != o.Running {
 			return o.ErrInvalid
 		}
@@ -134,6 +134,14 @@ func (s *Service) applyEvent(ctx context.Context, who identity.Caller, run *o.Se
 			return nil // it runs already, or has asked another question since
 		}
 		return s.resume(ctx, who, run)
+	case "plan_proposed":
+		var proposed struct {
+			Plan string `json:"plan"`
+		}
+		if json.Unmarshal(e.Body, &proposed) != nil {
+			return o.ErrInvalid
+		}
+		return s.proposePlan(ctx, who, run, proposed.Plan)
 	case "message", "tool_call", "tool_result", "commit", "usage", "error", "setup":
 		return s.d.Store.AppendEvent(ctx, run, e.Kind, e.Body, e.OccurredAt)
 	default:

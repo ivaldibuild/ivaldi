@@ -25,6 +25,53 @@
       }
     </div>
   }
+  @case ('plan') {
+    <section
+      class="border-border my-2 scroll-mt-4 border"
+      [class.border-violet-700]="e.state === 'waiting'"
+      [class.dark:border-violet-300]="e.state === 'waiting'"
+      [id]="'plan-' + e.id"
+      [attr.aria-labelledby]="'plan-heading-' + e.id"
+    >
+      <details class="group" [open]="e.state === 'waiting'">
+        <summary
+          class="focus-visible:ring-ring flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden"
+        >
+          <ng-icon name="lucideClipboardList" class="text-primary shrink-0" aria-hidden="true" />
+          <h3 class="text-heading text-sm font-semibold" [id]="'plan-heading-' + e.id">
+            {{ agentName() }}'s plan
+          </h3>
+          <time class="text-muted-foreground text-xs" [attr.datetime]="e.at">{{ time() }}</time>
+          <span class="ml-auto flex items-center gap-2 text-xs">
+            {{ planStates[e.state] }}
+            <ng-icon
+              name="lucideChevronRight"
+              size="14"
+              class="shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+              aria-hidden="true"
+            />
+          </span>
+        </summary>
+        <app-markdown-text class="border-border border-t px-4 py-4" [text]="e.text" />
+      </details>
+    </section>
+  }
+  @case ('approval') {
+    <p class="flex items-center justify-end gap-2 py-2 text-sm">
+      <ng-icon
+        name="lucideCircleCheck"
+        class="shrink-0 text-emerald-700 dark:text-emerald-300"
+        aria-hidden="true"
+      />
+      <span
+        ><span class="text-heading font-semibold">{{
+          names().get(e.principalId) ?? 'Someone'
+        }}</span>
+        approved the plan</span
+      >
+      <time class="text-muted-foreground text-xs" [attr.datetime]="e.at">{{ time() }}</time>
+    </p>
+  }
   @case ('steer') {
     <div class="flex justify-end py-2">
       <div class="bg-secondary text-secondary-foreground max-w-[85%] px-4 py-3">

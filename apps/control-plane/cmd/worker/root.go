@@ -139,6 +139,7 @@ func newSessions(cfg workerconfig.Worker, workerKeys *keys.Keys, provider sandbo
 				Spec:        in.Session,
 				Credentials: in.Credentials,
 				Mask:        in.Mask,
+				MayPush:     in.MayPush,
 				Logger:      in.Logger,
 			})
 		},

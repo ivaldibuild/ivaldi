@@ -16,6 +16,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideArrowDown,
   lucideCirclePause,
+  lucideClipboardList,
   lucideGitMerge,
   lucideGitPullRequest,
   lucideGitPullRequestClosed,
@@ -46,7 +47,7 @@ import {
   hasEnded,
   pullRequestIcons,
   pullRequestStatuses,
-  sessionStatuses,
+  statusLabel,
 } from './session-words';
 import { SessionsApi } from './sessions-api';
 import { SteerBox } from './steer-box';
@@ -84,6 +85,7 @@ const nearEndPx = 120;
     provideIcons({
       lucideArrowDown,
       lucideCirclePause,
+      lucideClipboardList,
       lucideGitMerge,
       lucideGitPullRequest,
       lucideGitPullRequestClosed,
@@ -175,7 +177,9 @@ export class SessionPage {
   private readonly principalIds = computed(
     () => {
       const session = this.session();
-      const ids = this.activity().entries.flatMap((e) => (e.kind === 'steer' ? e.principalId : []));
+      const ids = this.activity().entries.flatMap((e) =>
+        e.kind === 'steer' || e.kind === 'approval' ? e.principalId : [],
+      );
       return session
         ? [...new Set([session.agent_id, session.delegator_principal_id, ...ids])].sort()
         : undefined;
@@ -216,9 +220,13 @@ export class SessionPage {
     const question = session?.status === 'waiting' ? session.question : undefined;
     return question && !question.answered_at ? question : null;
   });
+  protected readonly openPlan = computed(() => {
+    const question = this.openQuestion();
+    return question?.kind === 'plan' ? question : null;
+  });
   protected readonly statusWord = computed(() => {
-    const status = this.session()?.status;
-    return status ? sessionStatuses[status] : '';
+    const session = this.session();
+    return session ? statusLabel(session) : '';
   });
   protected readonly failureWords = computed(() => {
     const session = this.session();
@@ -342,7 +350,8 @@ export class SessionPage {
     // they have gone to the end.
     const readingAlong = this.events().length > 0 && this.isAtEnd();
     this.events.update((all) => [...all, ...events]);
-    if (events.some((e) => e.kind === 'status_changed' || e.body['question_id'])) {
+    const proposed = events.some((e) => e.kind === 'plan_proposed');
+    if (proposed || events.some((e) => e.kind === 'status_changed' || e.body['question_id'])) {
       this.data.reload();
       this.poolData.reload();
     }
@@ -352,7 +361,9 @@ export class SessionPage {
     }
     afterNextRender(
       () => {
-        if (readingAlong) {
+        if (readingAlong && proposed) {
+          this.toPlan('instant');
+        } else if (readingAlong) {
           this.toEnd('instant');
         }
         this.scrolled();
@@ -368,6 +379,12 @@ export class SessionPage {
   private isAtEnd(): boolean {
     const page = this.document.documentElement;
     return page.scrollHeight - page.scrollTop - page.clientHeight < nearEndPx;
+  }
+
+  /** A plan is read from its start, which the end of the page may be far below. */
+  protected toPlan(behavior: ScrollBehavior = 'smooth'): void {
+    const plans = this.document.querySelectorAll('[id^="plan-qst_"]');
+    plans[plans.length - 1]?.scrollIntoView?.({ block: 'start', behavior });
   }
 
   protected toEnd(behavior: ScrollBehavior = 'smooth'): void {

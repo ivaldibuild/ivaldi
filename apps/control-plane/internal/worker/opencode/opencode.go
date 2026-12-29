@@ -20,6 +20,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/proxy"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
+	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
 // Version is the one OpenCode release this package was checked against. Its
@@ -126,6 +127,10 @@ func (h *harness) open(ctx context.Context, in worker.Input, model modelRef, dir
 		"title":    in.Session.Title,
 		"model":    model,
 		"location": map[string]any{"directory": dir},
+		"agent":    agentBuild,
+	}
+	if in.Session.Mode == w.ModePlanFirst {
+		create["agent"] = agentPlan
 	}
 	if in.Session.Title == "" {
 		create["title"] = in.Session.ID
@@ -183,6 +188,13 @@ func parseModel(name string) (modelRef, error) {
 // compatible speaks the API that most providers copied from OpenAI.
 const compatible = "@opencode/ai/providers/openai-compatible"
 
+// OpenCode's own agents. The one for planning is told to change nothing, and
+// has no tool to edit files with.
+const (
+	agentBuild = "build"
+	agentPlan  = "plan"
+)
+
 type permission struct {
 	Action   string `json:"action"`
 	Resource string `json:"resource"`
@@ -216,7 +228,11 @@ func configuration(model modelRef, proxyAddr string) map[string]any {
 		"update":      "disable",
 		"model":       model.Provider + "/" + model.ID,
 		"permissions": permissions,
-		"providers":   map[string]any{model.Provider: provider},
+		// What is allowed above would otherwise let it edit after all.
+		"agents": map[string]any{agentPlan: map[string]any{
+			"permissions": []permission{{"edit", "*", "deny"}},
+		}},
+		"providers": map[string]any{model.Provider: provider},
 		"mcp": map[string]any{"servers": map[string]any{"ivaldi": map[string]any{
 			"type":  "remote",
 			"url":   "http://" + proxyAddr + proxy.MCPPath,

@@ -8,7 +8,7 @@ Every notification appears in the web app's inbox. Email is optional and off unt
 
 - A waiting approval request goes to the owning Team's members who could decide it. If none of them could, it goes to the Organization's owners and admins who could. Nobody is told about a request they cannot decide, and the person who asked is never asked to approve it.
 - An approval or a rejection goes to the person who asked, or the person whose agent Session asked.
-- A Session whose Agent [asked a question](workers.md#ivaldis-tools), or that failed, goes to the person who started it. A failure says why. Stopping a Session tells no one, and neither does one that a service account started.
+- A Session whose Agent [asked a question](workers.md#ivaldis-tools) or [has a plan to approve](workers.md#approving-a-plan-first), or that failed, goes to the person who started it. A failure says why. Stopping a Session tells no one, and neither does one that a service account started.
 - A Session's pull request that was merged, or closed without being merged, goes to the same person, and says what that did to the Work Item.
 
 Notifications run in `serve`, which reads the outbox stream with its own consumer group:

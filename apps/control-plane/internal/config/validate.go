@@ -222,10 +222,23 @@ func (c *Config) validateRedis(v *validator) {
 	}
 }
 
-// validateNotificationEmail checks the SMTP server notifications are
-// emailed through, when email is on.
+// validateNotificationEmail checks how notifications are emailed, when email
+// is on.
 func (c *Config) validateNotificationEmail(v *validator) {
 	e := c.Notifications.Email
+	switch e.Provider {
+	case EmailProviderResend:
+		v.secret("notifications.email.api_key", e.APIKey)
+		v.emailSender(e.From)
+		return
+	case "", EmailProviderSMTP:
+		if e.APIKeyFile != "" || e.APIKeyValue != "" {
+			v.addf("notifications.email.api_key needs notifications.email.provider resend")
+		}
+	default:
+		v.addf("notifications.email.provider %q must be smtp or resend", e.Provider)
+		return
+	}
 	if !e.Enabled() {
 		return
 	}
@@ -233,9 +246,7 @@ func (c *Config) validateNotificationEmail(v *validator) {
 	if err != nil {
 		v.addf("notifications.email.smtp_address %q must be host:port", e.SMTPAddress)
 	}
-	if _, err := mail.ParseAddress(e.From); err != nil {
-		v.addf("notifications.email.from %q must be an email address, such as Ivaldi <ivaldi@example.com>", e.From)
-	}
+	v.emailSender(e.From)
 	switch e.TLS {
 	case "starttls", "tls":
 	case "none":
@@ -303,6 +314,13 @@ func (v *validator) secret(name string, resolve func() (Secret, error)) {
 		v.addf("%v", err)
 	case s == "":
 		v.addf("%s is required", name)
+	}
+}
+
+// emailSender checks the address notifications are emailed from.
+func (v *validator) emailSender(from string) {
+	if _, err := mail.ParseAddress(from); err != nil {
+		v.addf("notifications.email.from %q must be an email address, such as Ivaldi <ivaldi@example.com>", from)
 	}
 }
 

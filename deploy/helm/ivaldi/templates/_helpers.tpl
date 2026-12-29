@@ -125,6 +125,7 @@ so a file is configured exactly when it is mounted.
   "oidc-client-secret" $s.signIn.oidc
   "key-encryption-key" $s.keyEncryptionKey
   "smtp-password" $s.smtpPassword
+  "email-api-key" $s.emailAPIKey
 }}
 {{- range $file, $ref := $single }}
 {{- if $ref.secretName }}
@@ -290,12 +291,14 @@ owns set over it.
 {{- $_ := set $cfg "encryption" (dict "provider" "local" "local_key_file" (printf "%s/key-encryption-key" $dir)) }}
 {{- end }}
 
-{{- if hasKey $files "smtp-password" }}
+{{- range $file, $key := dict "smtp-password" "password_file" "email-api-key" "api_key_file" }}
+{{- if hasKey $files $file }}
 {{- $notifications := get $cfg "notifications" | default dict }}
 {{- $email := get $notifications "email" | default dict }}
-{{- $_ := set $email "password_file" (printf "%s/smtp-password" $dir) }}
+{{- $_ := set $email $key (printf "%s/%s" $dir $file) }}
 {{- $_ := set $notifications "email" $email }}
 {{- $_ := set $cfg "notifications" $notifications }}
+{{- end }}
 {{- end }}
 
 {{- if .Values.gateway.enabled }}

@@ -107,7 +107,7 @@ helm install ivaldi oci://ghcr.io/ivaldibuild/charts/ivaldi --version X.Y.Z \
   --namespace ivaldi -f values.yaml
 ```
 
-Before the control plane starts, a pre-install Job runs `ivaldi migrate up` with the same image. The control plane then creates the Organization and its administrator from `bootstrap`, once, while the database is empty. Sign in at `externalURL` with `admin_email` and the password in `ivaldi-bootstrap`, then set up [sign-in providers](sign-in.md), [GitHub](version-control.md), [notifications](notifications.md), and [Secret Stores](secret-stores.md). Each of those pages names its configuration keys: put them under `config` and their secrets under `secrets` (`secrets.githubApp`, `secrets.signIn`, `secrets.smtpPassword`).
+Before the control plane starts, a pre-install Job runs `ivaldi migrate up` with the same image. The control plane then creates the Organization and its administrator from `bootstrap`, once, while the database is empty. Sign in at `externalURL` with `admin_email` and the password in `ivaldi-bootstrap`, then set up [sign-in providers](sign-in.md), [GitHub](version-control.md), [notifications](notifications.md), and [Secret Stores](secret-stores.md). Each of those pages names its configuration keys: put them under `config` and their secrets under `secrets` (`secrets.githubApp`, `secrets.signIn`, `secrets.smtpPassword`, `secrets.emailAPIKey`).
 
 ## The gateway
 

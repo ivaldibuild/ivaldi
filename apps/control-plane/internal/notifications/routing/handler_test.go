@@ -320,6 +320,9 @@ func TestEmailsAreSentOnceEach(t *testing.T) {
 	require.NoError(t, router.Dispatch(context.Background(), envs[0]))
 	require.Len(t, mail.sent, 1, "only the email still owed is sent, and once")
 	assert.Equal(t, "grace@example.com", mail.sent[0].To)
+	assert.True(t, slices.ContainsFunc(w.stored, func(n *notifications.Notification) bool {
+		return n.ID() == mail.sent[0].IdempotencyKey && n.RecipientPrincipalID() == grace
+	}), "every try carries the notification's ID")
 	assert.Equal(t, "Approval needed: Deploy api 1.4.0 to Production", mail.sent[0].Subject)
 	assert.Contains(t, mail.sent[0].Body, "https://ivaldi.example.com/approvals/"+w.request.ID())
 	assert.Equal(t, notifications.EmailSent, status(grace))

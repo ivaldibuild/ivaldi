@@ -166,6 +166,7 @@ func TestSecretValuesFromEnvironment(t *testing.T) {
 		"IVALDI_ENCRYPTION_VAULT_TOKEN":                "vault-token",
 		"IVALDI_VERSION_CONTROL_GITHUB_PRIVATE_KEY":    "github-pem",
 		"IVALDI_NOTIFICATIONS_EMAIL_PASSWORD":          "smtp-pass",
+		"IVALDI_NOTIFICATIONS_EMAIL_API_KEY":           "email-key",
 		"IVALDI_AUTH_SIGNING_KEYS":                     "signing-pem",
 		"IVALDI_SECRET_STORES_FEDERATION_SIGNING_KEYS": "federation-pem",
 		"IVALDI_PLATFORM_GATEWAY_PUBLIC_KEYS":          "public-pem",
@@ -192,6 +193,9 @@ func TestSecretValuesFromEnvironment(t *testing.T) {
 	smtp, err := c.Notifications.Email.Password()
 	require.NoError(t, err)
 	assert.Equal(t, "smtp-pass", smtp.Reveal())
+	emailKey, err := c.Notifications.Email.APIKey()
+	require.NoError(t, err)
+	assert.Equal(t, "email-key", emailKey.Reveal())
 
 	files, pem, err := c.Auth.SigningKeySource()
 	require.NoError(t, err)

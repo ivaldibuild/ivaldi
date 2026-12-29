@@ -8,6 +8,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/notifications"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/notifications/inbox"
 	notificationspg "github.com/ivaldibuild/ivaldi-control-plane/internal/notifications/postgres"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/notifications/resendmail"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/notifications/routing"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/notifications/smtpmail"
 	orchestrationpg "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/postgres"
@@ -85,10 +86,21 @@ func (a *app) wireNotifications(cfg *config.Config, logger logging.Logger) error
 	return err
 }
 
-// newMailer connects notifications to the configured SMTP server. Links in
-// its emails use the external URL, where the control plane serves the web
-// app.
+// newMailer connects notifications to the configured email provider or SMTP
+// server. Links in its emails use the external URL, where the control plane
+// serves the web app.
 func newMailer(e config.NotificationEmail) (notifications.Mailer, error) {
+	if e.Provider == config.EmailProviderResend {
+		key, err := e.APIKey()
+		if err != nil {
+			return nil, err
+		}
+		mailer, err := resendmail.New(resendmail.Config{APIKey: key.Reveal(), From: e.From})
+		if err != nil {
+			return nil, fmt.Errorf("notifications email: %w", err)
+		}
+		return mailer, nil
+	}
 	password, err := e.Password()
 	if err != nil {
 		return nil, err

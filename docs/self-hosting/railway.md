@@ -74,6 +74,8 @@ The first deploy runs `ivaldi migrate up` before switching traffic to the new de
 
 Sign in at `https://<control-plane-domain>` with the bootstrap administrator's email and password. Set up sign-in providers, GitHub, notifications, and Secret Stores as described in the self-hosting pages; put their secrets in Railway service variables using the names in [Deploying Ivaldi on a PaaS](paas.md#secrets).
 
+Railway blocks SMTP [below its Pro plan](https://docs.railway.com/networking/outbound-networking#email-delivery), so on other plans email notifications through [Resend's API](notifications.md#resend) instead.
+
 ### 3. Create the gateway service
 
 The gateway is optional if you do not need GitHub webhooks. Add a second service named `gateway` from the same image, with a start command:

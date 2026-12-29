@@ -162,16 +162,17 @@ func TestSessionLifecycle(t *testing.T) {
 	writer := change.Writer{Tx: database.NewTransactor(db), Outbox: outboxpg.NewRepository(db), Audit: auditpg.NewRecorder(db)}
 	issuer := must(token.NewIssuer(must(token.NewEphemeralKeyRing()), "https://example.com", 15*time.Minute))
 	minter := &gitMinter{t: t}
-	provider := &fakeProvider{}
+	provider := &fakeProvider{number: 7}
 	workItems := must(itemservice.NewService(
 		itemservice.WithWorkItemRepo(items), itemservice.WithProjects(projectLookup{project}), itemservice.WithTeams(activeTeams{}),
 		itemservice.WithPrincipals(iampg.NewPrincipalRepository(db)), itemservice.WithAccessRepo(access), itemservice.WithAuthorizer(authz),
 		itemservice.WithTransactor(writer.Tx), itemservice.WithOutboxRecorder(writer.Outbox), itemservice.WithAuditRecorder(writer.Audit)))
+	merges := must(changes.NewMergeRecorder(provenancepg.NewChangeRepository(db), writer))
 	recordedChanges := must(changes.NewChangeService(
 		changes.WithChangeRepo(provenancepg.NewChangeRepository(db)), changes.WithAuthorizer(authz),
 		changes.WithTransactor(writer.Tx), changes.WithOutboxRecorder(writer.Outbox), changes.WithAuditRecorder(writer.Audit)))
 	workerFleet := must(fleet.NewReader(workers, iampg.NewPrincipalReader(db), inbox, time.Minute))
-	deps := sessions.Dependencies{Agents: iampg.NewAgentRepository(db), Fleet: workerFleet, Connections: vcpg.NewConnectionRepository(db), GitTokens: minter, PullRequests: provider, WorkItems: workItems, Changes: recordedChanges, Store: store, Items: items, Projects: projectLookup{project}, Sources: vcpg.NewSourceRepository(db),
+	deps := sessions.Dependencies{Agents: iampg.NewAgentRepository(db), Fleet: workerFleet, Connections: vcpg.NewConnectionRepository(db), GitTokens: minter, PullRequests: provider, WorkItems: workItems, Changes: recordedChanges, Merges: merges, Store: store, Items: items, Projects: projectLookup{project}, Sources: vcpg.NewSourceRepository(db),
 		Settings: must(workspace.NewSettingResolver(settings, defs, settings)), Configs: configs, Access: access, Identities: must(identities.NewService(repo, issuer, "https://example.com", nil, writer)),
 		Pools: pools, Workers: workers, Principals: iampg.NewPrincipalReader(db), Inbox: inbox, HeartbeatInterval: time.Minute, Authorizer: authz, Writer: writer}
 	svc := must(sessions.NewService(deps))
@@ -597,7 +598,8 @@ func TestSessionLifecycle(t *testing.T) {
 		require.NoError(t, resources.RegisterResource(ctx, iam.Resource{ID: src.ID(), OrganizationID: org.ID(), Type: iam.ResourceSource, ParentID: project.ID()}))
 		grant(agent.ID(), iam.RoleMember)
 		beat()
-		tools := toolFixture{
+		var fixture toolFixture
+		fixture = toolFixture{
 			service:  svc,
 			provider: provider,
 			db:       db,
@@ -611,19 +613,22 @@ func TestSessionLifecycle(t *testing.T) {
 				require.NoError(t, err)
 				require.NoError(t, configs.Upsert(ctx, cfg))
 				run := startRun(src.ID())
-				require.Equal(t, run.ID, claim().ID)
+				fixture.claimed = claim()
+				require.Equal(t, run.ID, fixture.claimed.ID)
 				return run
 			},
 		}
-		testTools(t, tools)
-		testQuestions(t, tools, func() {
-			heartbeat.Contracts[runner.Answer] = []int32{1}
-			beat()
-		}, func() w.Message {
+		lastMessage := func() w.Message {
 			messages := must(inbox.Read(ctx, recipient, 0))
 			last := messages[len(messages)-1]
 			return w.Message{Type: last.Type, Body: last.Body}
-		})
+		}
+		testTools(t, fixture)
+		testQuestions(t, fixture, func() {
+			heartbeat.Contracts[runner.Answer] = []int32{1}
+			beat()
+		}, lastMessage)
+		testPullRequestOutcomes(t, &fixture, src.ID(), lastMessage)
 	})
 
 	// A transient read failure must leave the head queued and the identity live.

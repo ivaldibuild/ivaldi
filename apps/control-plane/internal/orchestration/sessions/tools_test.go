@@ -3,6 +3,7 @@ package sessions_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	"github.com/ivaldibuild/ivaldi/pkg/sessionapi"
 	"github.com/ivaldibuild/ivaldi/pkg/vcs"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
@@ -31,6 +33,12 @@ type fakeProvider struct {
 	commits []string
 	opened  []vcs.PullRequestInput
 	err     error
+	number  int // of the pull requests it opens
+	state   vcs.PullRequestState
+}
+
+func (f *fakeProvider) PullRequest(context.Context, vcs.Endpoint, vcs.Repository, int) (vcs.PullRequestState, error) {
+	return f.state, f.err
 }
 
 func (f *fakeProvider) Branch(_ context.Context, _ vcs.Endpoint, _ vcs.Repository, name string) (string, error) {
@@ -56,7 +64,7 @@ func (f *fakeProvider) OpenPullRequest(_ context.Context, at vcs.Endpoint, repo 
 		return vcs.PullRequest{}, f.err
 	}
 	f.opened = append(f.opened, in)
-	return vcs.PullRequest{Number: 7, URL: "https://github.com/" + repo.FullName + "/pull/7", Base: in.Base}, nil
+	return vcs.PullRequest{Number: f.number, URL: fmt.Sprintf("https://github.com/%s/pull/%d", repo.FullName, f.number), Base: in.Base}, nil
 }
 
 type toolFixture struct {
@@ -69,6 +77,8 @@ type toolFixture struct {
 	changes        provenance.ChangeService
 	// start starts and claims a Session of an Agent with the tools.
 	start func(tools ...string) *o.Session
+	// claimed is what the worker was given for the last one.
+	claimed *w.ClaimedSession
 }
 
 func testTools(t *testing.T, f toolFixture) {
@@ -219,4 +229,82 @@ func testQuestions(t *testing.T, f toolFixture, upgrade func(), lastMessage func
 		"question", "status_changed", "steer", "status_changed",
 	}, kinds)
 	must(f.service.Cancel(ctx, f.person, run.ID))
+}
+
+// testPullRequestOutcomes follows the pull request that testTools left in
+// review, whose Session has ended, and then one of a Session still running.
+func testPullRequestOutcomes(t *testing.T, f *toolFixture, sourceID string, lastMessage func() w.Message) {
+	ctx := t.Context()
+	org := f.person.OrganizationID
+	require.EqualValues(t, 7, f.provider.number)
+	item := func() *workitem.WorkItem { return must(f.items.GetWorkItem(ctx, org, f.itemID)) }
+	outcomes := func() (n int64) {
+		require.NoError(t, f.db.Table("outbox.events").Where("type = ?", o.SessionPullRequestChanged{}.EventName()).Count(&n).Error)
+		return n
+	}
+	changed := func(status vcs.PullRequestStatus, landed ...string) {
+		t.Helper()
+		f.provider.state = vcs.PullRequestState{Status: status, Title: "Fix the build", Landed: landed}
+		require.NoError(t, f.service.PullRequestChanged(ctx, org, sourceID, f.provider.number))
+	}
+
+	f.provider.err = vcs.ErrUnavailable
+	require.NoError(t, f.service.PullRequestChanged(ctx, org, sourceID, 99), "no Session opened it")
+	require.ErrorIs(t, f.service.PullRequestChanged(ctx, org, sourceID, 7), vcs.ErrUnavailable)
+	f.provider.err = nil
+	changed(vcs.PullRequestOpen)
+	require.Zero(t, outcomes())
+
+	changed(vcs.PullRequestClosed)
+	require.Equal(t, workitem.StatusReady, item().Status())
+	changed(vcs.PullRequestOpen)
+	require.Equal(t, workitem.StatusInReview, item().Status())
+
+	// A criterion is left to confirm, so the item stays in review. The squashed
+	// commit is traced to the Session, whether or not CI records it too.
+	changed(vcs.PullRequestMerged, "bbbbbbb1")
+	changed(vcs.PullRequestMerged, "bbbbbbb1")
+	require.Equal(t, workitem.StatusInReview, item().Status())
+	require.EqualValues(t, 3, outcomes())
+	fromCI := must(f.changes.RecordChange(ctx, f.person.Actor, provenance.RecordChangeInput{OrganizationID: org, SourceID: sourceID, Title: "CI", CommitSHAs: []string{"bbbbbbb1"}}))
+	require.Nil(t, fromCI.CreatedByPrincipalID())
+	var opener string
+	require.NoError(t, f.db.Table("orchestration.session_pull_requests").Where("number = 7").Pluck("session_id", &opener).Error)
+	require.Equal(t, opener, *fromCI.SessionID())
+	log, _, err := f.service.Events(ctx, f.person, opener, 0, 100)
+	require.NoError(t, err)
+	require.Equal(t, "pull_request_changed", log[len(log)-1].Kind)
+
+	run := f.start(sessionapi.ToolOpenPullRequest)
+	require.Len(t, f.claimed.PullRequests, 1)
+	require.Equal(t, "merged", f.claimed.PullRequests[0].Status)
+	f.provider.number, f.provider.pushed, f.provider.commits = 8, run.Branch, []string{"ccccccc1"}
+	who := identity.Caller{OrganizationID: org, Actor: identity.Actor{Kind: identity.ActorAgentSession, PrincipalID: run.PrincipalID, SessionID: run.ID}}
+	must(f.service.OpenPullRequest(ctx, who, run.ID, sessionapi.PullRequestInput{Title: "More", Body: "More."}))
+	changed(vcs.PullRequestClosed)
+	require.Equal(t, workitem.StatusInProgress, item().Status())
+	require.Equal(t, "steer", lastMessage().Type)
+	require.Contains(t, string(lastMessage().Body), "closed without being merged")
+	changed(vcs.PullRequestOpen)
+	require.Equal(t, workitem.StatusInReview, item().Status())
+	must(f.service.Cancel(ctx, f.person, run.ID))
+
+	// With every criterion met, the periodic check finds a merge that no
+	// webhook reported, once it is due.
+	met := item()
+	require.NoError(t, met.MarkCriterionMet(met.AcceptanceCriteria()[0].ID, workitem.EvidenceCheck, "make: ok", f.person.Actor.PrincipalID))
+	require.NoError(t, f.items.UpdateWorkItem(ctx, met))
+	f.provider.state = vcs.PullRequestState{Status: vcs.PullRequestMerged, Title: "More", Landed: []string{"ccccccc1", "ccccccc2"}}
+	require.NoError(t, f.service.CheckPullRequests(ctx, logging.Nop()))
+	require.Equal(t, workitem.StatusInReview, item().Status())
+	require.NoError(t, f.db.Exec("UPDATE orchestration.session_pull_requests SET next_check_at = now() - interval '1 minute'").Error)
+	require.NoError(t, f.service.CheckPullRequests(ctx, logging.Nop()))
+	require.Equal(t, workitem.StatusDone, item().Status())
+	merged := must(f.changes.ChangesForCommits(ctx, org, sourceID, []string{"ccccccc2"}))
+	require.Equal(t, []string{"ccccccc2"}, merged[0].CommitSHAs(), "the other was recorded when it was opened")
+
+	// The tests after this one start more Sessions.
+	again := item()
+	require.NoError(t, again.ChangeStatus(workitem.StatusOpen, ""))
+	require.NoError(t, f.items.UpdateWorkItem(ctx, again))
 }

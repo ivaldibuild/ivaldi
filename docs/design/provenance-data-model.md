@@ -33,6 +33,8 @@ erDiagram
 
 **Recording a Change.** A Session, a CI job (`ivaldictl change record`), or another automation calls `POST /v1/sources/{source_id}/changes` with the full commit SHAs, a title, and optionally its Session and Work Item. The capability validates the SHAs and writes the Change, its commits, its outbox event, and its audit record in one transaction. A commit already recorded for the Source is refused with `409`.
 
+**When a pull request is merged**, Ivaldi itself records the commits that landed from a Session's pull request and that no Change holds yet, as the system, so `created_by_principal_id` is empty ([Sessions](sessions.md#after-the-pull-request)). CI often records the same commit moments later. A request whose commits all belong to one Change that Ivaldi recorded gets that Change back rather than a conflict.
+
 **Release notes.** Delivery asks for the Changes holding the commits a Release would add to a Target and those it would remove, through `provenance.Lookup`. For each commit it finds, the release change carries the Change ID, Session ID, and Work Item ID. Commits with no recorded Change remain listed, with those fields null.
 
 ## Invariants

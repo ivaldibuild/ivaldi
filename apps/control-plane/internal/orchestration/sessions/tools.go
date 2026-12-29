@@ -42,7 +42,7 @@ type Changes interface {
 	RecordChange(ctx context.Context, actor identity.Actor, in provenance.RecordChangeInput) (*provenance.Change, error)
 }
 
-// PullRequests compares and opens pull requests at the provider.
+// PullRequests compares, opens, and reads pull requests at the provider.
 type PullRequests interface {
 	vcs.PullRequests
 	Compare(ctx context.Context, at vcs.Endpoint, repo vcs.Repository, from, to string) (vcs.Comparison, error)
@@ -181,22 +181,26 @@ func (s *Service) repository(ctx context.Context, run *o.Session, name string) (
 		if err := conn.CheckControlPlaneLookup(); err != nil {
 			return nil, err
 		}
-		return &repository{
-			source:   src,
-			endpoint: conn.Endpoint(),
-			Repository: vcs.Repository{
-				Provider:      conn.Provider(),
-				HostURL:       conn.HostURL(),
-				ExternalID:    src.ExternalRepositoryID(),
-				FullName:      src.FullName(),
-				DefaultBranch: src.DefaultBranch(),
-			},
-		}, nil
+		return repositoryOf(src, conn), nil
 	}
 	if len(names) == 0 {
 		return nil, o.NewErrInvalidInput("this Session has no repository")
 	}
 	return nil, o.NewErrInvalidInput("name one of the Session's repositories: " + strings.Join(names, ", "))
+}
+
+func repositoryOf(src *versioncontrol.Source, conn *versioncontrol.Connection) *repository {
+	return &repository{
+		source:   src,
+		endpoint: conn.Endpoint(),
+		Repository: vcs.Repository{
+			Provider:      conn.Provider(),
+			HostURL:       conn.HostURL(),
+			ExternalID:    src.ExternalRepositoryID(),
+			FullName:      src.FullName(),
+			DefaultBranch: src.DefaultBranch(),
+		},
+	}
 }
 
 // OpenPullRequest opens a pull request from the Session's branch, records its
@@ -353,7 +357,11 @@ func (s *Service) recordPullRequest(ctx context.Context, who identity.Caller, ru
 				return err
 			}
 		}
-		return s.recordTool(ctx, who, run.ID, "pull_request", "session.pull_request_opened", pr)
+		if err := s.recordTool(ctx, who, run.ID, "pull_request", "session.pull_request_opened", pr); err != nil {
+			return err
+		}
+		opened := vcs.PullRequest{Number: pr.Number, URL: pr.URL, Base: pr.Base}
+		return s.d.Store.InsertPullRequest(ctx, o.NewPullRequest(run, pr.SourceID, opened))
 	})
 }
 

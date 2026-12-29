@@ -16,7 +16,9 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideArrowDown,
   lucideCirclePause,
+  lucideGitMerge,
   lucideGitPullRequest,
+  lucideGitPullRequestClosed,
   lucideRotateCcw,
   lucideSquare,
 } from '@ng-icons/lucide';
@@ -39,7 +41,13 @@ import { OutboundLabel } from './outbound-label';
 import { SessionEntry } from './session-entry';
 import { FeedState, SessionEvent, SessionEvents } from './session-events';
 import { SessionStatusLabel } from './session-status';
-import { explainFailure, hasEnded, sessionStatuses } from './session-words';
+import {
+  explainFailure,
+  hasEnded,
+  pullRequestIcons,
+  pullRequestStatuses,
+  sessionStatuses,
+} from './session-words';
 import { SessionsApi } from './sessions-api';
 import { SteerBox } from './steer-box';
 import { transcript } from './transcript';
@@ -76,7 +84,9 @@ const nearEndPx = 120;
     provideIcons({
       lucideArrowDown,
       lucideCirclePause,
+      lucideGitMerge,
       lucideGitPullRequest,
+      lucideGitPullRequestClosed,
       lucideRotateCcw,
       lucideSquare,
     }),
@@ -244,6 +254,8 @@ export class SessionPage {
     return formatElapsed(session?.started_at ?? session?.created_at, end);
   });
 
+  protected readonly pullRequestIcons = pullRequestIcons;
+  protected readonly pullRequestStatuses = pullRequestStatuses;
   protected readonly pullRequests = computed(() => {
     const byId = new Map(this.sources().map((s) => [s.id, s]));
     return this.activity().pullRequests.map((pullRequest) => {
@@ -334,7 +346,8 @@ export class SessionPage {
       this.data.reload();
       this.poolData.reload();
     }
-    if (events.some((e) => e.kind === 'status_changed' || e.kind === 'tool_result')) {
+    const movesWorkItem = ['status_changed', 'tool_result', 'pull_request_changed'];
+    if (events.some((e) => movesWorkItem.includes(e.kind))) {
       this.workItemData.reload();
     }
     afterNextRender(

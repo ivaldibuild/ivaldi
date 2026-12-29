@@ -51,7 +51,8 @@
         "repository_unarchived",
         "installation_suspended",
         "installation_unsuspended",
-        "installation_deleted"
+        "installation_deleted",
+        "pull_request_changed"
       ]
     },
     "installation_id": {
@@ -61,6 +62,9 @@
     },
     "repository": {
       "$ref": "#/$defs/repository"
+    },
+    "pull_request": {
+      "$ref": "#/$defs/pull_request"
     },
     "occurred_at": {
       "type": "string",
@@ -110,9 +114,42 @@
           "installation_id"
         ]
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "pull_request_changed"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "then": {
+        "required": [
+          "repository",
+          "pull_request"
+        ]
+      }
     }
   ],
   "$defs": {
+    "pull_request": {
+      "type": "object",
+      "description": "The pull request that was merged, closed, or reopened. Its state is not here: the control plane asks the provider, because events can arrive late or out of order.",
+      "required": [
+        "number"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "description": "Number of the pull request in its repository.",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
     "repository": {
       "type": "object",
       "description": "The repository the provider reports, with the metadata a Source stores.",

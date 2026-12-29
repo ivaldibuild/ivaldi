@@ -328,8 +328,31 @@ func prompt(s w.ClaimedSession) string {
 			"\nEach is checked out on the branch "+s.Branch+". Commit your work there. "+
 			"The branch is pushed when you finish, and anything not committed is lost.")
 	}
+	section("Earlier pull requests", earlierPullRequests(s))
 	section("Ivaldi's tools", toolGuide(s))
 	return strings.TrimSpace(b.String())
+}
+
+// earlierPullRequests says what became of what earlier Sessions proposed, so
+// that this one neither repeats work that landed nor one that was refused.
+func earlierPullRequests(s w.ClaimedSession) string {
+	if len(s.PullRequests) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("Earlier Sessions opened these pull requests for this Work Item:\n\n")
+	for _, pr := range s.PullRequests {
+		switch pr.Status {
+		case "merged":
+			fmt.Fprintf(&b, "- %s was merged into %s.\n", pr.URL, pr.Base)
+		case "closed":
+			fmt.Fprintf(&b, "- %s was closed without being merged. Its branch was %s.\n", pr.URL, pr.Branch)
+		default:
+			fmt.Fprintf(&b, "- %s is still open, from the branch %s.\n", pr.URL, pr.Branch)
+		}
+	}
+	b.WriteString("\nBuild on what was merged, and don't propose a closed one's change again as it was.")
+	return b.String()
 }
 
 // toolGuide says when to call each of Ivaldi's own tools that the Agent may

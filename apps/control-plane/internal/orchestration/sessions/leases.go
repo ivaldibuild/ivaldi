@@ -23,6 +23,10 @@ import (
 // An unrelated conflict from a repository must remain retryable.
 var errInvalidSpec = fmt.Errorf("%w: invalid Session specification", o.ErrConflict)
 
+// maxEarlierPullRequests is how many of a Work Item's latest pull requests a
+// new Session is told about.
+const maxEarlierPullRequests = 20
+
 // Enrollment binds the authenticated principal to a pool. No worker route
 // accepts a pool, holder or Organization from the request body.
 func (s *Service) worker(ctx context.Context, who identity.Caller) (*iam.Workload, error) {
@@ -147,6 +151,18 @@ func (s *Service) spec(ctx context.Context, run *o.Session) (*w.ClaimedSession, 
 	}
 	for _, c := range item.AcceptanceCriteria() {
 		spec.Criteria = append(spec.Criteria, w.Criterion{ID: c.ID, Description: c.Description, Met: c.Met})
+	}
+	earlier, err := s.d.Store.WorkItemPullRequests(ctx, run.OrganizationID, run.WorkItemID)
+	if err != nil {
+		return nil, err
+	}
+	for _, pr := range earlier[max(0, len(earlier)-maxEarlierPullRequests):] {
+		spec.PullRequests = append(spec.PullRequests, w.EarlierPullRequest{
+			URL:    pr.URL,
+			Status: string(pr.Status),
+			Branch: pr.Branch,
+			Base:   pr.Base,
+		})
 	}
 	for _, id := range run.Sources {
 		src, err := s.source(ctx, run, id)

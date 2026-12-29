@@ -76,19 +76,24 @@ func (c *Client) compare(ctx context.Context, token, repositoryID, base, head st
 }
 
 type compareResponse struct {
-	BehindBy int `json:"behind_by"`
-	Commits  []struct {
-		SHA     string `json:"sha"`
-		HTMLURL string `json:"html_url"`
-		Commit  struct {
-			Message string `json:"message"`
-			Author  struct {
-				Name  string    `json:"name"`
-				Email string    `json:"email"`
-				Date  time.Time `json:"date"`
-			} `json:"author"`
-		} `json:"commit"`
-	} `json:"commits"`
+	BehindBy int              `json:"behind_by"`
+	Commits  []commitResponse `json:"commits"`
+}
+
+type commitResponse struct {
+	SHA     string `json:"sha"`
+	HTMLURL string `json:"html_url"`
+	Commit  struct {
+		Message string `json:"message"`
+		Author  struct {
+			Name  string    `json:"name"`
+			Email string    `json:"email"`
+			Date  time.Time `json:"date"`
+		} `json:"author"`
+	} `json:"commit"`
+	Parents []struct {
+		SHA string `json:"sha"`
+	} `json:"parents"`
 }
 
 func (c compareResponse) commits() []vcs.Commit {

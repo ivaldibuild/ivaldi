@@ -117,6 +117,7 @@ func (h *Handler) Register(r *events.Router) {
 		return h.approvalClosed(ctx, e, ev.ApprovalRequest)
 	})
 	events.On(r, h.sessionStatusChanged)
+	events.On(r, h.sessionPullRequestChanged)
 }
 
 // approvalRequested tells the people who could decide a new request that it
@@ -338,6 +339,8 @@ var subjectPrefixes = map[notifications.Kind]string{
 	notifications.KindApprovalDecided:   "Approval decided",
 	notifications.KindSessionWaiting:    "Session waiting for you",
 	notifications.KindSessionFailed:     "Session failed",
+	notifications.KindPullRequestMerged: "Pull request merged",
+	notifications.KindPullRequestClosed: "Pull request closed",
 }
 
 // message is a notification as an email: its title, with what it asks for,

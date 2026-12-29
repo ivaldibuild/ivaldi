@@ -30,13 +30,15 @@ func TestWebhookEventMatchesItsSchema(t *testing.T) {
 	var schema struct {
 		schemaObject
 		Defs struct {
-			Repository schemaObject `json:"repository"`
+			Repository  schemaObject `json:"repository"`
+			PullRequest schemaObject `json:"pull_request"`
 		} `json:"$defs"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &schema))
 
 	assert.ElementsMatch(t, jsonKeys(WebhookEvent{}), keys(schema.Properties))
 	assert.ElementsMatch(t, jsonKeys(WebhookRepository{}), keys(schema.Defs.Repository.Properties))
+	assert.ElementsMatch(t, jsonKeys(WebhookPullRequest{}), keys(schema.Defs.PullRequest.Properties))
 
 	assert.ElementsMatch(t, []string{
 		string(ProviderGitHub), string(ProviderGitLab), string(ProviderBitbucket),
@@ -46,6 +48,7 @@ func TestWebhookEventMatchesItsSchema(t *testing.T) {
 		string(WebhookRepositoryChanged), string(WebhookRepositoryArchived),
 		string(WebhookRepositoryUnarchived), string(WebhookInstallationSuspended),
 		string(WebhookInstallationUnsuspended), string(WebhookInstallationDeleted),
+		string(WebhookPullRequestChanged),
 	}, schema.Properties["action"].Enum)
 }
 
@@ -80,6 +83,7 @@ func TestProviderEventWrappersKeepTheWebhookShape(t *testing.T) {
 	for name, wrapper := range map[string]any{
 		"repository changed":   ProviderRepositoryChanged{event},
 		"installation changed": ProviderInstallationChanged{event},
+		"pull request changed": ProviderPullRequestChanged{event},
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.ElementsMatch(t, want, objectKeys(t, wrapper))

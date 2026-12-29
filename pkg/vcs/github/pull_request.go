@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/ivaldibuild/ivaldi/pkg/vcs"
@@ -78,6 +79,87 @@ func (c *Client) OpenPullRequest(ctx context.Context, at vcs.Endpoint, repo vcs.
 		return vcs.PullRequest{}, err
 	}
 	return created.pullRequest(), nil
+}
+
+// maxLandedCommits is GitHub's largest page of commits. A pull request with
+// more reports only its merge commit.
+const maxLandedCommits = 100
+
+// PullRequest reads a pull request and, once it is merged, the commits that
+// landed on its base branch.
+func (c *Client) PullRequest(ctx context.Context, at vcs.Endpoint, repo vcs.Repository, number int) (vcs.PullRequestState, error) {
+	token, path, err := c.repository(ctx, at, repo)
+	if err != nil {
+		return vcs.PullRequestState{}, err
+	}
+	var pull struct {
+		Title          string `json:"title"`
+		State          string `json:"state"`
+		Merged         bool   `json:"merged"`
+		MergeCommitSHA string `json:"merge_commit_sha"`
+		Commits        int    `json:"commits"`
+	}
+	pullPath := fmt.Sprintf("%s/pulls/%d", path, number)
+	if err := c.get(ctx, token, pullPath, &pull); err != nil {
+		return vcs.PullRequestState{}, err
+	}
+	state := vcs.PullRequestState{Status: vcs.PullRequestOpen, Title: pull.Title}
+	switch {
+	case pull.Merged:
+		state.Status = vcs.PullRequestMerged
+	case pull.State == "closed":
+		state.Status = vcs.PullRequestClosed
+	}
+	// Until the merge, merge_commit_sha is only a test merge.
+	if !pull.Merged || pull.MergeCommitSHA == "" {
+		return state, nil
+	}
+	state.MergeCommit = pull.MergeCommitSHA
+	state.Landed = []string{pull.MergeCommitSHA}
+	if pull.Commits > maxLandedCommits {
+		return state, nil
+	}
+	page := fmt.Sprintf("per_page=%d", maxLandedCommits)
+	var proposed, onBase []commitResponse
+	if err := c.get(ctx, token, pullPath+"/commits?"+page, &proposed); err != nil {
+		return vcs.PullRequestState{}, err
+	}
+	if err := c.get(ctx, token, path+"/commits?"+page+"&sha="+url.QueryEscape(pull.MergeCommitSHA), &onBase); err != nil {
+		return vcs.PullRequestState{}, err
+	}
+	state.Landed = landed(proposed, onBase, pull.MergeCommitSHA)
+	return state, nil
+}
+
+// landed returns the commits a merge added to the base branch. proposed are
+// the pull request's own, oldest first, and onBase the base branch's from the
+// merge commit back.
+//
+// GitHub doesn't say how it merged. A merge commit has two parents and brings
+// the pull request's own commits with it. A rebase copies each commit with its
+// message. Anything else is a squash, which made only the merge commit.
+func landed(proposed, onBase []commitResponse, mergeCommit string) []string {
+	if len(onBase) > 0 && len(onBase[0].Parents) > 1 {
+		return append(shas(proposed), mergeCommit)
+	}
+	if len(onBase) < len(proposed) || len(proposed) == 0 {
+		return []string{mergeCommit}
+	}
+	copies := slices.Clone(onBase[:len(proposed)])
+	slices.Reverse(copies)
+	sameMessage := func(a, b commitResponse) bool { return a.Commit.Message == b.Commit.Message }
+	if !slices.EqualFunc(proposed, copies, sameMessage) {
+		return []string{mergeCommit}
+	}
+	return shas(copies)
+}
+
+func shas(commits []commitResponse) []string {
+	out := make([]string, len(commits))
+	for i, commit := range commits {
+		out[i] = commit.SHA
+	}
+	return out
 }
 
 // repository returns a token for the installation and the repository's API

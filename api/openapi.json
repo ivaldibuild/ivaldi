@@ -1907,6 +1907,12 @@
           "model_credential": {
             "type": "string"
           },
+          "pull_requests": {
+            "items": {
+              "$ref": "#/components/schemas/EarlierPullRequest"
+            },
+            "type": "array"
+          },
           "sandbox_profile": {
             "$ref": "#/components/schemas/WorkerProfile"
           },
@@ -3860,6 +3866,30 @@
         },
         "type": "object"
       },
+      "EarlierPullRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "status",
+          "branch",
+          "base"
+        ],
+        "type": "object"
+      },
       "EnvironmentSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -5329,7 +5359,9 @@
               "approval_requested",
               "approval_decided",
               "session_waiting",
-              "session_failed"
+              "session_failed",
+              "session_pull_request_merged",
+              "session_pull_request_closed"
             ],
             "type": "string"
           },

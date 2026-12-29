@@ -10,6 +10,12 @@ type githubWebhook struct {
 	Action       string              `json:"action"`
 	Installation *githubInstallation `json:"installation"`
 	Repository   *githubRepository   `json:"repository"`
+	PullRequest  *githubPullRequest  `json:"pull_request"`
+}
+
+type githubPullRequest struct {
+	Number    int       `json:"number"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type githubInstallation struct {

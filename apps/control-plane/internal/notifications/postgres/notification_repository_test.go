@@ -95,7 +95,8 @@ func TestNotificationRepository(t *testing.T) {
 func TestEveryKindIsStored(t *testing.T) {
 	repo := NewNotificationRepository(databasetest.New(t, migrations.FS))
 	for _, kind := range []notifications.Kind{notifications.KindApprovalRequested, notifications.KindApprovalDecided,
-		notifications.KindSessionWaiting, notifications.KindSessionFailed} {
+		notifications.KindSessionWaiting, notifications.KindSessionFailed,
+		notifications.KindPullRequestMerged, notifications.KindPullRequestClosed} {
 		n, err := notifications.NewNotification(notifications.NewNotificationProps{
 			OrganizationID: org, RecipientPrincipalID: ada, Kind: kind, SubjectType: "a.subject", SubjectID: "sub_1",
 			EventID: string(kind), Title: "A title", Link: "/inbox",

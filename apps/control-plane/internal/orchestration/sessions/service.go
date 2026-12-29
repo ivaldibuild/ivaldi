@@ -11,6 +11,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/token"
 	o "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/provenance"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/versioncontrol"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
@@ -36,6 +37,13 @@ type Store interface {
 	UpdateStatus(context.Context, *o.Session) error
 	AppendEvent(context.Context, *o.Session, string, json.RawMessage, time.Time) error
 	Events(context.Context, string, string, int64, int) ([]o.SessionEvent, error)
+	InsertPullRequest(context.Context, *o.PullRequest) error
+	PullRequest(ctx context.Context, org, source string, number int, lock bool) (*o.PullRequest, error)
+	WorkItemPullRequests(ctx context.Context, org, item string) ([]o.PullRequest, error)
+	UpdatePullRequest(context.Context, *o.PullRequest) error
+	PostponePullRequest(ctx context.Context, p *o.PullRequest, next time.Time) error
+	TakeDuePullRequests(ctx context.Context, now, next time.Time, limit int) ([]o.PullRequest, error)
+	LiveSessions(ctx context.Context, org, item string) ([]string, error)
 }
 
 type Identities interface {
@@ -71,6 +79,7 @@ type Dependencies struct {
 	Items       workitem.WorkItemRepository
 	WorkItems   WorkItems
 	Changes     Changes
+	Merges      provenance.MergeRecorder
 	// PullRequests is nil when no version-control provider is configured.
 	PullRequests      PullRequests
 	Projects          Projects
@@ -93,7 +102,7 @@ type Dependencies struct {
 type Service struct{ d Dependencies }
 
 func NewService(d Dependencies) (*Service, error) {
-	if d.Store == nil || d.Items == nil || d.WorkItems == nil || d.Changes == nil || d.Projects == nil || d.Sources == nil || d.Settings == nil || d.Configs == nil ||
+	if d.Store == nil || d.Items == nil || d.WorkItems == nil || d.Changes == nil || d.Merges == nil || d.Projects == nil || d.Sources == nil || d.Settings == nil || d.Configs == nil ||
 		d.Access == nil || d.Identities == nil || d.Pools == nil || d.Workers == nil || d.Agents == nil || d.Fleet == nil || d.Principals == nil || d.Inbox == nil || d.HeartbeatInterval <= 0 || d.Authorizer == nil {
 		return nil, errors.New("sessions: missing service dependency or invalid heartbeat interval")
 	}

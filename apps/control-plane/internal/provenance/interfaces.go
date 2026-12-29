@@ -44,9 +44,19 @@ type Lookup interface {
 	ChangesForCommits(ctx context.Context, organizationID, sourceID string, commitSHAs []string) ([]*Change, error)
 }
 
+// MergeRecorder records the commits that a merged pull request put on its base
+// branch, as Ivaldi itself. It does not authorize: the caller puts the decision
+// that allowed it in the context.
+type MergeRecorder interface {
+	RecordMerge(ctx context.Context, in RecordChangeInput) (*Change, error)
+}
+
 // ChangeService records and reads Changes.
 type ChangeService interface {
 	Lookup
+	// RecordChange records a Change. Commits that Ivaldi recorded itself when
+	// their pull request was merged are not refused: it returns that Change, so
+	// CI can record a commit whichever comes first.
 	RecordChange(ctx context.Context, actor identity.Actor, in RecordChangeInput) (*Change, error)
 	GetChange(ctx context.Context, actor identity.Actor, organizationID, changeID string) (*Change, error)
 	ListChanges(ctx context.Context, actor identity.Actor, query ListChangesQuery) (*pagination.Result[*Change], error)

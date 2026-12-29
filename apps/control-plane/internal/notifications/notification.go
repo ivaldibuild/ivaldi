@@ -25,11 +25,18 @@ const (
 	// KindSessionFailed tells the person who started a Session that it
 	// failed, and why.
 	KindSessionFailed Kind = "session_failed"
+	// KindPullRequestMerged tells the person who started a Session that its
+	// pull request was merged.
+	KindPullRequestMerged Kind = "session_pull_request_merged"
+	// KindPullRequestClosed tells them that it was closed without being
+	// merged.
+	KindPullRequestClosed Kind = "session_pull_request_closed"
 )
 
 func (k Kind) Valid() bool {
 	switch k {
-	case KindApprovalRequested, KindApprovalDecided, KindSessionWaiting, KindSessionFailed:
+	case KindApprovalRequested, KindApprovalDecided, KindSessionWaiting, KindSessionFailed,
+		KindPullRequestMerged, KindPullRequestClosed:
 		return true
 	}
 	return false
@@ -79,7 +86,7 @@ type NotificationSnapshot struct {
 	ID                   string `json:"id"`
 	OrganizationID       string `json:"organization_id"`
 	RecipientPrincipalID string `json:"recipient_principal_id"`
-	Kind                 Kind   `json:"kind" enum:"approval_requested,approval_decided,session_waiting,session_failed"`
+	Kind                 Kind   `json:"kind" enum:"approval_requested,approval_decided,session_waiting,session_failed,session_pull_request_merged,session_pull_request_closed"`
 	SubjectType          string `json:"subject_type"`
 	SubjectID            string `json:"subject_id"`
 	// EventID is the event that caused it, which only deduplicates.
@@ -162,7 +169,7 @@ func (p NewNotificationProps) validate() error {
 	case p.OrganizationID == "" || p.RecipientPrincipalID == "":
 		return NewErrInvalidInput("a notification needs an organization and a recipient")
 	case !p.Kind.Valid():
-		return errorf("notification kind %q must be approval_requested, approval_decided, session_waiting, or session_failed", p.Kind)
+		return errorf("notification kind %q is not known", p.Kind)
 	case p.SubjectType == "" || p.SubjectID == "" || p.EventID == "":
 		return NewErrInvalidInput("a notification needs its subject and the event that caused it")
 	case p.Title == "" || utf8.RuneCountInString(p.Title) > MaxTitleLength:

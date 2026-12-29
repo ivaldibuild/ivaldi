@@ -14,11 +14,14 @@ const kindLabels: Record<Notification['kind'], string> = {
   approval_decided: 'Approval decided',
   session_waiting: 'Session waiting for you',
   session_failed: 'Session failed',
+  session_pull_request_merged: 'Pull request merged',
+  session_pull_request_closed: 'Pull request closed',
 };
 
 /**
  * The signed-in person's notifications, newest first: what waits for them, how what
- * they asked for was decided, and which of their Sessions failed. Opening one marks it read.
+ * they asked for was decided, which of their Sessions failed, and what became of their pull
+ * requests. Opening one marks it read.
  */
 @Component({
   selector: 'app-inbox-page',

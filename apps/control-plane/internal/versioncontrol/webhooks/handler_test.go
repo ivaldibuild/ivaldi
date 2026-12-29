@@ -3,6 +3,7 @@ package webhooks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -125,13 +126,14 @@ func (f *fakeAudit) Record(_ context.Context, e audit.Event) error {
 }
 
 type fixture struct {
-	handler     *Handler
-	connection  *versioncontrol.Connection
-	connections *fakeConnections
-	sources     *fakeSources
-	deliveries  *fakeDeliveries
-	outbox      *fakeOutbox
-	audit       *fakeAudit
+	handler      *Handler
+	connection   *versioncontrol.Connection
+	connections  *fakeConnections
+	sources      *fakeSources
+	deliveries   *fakeDeliveries
+	outbox       *fakeOutbox
+	audit        *fakeAudit
+	pullRequests *fakePullRequests
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -157,12 +159,13 @@ func newFixture(t *testing.T) *fixture {
 	source.PullEvents()
 
 	f := &fixture{
-		connection:  connection,
-		connections: &fakeConnections{connection: connection},
-		sources:     &fakeSources{source: source},
-		deliveries:  &fakeDeliveries{fresh: true},
-		outbox:      &fakeOutbox{},
-		audit:       &fakeAudit{},
+		connection:   connection,
+		connections:  &fakeConnections{connection: connection},
+		sources:      &fakeSources{source: source},
+		deliveries:   &fakeDeliveries{fresh: true},
+		outbox:       &fakeOutbox{},
+		audit:        &fakeAudit{},
+		pullRequests: &fakePullRequests{},
 	}
 	handler, err := NewHandler(
 		WithTransactor(fakeTransactor{}),
@@ -171,6 +174,7 @@ func newFixture(t *testing.T) *fixture {
 		WithDeliveryRepo(f.deliveries),
 		WithOutbox(f.outbox),
 		WithAudit(f.audit),
+		WithPullRequestWatcher(f.pullRequests),
 		WithLogger(logging.Nop()),
 	)
 	require.NoError(t, err)
@@ -467,4 +471,30 @@ func TestTransientErrorsAreReturned(t *testing.T) {
 	err := handleRepository(t, f, event)
 	assert.Error(t, err)
 	assert.NotErrorIs(t, err, events.ErrPermanent, "a transient error is retried")
+}
+
+type fakePullRequests struct {
+	changed []string
+	err     error
+}
+
+func (f *fakePullRequests) PullRequestChanged(_ context.Context, org, source string, number int) error {
+	f.changed = append(f.changed, fmt.Sprintf("%s %s %d", org, source, number))
+	return f.err
+}
+
+func TestHandlePullRequestChangedHasItReadAgain(t *testing.T) {
+	f := newFixture(t)
+	event := vcs.ProviderPullRequestChanged{WebhookEvent: f.repositoryEvent(vcs.WebhookPullRequestChanged, vcs.WebhookRepository{ExternalID: "99"}).WebhookEvent}
+	event.PullRequest = &vcs.WebhookPullRequest{Number: 7}
+
+	f.pullRequests.err = vcs.ErrUnavailable
+	require.ErrorIs(t, f.handler.HandlePullRequestChanged(t.Context(), events.Envelope{}, event), vcs.ErrUnavailable)
+	f.pullRequests.err = nil
+	require.NoError(t, f.handler.HandlePullRequestChanged(t.Context(), events.Envelope{}, event), "a redelivery tries again")
+	want := orgID + " " + f.sources.source.ID() + " 7"
+	assert.Equal(t, []string{want, want}, f.pullRequests.changed)
+
+	event.PullRequest = nil
+	require.ErrorIs(t, f.handler.HandlePullRequestChanged(t.Context(), events.Envelope{}, event), events.ErrPermanent)
 }

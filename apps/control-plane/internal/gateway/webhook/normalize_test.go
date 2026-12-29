@@ -147,3 +147,25 @@ func TestNewNormalizerRequiresAProviderAndHost(t *testing.T) {
 	_, err = NewNormalizer(vcs.ProviderGitHub, "")
 	assert.Error(t, err)
 }
+
+func TestNormalizerMapsPullRequestActions(t *testing.T) {
+	normalizer := testNormalizer(t)
+	normalize := func(action string, number int) (vcs.WebhookEvent, bool, error) {
+		payload := repositoryPayload(action)
+		payload.PullRequest = &githubPullRequest{Number: number}
+		return normalizer.Normalize(eventPullRequest, payload, "github:github.com:42", "delivery-1")
+	}
+	for _, action := range []string{"closed", "reopened"} {
+		event, handled, err := normalize(action, 7)
+		require.NoError(t, err)
+		require.True(t, handled)
+		assert.Equal(t, vcs.WebhookPullRequestChanged, event.Action)
+		assert.Equal(t, "99", event.Repository.ExternalID)
+		assert.Equal(t, 7, event.PullRequest.Number)
+	}
+	_, handled, err := normalize("synchronize", 7)
+	require.NoError(t, err)
+	assert.False(t, handled)
+	_, _, err = normalize("closed", 0)
+	require.Error(t, err)
+}

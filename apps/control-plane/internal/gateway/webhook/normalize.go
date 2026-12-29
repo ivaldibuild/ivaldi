@@ -12,6 +12,7 @@ import (
 const (
 	eventRepository   = "repository"
 	eventInstallation = "installation"
+	eventPullRequest  = "pull_request"
 )
 
 // Normalizer maps GitHub webhooks to the shared normalized contract.
@@ -64,15 +65,23 @@ func (n *Normalizer) Normalize(eventName string, payload githubWebhook, routeKey
 		}
 		event.Action = action
 		event.OccurredAt = providerTime(payload.Repository.UpdatedAt)
-		event.Repository = &vcs.WebhookRepository{
-			ExternalID:    strconv.FormatInt(payload.Repository.ID, 10),
-			FullName:      payload.Repository.FullName,
-			DefaultBranch: payload.Repository.DefaultBranch,
-			Visibility:    visibility(payload.Repository),
-			CloneURL:      payload.Repository.CloneURL,
-			WebURL:        payload.Repository.HTMLURL,
-			Archived:      payload.Repository.Archived,
+		event.Repository = payload.Repository.normalized()
+		return event, true, nil
+	case eventPullRequest:
+		if payload.Repository == nil || payload.Repository.ID == 0 {
+			return vcs.WebhookEvent{}, false, fmt.Errorf("webhook: a pull request event needs a repository")
 		}
+		if payload.PullRequest == nil || payload.PullRequest.Number <= 0 {
+			return vcs.WebhookEvent{}, false, fmt.Errorf("webhook: a pull request event needs a pull request")
+		}
+		// GitHub reports a merge as closed.
+		if payload.Action != "closed" && payload.Action != "reopened" {
+			return vcs.WebhookEvent{}, false, nil
+		}
+		event.Action = vcs.WebhookPullRequestChanged
+		event.OccurredAt = providerTime(payload.PullRequest.UpdatedAt)
+		event.Repository = payload.Repository.normalized()
+		event.PullRequest = &vcs.WebhookPullRequest{Number: payload.PullRequest.Number}
 		return event, true, nil
 	case eventInstallation:
 		if payload.Installation == nil || payload.Installation.ID == 0 {
@@ -87,6 +96,18 @@ func (n *Normalizer) Normalize(eventName string, payload githubWebhook, routeKey
 		return event, true, nil
 	default:
 		return vcs.WebhookEvent{}, false, nil
+	}
+}
+
+func (r *githubRepository) normalized() *vcs.WebhookRepository {
+	return &vcs.WebhookRepository{
+		ExternalID:    strconv.FormatInt(r.ID, 10),
+		FullName:      r.FullName,
+		DefaultBranch: r.DefaultBranch,
+		Visibility:    visibility(r),
+		CloneURL:      r.CloneURL,
+		WebURL:        r.HTMLURL,
+		Archived:      r.Archived,
 	}
 }
 

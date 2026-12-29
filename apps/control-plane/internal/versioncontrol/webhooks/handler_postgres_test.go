@@ -85,6 +85,7 @@ func newPGFixture(t *testing.T, wrap func(versioncontrol.SourceRepository) versi
 		WithDeliveryRepo(deliveries),
 		WithOutbox(store),
 		WithAudit(auditpg.NewRecorder(db)),
+		WithPullRequestWatcher(&fakePullRequests{}),
 		WithLogger(logging.Nop()),
 	)
 	require.NoError(t, err)

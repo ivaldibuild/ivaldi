@@ -32,7 +32,18 @@ export type Entry =
   | { kind: 'error'; key: string; at: string; text: string }
   | { kind: 'status'; key: string; at: string; status: SessionStatus }
   | { kind: 'note'; key: string; at: string; text: string }
-  | { kind: 'pull_request'; key: string; at: string; pullRequest: PullRequest };
+  | {
+      kind: 'pull_request';
+      key: string;
+      at: string;
+      pullRequest: PullRequest;
+      change: PullRequestChange;
+    };
+
+/** `closed` means without being merged. */
+export type PullRequestStatus = 'open' | 'merged' | 'closed';
+/** What happened to a pull request, as an entry says it. */
+export type PullRequestChange = 'Opened' | 'Merged' | 'Closed' | 'Reopened';
 
 /** A question the Agent stopped for. Its answer is the `steer` entry that follows. */
 export interface Asked {
@@ -51,6 +62,7 @@ export interface PullRequest {
   sourceId: string;
   changeId: string | null;
   commits: string[];
+  status: PullRequestStatus;
 }
 
 export interface Usage {
@@ -175,9 +187,21 @@ export function transcript(events: SessionEvent[]): Transcript {
         const known = out.pullRequests.findIndex((p) => p.url === pullRequest.url);
         if (known < 0) {
           out.pullRequests.push(pullRequest);
-          out.entries.push({ kind: 'pull_request', key, at, pullRequest });
+          out.entries.push({ kind: 'pull_request', key, at, pullRequest, change: 'Opened' });
         } else {
+          out.pullRequests[known] = { ...pullRequest, status: out.pullRequests[known].status };
+        }
+        break;
+      }
+      // This can come long after the Session has ended.
+      case 'pull_request_changed': {
+        const status = text(body['status']) as PullRequestStatus;
+        const known = out.pullRequests.findIndex((p) => p.url === text(body['url']));
+        if (known >= 0) {
+          const pullRequest = { ...out.pullRequests[known], status };
           out.pullRequests[known] = pullRequest;
+          const change = pullRequestChanges[status];
+          out.entries.push({ kind: 'pull_request', key, at, pullRequest, change });
         }
         break;
       }
@@ -196,6 +220,12 @@ export function transcript(events: SessionEvent[]): Transcript {
   }
   return out;
 }
+
+const pullRequestChanges: Record<PullRequestStatus, PullRequestChange> = {
+  open: 'Reopened',
+  merged: 'Merged',
+  closed: 'Closed',
+};
 
 function isRepeated(step: Step): boolean {
   return reportedByEvent.has(step.tool) && step.state !== 'failed';
@@ -361,6 +391,7 @@ function readPullRequest(body: SessionEvent['body']): PullRequest {
     sourceId: text(body['source_id']),
     changeId: text(body['change_id']) || null,
     commits: Array.isArray(body['commits']) ? body['commits'].map(String) : [],
+    status: 'open',
   };
 }
 

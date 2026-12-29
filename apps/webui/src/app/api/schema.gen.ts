@@ -4276,6 +4276,7 @@ export interface components {
       mode: string;
       model: string;
       model_credential: string;
+      pull_requests?: components['schemas']['EarlierPullRequest'][];
       sandbox_profile: components['schemas']['WorkerProfile'];
       sources: components['schemas']['CloneSource'][];
       system_prompt: string;
@@ -5028,6 +5029,12 @@ export interface components {
       config?: string;
       project?: string;
     };
+    EarlierPullRequest: {
+      base: string;
+      branch: string;
+      status: string;
+      url: string;
+    };
     EnvironmentSnapshot: {
       /** Format: date-time */
       created_at: string;
@@ -5545,7 +5552,13 @@ export interface components {
       created_at: string;
       id: string;
       /** @enum {string} */
-      kind: 'approval_requested' | 'approval_decided' | 'session_waiting' | 'session_failed';
+      kind:
+        | 'approval_requested'
+        | 'approval_decided'
+        | 'session_waiting'
+        | 'session_failed'
+        | 'session_pull_request_merged'
+        | 'session_pull_request_closed';
       link: string;
       organization_id: string;
       owner_team_id: string | null;

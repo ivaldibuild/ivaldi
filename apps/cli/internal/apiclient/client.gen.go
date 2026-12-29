@@ -296,6 +296,111 @@ func (e CreateWorkItemRequestBodyPriority) Valid() bool {
 	}
 }
 
+// Defines values for DeploymentSnapshotFindings.
+const (
+	DeploymentSnapshotFindingsOutsideLifecycle     DeploymentSnapshotFindings = "outside_lifecycle"
+	DeploymentSnapshotFindingsPhaseNotOpen         DeploymentSnapshotFindings = "phase_not_open"
+	DeploymentSnapshotFindingsWouldDeny            DeploymentSnapshotFindings = "would_deny"
+	DeploymentSnapshotFindingsWouldRequireApproval DeploymentSnapshotFindings = "would_require_approval"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentSnapshotFindings enum.
+func (e DeploymentSnapshotFindings) Valid() bool {
+	switch e {
+	case DeploymentSnapshotFindingsOutsideLifecycle:
+		return true
+	case DeploymentSnapshotFindingsPhaseNotOpen:
+		return true
+	case DeploymentSnapshotFindingsWouldDeny:
+		return true
+	case DeploymentSnapshotFindingsWouldRequireApproval:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentSnapshotReason.
+const (
+	DeploymentSnapshotReasonRedeploy DeploymentSnapshotReason = "redeploy"
+	DeploymentSnapshotReasonRollback DeploymentSnapshotReason = "rollback"
+	DeploymentSnapshotReasonRollout  DeploymentSnapshotReason = "rollout"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentSnapshotReason enum.
+func (e DeploymentSnapshotReason) Valid() bool {
+	switch e {
+	case DeploymentSnapshotReasonRedeploy:
+		return true
+	case DeploymentSnapshotReasonRollback:
+		return true
+	case DeploymentSnapshotReasonRollout:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentSnapshotSource.
+const (
+	DeploymentSnapshotSourceExecuted DeploymentSnapshotSource = "executed"
+	DeploymentSnapshotSourceObserved DeploymentSnapshotSource = "observed"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentSnapshotSource enum.
+func (e DeploymentSnapshotSource) Valid() bool {
+	switch e {
+	case DeploymentSnapshotSourceExecuted:
+		return true
+	case DeploymentSnapshotSourceObserved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentSnapshotStatus.
+const (
+	DeploymentSnapshotStatusApplying         DeploymentSnapshotStatus = "applying"
+	DeploymentSnapshotStatusAwaitingApproval DeploymentSnapshotStatus = "awaiting_approval"
+	DeploymentSnapshotStatusCancelled        DeploymentSnapshotStatus = "cancelled"
+	DeploymentSnapshotStatusDegraded         DeploymentSnapshotStatus = "degraded"
+	DeploymentSnapshotStatusFailed           DeploymentSnapshotStatus = "failed"
+	DeploymentSnapshotStatusHealthy          DeploymentSnapshotStatus = "healthy"
+	DeploymentSnapshotStatusPending          DeploymentSnapshotStatus = "pending"
+	DeploymentSnapshotStatusProgressing      DeploymentSnapshotStatus = "progressing"
+	DeploymentSnapshotStatusRejected         DeploymentSnapshotStatus = "rejected"
+	DeploymentSnapshotStatusSuperseded       DeploymentSnapshotStatus = "superseded"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentSnapshotStatus enum.
+func (e DeploymentSnapshotStatus) Valid() bool {
+	switch e {
+	case DeploymentSnapshotStatusApplying:
+		return true
+	case DeploymentSnapshotStatusAwaitingApproval:
+		return true
+	case DeploymentSnapshotStatusCancelled:
+		return true
+	case DeploymentSnapshotStatusDegraded:
+		return true
+	case DeploymentSnapshotStatusFailed:
+		return true
+	case DeploymentSnapshotStatusHealthy:
+		return true
+	case DeploymentSnapshotStatusPending:
+		return true
+	case DeploymentSnapshotStatusProgressing:
+		return true
+	case DeploymentSnapshotStatusRejected:
+		return true
+	case DeploymentSnapshotStatusSuperseded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EvidenceKind.
 const (
 	EvidenceKindCheck       EvidenceKind = "check"
@@ -338,6 +443,27 @@ func (e MarkWorkItemCriterionMetRequestBodyKind) Valid() bool {
 	case MarkWorkItemCriterionMetRequestBodyKindNote:
 		return true
 	case MarkWorkItemCriterionMetRequestBodyKindPullRequest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PhaseProgressStatus.
+const (
+	PhaseProgressStatusComplete PhaseProgressStatus = "complete"
+	PhaseProgressStatusOpen     PhaseProgressStatus = "open"
+	PhaseProgressStatusWaiting  PhaseProgressStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the PhaseProgressStatus enum.
+func (e PhaseProgressStatus) Valid() bool {
+	switch e {
+	case PhaseProgressStatusComplete:
+		return true
+	case PhaseProgressStatusOpen:
+		return true
+	case PhaseProgressStatusWaiting:
 		return true
 	default:
 		return false
@@ -407,6 +533,24 @@ func (e ReleaseStatus) Valid() bool {
 	}
 }
 
+// Defines values for RequestDeploymentsRequestBodySecrets.
+const (
+	RequestDeploymentsRequestBodySecretsLatest RequestDeploymentsRequestBodySecrets = "latest"
+	RequestDeploymentsRequestBodySecretsPinned RequestDeploymentsRequestBodySecrets = "pinned"
+)
+
+// Valid indicates whether the value is a known member of the RequestDeploymentsRequestBodySecrets enum.
+func (e RequestDeploymentsRequestBodySecrets) Valid() bool {
+	switch e {
+	case RequestDeploymentsRequestBodySecretsLatest:
+		return true
+	case RequestDeploymentsRequestBodySecretsPinned:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RuleBodyKind.
 const (
 	RuleBodyKindGitRef  RuleBodyKind = "git_ref"
@@ -419,6 +563,87 @@ func (e RuleBodyKind) Valid() bool {
 	case RuleBodyKindGitRef:
 		return true
 	case RuleBodyKindVersion:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecretVersionDeliveredAs.
+const (
+	SecretVersionDeliveredAsSecret SecretVersionDeliveredAs = "secret"
+	SecretVersionDeliveredAsValue  SecretVersionDeliveredAs = "value"
+)
+
+// Valid indicates whether the value is a known member of the SecretVersionDeliveredAs enum.
+func (e SecretVersionDeliveredAs) Valid() bool {
+	switch e {
+	case SecretVersionDeliveredAsSecret:
+		return true
+	case SecretVersionDeliveredAsValue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TargetProgressDeploymentStatus.
+const (
+	TargetProgressDeploymentStatusApplying         TargetProgressDeploymentStatus = "applying"
+	TargetProgressDeploymentStatusAwaitingApproval TargetProgressDeploymentStatus = "awaiting_approval"
+	TargetProgressDeploymentStatusCancelled        TargetProgressDeploymentStatus = "cancelled"
+	TargetProgressDeploymentStatusDegraded         TargetProgressDeploymentStatus = "degraded"
+	TargetProgressDeploymentStatusFailed           TargetProgressDeploymentStatus = "failed"
+	TargetProgressDeploymentStatusHealthy          TargetProgressDeploymentStatus = "healthy"
+	TargetProgressDeploymentStatusPending          TargetProgressDeploymentStatus = "pending"
+	TargetProgressDeploymentStatusProgressing      TargetProgressDeploymentStatus = "progressing"
+	TargetProgressDeploymentStatusRejected         TargetProgressDeploymentStatus = "rejected"
+	TargetProgressDeploymentStatusSuperseded       TargetProgressDeploymentStatus = "superseded"
+)
+
+// Valid indicates whether the value is a known member of the TargetProgressDeploymentStatus enum.
+func (e TargetProgressDeploymentStatus) Valid() bool {
+	switch e {
+	case TargetProgressDeploymentStatusApplying:
+		return true
+	case TargetProgressDeploymentStatusAwaitingApproval:
+		return true
+	case TargetProgressDeploymentStatusCancelled:
+		return true
+	case TargetProgressDeploymentStatusDegraded:
+		return true
+	case TargetProgressDeploymentStatusFailed:
+		return true
+	case TargetProgressDeploymentStatusHealthy:
+		return true
+	case TargetProgressDeploymentStatusPending:
+		return true
+	case TargetProgressDeploymentStatusProgressing:
+		return true
+	case TargetProgressDeploymentStatusRejected:
+		return true
+	case TargetProgressDeploymentStatusSuperseded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TargetProgressProblem.
+const (
+	TargetProgressProblemDegraded   TargetProgressProblem = "degraded"
+	TargetProgressProblemFailed     TargetProgressProblem = "failed"
+	TargetProgressProblemRolledBack TargetProgressProblem = "rolled_back"
+)
+
+// Valid indicates whether the value is a known member of the TargetProgressProblem enum.
+func (e TargetProgressProblem) Valid() bool {
+	switch e {
+	case TargetProgressProblemDegraded:
+		return true
+	case TargetProgressProblemFailed:
+		return true
+	case TargetProgressProblemRolledBack:
 		return true
 	default:
 		return false
@@ -1233,6 +1458,65 @@ type CreatedApplication struct {
 	DefaultChannel ChannelSnapshot     `json:"default_channel"`
 }
 
+// DeploymentSnapshot defines model for DeploymentSnapshot.
+type DeploymentSnapshot struct {
+	ApplicationId          string                       `json:"application_id"`
+	ApprovalRequestId      *string                      `json:"approval_request_id"`
+	CreatedAt              time.Time                    `json:"created_at"`
+	EnvironmentId          string                       `json:"environment_id"`
+	ExternalRef            interface{}                  `json:"external_ref"`
+	Findings               []DeploymentSnapshotFindings `json:"findings"`
+	FinishedAt             *time.Time                   `json:"finished_at"`
+	Id                     string                       `json:"id"`
+	InitiatedByPrincipalId *string                      `json:"initiated_by_principal_id"`
+	OrganizationId         string                       `json:"organization_id"`
+	PolicyDecisionId       *string                      `json:"policy_decision_id"`
+	PreviousDeploymentId   *string                      `json:"previous_deployment_id"`
+	Reason                 DeploymentSnapshotReason     `json:"reason"`
+	ReleaseId              string                       `json:"release_id"`
+	RequestedAt            time.Time                    `json:"requested_at"`
+	RestoresDeploymentId   *string                      `json:"restores_deployment_id"`
+	SecretVersions         []SecretVersion              `json:"secret_versions"`
+	SecretsLatest          bool                         `json:"secrets_latest"`
+	SessionId              *string                      `json:"session_id"`
+	Source                 DeploymentSnapshotSource     `json:"source"`
+	StartedAt              *time.Time                   `json:"started_at"`
+	Status                 DeploymentSnapshotStatus     `json:"status"`
+	StatusChangedAt        time.Time                    `json:"status_changed_at"`
+	SucceededAt            *time.Time                   `json:"succeeded_at"`
+	TargetId               string                       `json:"target_id"`
+	UpdatedAt              time.Time                    `json:"updated_at"`
+	VariableSnapshotId     *string                      `json:"variable_snapshot_id"`
+	WorkItemId             *string                      `json:"work_item_id"`
+}
+
+// DeploymentSnapshotFindings defines model for DeploymentSnapshot.Findings.
+type DeploymentSnapshotFindings string
+
+// DeploymentSnapshotReason defines model for DeploymentSnapshot.Reason.
+type DeploymentSnapshotReason string
+
+// DeploymentSnapshotSource defines model for DeploymentSnapshot.Source.
+type DeploymentSnapshotSource string
+
+// DeploymentSnapshotStatus defines model for DeploymentSnapshot.Status.
+type DeploymentSnapshotStatus string
+
+// EnvironmentProgress defines model for EnvironmentProgress.
+type EnvironmentProgress struct {
+	DisplayName      string `json:"display_name"`
+	ExecutionEnabled bool   `json:"execution_enabled"`
+	Id               string `json:"id"`
+
+	// PromotableTargetIds The Targets a promotion here would deploy to: those not running the Release, when its phase is open. The deploy plan's other checks still apply
+	PromotableTargetIds []string `json:"promotable_target_ids"`
+	Slug                string   `json:"slug"`
+
+	// Succeeded Whether the Release has ever been healthy here
+	Succeeded bool             `json:"succeeded"`
+	Targets   []TargetProgress `json:"targets"`
+}
+
 // ErrorDetail defines model for ErrorDetail.
 type ErrorDetail struct {
 	// Location Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'
@@ -1385,6 +1669,21 @@ type MoveWorkItemCriterionRequestBody struct {
 	Position int64 `json:"position"`
 }
 
+// PhaseProgress defines model for PhaseProgress.
+type PhaseProgress struct {
+	Environments []EnvironmentProgress `json:"environments"`
+	Id           string                `json:"id"`
+	Name         string                `json:"name"`
+	Optional     bool                  `json:"optional"`
+
+	// Reason What a waiting phase waits for; empty otherwise
+	Reason string              `json:"reason"`
+	Status PhaseProgressStatus `json:"status"`
+}
+
+// PhaseProgressStatus defines model for PhaseProgress.Status.
+type PhaseProgressStatus string
+
 // Principal defines model for Principal.
 type Principal struct {
 	DisplayName string `json:"display_name"`
@@ -1474,6 +1773,36 @@ type ReleaseBuild struct {
 	ArtifactId string        `json:"artifact_id"`
 	Build      BuildSnapshot `json:"build"`
 }
+
+// ReleaseProgress defines model for ReleaseProgress.
+type ReleaseProgress struct {
+	LifecycleId string `json:"lifecycle_id"`
+
+	// NextEnvironmentIds The Environments to promote the Release to now; empty when there are none, which reason explains
+	NextEnvironmentIds []string        `json:"next_environment_ids"`
+	Phases             []PhaseProgress `json:"phases"`
+
+	// Reason Why there is nowhere to promote the Release to now; empty when there is
+	Reason    string `json:"reason"`
+	ReleaseId string `json:"release_id"`
+}
+
+// RequestDeploymentsRequestBody defines model for RequestDeploymentsRequestBody.
+type RequestDeploymentsRequestBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/RequestDeploymentsRequestBody.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// Secrets For a rollback: pinned (the default) reads the secret versions the Release last ran with on the Target, and latest reads the current ones. Other Deployments always read the latest
+	Secrets *RequestDeploymentsRequestBodySecrets `json:"secrets,omitempty"`
+
+	// TargetIds The Targets to deploy the Release to
+	TargetIds []string `json:"target_ids"`
+}
+
+// RequestDeploymentsRequestBodySecrets For a rollback: pinned (the default) reads the secret versions the Release last ran with on the Target, and latest reads the current ones. Other Deployments always read the latest
+type RequestDeploymentsRequestBodySecrets string
 
 // ResponseAPITokenSnapshot defines model for ResponseAPITokenSnapshot.
 type ResponseAPITokenSnapshot struct {
@@ -1646,6 +1975,23 @@ type ResponseListChannelSnapshot struct {
 	Status string `json:"status"`
 }
 
+// ResponseListDeploymentSnapshot defines model for ResponseListDeploymentSnapshot.
+type ResponseListDeploymentSnapshot struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/ResponseListDeploymentSnapshot.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// Data Response payload, always present: an empty list is [], not omitted
+	Data []DeploymentSnapshot `json:"data"`
+
+	// Message Human-readable message
+	Message *string `json:"message,omitempty"`
+
+	// Status Request status
+	Status string `json:"status"`
+}
+
 // ResponseListServiceAccount defines model for ResponseListServiceAccount.
 type ResponseListServiceAccount struct {
 	// Schema A URL to the JSON Schema for this object.
@@ -1700,6 +2046,21 @@ type ResponseRelease struct {
 	// Example: https://example.com/schemas/ResponseRelease.json
 	Schema *string `json:"$schema,omitempty"`
 	Data   Release `json:"data"`
+
+	// Message Human-readable message
+	Message *string `json:"message,omitempty"`
+
+	// Status Request status
+	Status string `json:"status"`
+}
+
+// ResponseReleaseProgress defines model for ResponseReleaseProgress.
+type ResponseReleaseProgress struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Example: https://example.com/schemas/ResponseReleaseProgress.json
+	Schema *string         `json:"$schema,omitempty"`
+	Data   ReleaseProgress `json:"data"`
 
 	// Message Human-readable message
 	Message *string `json:"message,omitempty"`
@@ -1883,6 +2244,20 @@ type RuleBody struct {
 // RuleBodyKind What the rule checks
 type RuleBodyKind string
 
+// SecretVersion defines model for SecretVersion.
+type SecretVersion struct {
+	DeliveredAs SecretVersionDeliveredAs `json:"delivered_as"`
+	Field       string                   `json:"field"`
+	Fingerprint string                   `json:"fingerprint"`
+	Name        string                   `json:"name"`
+	Path        string                   `json:"path"`
+	StoreId     string                   `json:"store_id"`
+	Version     string                   `json:"version"`
+}
+
+// SecretVersionDeliveredAs defines model for SecretVersion.DeliveredAs.
+type SecretVersionDeliveredAs string
+
 // ServiceAccount defines model for ServiceAccount.
 type ServiceAccount struct {
 	CreatedAt            time.Time `json:"created_at"`
@@ -1904,6 +2279,25 @@ type SetChannelLifecycleRequestBody struct {
 	// LifecycleId The Lifecycle the channel follows, in the application's Workspace
 	LifecycleId string `json:"lifecycle_id"`
 }
+
+// TargetProgress defines model for TargetProgress.
+type TargetProgress struct {
+	// Current Whether the Release is what runs here now
+	Current          bool                            `json:"current"`
+	DeploymentId     *string                         `json:"deployment_id"`
+	DeploymentStatus *TargetProgressDeploymentStatus `json:"deployment_status"`
+	DisplayName      string                          `json:"display_name"`
+	Id               string                          `json:"id"`
+
+	// Problem What went wrong here after the Release had succeeded in the Environment, or null
+	Problem *TargetProgressProblem `json:"problem"`
+}
+
+// TargetProgressDeploymentStatus defines model for TargetProgress.DeploymentStatus.
+type TargetProgressDeploymentStatus string
+
+// TargetProgressProblem What went wrong here after the Release had succeeded in the Environment, or null
+type TargetProgressProblem string
 
 // TransferApplicationRequestBody defines model for TransferApplicationRequestBody.
 type TransferApplicationRequestBody struct {
@@ -2276,6 +2670,9 @@ type TransferProjectJSONRequestBody = TransferProjectRequestBody
 
 // CreateWorkItemJSONRequestBody defines body for CreateWorkItem for application/json ContentType.
 type CreateWorkItemJSONRequestBody = CreateWorkItemRequestBody
+
+// RequestDeploymentsJSONRequestBody defines body for RequestDeployments for application/json ContentType.
+type RequestDeploymentsJSONRequestBody = RequestDeploymentsRequestBody
 
 // CreateServiceAccountJSONRequestBody defines body for CreateServiceAccount for application/json ContentType.
 type CreateServiceAccountJSONRequestBody = CreateRequestBody
@@ -2711,6 +3108,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/releases/{release_id} (the `GetRelease` operationId).
 	GetRelease(ctx context.Context, releaseId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RequestDeploymentsWithBody Request execution of a published Release on one or more Targets
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/releases/{release_id}/deployments (the `RequestDeployments` operationId).
+	RequestDeploymentsWithBody(ctx context.Context, releaseId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RequestDeployments Request execution of a published Release on one or more Targets
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/releases/{release_id}/deployments (the `RequestDeployments` operationId).
+	RequestDeployments(ctx context.Context, releaseId string, body RequestDeploymentsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReleaseProgress Show where a Release is in its Lifecycle, and where it can be promoted to
+	//
+	// Corresponds with GET /v1/releases/{release_id}/progress (the `ReleaseProgress` operationId).
+	ReleaseProgress(ctx context.Context, releaseId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PublishRelease Publish a draft Release that meets its Channel's rules
 	//
@@ -3780,6 +4196,55 @@ func (c *Client) GetWorkItemByNumber(ctx context.Context, projectId string, numb
 // Corresponds with GET /v1/releases/{release_id} (the `GetRelease` operationId).
 func (c *Client) GetRelease(ctx context.Context, releaseId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetReleaseRequest(c.Server, releaseId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RequestDeploymentsWithBody Request execution of a published Release on one or more Targets
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/releases/{release_id}/deployments (the `RequestDeployments` operationId).
+func (c *Client) RequestDeploymentsWithBody(ctx context.Context, releaseId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRequestDeploymentsRequestWithBody(c.Server, releaseId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RequestDeployments Request execution of a published Release on one or more Targets
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/releases/{release_id}/deployments (the `RequestDeployments` operationId).
+func (c *Client) RequestDeployments(ctx context.Context, releaseId string, body RequestDeploymentsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRequestDeploymentsRequest(c.Server, releaseId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReleaseProgress Show where a Release is in its Lifecycle, and where it can be promoted to
+//
+// Corresponds with GET /v1/releases/{release_id}/progress (the `ReleaseProgress` operationId).
+func (c *Client) ReleaseProgress(ctx context.Context, releaseId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReleaseProgressRequest(c.Server, releaseId)
 	if err != nil {
 		return nil, err
 	}
@@ -6324,6 +6789,87 @@ func NewGetReleaseRequest(server string, releaseId string) (*http.Request, error
 	return req, nil
 }
 
+// NewRequestDeploymentsRequest calls the generic RequestDeployments builder with application/json body
+func NewRequestDeploymentsRequest(server string, releaseId string, body RequestDeploymentsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRequestDeploymentsRequestWithBody(server, releaseId, "application/json", bodyReader)
+}
+
+// NewRequestDeploymentsRequestWithBody constructs an http.Request for the RequestDeployments method, with any body, and a specified content type
+func NewRequestDeploymentsRequestWithBody(server string, releaseId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "release_id", releaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/releases/%s/deployments", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReleaseProgressRequest constructs an http.Request for the ReleaseProgress method
+func NewReleaseProgressRequest(server string, releaseId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "release_id", releaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/releases/%s/progress", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPublishReleaseRequest constructs an http.Request for the PublishRelease method
 func NewPublishReleaseRequest(server string, releaseId string) (*http.Request, error) {
 	var err error
@@ -8024,6 +8570,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/releases/{release_id} (the `GetRelease` operationId).
 	GetReleaseWithResponse(ctx context.Context, releaseId string, reqEditors ...RequestEditorFn) (*GetReleaseResponse, error)
+
+	// RequestDeploymentsWithBodyWithResponse Request execution of a published Release on one or more Targets
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/releases/{release_id}/deployments (the `RequestDeployments` operationId).
+	RequestDeploymentsWithBodyWithResponse(ctx context.Context, releaseId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RequestDeploymentsResponse, error)
+
+	// RequestDeploymentsWithResponse Request execution of a published Release on one or more Targets
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/releases/{release_id}/deployments (the `RequestDeployments` operationId).
+	RequestDeploymentsWithResponse(ctx context.Context, releaseId string, body RequestDeploymentsJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestDeploymentsResponse, error)
+
+	// ReleaseProgressWithResponse Show where a Release is in its Lifecycle, and where it can be promoted to
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/releases/{release_id}/progress (the `ReleaseProgress` operationId).
+	ReleaseProgressWithResponse(ctx context.Context, releaseId string, reqEditors ...RequestEditorFn) (*ReleaseProgressResponse, error)
 
 	// PublishReleaseWithResponse Publish a draft Release that meets its Channel's rules
 	//
@@ -10054,6 +10621,102 @@ func (r GetReleaseResponse) ContentType() string {
 	return ""
 }
 
+type RequestDeploymentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ResponseListDeploymentSnapshot
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RequestDeploymentsResponse) GetJSON201() *ResponseListDeploymentSnapshot {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RequestDeploymentsResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RequestDeploymentsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RequestDeploymentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RequestDeploymentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RequestDeploymentsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReleaseProgressResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ResponseReleaseProgress
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReleaseProgressResponse) GetJSON200() *ResponseReleaseProgress {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReleaseProgressResponse) GetApplicationproblemJSONDefault() *ErrorModel {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReleaseProgressResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReleaseProgressResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReleaseProgressResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReleaseProgressResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PublishReleaseResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11986,6 +12649,45 @@ func (c *ClientWithResponses) GetReleaseWithResponse(ctx context.Context, releas
 	return ParseGetReleaseResponse(rsp)
 }
 
+// RequestDeploymentsWithBodyWithResponse Request execution of a published Release on one or more Targets
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/releases/{release_id}/deployments (the `RequestDeployments` operationId).
+func (c *ClientWithResponses) RequestDeploymentsWithBodyWithResponse(ctx context.Context, releaseId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RequestDeploymentsResponse, error) {
+	rsp, err := c.RequestDeploymentsWithBody(ctx, releaseId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRequestDeploymentsResponse(rsp)
+}
+
+// RequestDeploymentsWithResponse Request execution of a published Release on one or more Targets
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/releases/{release_id}/deployments (the `RequestDeployments` operationId).
+func (c *ClientWithResponses) RequestDeploymentsWithResponse(ctx context.Context, releaseId string, body RequestDeploymentsJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestDeploymentsResponse, error) {
+	rsp, err := c.RequestDeployments(ctx, releaseId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRequestDeploymentsResponse(rsp)
+}
+
+// ReleaseProgressWithResponse Show where a Release is in its Lifecycle, and where it can be promoted to
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/releases/{release_id}/progress (the `ReleaseProgress` operationId).
+func (c *ClientWithResponses) ReleaseProgressWithResponse(ctx context.Context, releaseId string, reqEditors ...RequestEditorFn) (*ReleaseProgressResponse, error) {
+	rsp, err := c.ReleaseProgress(ctx, releaseId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReleaseProgressResponse(rsp)
+}
+
 // PublishReleaseWithResponse Publish a draft Release that meets its Channel's rules
 //
 // Returns a wrapper object for the known response body format(s).
@@ -13667,6 +14369,72 @@ func ParseGetReleaseResponse(rsp *http.Response) (*GetReleaseResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ResponseRelease
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRequestDeploymentsResponse parses an HTTP response from a RequestDeploymentsWithResponse call
+func ParseRequestDeploymentsResponse(rsp *http.Response) (*RequestDeploymentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RequestDeploymentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ResponseListDeploymentSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReleaseProgressResponse parses an HTTP response from a ReleaseProgressWithResponse call
+func ParseReleaseProgressResponse(rsp *http.Response) (*ReleaseProgressResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReleaseProgressResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ResponseReleaseProgress
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

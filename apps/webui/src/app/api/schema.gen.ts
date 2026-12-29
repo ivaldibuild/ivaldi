@@ -1877,6 +1877,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/releases/{release_id}/progress': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Show where a Release is in its Lifecycle, and where it can be promoted to */
+    get: operations['release-progress'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/releases/{release_id}/publish': {
     parameters: {
       query?: never;
@@ -5062,6 +5079,17 @@ export interface components {
       status: string;
       url: string;
     };
+    EnvironmentProgress: {
+      display_name: string;
+      execution_enabled: boolean;
+      id: string;
+      /** @description The Targets a promotion here would deploy to: those not running the Release, when its phase is open. The deploy plan's other checks still apply */
+      promotable_target_ids: string[];
+      slug: string;
+      /** @description Whether the Release has ever been healthy here */
+      succeeded: boolean;
+      targets: components['schemas']['TargetProgress'][];
+    };
     EnvironmentSnapshot: {
       /** Format: date-time */
       created_at: string;
@@ -5752,6 +5780,16 @@ export interface components {
       /** @description Whether a Release may skip the phase */
       optional?: boolean;
     };
+    PhaseProgress: {
+      environments: components['schemas']['EnvironmentProgress'][];
+      id: string;
+      name: string;
+      optional: boolean;
+      /** @description What a waiting phase waits for; empty otherwise */
+      reason: string;
+      /** @enum {string} */
+      status: 'complete' | 'open' | 'waiting';
+    };
     PlacementSnapshot: {
       application_id: string;
       apply_config: components['schemas']['ApplyConfig'];
@@ -6191,6 +6229,15 @@ export interface components {
       restores_deployment_id: string | null;
       target_id: string;
       variable_changes: components['schemas']['VariableChanges'];
+    };
+    ReleaseProgress: {
+      lifecycle_id: string;
+      /** @description The Environments to promote the Release to now; empty when there are none, which reason explains */
+      next_environment_ids: string[];
+      phases: components['schemas']['PhaseProgress'][];
+      /** @description Why there is nowhere to promote the Release to now; empty when there is */
+      reason: string;
+      release_id: string;
     };
     ReleaseSnapshot: {
       application_id: string;
@@ -7283,6 +7330,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['ReleaseChanges'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseReleaseProgress: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseReleaseProgress.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['ReleaseProgress'];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -8719,6 +8780,31 @@ export interface components {
       reason?: string;
       /** @description The Target */
       target_id: string;
+    };
+    TargetProgress: {
+      /** @description Whether the Release is what runs here now */
+      current: boolean;
+      deployment_id: string | null;
+      /** @enum {string|null} */
+      deployment_status:
+        | 'pending'
+        | 'awaiting_approval'
+        | 'rejected'
+        | 'cancelled'
+        | 'applying'
+        | 'progressing'
+        | 'healthy'
+        | 'degraded'
+        | 'failed'
+        | 'superseded'
+        | null;
+      display_name: string;
+      id: string;
+      /**
+       * @description What went wrong here after the Release had succeeded in the Environment, or null
+       * @enum {string|null}
+       */
+      problem: 'degraded' | 'failed' | 'rolled_back' | null;
     };
     TargetSnapshot: {
       can_execute: boolean;
@@ -14083,6 +14169,38 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseListDeploymentSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'release-progress': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Release */
+        release_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseReleaseProgress'];
         };
       };
       /** @description Error */

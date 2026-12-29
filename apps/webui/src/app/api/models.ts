@@ -163,6 +163,12 @@ export type DeploymentLogLine = Schemas['DeploymentLogLine'];
 export type ReleaseChanges = Omit<Schemas['ReleaseChanges'], 'variable_changes'> & {
   variable_changes: VariableChanges;
 };
+/** Where a Release is in its Lifecycle, and where it can be promoted to. */
+export type ReleaseProgress = Schemas['ReleaseProgress'];
+export type PhaseProgress = Schemas['PhaseProgress'];
+export type EnvironmentProgress = Schemas['EnvironmentProgress'];
+/** What went wrong with a Release somewhere it had been healthy. */
+export type ReleaseProblem = NonNullable<Schemas['TargetProgress']['problem']>;
 /** Whether a Deployment requested now would wait for approval, and why. */
 export type DeploymentApproval = Schemas['DeploymentApproval'];
 export type DeploymentCheck = Schemas['DeploymentCheck'];

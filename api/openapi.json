@@ -3911,6 +3911,50 @@
         ],
         "type": "object"
       },
+      "EnvironmentProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "execution_enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "promotable_target_ids": {
+            "description": "The Targets a promotion here would deploy to: those not running the Release, when its phase is open. The deploy plan's other checks still apply",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "succeeded": {
+            "description": "Whether the Release has ever been healthy here",
+            "type": "boolean"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/TargetProgress"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "display_name",
+          "succeeded",
+          "execution_enabled",
+          "targets",
+          "promotable_target_ids"
+        ],
+        "type": "object"
+      },
       "EnvironmentSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -5837,6 +5881,47 @@
         ],
         "type": "object"
       },
+      "PhaseProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "environments": {
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentProgress"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "optional": {
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "What a waiting phase waits for; empty otherwise",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "complete",
+              "open",
+              "waiting"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "optional",
+          "status",
+          "reason",
+          "environments"
+        ],
+        "type": "object"
+      },
       "PlacementSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -7210,6 +7295,42 @@
           "removed_changes",
           "variable_changes",
           "approval"
+        ],
+        "type": "object"
+      },
+      "ReleaseProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "lifecycle_id": {
+            "type": "string"
+          },
+          "next_environment_ids": {
+            "description": "The Environments to promote the Release to now; empty when there are none, which reason explains",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "phases": {
+            "items": {
+              "$ref": "#/components/schemas/PhaseProgress"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "Why there is nowhere to promote the Release to now; empty when there is",
+            "type": "string"
+          },
+          "release_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "release_id",
+          "lifecycle_id",
+          "phases",
+          "next_environment_ids",
+          "reason"
         ],
         "type": "object"
       },
@@ -9705,6 +9826,35 @@
           },
           "data": {
             "$ref": "#/components/schemas/ReleaseChanges",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponseReleaseProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseReleaseProgress.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReleaseProgress",
             "description": "Response payload, always present: an empty list is [], not omitted"
           },
           "message": {
@@ -13660,6 +13810,60 @@
           "target_id",
           "observe",
           "execute"
+        ],
+        "type": "object"
+      },
+      "TargetProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "description": "Whether the Release is what runs here now",
+            "type": "boolean"
+          },
+          "deployment_id": {
+            "nullable": true,
+            "type": "string"
+          },
+          "deployment_status": {
+            "enum": [
+              "pending",
+              "awaiting_approval",
+              "rejected",
+              "cancelled",
+              "applying",
+              "progressing",
+              "healthy",
+              "degraded",
+              "failed",
+              "superseded"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "problem": {
+            "description": "What went wrong here after the Release had succeeded in the Environment, or null",
+            "enum": [
+              "degraded",
+              "failed",
+              "rolled_back"
+            ],
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "current",
+          "deployment_id",
+          "deployment_status",
+          "problem"
         ],
         "type": "object"
       },
@@ -23328,6 +23532,54 @@
           }
         ],
         "summary": "Request execution of a published Release on one or more Targets",
+        "tags": [
+          "deployments"
+        ]
+      }
+    },
+    "/v1/releases/{release_id}/progress": {
+      "get": {
+        "operationId": "release-progress",
+        "parameters": [
+          {
+            "description": "The Release",
+            "in": "path",
+            "name": "release_id",
+            "required": true,
+            "schema": {
+              "description": "The Release",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseReleaseProgress"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Show where a Release is in its Lifecycle, and where it can be promoted to",
         "tags": [
           "deployments"
         ]

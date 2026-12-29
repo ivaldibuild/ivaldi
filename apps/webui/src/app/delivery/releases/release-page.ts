@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideRocket } from '@ng-icons/lucide';
+import { lucideArrowUpRight, lucideRocket } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
@@ -24,6 +24,8 @@ import { DeliveryApi } from '../delivery-api';
 import { PageHeader } from '../page-header';
 import { ReleaseVariables } from '../variables/release-variables';
 import { DeploymentStatusBadge } from '../deployments/deployment-status';
+import { promotionOf } from './promotion';
+import { ReleaseProgressView } from './release-progress';
 import { channelName, ciProviderLabel, shortDigest } from './release-labels';
 
 /** How many of a Build's reported tags show before the rest fold behind "+N". */
@@ -52,13 +54,14 @@ type HistoryEntry =
     PageHeader,
     Copyable,
     DeploymentStatusBadge,
+    ReleaseProgressView,
     ReleaseVariables,
     HlmAlertImports,
     HlmBadgeImports,
     HlmButtonImports,
     HlmSpinnerImports,
   ],
-  providers: [provideIcons({ lucideRocket })],
+  providers: [provideIcons({ lucideArrowUpRight, lucideRocket })],
   templateUrl: './release-page.html',
 })
 export class ReleasePage {
@@ -87,6 +90,22 @@ export class ReleasePage {
   protected readonly channel = computed(() => {
     const d = this.details.value();
     return d ? channelName(d.channels, d.release.channel_id) : '';
+  });
+
+  /** Its way through its Lifecycle, read again when it is published or withdrawn. */
+  protected readonly progress = resource({
+    params: () => {
+      const r = this.release();
+      return r ? `${r.id} ${r.status}` : undefined;
+    },
+    loader: ({ params }) => this.api.releaseProgress(params.split(' ')[0]),
+  });
+  protected readonly promotion = computed(() =>
+    this.progress.hasValue() ? promotionOf(this.progress.value()) : null,
+  );
+  protected readonly progressFailure = computed(() => {
+    const error = this.progress.error();
+    return error ? (error instanceof ApiError ? error.message : 'Something went wrong.') : null;
   });
 
   protected readonly builds = computed(() => {

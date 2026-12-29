@@ -150,6 +150,7 @@ const (
 	ActionDeploymentRead            = "deployment.read"
 	ActionDeploymentReport          = "deployment.report"
 	ActionDeploymentChanges         = "deployment.changes"
+	ActionDeploymentProgress        = "deployment.progress"
 	ActionDeploymentLogRead         = "deployment.log_read"
 	ActionTargetReport              = "target.report"
 	ActionArtifactArchive           = "artifact.archive"

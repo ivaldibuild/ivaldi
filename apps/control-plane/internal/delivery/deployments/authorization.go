@@ -188,6 +188,17 @@ func (a *authorized) ReleaseChanges(ctx context.Context, actor identity.Actor, q
 	return changes, nil
 }
 
+func (a *authorized) ReleaseProgress(ctx context.Context, actor identity.Actor, organizationID, releaseID string) (*delivery.ReleaseProgress, error) {
+	rel, err := a.releases.GetRelease(ctx, organizationID, releaseID)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.read(ctx, actor, delivery.ActionDeploymentProgress, organizationID, rel.ApplicationID()); err != nil {
+		return nil, err
+	}
+	return a.next.ReleaseProgress(ctx, actor, organizationID, releaseID)
+}
+
 // approval asks the authorizer what a request to deploy rel to the Target
 // would be answered, which changes nothing: the same question
 // RequestDeployments asks for a request with secretsLatest, without acting

@@ -18,6 +18,7 @@ import {
   Project,
   Release,
   ReleaseChanges,
+  ReleaseProgress,
   ReleaseStatus,
   Target,
   Team,
@@ -311,6 +312,11 @@ export class DeliveryApi {
       query.set('secrets', 'latest');
     }
     return this.api.get(`/releases/${releaseId}/changes?${query}`);
+  }
+
+  /** Where the Release is in its Lifecycle, and where it can be promoted to. */
+  releaseProgress(releaseId: string): Promise<ReleaseProgress> {
+    return this.api.get(`/releases/${releaseId}/progress`);
   }
 
   /** Deploys a published Release to Targets: one Deployment each, applying or awaiting approval. */

@@ -73,6 +73,23 @@ ivaldictl release create --app <application ID or slug> --artifact api=sha256:<d
   `--channel` takes the Channel's ID or its slug, such as `--channel hotfix`; `ivaldictl channel list` shows both. A slug is looked up among the Application's active Channels first, so the API token also needs to read the Application, as the built-in roles that can create Releases do.
 - **The Application.** `release create` never creates one: `--app` must name an existing Application. A pipeline that sets its Application up too can run `ivaldictl application create --project <project ID> --name Payments --if-not-exists` every time. When an active Application already has the slug in the Project, it prints that Application as a create would and exits 0, unless it differs from what was asked: its name, or `--team`, `--source`, or `--lifecycle` when given. Then it fails and names the differences, rather than releasing into an Application set up differently. `--release-channels stable-and-prerelease` and repeatable `--artifact` flags can set up starting Channels and artifacts in the same call; with `--if-not-exists`, missing ones are created and conflicting ones fail.
 
+## Promoting a Release
+
+`ivaldictl release promote` deploys a published Release to the next Environments of its Lifecycle, with the Builds it already has. Nothing is rebuilt, and each Target gets its own Environment's variable values.
+
+```sh
+ivaldictl release promote <release ID> --to production -o text
+```
+
+- **Where it goes.** Without `--to`, it goes to the next Environments: the first ones for a Release deployed nowhere yet, then those of the next phase once the Release has been healthy in the phases before it. `--to` takes an Environment's slug or ID and refuses to deploy anywhere else. Use it in CI, so a job that means production fails when staging has not succeeded rather than deploying to staging.
+- **Which Targets.** Every Target there that the Application is placed on, except those that already run the Release or are getting it.
+- **Problems in an earlier Environment.** A Release that was healthy in staging once can go to production, even if it later became degraded, failed to deploy again, or was rolled back there. The command warns about it on standard error and goes on.
+- **Approvals.** A Deployment that an [approval rule](approval-rules.md) matches waits for a person, and the command prints that it is waiting.
+- **When it returns.** It returns once the Deployments are requested, without waiting for them to become healthy. Promoting again while the Release is still being deployed fails and says so.
+- **Permissions.** The service account needs `deployment.create` on each Environment it promotes to, and to read the Application's Project. The admin role on the Workspace holds both.
+
+The web app does the same with **Promote to …** on the Application's and the Release's pages, and the Release's page shows its progress through its Lifecycle. The API underneath is `GET /v1/releases/{id}/progress`, which names the next Environments and the Targets to deploy to.
+
 ## GitHub Actions
 
 ```yaml

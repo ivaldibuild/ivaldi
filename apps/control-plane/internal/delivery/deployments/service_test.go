@@ -145,6 +145,16 @@ func (f fakeApplications) GetChannel(_ context.Context, organizationID, channelI
 	return c, nil
 }
 
+func (f fakeApplications) ListPlacements(_ context.Context, organizationID, applicationID string) ([]*delivery.Placement, error) {
+	var out []*delivery.Placement
+	for _, p := range f.placements {
+		if p.OrganizationID() == organizationID && p.ApplicationID() == applicationID {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
 func (f fakeApplications) ListPlacementsByTarget(_ context.Context, organizationID, targetID string) ([]*delivery.Placement, error) {
 	var out []*delivery.Placement
 	for _, p := range f.placements {
@@ -385,6 +395,9 @@ func (f fakeDeployments) ListDeployments(_ context.Context, q delivery.ListDeplo
 		if q.ApplicationID != "" && d.ApplicationID() != q.ApplicationID {
 			continue
 		}
+		if q.ReleaseID != "" && d.ReleaseID() != q.ReleaseID {
+			continue
+		}
 		if q.TargetID != "" && d.TargetID() != q.TargetID {
 			continue
 		}
@@ -402,6 +415,7 @@ func (f fakeDeployments) ListDeployments(_ context.Context, q delivery.ListDeplo
 		}
 		items = append(items, d)
 	}
+	slices.SortFunc(items, func(a, b *delivery.Deployment) int { return b.RequestedAt().Compare(a.RequestedAt()) })
 	return pagination.NewResult(items, len(items), false, false, nil, nil), nil
 }
 func (f fakeDeployments) GetInFlightDeployment(_ context.Context, organizationID, applicationID, targetID string) (*delivery.Deployment, error) {

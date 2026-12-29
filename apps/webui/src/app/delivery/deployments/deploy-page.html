@@ -345,6 +345,19 @@
         </div>
       }
 
+      @if (earlierProblems().length > 0) {
+        <div hlmAlert role="note">
+          <ng-icon name="lucideTriangleAlert" aria-hidden="true" />
+          <h2 hlmAlertTitle>{{ release()!.version }} had a problem in an earlier Environment</h2>
+          <div hlmAlertDescription>
+            @for (problem of earlierProblems(); track problem) {
+              <p>{{ problem }}</p>
+            }
+            <p>You can still deploy it, because it was healthy there once.</p>
+          </div>
+        </div>
+      }
+
       @if (rollsBack()) {
         <label class="flex items-start gap-2 text-sm">
           <input

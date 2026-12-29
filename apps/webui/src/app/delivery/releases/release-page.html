@@ -51,9 +51,22 @@
           <button hlmBtn variant="outline" type="button" (click)="confirmingWithdraw.set(true)">
             Withdraw
           </button>
-          <a hlmBtn [routerLink]="['/releases', release()!.id, 'deploy']">
+          <a
+            hlmBtn
+            [variant]="promotion() ? 'outline' : 'default'"
+            [routerLink]="['/releases', release()!.id, 'deploy']"
+          >
             <ng-icon name="lucideRocket" aria-hidden="true" /> Deploy
           </a>
+          @if (promotion(); as next) {
+            <a
+              hlmBtn
+              [routerLink]="['/releases', release()!.id, 'deploy']"
+              [queryParams]="{ targets: next.targets }"
+            >
+              <ng-icon name="lucideArrowUpRight" aria-hidden="true" /> Promote to {{ next.to }}
+            </a>
+          }
         }
       </div>
     </app-page-header>
@@ -101,6 +114,21 @@
         that it has a Build of every required artifact.
       </p>
     }
+
+    <section aria-labelledby="progress-heading" class="flex flex-col gap-4">
+      <h2 id="progress-heading" class="text-heading text-lg font-semibold">Progress</h2>
+      @if (progressFailure(); as message) {
+        <p class="text-destructive-text text-sm" role="alert">
+          Where it is in its Lifecycle didn't load: {{ message }}
+        </p>
+      } @else if (progress.hasValue()) {
+        <app-release-progress [progress]="progress.value()" />
+      } @else {
+        <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">
+          <hlm-spinner aria-hidden="true" /> Loading where it is in its Lifecycle…
+        </p>
+      }
+    </section>
 
     <section aria-labelledby="builds-heading" class="flex flex-col gap-4">
       <h2 id="builds-heading" class="text-heading text-lg font-semibold">Builds</h2>

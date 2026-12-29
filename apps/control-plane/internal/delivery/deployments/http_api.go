@@ -42,6 +42,8 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 		"Cancel a Deployment before it is applied", 0, c.CancelDeployment)
 	register(h, "release-changes", http.MethodGet, "/releases/{release_id}/changes",
 		"Show what a Release would change on a Target, and its pre-flight checks", 0, c.ReleaseChanges)
+	register(h, "release-progress", http.MethodGet, "/releases/{release_id}/progress",
+		"Show where a Release is in its Lifecycle, and where it can be promoted to", 0, c.ReleaseProgress)
 	register(h, "report-deployment", http.MethodPost, "/deployments/{deployment_id}/events",
 		"Report a Deployment's progress or health as its Target's runtime agent", 0, c.ReportDeployment)
 }
@@ -101,6 +103,10 @@ type ReleaseChangesRequest struct {
 	Secrets   string `query:"secrets" enum:"pinned,latest" doc:"For a rollback: preview a request with these secrets, as in the request's secrets. A rule that exempts rollbacks exempts only pinned, the default"`
 }
 
+type ReleaseProgressRequest struct {
+	ReleaseID string `path:"release_id" doc:"The Release"`
+}
+
 type ReportDeploymentRequest struct {
 	DeploymentID string `path:"deployment_id" doc:"The Deployment"`
 	Body         struct {
@@ -126,6 +132,10 @@ type DeploymentListResponse struct {
 
 type ChangesResponse struct {
 	Body api.Response[delivery.ReleaseChanges]
+}
+
+type ProgressResponse struct {
+	Body api.Response[delivery.ReleaseProgress]
 }
 
 func caller(ctx context.Context) (identity.Caller, error) {
@@ -200,6 +210,18 @@ func (c *Controller) ReleaseChanges(ctx context.Context, req *ReleaseChangesRequ
 		return nil, translateToHttpError(ctx, err)
 	}
 	return &ChangesResponse{Body: api.SuccessResponse(nil, *changes)}, nil
+}
+
+func (c *Controller) ReleaseProgress(ctx context.Context, req *ReleaseProgressRequest) (*ProgressResponse, error) {
+	who, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	progress, err := c.service.ReleaseProgress(ctx, who.Actor, who.OrganizationID, req.ReleaseID)
+	if err != nil {
+		return nil, translateToHttpError(ctx, err)
+	}
+	return &ProgressResponse{Body: api.SuccessResponse(nil, *progress)}, nil
 }
 
 func (c *Controller) ReportDeployment(ctx context.Context, req *ReportDeploymentRequest) (*DeploymentResponse, error) {

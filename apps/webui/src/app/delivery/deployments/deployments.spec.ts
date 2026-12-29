@@ -4,6 +4,7 @@ import { Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { API_BASE_URL } from '../../api-base-url';
+import { nowhereYet, readyForProduction } from '../releases/promotion.fixture';
 import { DeployPage } from './deploy-page';
 import { DeploymentList } from './deployment-list';
 import { DeploymentPage, refreshMs } from './deployment-page';
@@ -180,9 +181,12 @@ describe('deployments', () => {
     async function renderDeploy(
       releaseOverrides: Record<string, unknown> = {},
       attempts: ReturnType<typeof deployment>[] = [],
+      inputs: Record<string, unknown> = {},
+      progress = nowhereYet('rel_2'),
     ) {
-      const { fixture, el } = render(DeployPage, { id: 'rel_2' });
+      const { fixture, el } = render(DeployPage, { id: 'rel_2', ...inputs });
       await settle(fixture);
+      http.expectOne(`${v1}/releases/rel_2/progress`).flush(ok(progress));
       http.expectOne(`${v1}/releases/rel_2`).flush(ok(release(releaseOverrides)));
       await settle(fixture);
       http.expectOne(`${v1}/applications/app_1`).flush(ok(application));
@@ -306,6 +310,26 @@ describe('deployments', () => {
       expect(groups[1]).toContain('prod-eu-1');
       expect(groups[1]).toContain('Nothing deployed yet');
       expect(button(el, 'Deploy 1.5.0')?.disabled).toBe(true);
+    });
+
+    it('starts with the Targets a link names chosen, and warns of an earlier problem', async () => {
+      const { fixture, el } = await renderDeploy(
+        {},
+        [],
+        { targets: 'tgt_prd,tgt_gone' },
+        readyForProduction('rel_2', 'degraded'),
+      );
+      http.expectOne(`${v1}/releases/rel_2/changes?target_id=tgt_prd`).flush(changes('tgt_prd'));
+      await settle(fixture);
+
+      const chosen = [...el.querySelectorAll('fieldset label')].filter(
+        (l) => l.querySelector('input')!.checked,
+      );
+      expect(chosen.map((l) => l.textContent)).toEqual([expect.stringContaining('prod-eu-1')]);
+      expect(el.textContent).toContain(
+        'It was healthy in Staging, but later became degraded on staging-eu-1.',
+      );
+      expect(button(el, 'Deploy 1.5.0')?.disabled).toBe(false);
     });
 
     it('shows what changes on a Target and deploys there', async () => {

@@ -1,4 +1,4 @@
-// Package release creates, publishes, and withdraws Releases.
+// Package release creates, publishes, promotes, and withdraws Releases.
 package release
 
 import (
@@ -20,6 +20,7 @@ func New(a *app.App) *cobra.Command {
 	cmd.AddCommand(
 		createCommand(a),
 		publishCommand(a),
+		promoteCommand(a),
 		withdrawCommand(a),
 		getCommand(a),
 		listCommand(a),

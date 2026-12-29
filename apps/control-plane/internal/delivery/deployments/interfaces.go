@@ -12,6 +12,7 @@ type Applications interface {
 	GetApplication(ctx context.Context, organizationID, applicationID string) (*delivery.Application, error)
 	GetApplicationByIdentifier(ctx context.Context, organizationID, identifier string) (*delivery.Application, error)
 	GetPlacement(ctx context.Context, organizationID, applicationID, targetID string) (*delivery.Placement, error)
+	ListPlacements(ctx context.Context, organizationID, applicationID string) ([]*delivery.Placement, error)
 	ListArtifacts(ctx context.Context, organizationID, applicationID string, includeArchived bool) ([]*delivery.Artifact, error)
 	GetChannel(ctx context.Context, organizationID, channelID string) (*delivery.Channel, error)
 	GetDefaultChannel(ctx context.Context, organizationID, applicationID string) (*delivery.Channel, error)

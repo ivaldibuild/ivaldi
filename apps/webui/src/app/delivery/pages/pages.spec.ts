@@ -7,6 +7,7 @@ import { API_BASE_URL } from '../../api-base-url';
 import { PermissionsApi } from '../../api/permissions-api';
 import { VariablesApi } from '../variables/variables-api';
 import { WorkspaceContext } from '../workspace-context';
+import { readyForProduction } from '../releases/promotion.fixture';
 import { ApplicationOverview } from './application-overview';
 import { ApplicationPage } from './application-page';
 import { DashboardPage } from './dashboard-page';
@@ -648,6 +649,8 @@ describe('delivery pages', () => {
       .expectOne(`${v1}/applications/app_1/releases?limit=50&sort_by=created_at&sort_order=desc`)
       .flush(page([{ id: 'rel_2', version: '2026.12.21-main.5168', status: 'published' }]));
     await settle(fixture);
+    http.expectOne(`${v1}/releases/rel_2/progress`).flush(ok(readyForProduction('rel_2')));
+    await settle(fixture);
 
     const cards = [...el.querySelectorAll('ul[aria-label="What runs in each Environment"] > li')];
     const staging = cards.find((c) => c.textContent?.includes('Staging'))!;
@@ -656,7 +659,12 @@ describe('delivery pages', () => {
       '2026.12.21-main.5168',
     );
     expect(staging.textContent).toContain('Deployed by Ivaldi');
-    const production = cards.find((c) => c.textContent?.includes('Production'))!;
+    expect(
+      staging.querySelector('a[href="/releases/rel_2/deploy?targets=tgt_prd"]')?.textContent,
+    ).toContain('Promote to Production');
+    const production = cards.find((c) =>
+      c.querySelector('h3')?.textContent?.includes('Production'),
+    )!;
     expect(production.textContent).toContain('No deployment recorded');
     expect(production.querySelector('a[href="/releases/rel_2/deploy"]')).not.toBeNull();
 

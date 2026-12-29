@@ -253,4 +253,7 @@ type DeploymentService interface {
 	// ReleaseChanges returns what the Release would change on the Target and
 	// its pre-flight checks.
 	ReleaseChanges(ctx context.Context, actor identity.Actor, query ReleaseChangesQuery) (*ReleaseChanges, error)
+	// ReleaseProgress returns where the Release is in its Lifecycle and
+	// where it can be promoted to.
+	ReleaseProgress(ctx context.Context, actor identity.Actor, organizationID, releaseID string) (*ReleaseProgress, error)
 }

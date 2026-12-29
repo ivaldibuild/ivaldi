@@ -1,5 +1,14 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, input, resource, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  resource,
+  signal,
+  untracked,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
@@ -8,6 +17,7 @@ import {
   lucideCircleHelp,
   lucideRocket,
   lucideShieldCheck,
+  lucideTriangleAlert,
   lucideX,
 } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
@@ -26,6 +36,7 @@ import { RequestStatus } from '../../shared/request-status';
 import { DeliveryApi } from '../delivery-api';
 import { PageHeader } from '../page-header';
 import { ProjectsApi } from '../projects-api';
+import { problemsBefore } from '../releases/promotion';
 import { shortDigest } from '../releases/release-labels';
 import { ReleaseVariables } from '../variables/release-variables';
 import { VariableChangesList } from '../variables/variable-changes';
@@ -88,6 +99,7 @@ function listOf(names: string[], last = 'and'): string {
       lucideCircleHelp,
       lucideRocket,
       lucideShieldCheck,
+      lucideTriangleAlert,
       lucideX,
     }),
   ],
@@ -100,6 +112,28 @@ export class DeployPage {
 
   /** The `:id` route parameter: the Release. */
   readonly id = input.required<string>();
+  /** The `targets` query parameter: Target IDs to start with chosen, separated by commas. */
+  readonly targets = input<string>();
+
+  constructor() {
+    // Chooses the Targets the link names, once: after that the choice is the reader's.
+    let chosenFor: string | null = null;
+    effect(() => {
+      const d = this.details.value();
+      const wanted = this.targets()?.split(',') ?? [];
+      if (!d || d.release.status !== 'published' || chosenFor === d.release.id) {
+        return;
+      }
+      chosenFor = d.release.id;
+      untracked(() => {
+        const ids = this.groups()
+          .flatMap((g) => g.targets.map((t) => t.target.id))
+          .filter((id) => wanted.includes(id));
+        this.selected.set(ids);
+        ids.forEach((id) => void this.preview(id));
+      });
+    });
+  }
 
   protected readonly details = resource({
     params: () => this.id(),
@@ -246,6 +280,17 @@ export class DeployPage {
       target: targets.find((t) => t.id === id)!,
       preview: this.previews().get(id) ?? ({ state: 'loading' } as Preview),
     }));
+  });
+
+  private readonly progress = resource({
+    params: () => this.id(),
+    loader: ({ params: id }) => this.api.releaseProgress(id).catch(() => null),
+  });
+
+  /** What went wrong with the Release in the Environments before the chosen ones. */
+  protected readonly earlierProblems = computed(() => {
+    const progress = this.progress.hasValue() ? this.progress.value() : null;
+    return progress ? problemsBefore(progress, this.selected()) : [];
   });
 
   /** A Target can be deployed to only once its checks pass and policy would let the reader. */

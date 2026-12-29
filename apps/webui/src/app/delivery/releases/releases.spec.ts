@@ -6,6 +6,7 @@ import { provideRouter, Router } from '@angular/router';
 import { API_BASE_URL } from '../../api-base-url';
 import { NewReleasePage } from './new-release-page';
 import { ReleaseList } from './release-list';
+import { nowhereYet, readyForProduction } from './promotion.fixture';
 import { ReleasePage } from './release-page';
 import { VariablesApi } from '../variables/variables-api';
 
@@ -373,6 +374,7 @@ describe('releases', () => {
     async function renderRelease(
       overrides: Record<string, unknown> = {},
       deployments: ReturnType<typeof attempt>[] = [],
+      progress = nowhereYet('rel_1'),
     ) {
       const { fixture, el } = render(ReleasePage, { id: 'rel_1' });
       await settle(fixture);
@@ -382,9 +384,25 @@ describe('releases', () => {
           `${v1}/applications/app_1/deployments?limit=20&sort_by=requested_at&sort_order=desc&release_id=rel_1`,
         )
         .flush(page(deployments));
+      http.expectOne(`${v1}/releases/rel_1/progress`).flush(ok(progress));
       await settle(fixture);
       return { fixture, el };
     }
+
+    it('shows how far it has come and offers to promote it', async () => {
+      const { el } = await renderRelease({}, [], readyForProduction('rel_1', 'rolled_back'));
+
+      const phases = [...el.querySelectorAll('ol[aria-label="Lifecycle phases"] > li')].map((li) =>
+        li.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+      expect(phases[0]).toContain('Staging Runs here');
+      expect(phases[0]).toContain('but later was rolled back on staging-eu-1.');
+      expect(phases[1]).toContain('Production Not healthy here yet');
+      const promote = [...el.querySelectorAll('a')].find((a) =>
+        a.textContent?.includes('Promote to Production'),
+      );
+      expect(promote?.getAttribute('href')).toBe('/releases/rel_1/deploy?targets=tgt_prd');
+    });
 
     it('shows its Channel and each Build in full', async () => {
       const { el } = await renderRelease();
@@ -430,6 +448,7 @@ describe('releases', () => {
       http.expectOne(`${v1}/releases/rel_1/withdraw`).flush(ok(release({ status: 'withdrawn' })));
       await settle(fixture);
       await answerRelease(fixture, { status: 'withdrawn', withdrawn_at: '2026-11-06T12:00:00Z' });
+      http.expectOne(`${v1}/releases/rel_1/progress`).flush(ok(nowhereYet('rel_1')));
 
       expect(el.querySelector('[role="alertdialog"]')).toBeNull();
       expect(el.textContent).toContain('Withdrawn');
@@ -445,6 +464,7 @@ describe('releases', () => {
       http.expectOne(`${v1}/releases/rel_1/publish`).flush(ok(release()));
       await settle(fixture);
       await answerRelease(fixture);
+      http.expectOne(`${v1}/releases/rel_1/progress`).flush(ok(nowhereYet('rel_1')));
 
       expect(button(el, 'Publish')).toBeUndefined();
     });

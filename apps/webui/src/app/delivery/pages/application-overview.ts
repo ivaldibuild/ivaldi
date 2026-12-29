@@ -5,6 +5,7 @@ import { ApiError } from '../../api/api-client';
 import { Application, Deployment } from '../../api/models';
 import { formatDayAndTime } from '../../shared/dates';
 import { DeliveryApi } from '../delivery-api';
+import { furthestEnvironment, Promotion, promotionOf } from '../releases/promotion';
 import { DeploymentStatusBadge } from '../deployments/deployment-status';
 
 /** How many Deployments "Recent activity" lists. */
@@ -72,6 +73,15 @@ export interface OverviewCounts {
                     }}</span>
                     @if (target.origin) {
                       <span class="text-muted-foreground text-[13px]">{{ target.origin }}</span>
+                    }
+                    @if (target.promotion; as next) {
+                      <a
+                        class="text-[13px] font-semibold"
+                        [routerLink]="['/releases', target.releaseId, 'deploy']"
+                        [queryParams]="{ targets: next.targets }"
+                        [attr.aria-label]="'Promote ' + target.version + ' to ' + next.to"
+                        >Promote to {{ next.to }} →</a
+                      >
                     }
                     @if (!target.deploymentId && latestPublished(); as release) {
                       <a class="text-[13px]" [routerLink]="['/releases', release.id, 'deploy']"
@@ -154,6 +164,33 @@ export class ApplicationOverview {
     return error ? (error instanceof ApiError ? error.message : 'Something went wrong.') : null;
   });
 
+  /**
+   * Where each Release running now can be promoted to, by the Environment to offer it in and the
+   * Release. Without an answer for a Release, the page just doesn't offer to promote it.
+   */
+  protected readonly promotions = resource({
+    params: () => {
+      const ids = this.state
+        .value()
+        ?.targets.map((t) => t.release_id)
+        .filter((id) => id !== null);
+      return ids ? [...new Set(ids)] : undefined;
+    },
+    loader: async ({ params: ids }) => {
+      const found = new Map<string, Promotion>();
+      await Promise.all(
+        ids.map(async (id) => {
+          const progress = await this.api.releaseProgress(id).catch(() => null);
+          const next = progress && promotionOf(progress);
+          if (next) {
+            found.set(`${furthestEnvironment(progress)} ${id}`, next);
+          }
+        }),
+      );
+      return found;
+    },
+  });
+
   private deploymentById(id: string | null): Deployment | undefined {
     return id ? this.state.value()?.deployments.find((d) => d.id === id) : undefined;
   }
@@ -164,13 +201,18 @@ export class ApplicationOverview {
     if (!s) {
       return [];
     }
+    const promotions = this.promotions.hasValue()
+      ? this.promotions.value()
+      : new Map<string, Promotion>();
     return s.environments
       .map((environment) => ({
         id: environment.id,
         name: environment.display_name,
         targets: s.targets
           .filter((t) => t.environment_id === environment.id)
-          .map((t) => {
+          .map((t, i, all) => {
+            // A Release running on several Targets here is offered once.
+            const first = all.findIndex((other) => other.release_id === t.release_id) === i;
             const deployment = this.deploymentById(t.deployment_id);
             const origin = deployment
               ? `${deployment.source === 'observed' ? 'Observed from another tool' : 'Deployed by Ivaldi'} · ${formatDayAndTime(deployment.requested_at)}`
@@ -181,6 +223,8 @@ export class ApplicationOverview {
               version: t.release_version,
               status: t.deployment_status,
               deploymentId: t.deployment_id,
+              releaseId: t.release_id,
+              promotion: (first && promotions.get(`${environment.id} ${t.release_id}`)) || null,
               origin,
             };
           }),

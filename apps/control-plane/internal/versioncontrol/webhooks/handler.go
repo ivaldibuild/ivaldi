@@ -19,17 +19,26 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/vcs"
 )
 
+// PullRequestWatcher keeps the pull requests Ivaldi knows of up to date.
+type PullRequestWatcher interface {
+	// PullRequestChanged reads the pull request from its provider and applies
+	// what changed. It does nothing for one that Ivaldi does not know, and can
+	// be repeated.
+	PullRequestChanged(ctx context.Context, organizationID, sourceID string, number int) error
+}
+
 // Option configures a Handler.
 type Option func(*options)
 
 type options struct {
-	tx          transaction.Transactor
-	connections versioncontrol.ConnectionRepository
-	sources     versioncontrol.SourceRepository
-	deliveries  versioncontrol.WebhookDeliveryRepository
-	outbox      outbox.Recorder
-	audit       audit.Recorder
-	logger      logging.Logger
+	tx           transaction.Transactor
+	connections  versioncontrol.ConnectionRepository
+	sources      versioncontrol.SourceRepository
+	deliveries   versioncontrol.WebhookDeliveryRepository
+	outbox       outbox.Recorder
+	audit        audit.Recorder
+	pullRequests PullRequestWatcher
+	logger       logging.Logger
 }
 
 func WithTransactor(tx transaction.Transactor) Option {
@@ -56,19 +65,24 @@ func WithAudit(r audit.Recorder) Option {
 	return func(o *options) { o.audit = r }
 }
 
+func WithPullRequestWatcher(w PullRequestWatcher) Option {
+	return func(o *options) { o.pullRequests = w }
+}
+
 func WithLogger(l logging.Logger) Option {
 	return func(o *options) { o.logger = l }
 }
 
 // Handler applies normalized provider webhook events.
 type Handler struct {
-	tx          transaction.Transactor
-	connections versioncontrol.ConnectionRepository
-	sources     versioncontrol.SourceRepository
-	deliveries  versioncontrol.WebhookDeliveryRepository
-	outbox      outbox.Recorder
-	audit       audit.Recorder
-	logger      logging.Logger
+	tx           transaction.Transactor
+	connections  versioncontrol.ConnectionRepository
+	sources      versioncontrol.SourceRepository
+	deliveries   versioncontrol.WebhookDeliveryRepository
+	outbox       outbox.Recorder
+	audit        audit.Recorder
+	pullRequests PullRequestWatcher
+	logger       logging.Logger
 }
 
 // NewHandler returns a Handler, or an error naming a missing dependency.
@@ -87,6 +101,7 @@ func NewHandler(opts ...Option) (*Handler, error) {
 		{"DeliveryRepo", o.deliveries != nil},
 		{"Outbox", o.outbox != nil},
 		{"Audit", o.audit != nil},
+		{"PullRequestWatcher", o.pullRequests != nil},
 		{"Logger", o.logger != nil},
 	}
 	for _, r := range required {
@@ -95,13 +110,14 @@ func NewHandler(opts ...Option) (*Handler, error) {
 		}
 	}
 	return &Handler{
-		tx:          o.tx,
-		connections: o.connections,
-		sources:     o.sources,
-		deliveries:  o.deliveries,
-		outbox:      o.outbox,
-		audit:       o.audit,
-		logger:      o.logger,
+		tx:           o.tx,
+		connections:  o.connections,
+		sources:      o.sources,
+		deliveries:   o.deliveries,
+		outbox:       o.outbox,
+		audit:        o.audit,
+		pullRequests: o.pullRequests,
+		logger:       o.logger,
 	}, nil
 }
 
@@ -279,6 +295,37 @@ func (h *Handler) HandleInstallationChanged(ctx context.Context, _ events.Envelo
 			After:          connection.Snapshot(),
 		})
 	})
+}
+
+// HandlePullRequestChanged has the pull request that an event names read again.
+//
+// The delivery is not recorded: reading a pull request twice does no harm,
+// while a recorded delivery would stop a retry after the provider failed to
+// answer.
+func (h *Handler) HandlePullRequestChanged(ctx context.Context, _ events.Envelope, event vcs.ProviderPullRequestChanged) error {
+	e := event.WebhookEvent
+	if err := validateCommon(e); err != nil {
+		return err
+	}
+	if e.Repository == nil || e.Repository.ExternalID == "" || e.PullRequest == nil || e.PullRequest.Number <= 0 {
+		return permanent("webhook %s: a pull request event needs a repository and a pull request", e.DeliveryID)
+	}
+	connection, err := h.connections.GetConnectionByWebhookRouteKey(ctx, e.RouteKey)
+	if errors.Is(err, versioncontrol.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("load connection: %w", err)
+	}
+	repositoryKey := vcs.ProviderKey(e.Provider, e.HostURL, e.Repository.ExternalID)
+	source, err := h.sources.GetSourceByRepositoryKey(ctx, connection.OrganizationID(), repositoryKey)
+	if errors.Is(err, versioncontrol.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("load source: %w", err)
+	}
+	return h.pullRequests.PullRequestChanged(ctx, connection.OrganizationID(), source.ID(), e.PullRequest.Number)
 }
 
 // withConnection resolves the delivery's route, verifies that the event is

@@ -83,12 +83,13 @@
                   [href]="pr.url"
                 >
                   <ng-icon
-                    name="lucideGitPullRequest"
+                    [name]="pullRequestIcons[pr.status]"
                     class="text-primary mt-0.5 shrink-0"
                     aria-hidden="true"
                   />
                   <span>{{ pr.repository }} #{{ pr.number }}</span>
                 </a>
+                <p>{{ pullRequestStatuses[pr.status] }}</p>
                 @if (pr.commits.length > 0) {
                   <div class="text-muted-foreground text-xs">
                     {{ pr.changeId ? 'Recorded as a Change with' : 'With' }}

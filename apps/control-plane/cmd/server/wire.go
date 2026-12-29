@@ -131,7 +131,9 @@ type app struct {
 	// commitHistory reads commit ranges for delivery's release notes.
 	commitHistory vcs.History
 	// changes reads recorded Changes for release notes.
-	changes  provenance.Lookup
+	changes provenance.Lookup
+	// merges records the commits of merged pull requests.
+	merges   provenance.MergeRecorder
 	handlers []api.Handlers
 }
 
@@ -329,9 +331,6 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	if err := a.wireVersionControl(cfg); err != nil {
 		return nil, nil, err
 	}
-	if err := a.wireWebhooks(cfg, logger); err != nil {
-		return nil, nil, err
-	}
 	if err := a.wireProvenance(); err != nil {
 		return nil, nil, err
 	}
@@ -384,6 +383,10 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	if err := a.wireSessions(workItems, cfg.Runners.HeartbeatInterval); err != nil {
 		return nil, nil, err
 	}
+	// Sessions follow their pull requests through the webhooks.
+	if err := a.wireWebhooks(cfg, logger); err != nil {
+		return nil, nil, err
+	}
 
 	// Anyone may call onboarding, so it is only offered where anyone may
 	// create an Organization: the managed cloud, with built-in accounts. A
@@ -433,8 +436,8 @@ func consumerName(cfg *config.Config) (string, error) {
 }
 
 // wireWebhooks applies the normalized provider events the gateway publishes.
-// Each delivery is handled in one transaction, so the delivery record and the
-// change commit together.
+// A delivery about a repository or an installation is handled in one
+// transaction, so the delivery record and the change commit together.
 func (a *app) wireWebhooks(cfg *config.Config, logger logging.Logger) error {
 	connections := versioncontrolpg.NewConnectionRepository(a.db)
 	handler, err := webhooks.NewHandler(
@@ -444,6 +447,7 @@ func (a *app) wireWebhooks(cfg *config.Config, logger logging.Logger) error {
 		webhooks.WithDeliveryRepo(versioncontrolpg.NewWebhookDeliveryRepository(a.db)),
 		webhooks.WithOutbox(a.outbox),
 		webhooks.WithAudit(a.audit),
+		webhooks.WithPullRequestWatcher(a.services.sessions),
 		webhooks.WithLogger(logger),
 	)
 	if err != nil {
@@ -453,6 +457,7 @@ func (a *app) wireWebhooks(cfg *config.Config, logger logging.Logger) error {
 	var router events.Router
 	events.On(&router, handler.HandleRepositoryChanged)
 	events.On(&router, handler.HandleInstallationChanged)
+	events.On(&router, handler.HandlePullRequestChanged)
 
 	// The gateway resolves route keys as a platform workload (ADR 0015). The
 	// lookup is always served; with no platform gateway configured, no one

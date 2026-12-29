@@ -12,6 +12,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
 	"github.com/ivaldibuild/ivaldi/pkg/events"
+	"github.com/ivaldibuild/ivaldi/pkg/vcs"
 )
 
 func (w *world) Session(context.Context, string, string, bool) (*orchestration.Session, error) {
@@ -127,4 +128,36 @@ func TestNobodyIsToldAboutASessionNoPersonStarted(t *testing.T) {
 	w.run.DelegatorPrincipalID = agent // not an active user
 	dispatch(t, router, w.move(t, orchestration.Failed, "harness_failed"))
 	assert.Empty(t, w.stored)
+}
+
+func TestTheDelegatorIsToldWhatBecameOfAPullRequest(t *testing.T) {
+	merged, closed := notifications.KindPullRequestMerged, notifications.KindPullRequestClosed
+	for body, tt := range map[string]struct {
+		status vcs.PullRequestStatus
+		item   workitem.Status
+		unmet  int
+		kind   notifications.Kind
+	}{
+		"Pull request #7 was merged. The Work Item is done.":                                                       {vcs.PullRequestMerged, workitem.StatusDone, 0, merged},
+		"Pull request #7 was merged. Confirm the acceptance criteria that are left, then mark the Work Item done.": {vcs.PullRequestMerged, workitem.StatusInReview, 1, merged},
+		"Pull request #7 was closed without being merged. The Work Item is ready to be worked on again.":           {vcs.PullRequestClosed, workitem.StatusReady, 1, closed},
+		"": {vcs.PullRequestOpen, workitem.StatusInReview, 1, ""},
+	} {
+		t.Run(string(tt.status)+" "+string(tt.item), func(t *testing.T) {
+			w, router := newSessionWorld(t)
+			dispatch(t, router, orchestration.SessionPullRequestChanged{
+				SessionID: w.run.ID, WorkItemID: w.run.WorkItemID, Number: 7,
+				Status: tt.status, WorkItemStatus: string(tt.item), UnmetCriteria: tt.unmet,
+			})
+			if tt.kind == "" {
+				assert.Empty(t, w.stored)
+				return
+			}
+			require.Len(t, w.stored, 1)
+			told := w.stored[0].Snapshot()
+			assert.Equal(t, tt.kind, told.Kind)
+			assert.Equal(t, ada, told.RecipientPrincipalID)
+			assert.Equal(t, body, told.Body)
+		})
+	}
 }

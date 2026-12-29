@@ -7,12 +7,14 @@ import {
   lucideCircleCheck,
   lucideCircleSlash,
   lucideCircleX,
+  lucideGitMerge,
   lucideGitPullRequest,
+  lucideGitPullRequestClosed,
   lucideLoaderCircle,
 } from '@ng-icons/lucide';
-import { formatElapsed, formatTimeOfDay } from '../shared/dates';
+import { formatDayAndTime, formatElapsed, formatTimeOfDay } from '../shared/dates';
 import { MarkdownText } from '../shared/markdown-text';
-import { sessionStatuses } from './session-words';
+import { pullRequestIcons, sessionStatuses } from './session-words';
 import type { Entry, StepState } from './transcript';
 
 const stepLooks: Record<StepState, { icon: string; color: string; label: string }> = {
@@ -33,7 +35,9 @@ const stepLooks: Record<StepState, { icon: string; color: string; label: string 
       lucideCircleCheck,
       lucideCircleSlash,
       lucideCircleX,
+      lucideGitMerge,
       lucideGitPullRequest,
+      lucideGitPullRequestClosed,
       lucideLoaderCircle,
     }),
   ],
@@ -49,6 +53,9 @@ export class SessionEntry {
   readonly answering = input(false);
 
   protected readonly statuses = sessionStatuses;
+  protected readonly pullRequestIcons = pullRequestIcons;
+  /** A pull request can be settled days after the rest. */
+  protected readonly dayAndTime = computed(() => formatDayAndTime(this.entry().at));
   protected readonly time = computed(() => formatTimeOfDay(this.entry().at));
 
   protected readonly step = computed(() => {

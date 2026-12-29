@@ -123,7 +123,9 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	// Events we do not handle, such as ping, are acknowledged without a
 	// route: they may not name an installation at all.
-	if eventName != eventRepository && eventName != eventInstallation {
+	switch eventName {
+	case eventRepository, eventInstallation, eventPullRequest:
+	default:
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
@@ -201,6 +203,8 @@ func (h *Handler) envelopes(ctx context.Context, event vcs.WebhookEvent) ([]even
 		return events.Wrap(ctx, events.Source{}, vcs.ProviderRepositoryChanged{WebhookEvent: event})
 	case vcs.WebhookInstallationSuspended, vcs.WebhookInstallationUnsuspended, vcs.WebhookInstallationDeleted:
 		return events.Wrap(ctx, events.Source{}, vcs.ProviderInstallationChanged{WebhookEvent: event})
+	case vcs.WebhookPullRequestChanged:
+		return events.Wrap(ctx, events.Source{}, vcs.ProviderPullRequestChanged{WebhookEvent: event})
 	default:
 		return nil, fmt.Errorf("webhook: action %q has no event type", event.Action)
 	}

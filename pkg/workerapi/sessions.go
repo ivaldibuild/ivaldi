@@ -42,9 +42,21 @@ type ClaimedSession struct {
 	Profile         WorkerProfile `json:"sandbox_profile"`
 	Sources         []CloneSource `json:"sources"`
 	BaseRef         string        `json:"base_ref"`
-	Branch          string        `json:"branch"`
-	Mode            string        `json:"mode"`
-	LeaseExpiresAt  time.Time     `json:"lease_expires_at"`
+	// PullRequests are those that earlier Sessions opened for the Work Item,
+	// oldest first.
+	PullRequests   []EarlierPullRequest `json:"pull_requests,omitempty"`
+	Branch         string               `json:"branch"`
+	Mode           string               `json:"mode"`
+	LeaseExpiresAt time.Time            `json:"lease_expires_at"`
+}
+
+// EarlierPullRequest is what became of an earlier Session's pull request.
+type EarlierPullRequest struct {
+	URL string `json:"url"`
+	// Status is open, merged, or closed, which means without being merged.
+	Status string `json:"status"`
+	Branch string `json:"branch"`
+	Base   string `json:"base"`
 }
 
 type WorkerProfile struct {

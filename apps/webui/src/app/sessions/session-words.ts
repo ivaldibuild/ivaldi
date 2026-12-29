@@ -1,3 +1,4 @@
+import type { PullRequestStatus } from './transcript';
 import type { Outbound, Session, SessionStatus } from './sessions-api';
 
 export const sessionStatuses: Record<SessionStatus, string> = {
@@ -134,3 +135,15 @@ export const outboundWords: Record<Outbound, { label: string; detail: string }> 
 export function shortDuration(duration: string): string {
   return duration.replace(/(?<=[hm])0m(?=0s|$)/, '').replace(/(?<=[hm])0s$/, '');
 }
+
+export const pullRequestStatuses: Record<PullRequestStatus, string> = {
+  open: 'Waiting for review',
+  merged: 'Merged',
+  closed: 'Closed without being merged',
+};
+
+export const pullRequestIcons: Record<PullRequestStatus, string> = {
+  open: 'lucideGitPullRequest',
+  merged: 'lucideGitMerge',
+  closed: 'lucideGitPullRequestClosed',
+};

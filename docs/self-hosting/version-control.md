@@ -41,14 +41,14 @@ GitHub returns the person to `version_control.github.install_callback_url`, or i
 
 ## Receiving webhooks
 
-GitHub tells Ivaldi when a repository is renamed, transferred, edited, archived, or unarchived, and when an installation is suspended, unsuspended, or uninstalled. The gateway (`ivaldi gateway`) receives these webhooks, checks their signature, resolves the installation to its Connection by asking the control plane as a platform workload ([ADR 0015](../adr/0015-platform-workloads.md)), and publishes them for the control plane to apply. Without webhooks, Sources change only when someone refreshes them.
+GitHub tells Ivaldi when a repository is renamed, transferred, edited, archived, or unarchived, when a pull request is merged, closed, or reopened, and when an installation is suspended, unsuspended, or uninstalled. The gateway (`ivaldi gateway`) receives these webhooks, checks their signature, resolves the installation to its Connection by asking the control plane as a platform workload ([ADR 0015](../adr/0015-platform-workloads.md)), and publishes them for the control plane to apply. Without webhooks, Sources change only when someone refreshes them, and Ivaldi learns up to 15 minutes late that a Session's pull request was merged or closed.
 
 In the App's settings on GitHub:
 
 - **Webhook → Active**: on.
 - **Webhook URL**: the gateway's public address and path, such as `https://ivaldi.example.com/webhooks/github`. GitHub must be able to reach it over HTTPS; terminate TLS in front of the gateway.
 - **Webhook secret**: a long random value, such as `openssl rand -hex 32`. The gateway reads the same value from `gateway.webhooks.github.secret_file`.
-- **Subscribe to events**: **Repository**. Installation events are sent to every App without subscribing.
+- **Subscribe to events**: **Repository** and **Pull request**. An App registered before Ivaldi followed pull requests needs the second one added. Installation events are sent to every App without subscribing.
 
 Then give the gateway its identity and the control plane its public key:
 
@@ -106,6 +106,6 @@ Release notes map commits to work through **Changes**. A Session, a CI job, or a
 }
 ```
 
-`commit_shas` must be the full SHAs as the provider reports them. `session_id`, `work_item_id`, and `external_ref` are optional. Recording needs `change.record` on the Source, and reading needs `change.read`. A commit belongs to one Change in its Source; recording it again returns `409`. The deploy sheet then shows the Change, Session, and Work Item next to the commit.
+`commit_shas` must be the full SHAs as the provider reports them. `session_id`, `work_item_id`, and `external_ref` are optional. Recording needs `change.record` on the Source, and reading needs `change.read`. A commit belongs to one Change in its Source; recording it again returns `409`, except for commits that Ivaldi recorded itself, whose Change is returned. The deploy sheet then shows the Change, Session, and Work Item next to the commit.
 
-Until the Session capability records Changes itself, this endpoint is how CI or an automation supplies the link. From CI, `ivaldictl change record` calls it, taking the commit from the pipeline ([Creating Releases from CI](ci-releases.md#recording-which-work-produced-a-commit)).
+A Session's commits need none of this: Ivaldi records them when the Session opens its pull request, and those that land when it is merged. For other work, this endpoint is how CI or an automation supplies the link. From CI, `ivaldictl change record` calls it, taking the commit from the pipeline ([Creating Releases from CI](ci-releases.md#recording-which-work-produced-a-commit)).

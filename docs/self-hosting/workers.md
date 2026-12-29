@@ -73,7 +73,7 @@ Ivaldi can give a Session tools of its own. They come from the gateway's MCP mod
 | `get_work_item` | Reads the Session's Work Item and its acceptance criteria. |
 | `update_plan` | Reports the Session's plan, which its events show. |
 | `propose_criterion_met` | Proposes that an acceptance criterion is met, with evidence. It stays unmet until a person confirms it. |
-| `open_pull_request` | Opens a pull request from the Session's branch, records its commits as a Change, and moves the Work Item to `in_review`. |
+| `open_pull_request` | Opens a pull request from the Session's branch, records its commits as a Change, and moves the Work Item to `in_review`. Merging it later moves the Work Item to `done` once its criteria are confirmed, and closing it moves it back to `ready` ([how](../design/sessions.md#after-the-pull-request)). |
 | `ask_question` | Asks a person a question and pauses the Session until they answer on its page, for up to 24 hours in all. |
 
 To use them:

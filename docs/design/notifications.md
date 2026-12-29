@@ -14,7 +14,7 @@ This document defines how the control plane tells people about work that waits f
 - **The owning Team comes first.** The request's `owner_team_id` names the Team the subject belonged to when it was asked. Its members who are users, and could decide, are told. Ownership is routing, not access, so members who could not decide are not told, and people outside the Team who could decide are not told either while someone in the Team can.
 - **When the Team cannot act, the Organization's owners and admins are told.** If the request has no owning Team, or none of its members could decide it, the recipients are the Organization's owners and admins who could. If none of them could either, nobody is notified; the request still shows on `GET /v1/approvals` for anyone who could decide it, and that gap is logged.
 - **The requester's side hears the outcome.** When a request is approved or rejected, the person the requesting Session acts for is told, with the decider's note. An agent learns the outcome through the API, from its subject or its request. When a user asked directly, that user is told.
-- **The person who started a Session hears when it needs them.** A Session that waits for a person fails if nobody answers, so its delegator is told when it starts to wait, and told why when it fails. A Session that succeeds or is stopped tells no one.
+- **The person who started a Session hears when it needs them.** A Session that waits for a person fails if nobody answers, so its delegator is told when it starts to wait, and told why when it fails. A Session that succeeds or is stopped tells no one. Its delegator also hears when its pull request is merged or closed, which is usually long after it ended.
 - **A redelivered event adds no notification.** The stream delivers at least once. A notification is unique per event and recipient, so handling an event again adds none. An email that was sent is recorded, so it is not sent again, with one exception: if the process stops after the SMTP server accepts a message but before it is recorded, the message is sent again. SMTP offers no way to submit a message idempotently, so a rare duplicate email is accepted rather than a missed one.
 - **A closed request's notifications are resolved.** When a request is approved, rejected, or cancelled, the notifications that asked people to decide it are marked resolved, so the inbox does not keep asking. They are kept, read or not.
 - **Two channels to start: the inbox and email.** The inbox needs nothing outside Ivaldi. Email goes over SMTP, is off until an operator configures it, and never carries more than the inbox does. Chat and webhook channels per Team are deferred: their URLs are credentials, which belong to the credentials capability ([ADR 0004](../adr/0004-credentials-and-keys.md)).
@@ -30,7 +30,7 @@ This document defines how the control plane tells people about work that waits f
 
 - **notifications**: one message to one person. Its fields:
   - `recipient_principal_id` is the user it is for.
-  - `kind` is `approval_requested`, `approval_decided`, `session_waiting`, or `session_failed`, so far.
+  - `kind` is `approval_requested`, `approval_decided`, `session_waiting`, `session_failed`, `session_pull_request_merged`, or `session_pull_request_closed`, so far.
   - `subject_type` and `subject_id` name what it is about: `policy.approval_request` and the request's ID for the approval kinds, `orchestration.session` and the Session's ID for the others.
   - `event_id` is the outbox event that caused it. With the recipient, it is unique.
   - `title` and `body` are what the person reads: the request's title, and for a decision its outcome and note, or the title of the Session's Work Item, and for a failure its reason in words. They are copied when the notification is made, so the inbox needs no call into other capabilities.
@@ -72,6 +72,10 @@ On `orchestration.v1.session.status_changed` ([Sessions](sessions.md#status)), w
 1. `waiting` tells the Session's delegator, if they are an active user, with a `session_waiting` notification linking to `/sessions/{id}`. If the Session no longer waits, it tells no one. After inserting, it reads the Session again, as for an approval request, and resolves the notification if the wait ended meanwhile.
 2. `running`, `succeeded`, or `cancelled` resolves the Session's `session_waiting` notifications, unless the Session already waits again.
 3. `failed` resolves them too, and tells the delegator why with a `session_failed` notification.
+
+### A Session's pull request is merged or closed
+
+On `orchestration.v1.session.pull_request_changed` ([Sessions](sessions.md#after-the-pull-request)), the handler tells the Session's delegator with a `session_pull_request_merged` or `session_pull_request_closed` notification linking to the Session. The text says what it did to the Work Item: that it is done, that acceptance criteria are left to confirm, or that it is ready to be worked on again. A reopened pull request tells no one.
 
 Emails go out the same way. What the Session asks stays in its own events, which are never written to the outbox, so the notification does not quote it. A Session waits when its Agent [asks a question](sessions.md#asking-a-person).
 
@@ -146,4 +150,5 @@ The migrations will live in `apps/control-plane/internal/notifications/migration
 | notifications | 000002 | `notifications`, unique on `(organization_id, event_id, recipient_principal_id)`, with an `(organization_id, recipient_principal_id, created_at, id)` index for the inbox | tenant |
 | notifications | 000003 | `email_status` and `emailed_at` on `notifications`, with a partial index on `(organization_id, event_id)` for the emails still pending | tenant |
 | notifications | 000004 | `session_waiting` and `session_failed` in the check on `kind` | tenant |
+| notifications | 000005 | `session_pull_request_merged` and `session_pull_request_closed` in the check on `kind` | tenant |
 | policy | next | `title` on `approval_requests`, `VARCHAR(255) NOT NULL` | tenant |

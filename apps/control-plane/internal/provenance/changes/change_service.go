@@ -11,6 +11,7 @@ package changes
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/audit"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/change"
@@ -18,6 +19,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/provenance"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
+	"github.com/ivaldibuild/ivaldi/pkg/optional"
 	"github.com/ivaldibuild/ivaldi/pkg/pagination"
 	"github.com/ivaldibuild/ivaldi/pkg/transaction"
 )
@@ -70,6 +72,18 @@ func NewChangeService(opts ...Option) (provenance.ChangeService, error) {
 	return &authorized{next: s, authz: o.authz}, nil
 }
 
+// NewMergeRecorder returns the MergeRecorder, or an error naming a missing
+// dependency.
+func NewMergeRecorder(changes provenance.ChangeRepository, writer change.Writer) (provenance.MergeRecorder, error) {
+	if changes == nil {
+		return nil, fmt.Errorf("merge recorder: a ChangeRepository is required")
+	}
+	if err := writer.Check(); err != nil {
+		return nil, fmt.Errorf("merge recorder: %w", err)
+	}
+	return &service{changes: changes, w: writer}, nil
+}
+
 type service struct {
 	changes provenance.ChangeRepository
 	w       change.Writer
@@ -77,7 +91,29 @@ type service struct {
 
 var _ provenance.ChangeService = (*service)(nil)
 
+func (s *service) RecordMerge(ctx context.Context, in provenance.RecordChangeInput) (*provenance.Change, error) {
+	return s.record(ctx, identity.Actor{Kind: identity.ActorSystem}, in)
+}
+
 func (s *service) RecordChange(ctx context.Context, actor identity.Actor, in provenance.RecordChangeInput) (*provenance.Change, error) {
+	recorded, err := s.changes.ChangesForCommits(ctx, in.OrganizationID, in.SourceID, in.CommitSHAs)
+	if err != nil {
+		return nil, err
+	}
+	if len(recorded) == 1 && recordedByIvaldi(recorded[0], in.CommitSHAs) {
+		return recorded[0], nil
+	}
+	return s.record(ctx, actor, in)
+}
+
+// recordedByIvaldi says whether RecordMerge recorded all of the commits.
+func recordedByIvaldi(c *provenance.Change, commits []string) bool {
+	return c.CreatedByPrincipalID() == nil && !slices.ContainsFunc(commits, func(sha string) bool {
+		return !slices.Contains(c.CommitSHAs(), sha)
+	})
+}
+
+func (s *service) record(ctx context.Context, actor identity.Actor, in provenance.RecordChangeInput) (*provenance.Change, error) {
 	c, err := provenance.NewChange(provenance.NewChangeProps{
 		OrganizationID:       in.OrganizationID,
 		SourceID:             in.SourceID,
@@ -86,7 +122,7 @@ func (s *service) RecordChange(ctx context.Context, actor identity.Actor, in pro
 		Title:                in.Title,
 		ExternalRef:          in.ExternalRef,
 		CommitSHAs:           in.CommitSHAs,
-		CreatedByPrincipalID: &actor.PrincipalID,
+		CreatedByPrincipalID: optional.Of(actor.PrincipalID),
 	}, nil)
 	if err != nil {
 		return nil, err

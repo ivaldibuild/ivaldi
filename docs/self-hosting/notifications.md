@@ -1,6 +1,6 @@
 # Notifications
 
-Ivaldi tells people about work that waits for them. Approval requests are one: when a Deployment waits for a human, the people who could approve it are told, and when it is decided, the person who asked hears the outcome. Agent Sessions are the other: the person who started one is told when it waits for them and when it fails ([design](../design/notifications.md)).
+Ivaldi tells people about work that waits for them. Approval requests are one: when a Deployment waits for a human, the people who could approve it are told, and when it is decided, the person who asked hears the outcome. Agent Sessions are the other: the person who started one is told when it waits for them when it fails, and when its pull request is merged or closed ([design](../design/notifications.md)).
 
 Every notification appears in the web app's inbox. Email is optional and off until you configure an SMTP server.
 
@@ -9,6 +9,7 @@ Every notification appears in the web app's inbox. Email is optional and off unt
 - A waiting approval request goes to the owning Team's members who could decide it. If none of them could, it goes to the Organization's owners and admins who could. Nobody is told about a request they cannot decide, and the person who asked is never asked to approve it.
 - An approval or a rejection goes to the person who asked, or the person whose agent Session asked.
 - A Session whose Agent [asked a question](workers.md#ivaldis-tools), or that failed, goes to the person who started it. A failure says why. Stopping a Session tells no one, and neither does one that a service account started.
+- A Session's pull request that was merged, or closed without being merged, goes to the same person, and says what that did to the Work Item.
 
 Notifications run in `serve`, which reads the outbox stream with its own consumer group:
 

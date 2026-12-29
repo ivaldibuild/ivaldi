@@ -9,6 +9,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
 	"github.com/ivaldibuild/ivaldi/pkg/clock"
 	"github.com/ivaldibuild/ivaldi/pkg/events"
+	"github.com/ivaldibuild/ivaldi/pkg/vcs"
 )
 
 // SessionReader reads a Session (orchestration's SessionStore).
@@ -39,7 +40,7 @@ func (h *Handler) sessionStatusChanged(ctx context.Context, e events.Envelope, e
 }
 
 func (h *Handler) sessionWaiting(ctx context.Context, e events.Envelope, ev orchestration.SessionStatusChanged) error {
-	run, err := h.session(ctx, e, ev)
+	run, err := h.session(ctx, e, ev.SessionID)
 	if err != nil {
 		return err
 	}
@@ -57,7 +58,7 @@ func (h *Handler) sessionWaiting(ctx context.Context, e events.Envelope, ev orch
 	}
 	// As with approval requests, the event that ends the wait may have been
 	// handled before the notification existed, so the Session is read again.
-	if run, err = h.session(ctx, e, ev); err != nil {
+	if run, err = h.session(ctx, e, ev.SessionID); err != nil {
 		return err
 	}
 	if run.Status != orchestration.Waiting {
@@ -67,7 +68,7 @@ func (h *Handler) sessionWaiting(ctx context.Context, e events.Envelope, ev orch
 }
 
 func (h *Handler) sessionMovedOn(ctx context.Context, e events.Envelope, ev orchestration.SessionStatusChanged) error {
-	run, err := h.session(ctx, e, ev)
+	run, err := h.session(ctx, e, ev.SessionID)
 	if err != nil {
 		return err
 	}
@@ -79,7 +80,7 @@ func (h *Handler) sessionMovedOn(ctx context.Context, e events.Envelope, ev orch
 }
 
 func (h *Handler) sessionFailed(ctx context.Context, e events.Envelope, ev orchestration.SessionStatusChanged) error {
-	run, err := h.session(ctx, e, ev)
+	run, err := h.session(ctx, e, ev.SessionID)
 	if err != nil {
 		return err
 	}
@@ -100,10 +101,54 @@ func (h *Handler) sessionFailed(ctx context.Context, e events.Envelope, ev orche
 	return h.sendEmails(ctx, run.OrganizationID, e.ID)
 }
 
-func (h *Handler) session(ctx context.Context, e events.Envelope, ev orchestration.SessionStatusChanged) (*orchestration.Session, error) {
-	run, err := h.sessions.Session(ctx, e.OrganizationID, ev.SessionID, false)
+// sessionPullRequestChanged tells the person who started a Session what became
+// of its pull request.
+func (h *Handler) sessionPullRequestChanged(ctx context.Context, e events.Envelope, ev orchestration.SessionPullRequestChanged) error {
+	kind := notifications.KindPullRequestMerged
+	switch ev.Status {
+	case vcs.PullRequestMerged:
+	case vcs.PullRequestClosed:
+		kind = notifications.KindPullRequestClosed
+	default:
+		return nil // reopened, by someone who then follows it
+	}
+	run, err := h.session(ctx, e, ev.SessionID)
 	if err != nil {
-		return nil, fmt.Errorf("read Session %s: %w", ev.SessionID, err)
+		return err
+	}
+	n, err := h.sessionNotification(ctx, e, run, kind, pullRequestText(ev))
+	if err != nil || n == nil {
+		return err
+	}
+	if err := h.repo.CreateNotifications(ctx, []*notifications.Notification{n}); err != nil {
+		return err
+	}
+	return h.sendEmails(ctx, run.OrganizationID, e.ID)
+}
+
+func pullRequestText(ev orchestration.SessionPullRequestChanged) string {
+	item := workitem.Status(ev.WorkItemStatus)
+	if ev.Status == vcs.PullRequestClosed {
+		text := fmt.Sprintf("Pull request #%d was closed without being merged.", ev.Number)
+		if item == workitem.StatusReady {
+			text += " The Work Item is ready to be worked on again."
+		}
+		return text
+	}
+	text := fmt.Sprintf("Pull request #%d was merged.", ev.Number)
+	switch {
+	case item == workitem.StatusDone:
+		text += " The Work Item is done."
+	case item == workitem.StatusInReview && ev.UnmetCriteria > 0:
+		text += " Confirm the acceptance criteria that are left, then mark the Work Item done."
+	}
+	return text
+}
+
+func (h *Handler) session(ctx context.Context, e events.Envelope, id string) (*orchestration.Session, error) {
+	run, err := h.sessions.Session(ctx, e.OrganizationID, id, false)
+	if err != nil {
+		return nil, fmt.Errorf("read Session %s: %w", id, err)
 	}
 	return run, nil
 }

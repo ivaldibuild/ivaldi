@@ -12,12 +12,14 @@ const (
 	WebhookInstallationSuspended   WebhookAction = "installation_suspended"
 	WebhookInstallationUnsuspended WebhookAction = "installation_unsuspended"
 	WebhookInstallationDeleted     WebhookAction = "installation_deleted"
+	WebhookPullRequestChanged      WebhookAction = "pull_request_changed"
 )
 
 // Event names the gateway publishes a normalized webhook under.
 const (
 	EventProviderRepositoryChanged   = "versioncontrol.v1.provider.repository_changed"
 	EventProviderInstallationChanged = "versioncontrol.v1.provider.installation_changed"
+	EventProviderPullRequestChanged  = "versioncontrol.v1.provider.pull_request_changed"
 )
 
 // WebhookEvent is the normalized payload the gateway publishes and the
@@ -31,6 +33,8 @@ type WebhookEvent struct {
 	Action         WebhookAction      `json:"action"`
 	InstallationID string             `json:"installation_id,omitempty"`
 	Repository     *WebhookRepository `json:"repository,omitempty"`
+	// PullRequest is the one that was merged, closed, or reopened.
+	PullRequest *WebhookPullRequest `json:"pull_request,omitempty"`
 	// OccurredAt is the provider's timestamp for the change, which orders a
 	// repository's or installation's events. It is zero when the provider
 	// gave none; such an event applies without being ordered.
@@ -46,6 +50,13 @@ type WebhookRepository struct {
 	CloneURL      string `json:"clone_url"`
 	WebURL        string `json:"web_url"`
 	Archived      bool   `json:"archived"`
+}
+
+// WebhookPullRequest names a pull request in the event's repository. It says
+// nothing of its state: events can arrive late or out of order, so whoever
+// needs the state asks the provider.
+type WebhookPullRequest struct {
+	Number int `json:"number"`
 }
 
 // ProviderRepositoryChanged is the payload of a normalized repository event.
@@ -66,6 +77,16 @@ type ProviderInstallationChanged struct {
 
 func (ProviderInstallationChanged) EventName() string {
 	return EventProviderInstallationChanged
+}
+
+// ProviderPullRequestChanged is the payload of a normalized pull request
+// event. Its JSON shape is WebhookEvent's.
+type ProviderPullRequestChanged struct {
+	WebhookEvent
+}
+
+func (ProviderPullRequestChanged) EventName() string {
+	return EventProviderPullRequestChanged
 }
 
 // WebhookRoute is where a platform-wide webhook route key resolves.

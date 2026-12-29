@@ -83,6 +83,20 @@ describe('transcript', () => {
     expect(result.usage?.costUsd).toBeCloseTo(0.3);
   });
 
+  it('says what became of a pull request after the Session ended', () => {
+    const url = 'https://github.com/acme/api/pull/1';
+    const result = transcript([
+      event('pull_request', { url, number: 1, commits: ['abc'] }),
+      event('status_changed', { status: 'succeeded' }),
+      event('pull_request_changed', { url, number: 1, status: 'closed' }),
+      event('pull_request_changed', { url, number: 1, status: 'open' }),
+      event('pull_request_changed', { url, number: 1, status: 'merged' }),
+    ]);
+    const changes = result.entries.flatMap((e) => (e.kind === 'pull_request' ? e.change : []));
+    expect(changes).toEqual(['Opened', 'Closed', 'Reopened', 'Merged']);
+    expect(result.pullRequests).toMatchObject([{ status: 'merged', commits: ['abc'] }]);
+  });
+
   it('shows a question and its answer in place of the wait between them', () => {
     const { entries } = transcript([
       event('status_changed', { status: 'running' }),

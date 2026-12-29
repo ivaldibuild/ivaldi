@@ -83,7 +83,7 @@ erDiagram
   - `status`, `status_reason`, `started_at`, `ended_at`;
   - `usage`: model tokens in and out, and the sandbox's running seconds.
 
-  The plan and the pull requests are not fields of the Session. Its events hold them (`plan_updated` and `pull_request`), and the Change names the Session.
+  The plan and the pull requests are not fields of the Session. Its events hold them (`plan_updated` and `pull_request`), and the Change names the Session. What becomes of a pull request is kept beside the Session (see [After the pull request](#after-the-pull-request)).
 
 ### Status
 
@@ -129,7 +129,22 @@ stateDiagram-v2
 - A lost worker is not retried in another sandbox. Anything not pushed is gone. A person can start a Session that continues the branch.
 - Ending a Session, in any final status, revokes its `agent_session` principal and its Git token, and asks the worker to destroy the sandbox.
 
-**The Work Item moves forward with its Sessions, never backward.** Starting a Session on an `open` or `ready` Work Item moves it to `in_progress`, and opening a pull request moves it from `in_progress` to `in_review`, both as the system. Nothing a Session does moves a Work Item back, or to `done` or `cancelled`. People do that.
+**The Work Item moves with its Sessions and their pull requests.** Starting a Session on an `open` or `ready` Work Item moves it to `in_progress`, and opening a pull request moves it from `in_progress` to `in_review`, both as the system. Nothing a Session does moves a Work Item back, or to `done` or `cancelled`. What a person does with its pull request can: merging it can move the item to `done`, and closing it moves the item back.
+
+### After the pull request
+
+A Session usually ends long before anyone reviews its pull request, so Ivaldi follows the pull request rather than keeping the Session, its sandbox, and its worker's slot waiting. `orchestration.session_pull_requests` holds each one a Session opened, by Source and number, with its status: `open`, `merged`, or `closed`, which means without being merged.
+
+1. **Ivaldi learns that it changed.** GitHub sends a webhook when a pull request is merged, closed, or reopened, and the gateway passes it on as `versioncontrol.v1.provider.pull_request_changed` with the number only. The control plane then reads the pull request from GitHub, so webhooks that are late, repeated, or out of order do no harm. `serve` also reads each open one every 15 minutes, in case a webhook was missed or the App sends none. It asks once a day about one it cannot read, such as when the Connection is suspended. A closed one is not checked: only a webhook says that it was reopened.
+2. **The outcome is recorded** in one transaction, as the system: the status, a `pull_request_changed` event in the Session's log, which may come after the Session has ended, an audit record, and the domain event `orchestration.v1.session.pull_request_changed`, which [notifies](notifications.md#a-sessions-pull-request-is-merged-or-closed) the person who started the Session. A merge is final.
+3. **The commits that landed are recorded as a Change** with the Session and the Work Item, unless a Change holds them already. A squash or a rebase makes commits that the Session never pushed, and a Release built from them would otherwise not be traced to it. A rebase is recognised by its commits' messages. Of a pull request with more than 100 commits, only the merge commit is recorded.
+4. **The Work Item moves**, if it is `in_review` and no other pull request of its Sessions is open:
+   - **merged:** to `done`, when every acceptance criterion is confirmed and no other Session is working on it. Otherwise it stays, and the person is asked to confirm the criteria that are left;
+   - **closed:** to `ready`, or to `in_progress` while a Session works on it;
+   - **reopened:** back to `in_review`, from either.
+
+   When a Session has one pull request merged and another closed, the item stays in review for a person to decide. An item that a person has moved elsewhere is left alone.
+5. **Agents are told.** A Session still running gets the outcome as a `steer` message, unless it waits for an answer. A Session started later on the same Work Item finds its earlier pull requests and their outcomes in its first prompt.
 
 ### Asking a person
 
@@ -162,6 +177,7 @@ The worker numbers its own inputs separately, starting at 1. Send up to 64 event
 | `check` | Ivaldi tool | command, exit code, summary, and the acceptance criterion it is evidence for, if any |
 | `commit` | worker | SHA, branch, message |
 | `pull_request` | Ivaldi tool | URL, the Change recorded |
+| `pull_request_changed` | control plane | URL, number, Source, the new status, and the Work Item's status after it |
 | `question` | Ivaldi tool | what it asks a person: its ID, the text, the choices offered, and when it must be answered by |
 | `steer` | person | the message, who sent it, and the `question_id` it answers, if any |
 | `usage` | harness | tokens in and out, tokens read from and written to the cache, cost, model |

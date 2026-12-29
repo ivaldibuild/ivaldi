@@ -63,9 +63,13 @@
   }
   @case ('pull_request') {
     <div class="border-border flex flex-wrap items-center gap-3 border p-3 text-sm">
-      <ng-icon name="lucideGitPullRequest" class="text-primary" aria-hidden="true" />
+      <ng-icon
+        class="text-primary"
+        [name]="pullRequestIcons[e.pullRequest.status]"
+        aria-hidden="true"
+      />
       <span class="min-w-0">
-        Opened
+        {{ e.change }}
         <a
           class="font-semibold underline underline-offset-4"
           target="_blank"
@@ -76,7 +80,13 @@
         @if (names().get(e.pullRequest.sourceId); as repository) {
           in {{ repository }}
         }
+        @if (e.change === 'Closed') {
+          without merging it
+        }
       </span>
+      @if (e.change !== 'Opened') {
+        <time class="text-muted-foreground text-xs" [attr.datetime]="e.at">{{ dayAndTime() }}</time>
+      }
     </div>
   }
 }

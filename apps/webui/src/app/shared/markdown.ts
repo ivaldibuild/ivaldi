@@ -1,10 +1,9 @@
 /** Text with its inline marks. */
-export interface Inline {
-  kind: 'text' | 'code' | 'strong' | 'link';
-  text: string;
-  /** Of links, always http or https. */
-  href?: string;
-}
+export type Inline =
+  | { kind: 'text' | 'code'; text: string }
+  | { kind: 'strong'; content: Inline[] }
+  /** The address is always http or https. */
+  | { kind: 'link'; text: string; href: string };
 
 export interface ListItem {
   content: Inline[];
@@ -19,17 +18,20 @@ export type Block =
   | { kind: 'heading'; content: Inline[] }
   | { kind: 'quote'; content: Inline[] }
   | { kind: 'code'; text: string }
-  | { kind: 'list'; items: ListItem[] };
+  | { kind: 'list'; items: ListItem[] }
+  /** Every row has as many cells as the header. */
+  | { kind: 'table'; header: Inline[][]; rows: Inline[][][] };
 
 const fence = /^\s*(`{3,}|~{3,})/;
 const heading = /^#{1,6}\s+(.*?)\s*#*$/;
 const listItem = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
 const quote = /^\s*>\s?(.*)$/;
+const tableDivider = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 const task = /^\[([ xX])\]\s+(.*)$/;
 
 /**
- * Reads the Markdown that models write: paragraphs, headings, lists, quotes, code, bold and
- * links. Anything else, HTML and images included, stays plain text, so untrusted text can neither
+ * Reads the Markdown that models write: paragraphs, headings, lists, quotes, tables, code,
+ * bold and links. Anything else, HTML and images included, stays plain text, so untrusted text can neither
  * run anything nor load anything.
  */
 export function parseMarkdown(source: string): Block[] {
@@ -89,14 +91,50 @@ export function parseMarkdown(source: string): Block[] {
       blocks.push({ kind: 'quote', content: parseInline(quoted[1]) });
       continue;
     }
+    const header = tableHeader(line, lines[i + 1]);
+    if (header) {
+      endParagraph();
+      const rows: Inline[][][] = [];
+      for (i += 2; i < lines.length && lines[i].trim() && !startsBlock(lines[i]); i++) {
+        const cells = tableCells(lines[i]);
+        rows.push(header.map((_, column) => parseInline(cells[column] ?? '')));
+      }
+      i--;
+      blocks.push({ kind: 'table', header: header.map(parseInline), rows });
+      continue;
+    }
     paragraph.push(line.trim());
   }
   endParagraph();
   return blocks;
 }
 
+function startsBlock(line: string): boolean {
+  return [fence, heading, listItem, quote].some((block) => block.test(line));
+}
+
+/** The cells of a table's first line, or null when the next line doesn't make it one. */
+function tableHeader(line: string, next: string | undefined): string[] | null {
+  if (!line.includes('|') || !next || !tableDivider.test(next)) {
+    return null;
+  }
+  const cells = tableCells(line);
+  return cells.length === tableCells(next).length ? cells : null;
+}
+
+/** Splits a table's line at its pipes. One written `\|` belongs to its cell, in code too. */
+function tableCells(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/(?<!\\)\|$/, '')
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim().replaceAll('\\|', '|'));
+}
+
+// Bold may hold code, whose own asterisks don't end it.
 const inline =
-  /(`+)([\s\S]+?)\1(?!`)|\*\*([^*]+)\*\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"'`)\]]+)/g;
+  /(`+)([\s\S]+?)\1(?!`)|\*\*((?:`[^`\n]+`|`(?![^`\n]+`)|[^*`])+)\*\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"'`)\]]+)/g;
 
 function parseInline(source: string): Inline[] {
   const parts: Inline[] = [];
@@ -110,7 +148,7 @@ function parseInline(source: string): Inline[] {
     if (code !== undefined) {
       parts.push({ kind: 'code', text: code });
     } else if (strong !== undefined) {
-      parts.push({ kind: 'strong', text: strong });
+      parts.push({ kind: 'strong', content: parseInline(strong) });
     } else if (href !== undefined) {
       parts.push({ kind: 'link', text: label, href });
     } else {

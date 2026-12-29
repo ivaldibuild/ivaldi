@@ -15,7 +15,9 @@ import { parseMarkdown } from './markdown';
             <code class="bg-muted/60 px-1 py-0.5 text-[0.9em]">{{ part.text }}</code>
           }
           @case ('strong') {
-            <strong class="text-heading font-semibold">{{ part.text }}</strong>
+            <strong class="text-heading font-semibold">
+              <ng-container *ngTemplateOutlet="inline; context: { $implicit: part.content }" />
+            </strong>
           }
           @case ('link') {
             <a
@@ -68,6 +70,32 @@ import { parseMarkdown } from './markdown';
               </li>
             }
           </ul>
+        }
+        @case ('table') {
+          <div class="overflow-x-auto" role="region" aria-label="Table" tabindex="0">
+            <table class="border-border border text-left wrap-break-word">
+              <thead class="bg-muted/30">
+                <tr>
+                  @for (cell of block.header; track $index) {
+                    <th scope="col" class="text-heading px-3 py-2 font-semibold">
+                      <ng-container *ngTemplateOutlet="inline; context: { $implicit: cell }" />
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of block.rows; track $index) {
+                  <tr class="border-border border-t align-top">
+                    @for (cell of row; track $index) {
+                      <td class="px-3 py-2">
+                        <ng-container *ngTemplateOutlet="inline; context: { $implicit: cell }" />
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         }
         @default {
           <p>

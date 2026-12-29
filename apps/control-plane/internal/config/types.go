@@ -536,15 +536,27 @@ type Notifications struct {
 	Concurrency int `yaml:"concurrency" env:"IVALDI_NOTIFICATIONS_CONCURRENCY" envDefault:"10"`
 	// DeadLetterStream receives events the consumer gave up on.
 	DeadLetterStream string `yaml:"dead_letter_stream" env:"IVALDI_NOTIFICATIONS_DEAD_LETTER_STREAM" envDefault:"ivaldi:control-plane:events:notifications:dead"`
-	// Email sends each notification by email too. It is off while
-	// SMTPAddress is empty.
+	// Email sends each notification by email too. It is off until an SMTP
+	// server or another provider is set.
 	Email NotificationEmail `yaml:"email"`
 }
 
-// NotificationEmail is the SMTP server notifications are emailed through.
-// Links in emails use ExternalURL, where the control plane serves the web
-// app (ADR 0016).
+// The ways notifications can be emailed.
+const (
+	EmailProviderSMTP   = "smtp"
+	EmailProviderResend = "resend"
+)
+
+// NotificationEmail is how notifications are emailed: through an SMTP server
+// or Resend's HTTPS API. Links in emails use ExternalURL, where the control
+// plane serves the web app (ADR 0016).
 type NotificationEmail struct {
+	// Provider is smtp (the default) or resend, for a host that blocks SMTP.
+	// The other provider's settings are ignored.
+	Provider string `yaml:"provider" env:"IVALDI_NOTIFICATIONS_EMAIL_PROVIDER" envDefault:"smtp"`
+	// APIKeyFile or APIKeyValue is the provider's API key, for resend.
+	APIKeyFile  string `yaml:"api_key_file" env:"IVALDI_NOTIFICATIONS_EMAIL_API_KEY_FILE"`
+	APIKeyValue Secret `yaml:"-" env:"IVALDI_NOTIFICATIONS_EMAIL_API_KEY"`
 	// SMTPAddress is the server's host:port, such as smtp.example.com:587.
 	SMTPAddress string `yaml:"smtp_address" env:"IVALDI_NOTIFICATIONS_EMAIL_SMTP_ADDRESS"`
 	// Username and PasswordFile authenticate with the server, when it needs it.
@@ -559,7 +571,18 @@ type NotificationEmail struct {
 }
 
 // Enabled reports whether notifications are emailed.
-func (e NotificationEmail) Enabled() bool { return e.SMTPAddress != "" }
+func (e NotificationEmail) Enabled() bool {
+	if e.Provider == EmailProviderResend {
+		return true
+	}
+	return e.SMTPAddress != ""
+}
+
+// APIKey returns the email provider's API key from its value or file, or ""
+// when none is configured.
+func (e NotificationEmail) APIKey() (Secret, error) {
+	return resolveSecret("notifications.email.api_key", e.APIKeyValue, e.APIKeyFile)
+}
 
 // Password returns the SMTP password from its value or file, or "" when none
 // is configured.

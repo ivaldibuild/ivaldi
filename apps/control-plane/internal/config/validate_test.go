@@ -51,6 +51,13 @@ func TestValidateAcceptsAValidConfig(t *testing.T) {
 
 		assert.NoError(t, c.Validate())
 	})
+	t.Run("Resend beside leftover SMTP settings", func(t *testing.T) {
+		c := validConfig(t)
+		c.Notifications.Email = NotificationEmail{Provider: "resend", APIKeyValue: "re_x", From: "Ivaldi <ivaldi@example.com>", SMTPAddress: "smtp.resend.com:587", Username: "resend", PasswordValue: "re_x", TLS: "starttls"}
+
+		assert.NoError(t, c.Validate())
+		assert.True(t, c.Notifications.Email.Enabled())
+	})
 	t.Run("cloud with platform providers", func(t *testing.T) {
 		c := validConfig(t)
 		c.DeploymentMode = string(DeploymentModeCloud)
@@ -181,6 +188,18 @@ func TestValidateRefuses(t *testing.T) {
 		{"email password without a username", func(t *testing.T, c *Config) {
 			c.Notifications.Email = NotificationEmail{SMTPAddress: "smtp.example.com:587", From: "ivaldi@example.com", TLS: "starttls", PasswordFile: writeFile(t, "pw")}
 		}, "password_file needs notifications.email.username"},
+		{"unknown email provider", func(_ *testing.T, c *Config) {
+			c.Notifications.Email = NotificationEmail{Provider: "sendmail", From: "ivaldi@example.com"}
+		}, "must be smtp or resend"},
+		{"Resend without an API key", func(_ *testing.T, c *Config) {
+			c.Notifications.Email = NotificationEmail{Provider: "resend", From: "ivaldi@example.com"}
+		}, "notifications.email.api_key is required"},
+		{"Resend without a sender", func(_ *testing.T, c *Config) {
+			c.Notifications.Email = NotificationEmail{Provider: "resend", APIKeyValue: "re_x"}
+		}, "notifications.email.from"},
+		{"email API key without its provider", func(_ *testing.T, c *Config) {
+			c.Notifications.Email = NotificationEmail{APIKeyValue: "re_x"}
+		}, "api_key needs notifications.email.provider resend"},
 		{"platform workload without a name", func(t *testing.T, c *Config) {
 			c.Platform.Workloads = []PlatformWorkload{{Component: "gateway", PublicKeyFiles: []string{publicKeyFile(t)}}}
 		}, "platform.workloads[0].name is required"},

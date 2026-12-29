@@ -190,6 +190,9 @@
         },
         "smtpPassword": {
           "$ref": "#/definitions/secretRef"
+        },
+        "emailAPIKey": {
+          "$ref": "#/definitions/secretRef"
         }
       }
     },

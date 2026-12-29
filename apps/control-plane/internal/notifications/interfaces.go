@@ -69,10 +69,14 @@ type Message struct {
 	To      string
 	Subject string
 	Body    string
+	// IdempotencyKey is the same each time this email is tried, so a
+	// provider that supports it sends the email once.
+	IdempotencyKey string
 }
 
-// Mailer sends email. The smtpmail sub-package implements it over SMTP.
+// Mailer sends email. The smtpmail sub-package implements it over SMTP, and
+// resendmail through Resend's HTTPS API.
 type Mailer interface {
-	// Send returns once the mail server has accepted the message.
+	// Send returns once the mail server or provider has accepted the message.
 	Send(ctx context.Context, m Message) error
 }

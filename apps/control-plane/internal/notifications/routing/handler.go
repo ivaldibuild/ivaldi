@@ -347,9 +347,10 @@ var subjectPrefixes = map[notifications.Kind]string{
 // as the subject, and its body with the full address of its link.
 func (h *Handler) message(n *notifications.Notification, address string) notifications.Message {
 	return notifications.Message{
-		To:      address,
-		Subject: subjectPrefixes[n.Kind()] + ": " + n.Title(),
-		Body:    n.Body() + "\n\n" + h.webBase + n.Link(),
+		To:             address,
+		Subject:        subjectPrefixes[n.Kind()] + ": " + n.Title(),
+		Body:           n.Body() + "\n\n" + h.webBase + n.Link(),
+		IdempotencyKey: n.ID(),
 	}
 }
 

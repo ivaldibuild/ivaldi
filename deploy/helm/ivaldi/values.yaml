@@ -98,6 +98,11 @@ secrets:
   smtpPassword:
     secretName: ""
     key: password
+  # -- The API key of the provider emails are sent through instead of SMTP
+  # (notifications.email.api_key_file), with notifications.email.provider set.
+  emailAPIKey:
+    secretName: ""
+    key: api-key
 
 image:
   repository: ghcr.io/ivaldibuild/ivaldi

@@ -228,7 +228,7 @@ A Session reaches the hosts in its Sandbox Profile's `egress` list through the w
 
 ### Sandboxes on boxd
 
-**Do not run Sessions on boxd yet, except to try it.** Any user in a boxd machine can connect to the port through which boxd runs commands as root, and it is not known whether that port checks who is calling. If it does not, a Session could become root in its own machine. We have asked boxd.
+**Update the sandbox image together with the worker.** Inside a boxd machine, a port runs commands as root for anyone who connects to it. The worker closes that port to the Session with a firewall rule before the Session starts, which needs `nft` in the image. It refuses a machine from an older image, or from a snapshot of one, so make those snapshots again.
 
 Each Session gets a virtual machine of its own at [boxd](https://boxd.sh), which the worker creates, reaches over SSH, and deletes when the Session ends. The machine cannot reach the internet, only the worker's proxy.
 
@@ -257,7 +257,8 @@ A Sandbox Profile's `base` is one of:
 
 Either must have:
 
-- a user named `sandbox`, `/usr/sbin/sshd`, `ssh-keygen`, and `usermod`;
+- a user named `sandbox`, `/usr/sbin/sshd`, `ssh-keygen`, `usermod`, and `nft`;
+- no way for `sandbox` to become root, such as passwordless `sudo`, which the worker checks for. With root, a Session could reopen boxd's port;
 - commands that run as root;
 - a `CMD` that keeps running, such as `/usr/lib/systemd/systemd`. boxd otherwise stops the SSH server as soon as it has started, and the worker refuses the machine.
 

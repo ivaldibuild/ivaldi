@@ -17,6 +17,7 @@ RUN apt-get update \
 		git \
 		jq \
 		less \
+		nftables \
 		openssh-client \
 		openssh-server \
 		procps \

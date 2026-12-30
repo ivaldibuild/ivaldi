@@ -378,6 +378,26 @@ export class DeliveryApi {
   }
 
   /**
+   * The versions of Releases, by ID, looking up those not among `known`: a list of an
+   * Application's newest Releases needn't hold the ones running somewhere. A Release that can't
+   * be read is left out, since its version is only a name on the page.
+   */
+  async releaseVersions(
+    ids: (string | null)[],
+    known: Release[],
+  ): Promise<ReadonlyMap<string, string>> {
+    const versions = new Map(known.map((r) => [r.id, r.version]));
+    const missing = new Set(ids.filter((id) => id !== null && !versions.has(id)) as string[]);
+    const found = await Promise.all([...missing].map((id) => this.release(id).catch(() => null)));
+    for (const release of found) {
+      if (release) {
+        versions.set(release.id, release.version);
+      }
+    }
+    return versions;
+  }
+
+  /**
    * Creates a Release from one Build per artifact, given by digest. Without a Channel, the
    * Release joins the one Channel whose rules it meets.
    */

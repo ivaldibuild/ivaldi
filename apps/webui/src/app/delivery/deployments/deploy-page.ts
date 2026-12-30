@@ -140,17 +140,23 @@ export class DeployPage {
     loader: async ({ params: id }) => {
       const release = await this.api.release(id);
       const application = await this.api.application(release.application_id);
-      const [project, placements, environments, channels, lifecycles, releases, attempts] =
-        await Promise.all([
+      const [project, placements, environments, channels, lifecycles, attempts] = await Promise.all(
+        [
           this.projects.project(application.project_id),
           this.api.placements(application.id),
           this.api.environments(application.workspace_id),
           this.api.channels(application.id),
           this.api.lifecycles(application.workspace_id),
-          this.api.releases(application.id, { limit: 100 }),
           this.api.deployments(application.id, { releaseId: id, limit: 100 }),
-        ]);
-      const targets = await this.api.targetsOf(environments);
+        ],
+      );
+      const [targets, versions] = await Promise.all([
+        this.api.targetsOf(environments),
+        this.api.releaseVersions(
+          placements.map((p) => p.current_release_id),
+          [release],
+        ),
+      ]);
       return {
         release,
         application,
@@ -160,7 +166,7 @@ export class DeployPage {
         channels,
         lifecycles,
         targets,
-        versions: new Map(releases.items.map((r) => [r.id, r.version])),
+        versions,
         attempts: attempts.items,
       };
     },
@@ -203,7 +209,7 @@ export class DeployPage {
           .map(({ placement, target }) => ({
             target,
             current: placement.current_release_id
-              ? (d.versions.get(placement.current_release_id) ?? 'an earlier Release')
+              ? (d.versions.get(placement.current_release_id) ?? 'another Release')
               : null,
           })),
       }))

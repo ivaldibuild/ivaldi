@@ -150,11 +150,16 @@ export class ApplicationOverview {
         this.api.releases(application.id, { limit: 50 }),
       ]);
       this.counted.emit({ deployments: deployments.total_count, releases: releases.total_count });
+      const versions = await this.api.releaseVersions(
+        deployments.items.slice(0, recentCount).map((d) => d.release_id),
+        releases.items,
+      );
       return {
         environments: runsOn.environments,
         targets: runsOn.items.find((i) => i.application.id === application.id)?.targets ?? [],
         deployments: deployments.items,
         releases: releases.items,
+        versions,
       };
     },
   });
@@ -251,7 +256,7 @@ export class ApplicationOverview {
     return s.deployments.slice(0, recentCount).map((deployment) => ({
       deployment,
       when: formatDayAndTime(deployment.requested_at),
-      version: s.releases.find((r) => r.id === deployment.release_id)?.version ?? 'A Release',
+      version: s.versions.get(deployment.release_id) ?? 'A Release',
       where: where(deployment),
       earlierFailure:
         (deployment.status === 'failed' || deployment.status === 'degraded') &&

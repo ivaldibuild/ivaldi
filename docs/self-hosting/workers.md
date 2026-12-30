@@ -253,10 +253,10 @@ Enable this option only on a worker you trust with your account and after confir
    ```
 
 3. Restart the worker. Each person can use the same credential name on a separate worker. Omit `base_url` and `header`. The worker sets the Anthropic destination, reads the file for each request and attaches the bearer token. Claude Code runs with `--restricted` and a placeholder in `CLAUDE_CODE_OAUTH_TOKEN`.
-4. In **How it runs**, choose **Claude Code**, check **Require a personal Claude subscription**, select the credential and type a full model ID available on your plan, such as `anthropic/claude-sonnet-4-6`. The worker skips subscription model discovery.
+4. In **How it runs**, choose **Claude Code**, check **Require a personal Claude subscription**, select the credential and type a full model ID available on your plan, such as `anthropic/claude-sonnet-4-6`. For extended context on a supported model, append `[1m]` to the model ID. The worker skips subscription model discovery.
 5. Choose **Start with my Claude subscription**. API clients set `claude_subscription: true` on the Agent and in the Session start request. The signed-in user must be the configured owner. Only that person can steer, answer or approve. Project managers can still stop the Session.
 
-The CLI's dollar budget measures estimated model cost. Your plan's usage limits also apply. If the provider refuses access, check the account and renew the token with `claude setup-token`. Replace the token file without restarting the worker. For a bind mount, mount the containing directory so replacement files are visible. To remove access, stop active Sessions, revoke the token with the provider and remove the credential from the worker configuration. A missing token or exhausted allowance never triggers a switch to API billing.
+The CLI's dollar budget measures estimated model cost. Your plan's usage limits also apply. For a 401, check whether the token has expired. You can renew it with `claude setup-token` and replace the token file without restarting the worker. For a bind mount, mount the containing directory so replacement files are visible. To remove access, stop active Sessions, revoke the token with the provider and remove the credential from the worker configuration. A missing token or exhausted allowance never triggers a switch to API billing.
 
 #### Suggested models
 

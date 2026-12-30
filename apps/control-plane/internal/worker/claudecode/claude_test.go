@@ -116,8 +116,33 @@ func TestCLIBudgetAcrossTurns(t *testing.T) {
 	testCLI(t, anthropicModel, 0.0006, false)
 }
 
+func TestClaudeResultErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		subscription bool
+		status       int
+		result       string
+		wantHint     bool
+	}{
+		{"temporary throttle", true, 429, "Server is temporarily limiting requests (not your usage limit)", false},
+		{"usage limit", true, 429, "You've hit your 5-hour limit · resets 8:46pm (UTC)", false},
+		{"proxy refusal", true, 403, "only the Session model is allowed", false},
+		{"expired token", true, 401, "Invalid OAuth token", true},
+		{"invalid API key", false, 401, "Invalid API key", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			msg := envelope{Subtype: "success", IsError: true, APIStatus: tc.status, Result: tc.result}
+			err := msg.resultError(tc.subscription)
+			require.ErrorContains(t, err, "Claude Code: "+tc.result)
+			assert.Equal(t, tc.wantHint, strings.Contains(err.Error(), "claude setup-token"))
+		})
+	}
+}
+
 func TestCLISubscription(t *testing.T) {
-	testCLI(t, anthropicModel, 0, true)
+	for _, model := range []string{anthropicModel, anthropicModel + "[1m]"} {
+		t.Run(model, func(t *testing.T) { testCLI(t, model, 0, true) })
+	}
 }
 
 func testCLI(t *testing.T, model string, budget float64, subscription bool) {
@@ -125,7 +150,7 @@ func testCLI(t *testing.T, model string, budget float64, subscription bool) {
 	if bin == "" {
 		t.Skip("set IVALDI_TEST_CLAUDE to the pinned binary")
 	}
-	server := httptest.NewServer(fakeModel(t, subscription))
+	server := httptest.NewServer(fakeModel(t, model, subscription))
 	defer server.Close()
 	dir := t.TempDir()
 	log, err := os.Create(filepath.Join(dir, "log"))
@@ -145,7 +170,7 @@ func (tr subscriptionTransport) RoundTrip(req *http.Request) (*http.Response, er
 	return rw.Result(), nil
 }
 
-func fakeModel(t *testing.T, subscription bool) http.Handler {
+func fakeModel(t *testing.T, model string, subscription bool) http.Handler {
 	const setupToken = "sk-ant-oat01-synthetic-worker-token"
 	var calls atomic.Int32
 	mux := http.NewServeMux()
@@ -162,6 +187,9 @@ func fakeModel(t *testing.T, subscription bool) http.Handler {
 				assert.Equal(t, "Bearer "+setupToken, req.Header.Get("Authorization"))
 				assert.Empty(t, req.Header.Get("x-api-key"))
 				assert.Contains(t, req.Header.Get("Anthropic-Beta"), "oauth-")
+				if strings.HasSuffix(model, "[1m]") {
+					assert.Contains(t, req.Header.Get("Anthropic-Beta"), "context-1m")
+				}
 			} else {
 				assert.Equal(t, "added-by-the-worker", req.Header.Get("x-api-key"))
 			}
@@ -207,7 +235,7 @@ func fakeModel(t *testing.T, subscription bool) http.Handler {
 		mux.HandleFunc("POST /v1/messages", respond)
 		p := proxy.New(cfg, keys.New(keys.Options{Config: cfg}), subscriptionTransport{mux})
 		handler, err := p.Session(proxy.Session{
-			Spec: w.ClaimedSession{Harness: "claude-code", Model: anthropicModel, ModelCredential: "personal", ClaudeSubscription: true, DelegatorPrincipalID: "prn_owner"},
+			Spec: w.ClaimedSession{Harness: "claude-code", Model: model, ModelCredential: "personal", ClaudeSubscription: true, DelegatorPrincipalID: "prn_owner"},
 			Mask: func(...string) {}, Logger: logging.Nop(),
 		})
 		require.NoError(t, err)

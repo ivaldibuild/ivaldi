@@ -47,6 +47,8 @@ func (s *session) forwardSubscription(rw http.ResponseWriter, r *http.Request, p
 // Reject ambiguous model fields without re-encoding the CLI's request. A
 // struct decoder would accept duplicate and case-insensitive field names.
 func matchesModel(body []byte, expected string) bool {
+	// Claude Code sends [1m] as a context-1m beta header, leaving the base model in the body.
+	expected = strings.TrimSuffix(expected, "[1m]")
 	d := json.NewDecoder(bytes.NewReader(body))
 	if token, err := d.Token(); err != nil || token != json.Delim('{') {
 		return false

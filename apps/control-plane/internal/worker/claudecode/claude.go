@@ -192,19 +192,8 @@ func (r *running) Wait(ctx context.Context) (result worker.Result, err error) {
 			if err = r.finishUsage(ctx, msg.Cost); err != nil {
 				return result, err
 			}
-			if msg.Subtype == "error_max_budget_usd" {
-				return result, worker.ErrBudgetReached
-			}
-			if msg.IsError || msg.Subtype != "success" {
-				if r.subscription {
-					switch msg.APIStatus {
-					case 401, 403:
-						return result, errors.New("Claude subscription access was refused. Check the account and replace the worker token with claude setup-token if it expired")
-					case 429:
-						return result, errors.New("Claude subscription usage limit reached. Try again when the limit resets")
-					}
-				}
-				return result, fmt.Errorf("Claude Code %s: %s %s", msg.Subtype, msg.Result, strings.Join(msg.Errors, ", "))
+			if err := msg.resultError(r.subscription); err != nil {
+				return result, err
 			}
 			r.summary = msg.Result
 			return worker.Result{Summary: msg.Result}, nil
@@ -217,4 +206,22 @@ func (r *running) Wait(ctx context.Context) (result worker.Result, err error) {
 		return result, err
 	}
 	return result, r.stream.ExitError(ctx)
+}
+
+func (msg envelope) resultError(subscription bool) error {
+	if msg.Subtype == "error_max_budget_usd" {
+		return worker.ErrBudgetReached
+	}
+	if !msg.IsError && msg.Subtype == "success" {
+		return nil
+	}
+	detail := strings.TrimSpace(msg.Result + " " + strings.Join(msg.Errors, ", "))
+	if subscription && msg.APIStatus == 401 {
+		detail += "\nIf the worker token has expired, replace it with one from claude setup-token."
+	}
+	// API failures can carry subtype "success" with is_error set.
+	if msg.Subtype == "success" {
+		return fmt.Errorf("Claude Code: %s", detail)
+	}
+	return fmt.Errorf("Claude Code %s: %s", msg.Subtype, detail)
 }

@@ -78,6 +78,12 @@ func TestPersonalClaudeProxy(t *testing.T) {
 	require.Equal(t, []string{first, second}, masked)
 }
 
+func TestSubscriptionExtendedContextModel(t *testing.T) {
+	const model = "anthropic/claude-sonnet-4-6[1m]"
+	assert.True(t, matchesModel([]byte(`{"model":"claude-sonnet-4-6"}`), model))
+	assert.False(t, matchesModel([]byte(`{"model":"claude-opus-4-6"}`), model))
+}
+
 func TestSubscriptionRequiresOneUnambiguousModel(t *testing.T) {
 	for _, body := range []string{
 		`{"model":"different","model":"claude-test"}`,

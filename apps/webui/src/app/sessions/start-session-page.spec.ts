@@ -124,6 +124,44 @@ describe('StartSessionPage', () => {
     expect(el.textContent).toContain('No worker can take it now');
   });
 
+  it('matches the harness, provider, free slot and plan support on one worker', async () => {
+    const route = {
+      harness: 'claude-code',
+      provider: 'bedrock',
+      credential: 'team',
+      takes_plans: true,
+      free_slots: 1,
+    };
+    setup = {
+      ...ready,
+      agents: [
+        agent('prn_1', 'Crafter', {
+          harness: 'claude-code',
+          model: 'bedrock/us.anthropic.claude-test',
+          model_credential: 'team',
+        }),
+      ],
+      worker_pools: [
+        pool('wpl_1', 'Main', {
+          model_credentials: [],
+          routes: [
+            { ...route, takes_plans: false },
+            { ...route, free_slots: 0 },
+            { ...route, provider: 'anthropic' },
+            { ...route, harness: 'opencode' },
+            { ...route, credential: 'another' },
+          ],
+        }),
+      ],
+    };
+    const el = await open();
+    expect(submit(el).disabled).toBe(false);
+    el.querySelector<HTMLInputElement>('input[value=plan_first]')!.click();
+    await settle();
+    expect(submit(el).disabled).toBe(true);
+    expect(el.textContent).toContain('All workers with this configuration are busy.');
+  });
+
   it('says what is missing, with where to put it right', async () => {
     setup = {
       ...ready,

@@ -231,6 +231,25 @@ func (r *Run) Execute(ctx context.Context, h Harness) error {
 	return r.execute(ctx, h, nil)
 }
 
+// routes advertises combinations rather than independent lists. The same
+// credential name can point to different services on different workers.
+func (s *Sessions) routes(names []string) []w.ModelRoute {
+	routes := []w.ModelRoute{}
+	for _, name := range names {
+		c, _, err := s.keys.Model(name)
+		if err != nil {
+			continue
+		}
+		if s.Harnesses["opencode"] != nil && c.BedrockRegion() == "" {
+			routes = append(routes, w.ModelRoute{Harness: "opencode", Credential: name})
+		}
+		if provider := c.ClaudeProvider(); s.Harnesses["claude-code"] != nil && provider != "" {
+			routes = append(routes, w.ModelRoute{Harness: "claude-code", Provider: provider, Credential: name})
+		}
+	}
+	return routes
+}
+
 // NewProxy returns the handler that a Session's sandbox reaches through its
 // tunnel. It passes every credential it loads to the Input's Mask.
 type NewProxy func(Input) (http.Handler, error)
@@ -326,6 +345,13 @@ func (r *Run) execute(session context.Context, h Harness, open func(context.Cont
 	in := Input{Session: r.spec, Prompt: prompt(r.spec), Logger: logger, Credentials: creds.get, Mask: mask.Add, limit: limit, plan: newPlanGate(r.spec)}
 	if waitingTime(r.spec) > 0 {
 		in.question = r.question
+	}
+	if r.owner.keys != nil && r.spec.Harness == "claude-code" {
+		credential, _, err := r.owner.keys.Model(r.spec.ModelCredential)
+		if err != nil {
+			return fail("model_credential_missing", err)
+		}
+		in.ModelRegion = credential.BedrockRegion()
 	}
 	var lost <-chan struct{}
 	var machine *sandbox.Machine

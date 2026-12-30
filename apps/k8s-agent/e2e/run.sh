@@ -25,6 +25,7 @@
 # $IVALDI_E2E_EXTERNAL_URL/federation, so that address must be public HTTPS
 # that reaches port 18660 here, such as a tunnel.
 #
+# Set IVALDI_E2E_HARNESS=claude-code to run the Session with Claude Code.
 # Set IVALDI_E2E_MODEL, _MODEL_BASE_URL, and _MODEL_KEY_FILE to run the Session
 # with a real model instead of the recorded one, such as
 # openrouter/deepseek/deepseek-v4.1-flash-1214 at https://openrouter.ai/api.
@@ -178,8 +179,9 @@ docker build -q -f "$root/apps/control-plane/Dockerfile" \
 	--build-arg VERSION="$control_plane_version" --build-arg COMMIT="$commit" --build-arg BUILDTIME="$built" \
 	-t ivaldi:e2e "$root" >/dev/null &
 control_plane_build=$!
+harness="${IVALDI_E2E_HARNESS:-opencode}"
 if [ -z "${IVALDI_E2E_SANDBOX_BASE:-}" ]; then
-	docker build -q --platform linux/amd64 -t ivaldi-sandbox-opencode:e2e "$root/deploy/sandbox/opencode" >/dev/null
+	docker build -q --platform linux/amd64 --target "$harness" -t "ivaldi-sandbox-$harness:e2e" "$root/deploy/sandbox/opencode" >/dev/null
 fi
 # The local tag adds the provider that runs Sessions in containers here.
 (cd "$root" && go build -tags local -o "$work/ivaldi" ./apps/control-plane/cmd)
@@ -279,5 +281,5 @@ IVALDI_E2E_API_URL="http://127.0.0.1:$api_port" \
 	IVALDI_E2E_MCP_URL="http://127.0.0.1:$gateway_port/mcp" \
 	IVALDI_E2E_GITHUB_PORT="$github_port" \
 	IVALDI_E2E_GITHUB_TLS_DIR="$github" \
-	IVALDI_E2E_SANDBOX_BASE="${IVALDI_E2E_SANDBOX_BASE:-ivaldi-sandbox-opencode:e2e}" \
+	IVALDI_E2E_SANDBOX_BASE="${IVALDI_E2E_SANDBOX_BASE:-ivaldi-sandbox-$harness:e2e}" \
 	go test -tags e2e -count=1 -v -timeout 15m ./apps/k8s-agent/e2e/

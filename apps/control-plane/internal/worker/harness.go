@@ -48,6 +48,8 @@ type Result struct {
 // Input is what a harness works on.
 type Input struct {
 	Sandbox sandbox.Sandbox
+	// ModelRegion is the AWS region for native Bedrock requests.
+	ModelRegion string
 	// WorkDir is the directory in the sandbox that holds each Source's
 	// checkout, at the Source's path and on the Session's branch.
 	WorkDir     string

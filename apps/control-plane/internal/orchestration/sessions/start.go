@@ -220,14 +220,21 @@ func (s *Service) dispatch(ctx context.Context, run *o.Session, expires time.Tim
 	if err != nil {
 		return err
 	}
-	if run.Mode == o.ModePlanFirst && len(workers) > 0 {
+	if len(workers) > 0 {
 		reports, err := s.d.Inbox.WorkerReports(ctx, org, workers)
 		if err != nil {
 			return err
 		}
-		if !slices.ContainsFunc(reports, func(r runner.WorkerReport) bool { return r.TakesPlans }) {
+		if run.Mode == o.ModePlanFirst && !slices.ContainsFunc(reports, func(r runner.WorkerReport) bool { return r.TakesPlans }) {
 			return ErrCannotPlan
 		}
+		workers = workers[:0]
+		for _, report := range reports {
+			if (run.Mode != o.ModePlanFirst || report.TakesPlans) && report.Supports(run.Harness, run.Model, run.AgentConfig.ModelCredential) {
+				workers = append(workers, report.PrincipalID)
+			}
+		}
+		slices.Sort(workers)
 	}
 	body, err := json.Marshal(map[string]string{"session_id": run.ID})
 	if err != nil {

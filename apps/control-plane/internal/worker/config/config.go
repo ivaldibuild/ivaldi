@@ -173,6 +173,11 @@ func (b Boxd) APIKey() (string, error) {
 
 // ModelCredential is a model provider's API and the key that opens it.
 type ModelCredential struct {
+	// AWS IAM uses the worker's identity. Neither the role nor the endpoint
+	// for signed requests can be selected by the sandbox or the control plane.
+	Auth    string `yaml:"auth"`
+	Region  string `yaml:"region"`
+	RoleARN string `yaml:"role_arn"`
 	// BaseURL is what a sandbox's /model/ path leads to.
 	BaseURL string `yaml:"base_url"`
 	// Header carries the key, such as x-api-key. Empty means Authorization,
@@ -180,6 +185,37 @@ type ModelCredential struct {
 	Header string `yaml:"header"`
 	// KeyFile holds the key. It is read for every request.
 	KeyFile string `yaml:"key_file"`
+}
+
+const AWSIAM = "aws_iam"
+
+var awsRegion = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-[0-9]+$`)
+
+// BedrockRegion recognizes the standard regional Bedrock runtime origin.
+// Pool keys use that origin and bearer authentication just like key files.
+func (c ModelCredential) BedrockRegion() string {
+	region, ok := strings.CutPrefix(strings.TrimSuffix(c.BaseURL, "/"), "https://bedrock-runtime.")
+	if !ok {
+		return ""
+	}
+	region, ok = strings.CutSuffix(region, ".amazonaws.com")
+	if !ok || !awsRegion.MatchString(region) {
+		return ""
+	}
+	return region
+}
+
+func (c ModelCredential) ClaudeProvider() string {
+	if c.BedrockRegion() != "" {
+		if c.Header == "" || strings.EqualFold(c.Header, "Authorization") {
+			return "bedrock"
+		}
+		return ""
+	}
+	if strings.EqualFold(c.Header, "x-api-key") || strings.TrimSuffix(c.BaseURL, "/") == "https://api.anthropic.com" {
+		return "anthropic"
+	}
+	return ""
 }
 
 // Authorize puts the key in the header that carries it.
@@ -209,6 +245,10 @@ func (w Worker) ModelKey(name string) (ModelCredential, string, error) {
 	c, ok := w.ModelCredentials[name]
 	if !ok {
 		return c, "", fmt.Errorf("%w: worker.model_credentials has no %q", ErrModelCredential, name)
+	}
+	if c.Auth == AWSIAM {
+		c.BaseURL = "https://bedrock-runtime." + c.Region + ".amazonaws.com"
+		return c, "", nil
 	}
 	key, err := readKey(c.KeyFile)
 	if err != nil {
@@ -306,6 +346,15 @@ func (c *Config) Validate() error {
 		c := w.ModelCredentials[name]
 		if name == "" || len(name) > 255 {
 			addf("worker.model_credentials: a name must have 1 to 255 bytes")
+		}
+		if c.Auth == AWSIAM {
+			if !awsRegion.MatchString(c.Region) || c.BaseURL != "" || c.KeyFile != "" || c.Header != "" {
+				addf("worker.model_credentials.%s: aws_iam requires a region, optional role_arn and no key_file, header or base_url", name)
+			}
+			continue
+		}
+		if c.Auth != "" && c.Auth != "api_key" || c.Region != "" || c.RoleARN != "" {
+			addf("worker.model_credentials.%s: set auth to aws_iam for a region or role, or use api_key", name)
 		}
 		if problem := checkURL(c.BaseURL, w.AllowInsecureHTTP); problem != "" {
 			addf("worker.model_credentials.%s.base_url %s", name, problem)

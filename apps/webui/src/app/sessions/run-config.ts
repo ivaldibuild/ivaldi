@@ -9,6 +9,7 @@ export type RunConfig = Pick<
 
 export const harnesses: { value: RunConfig['harness']; label: string }[] = [
   { value: 'opencode', label: 'OpenCode' },
+  { value: 'claude-code', label: 'Claude Code' },
 ];
 
 export function harnessLabel(harness: RunConfig['harness']): string {
@@ -94,12 +95,26 @@ export function modelsByCredential(lists: CredentialModels[]): Map<string, strin
  * The pools whose connected workers have the credential. Any of a pool's workers may take a
  * Session, so a pool where only some have it is listed apart.
  */
-export function poolsWith(credential: string, pools: PoolWorkers[]) {
+export function poolsWith(
+  credential: string,
+  pools: PoolWorkers[],
+  harness: RunConfig['harness'] = 'opencode',
+  model = '',
+) {
   const all: string[] = [];
   const some: string[] = [];
   for (const { pool, workers } of pools) {
     const online = workers.filter((w) => w.online && w.runs_sessions);
-    const having = online.filter((w) => w.model_credentials?.includes(credential));
+    const having = online.filter((w) =>
+      w.model_routes
+        ? w.model_routes.some(
+            (route) =>
+              route.harness === harness &&
+              route.credential === credential &&
+              (!model || !route.provider || model.startsWith(route.provider + '/')),
+          )
+        : harness === 'opencode' && w.model_credentials?.includes(credential),
+    );
     if (having.length > 0) {
       (having.length === online.length ? all : some).push(pool.display_name);
     }

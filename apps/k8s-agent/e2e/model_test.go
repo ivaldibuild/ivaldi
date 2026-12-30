@@ -34,10 +34,10 @@ type toolCall struct {
 	Input json.RawMessage `json:"input"`
 }
 
-// replayModel serves the recording as an API that is compatible with OpenAI's.
+// replayModel serves the recording using the harness's model protocol.
 // How many answers a request already holds says which comes next, so a request
 // that OpenCode repeats gets the same one.
-func replayModel(t *testing.T, key, criterion string) *httptest.Server {
+func replayModel(t *testing.T, key, criterion string, claude bool) *httptest.Server {
 	t.Helper()
 	raw, err := os.ReadFile(recordingFile)
 	require.NoError(t, err)
@@ -45,8 +45,12 @@ func replayModel(t *testing.T, key, criterion string) *httptest.Server {
 	require.NoError(t, json.Unmarshal([]byte(strings.ReplaceAll(string(raw), criterionPlaceholder, criterion)), &turns))
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/chat/completions", func(rw http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+key {
+	route, header, secret := "POST /v1/chat/completions", "Authorization", "Bearer "+key
+	if claude {
+		route, header, secret = "POST /v1/messages", "X-Api-Key", key
+	}
+	mux.HandleFunc(route, func(rw http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(header) != secret {
 			http.Error(rw, "{}", http.StatusUnauthorized)
 			return
 		}
@@ -65,8 +69,12 @@ func replayModel(t *testing.T, key, criterion string) *httptest.Server {
 				answered++
 			}
 		}
-		if !assert.Less(t, answered, len(turns), "OpenCode asked the model for more than the recording holds") {
+		if !assert.Less(t, answered, len(turns), "the harness asked the model for more than the recording holds") {
 			http.Error(rw, "{}", http.StatusBadRequest)
+			return
+		}
+		if claude {
+			turns[answered].anthropic(rw, answered)
 			return
 		}
 		turns[answered].stream(rw, answered)
@@ -74,6 +82,49 @@ func replayModel(t *testing.T, key, criterion string) *httptest.Server {
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	return server
+}
+
+// anthropic replays the same work using Claude Code's tool names and SSE.
+func (m modelTurn) anthropic(rw http.ResponseWriter, turn int) {
+	rw.Header().Set("Content-Type", "text/event-stream")
+	send := func(kind string, body obj) {
+		body["type"] = kind
+		raw, _ := json.Marshal(body)
+		fmt.Fprintf(rw, "event: %s\ndata: %s\n\n", kind, raw)
+	}
+	send("message_start", obj{"message": obj{"id": fmt.Sprintf("msg_%d", turn), "type": "message", "role": "assistant", "content": []obj{}, "model": "claude-sonnet-4-6", "usage": obj{"input_tokens": 100, "output_tokens": 1}}})
+	stop := "end_turn"
+	for i, call := range m.ToolCalls {
+		stop = "tool_use"
+		tool := call.Tool
+		switch tool {
+		case "write":
+			// The bare CLI offers Bash for creating files. Replay the path
+			// and content verbatim, including the final newline.
+			var file struct{ Content, Path string }
+			if err := json.Unmarshal(call.Input, &file); err != nil {
+				panic(err)
+			}
+			quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
+			tool = "Bash"
+			call.Input, _ = json.Marshal(obj{"command": "printf %s " + quote(file.Content) + " > " + quote(file.Path)})
+		case "shell":
+			tool = "Bash"
+		default:
+			tool = "mcp__ivaldi__" + strings.TrimPrefix(tool, "ivaldi_")
+		}
+		send("content_block_start", obj{"index": i, "content_block": obj{"type": "tool_use", "id": fmt.Sprintf("toolu_%d_%d", turn, i), "name": tool, "input": obj{}}})
+		send("content_block_delta", obj{"index": i, "delta": obj{"type": "input_json_delta", "partial_json": string(call.Input)}})
+		send("content_block_stop", obj{"index": i})
+	}
+	if m.Text != "" {
+		i := len(m.ToolCalls)
+		send("content_block_start", obj{"index": i, "content_block": obj{"type": "text", "text": ""}})
+		send("content_block_delta", obj{"index": i, "delta": obj{"type": "text_delta", "text": m.Text}})
+		send("content_block_stop", obj{"index": i})
+	}
+	send("message_delta", obj{"delta": obj{"stop_reason": stop, "stop_sequence": nil}, "usage": obj{"output_tokens": 10}})
+	send("message_stop", obj{})
 }
 
 // stream sends the turn as server-sent events.

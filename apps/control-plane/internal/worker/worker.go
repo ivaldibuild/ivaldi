@@ -192,6 +192,7 @@ func (k *worker) heartbeats(ctx context.Context, inboxWait chan<- time.Duration)
 		beat.PoolKeys = k.keys.Report()
 		if k.sessions != nil {
 			beat.FreeSlots = new(k.sessions.freeSlots())
+			beat.ModelRoutes = new(k.sessions.routes(*beat.ModelCredentials))
 		}
 		intervals, err := k.cp.Heartbeat(ctx, beat)
 		next := interval

@@ -52,12 +52,24 @@
         >
           @for (option of services; track option.name) {
             <option [value]="option.name" [selected]="option.name === service()?.name">
-              {{ option.label }}
+              {{ option.name === 'bedrock' ? 'Amazon Bedrock (API key)' : option.label }}
             </option>
           }
           <option [value]="other" [selected]="isOther()">Another</option>
         </select>
-        @if (service(); as s) {
+        @if (service()?.name === 'bedrock') {
+          <label hlmFieldLabel for="key-region">AWS region</label>
+          <input
+            hlmInput
+            id="key-region"
+            [formField]="fields.region"
+            aria-describedby="key-region-hint"
+          />
+          <p id="key-region-hint" class="text-muted-foreground text-[13px]">
+            The worker sends the key to Bedrock in this region. For IAM, configure the role on the
+            worker instead.
+          </p>
+        } @else if (service(); as s) {
           <p class="text-muted-foreground text-[13px]">Its key is sent only to {{ s.baseUrl }}.</p>
         }
       </div>

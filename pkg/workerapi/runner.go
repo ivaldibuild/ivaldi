@@ -25,8 +25,17 @@ type WorkerCredential struct {
 	ExpiresAt     *time.Time `json:"expires_at"`
 }
 
+// ModelRoute names a combination supported by one worker. An empty provider
+// lets the harness select the protocol from the Agent's model (OpenCode).
+type ModelRoute struct {
+	Harness    string `json:"harness" maxLength:"64"`
+	Provider   string `json:"provider" maxLength:"64"`
+	Credential string `json:"credential" maxLength:"255"`
+}
+
 // Heartbeat replaces the entire set of supported versions for each message type.
 type Heartbeat struct {
+	ModelRoutes      *[]ModelRoute      `json:"model_routes,omitempty" maxItems:"128" doc:"Supported combinations of harness, provider and credential. Older workers only run OpenCode."`
 	ActiveSessionIDs *[]string          `json:"active_session_ids,omitempty" doc:"Renew only these held Sessions. Send an empty list after restart. Omission renews all held leases."`
 	FreeSlots        *int32             `json:"free_slots,omitempty" minimum:"0" doc:"Available Session slots. Zero means busy."`
 	WorkerVersion    string             `json:"worker_version" minLength:"1" maxLength:"255"`

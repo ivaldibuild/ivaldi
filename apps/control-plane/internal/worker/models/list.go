@@ -57,6 +57,9 @@ func (m listedModel) createdAt() int64 {
 func (m *Models) list(ctx context.Context, name string, credential config.ModelCredential, key string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
+	if region := credential.BedrockRegion(); region != "" {
+		return m.bedrockModels(ctx, credential, key, region)
+	}
 	req, err := listRequest(ctx, credential, key)
 	if err != nil {
 		return nil, err

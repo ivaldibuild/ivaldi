@@ -487,11 +487,18 @@ jobs:
             BUILDTIME=${{ steps.version.outputs.built }}
             ${{ matrix.image == 'ivaldi' && format('AGENT_CHART_VERSION={0}', steps.version.outputs.agent_chart) || '' }}
 
-  # What Sessions' sandboxes start from. It follows OpenCode's version, not a
+  # What Sessions' sandboxes start from. It follows the harness version, not a
   # component's, so no release promotes it: main publishes the very image that
   # the worker's tests ran in. Sandbox providers run it as an amd64 VM.
   sandbox-image:
-    name: Image ivaldi-sandbox-opencode
+    name: Image ivaldi-sandbox-${{ matrix.harness }}
+    strategy:
+      matrix:
+        include:
+          - harness: opencode
+            version: OPENCODE_VERSION
+          - harness: claude-code
+            version: CLAUDE_VERSION
     needs: changes
     if: needs.changes.outputs.sandbox != 'false'
     runs-on: blacksmith-2vcpu-ubuntu-2404
@@ -500,10 +507,11 @@ jobs:
       contents: read
       packages: write
     env:
-      IMAGE: ghcr.io/${{ github.repository_owner }}/ivaldi-sandbox-opencode
+      IMAGE: ghcr.io/${{ github.repository_owner }}/ivaldi-sandbox-${{ matrix.harness }}
       # A manual run on main publishes the image again with the distribution's
       # latest packages.
-      PUSH: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+      # Only distribute the proprietary CLI when the operator opts in.
+      PUSH: ${{ (matrix.harness == 'opencode' || vars.PUBLISH_CLAUDE_SANDBOX == 'true') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -522,12 +530,17 @@ jobs:
       # The source label links the ghcr.io package to this repository.
       - name: Build
         run: |
-          docker build --tag "$IMAGE:sha-$GITHUB_SHA" \
+          docker build --target "${{ matrix.harness }}" --tag "$IMAGE:sha-$GITHUB_SHA" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             deploy/sandbox/opencode
       - name: Test the worker in it
-        run: IVALDI_TEST_SANDBOX_IMAGE="$IMAGE:sha-$GITHUB_SHA" go test -count=1 -tags local ./apps/control-plane/internal/worker/...
+        run: |
+          if [ "${{ matrix.harness }}" = claude-code ]; then
+            IVALDI_TEST_CLAUDE_IMAGE="$IMAGE:sha-$GITHUB_SHA" go test -count=1 -tags local ./apps/control-plane/internal/worker/claudecode
+          else
+            IVALDI_TEST_SANDBOX_IMAGE="$IMAGE:sha-$GITHUB_SHA" go test -count=1 -tags local ./apps/control-plane/internal/worker/...
+          fi
       - name: Log in to ghcr.io
         if: env.PUSH == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -538,7 +551,7 @@ jobs:
       - name: Publish
         if: env.PUSH == 'true'
         run: |
-          version=$(sed -n 's/^ARG OPENCODE_VERSION=//p' deploy/sandbox/opencode/Dockerfile)
+          version=$(sed -n 's/^ARG ${{ matrix.version }}=//p' deploy/sandbox/opencode/Dockerfile)
           docker tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:$version"
           docker push "$IMAGE:sha-$GITHUB_SHA"
           docker push "$IMAGE:$version"

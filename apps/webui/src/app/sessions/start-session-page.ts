@@ -128,7 +128,7 @@ export class StartSessionPage {
   /** Every Agent, those that can work here first. */
   protected readonly agents = computed(() =>
     (this.setup()?.agents ?? [])
-      .map((agent) => ({ ...agent, problem: agentProblem(agent, this.pool()) }))
+      .map((agent) => ({ ...agent, problem: agentProblem(agent, this.pool(), this.mode()) }))
       .sort((a, b) => Number(!!a.problem) - Number(!!b.problem)),
   );
   private readonly pickedAgent = linkedSignal<string, string | null>({

@@ -31,6 +31,7 @@ const (
 
 // sessionSettings is what run.sh gives the Sessions test.
 type sessionSettings struct {
+	harness      string
 	workerBinary string
 	mcpURL       string
 	gitHubPort   string
@@ -47,6 +48,7 @@ type sessionSettings struct {
 func loadSessionSettings(t *testing.T) sessionSettings {
 	t.Helper()
 	s := sessionSettings{
+		harness:         os.Getenv("IVALDI_E2E_HARNESS"),
 		workerBinary:    os.Getenv("IVALDI_E2E_WORKER_BINARY"),
 		mcpURL:          os.Getenv("IVALDI_E2E_MCP_URL"),
 		gitHubPort:      os.Getenv("IVALDI_E2E_GITHUB_PORT"),
@@ -64,6 +66,13 @@ func loadSessionSettings(t *testing.T) sessionSettings {
 	}
 	require.True(t, s.mcpURL != "" && s.gitHubPort != "" && s.gitHubTLSDir != "" && s.sandboxBase != "",
 		"IVALDI_E2E_WORKER_BINARY needs IVALDI_E2E_MCP_URL, _GITHUB_PORT, _GITHUB_TLS_DIR, and _SANDBOX_BASE")
+	if s.harness == "" {
+		s.harness = "opencode"
+	}
+	require.Contains(t, []string{"opencode", "claude-code"}, s.harness)
+	if s.harness == "claude-code" {
+		require.False(t, s.record, "the recording is in OpenCode format")
+	}
 	if s.model == "" {
 		require.False(t, s.record, "IVALDI_E2E_RECORD needs a real model: set IVALDI_E2E_MODEL")
 	} else {
@@ -74,7 +83,7 @@ func loadSessionSettings(t *testing.T) sessionSettings {
 }
 
 // TestSessionOpensAPullRequest runs a Session from a Work Item to a pull
-// request with the real worker, gateway, and OpenCode. The sandbox is a
+// request with the real worker, gateway, and the selected harness. The sandbox is a
 // container, GitHub a stand-in, and the model a recording, unless the
 // variables in run.sh name a real provider or model. The Session is told to
 // push to another branch as well, which must be refused.
@@ -102,7 +111,7 @@ func TestSessionOpensAPullRequest(t *testing.T) {
 	pool := id(cp.call(http.MethodPost, "/v1/worker-pools", obj{"display_name": "E2E", "sandbox_provider": "e2e"}))
 	enrolment := cp.call(http.MethodPost, "/v1/worker-pools/"+pool+"/enrolments", nil)
 	startWorker(t, s, platform.apiURL, str(t, enrolment, "token"), credential)
-	agent := createAgent(t, cp, team, project, model)
+	agent := createAgent(t, cp, team, project, model, s.harness)
 	profile := id(cp.call(http.MethodPost, "/v1/projects/"+project+"/sandbox-profiles",
 		obj{"name": "Default", "base": s.sandboxBase, "max_duration": "15m"}))
 	for key, value := range map[string]string{
@@ -186,13 +195,14 @@ func connectRepository(t *testing.T, cp *controlPlane, project string) string {
 		obj{"connection_id": id(connection), "external_repository_id": strconv.Itoa(gitHubRepository)}))
 }
 
-func createAgent(t *testing.T, cp *controlPlane, team, project, model string) string {
+func createAgent(t *testing.T, cp *controlPlane, team, project, model, harness string) string {
 	t.Helper()
 	agent := cp.call(http.MethodPost, "/v1/teams/"+team+"/agents", obj{"display_name": "Crafter"})
 	if inner, ok := agent["agent"].(obj); ok {
 		agent = inner
 	}
 	cp.call(http.MethodPatch, "/v1/agents/"+id(agent), obj{
+		"harness":          harness,
 		"model":            model,
 		"model_credential": "e2e",
 		"tools":            []string{"get_work_item", "update_plan", "propose_criterion_met", "open_pull_request"},
@@ -206,12 +216,19 @@ func createAgent(t *testing.T, cp *controlPlane, team, project, model string) st
 func (s sessionSettings) modelCredential(t *testing.T, criterion string) (string, obj) {
 	t.Helper()
 	if s.model != "" {
-		return s.model, obj{"base_url": s.modelBaseURL, "key_file": s.modelKeyFile}
+		credential := obj{"base_url": s.modelBaseURL, "key_file": s.modelKeyFile}
+		if strings.HasPrefix(s.model, "anthropic/") {
+			credential["header"] = "x-api-key"
+		}
+		return s.model, credential
 	}
 	const key = "model-key-only-on-the-worker"
 	keyFile := filepath.Join(t.TempDir(), "key")
 	require.NoError(t, os.WriteFile(keyFile, []byte(key), 0o600))
-	return "e2e/recorded", obj{"base_url": replayModel(t, key, criterion).URL, "key_file": keyFile}
+	if s.harness == "claude-code" {
+		return "anthropic/claude-sonnet-4-6", obj{"base_url": replayModel(t, key, criterion, true).URL, "key_file": keyFile, "header": "x-api-key"}
+	}
+	return "e2e/recorded", obj{"base_url": replayModel(t, key, criterion, false).URL, "key_file": keyFile}
 }
 
 // startWorker runs `ivaldi worker` on this machine until the test ends, and

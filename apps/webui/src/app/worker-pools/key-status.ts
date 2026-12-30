@@ -26,6 +26,9 @@ export function keyStatus(key: PoolKey, list: PoolKeyList, workers: Worker[]): K
     if (!report) {
       failed++;
       notes.push(`${name} is too old to read keys from a Secret Store. Update it.`);
+    } else if (status?.source === 'aws_iam') {
+      read++;
+      notes.push(`${name} uses its AWS identity instead.`);
     } else if (status?.source === 'file') {
       read++;
       notes.push(`${name} uses a key file on its machine instead.`);

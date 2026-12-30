@@ -23,7 +23,7 @@ import (
 )
 
 type Store interface {
-	NextQueued(context.Context, string, string) (*o.Session, error)
+	NextQueued(context.Context, string, string, runner.WorkerReport) (*o.Session, error)
 	NextExpired(context.Context, time.Time) (*o.Session, error)
 	RenewLeases(context.Context, runner.Recipient, *[]string, time.Time, time.Time) error
 	PoolStatuses(context.Context, string, string, []string) ([]o.Session, error)

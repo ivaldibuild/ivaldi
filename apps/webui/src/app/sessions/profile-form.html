@@ -29,10 +29,10 @@
       [formField]="fields.base"
     />
     <p id="profile-base-hint" class="text-muted-foreground text-[13px]">
-      An image your Worker Pool’s provider can pull without a login. Use Ivaldi’s,
+      Use an image your provider can pull without a login. For OpenCode, use
       <code class="wrap-anywhere">{{ image }}</code
-      >, or one built from it with your tools, named by its digest so that it never changes under
-      you.
+      >. For Claude Code, build the <code>claude-code</code> target from
+      <code>deploy/sandbox/opencode</code>. Pin the image by digest.
     </p>
     @if (fields.base().touched() && fields.base().invalid()) {
       <hlm-field-error forceShow>{{ fields.base().errors()[0].message }}</hlm-field-error>

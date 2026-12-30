@@ -3777,7 +3777,7 @@ export interface components {
       created_at: string;
       display_name: string;
       /** @enum {string} */
-      harness: 'opencode';
+      harness: 'opencode' | 'claude-code';
       id: string;
       kind: string;
       /**
@@ -3831,7 +3831,7 @@ export interface components {
       created_at: string;
       display_name: string;
       /** @enum {string} */
-      harness: 'opencode';
+      harness: 'opencode' | 'claude-code';
       has_system_prompt: boolean;
       id: string;
       kind: string;
@@ -4439,7 +4439,7 @@ export interface components {
       /** @description The display name for the Agent */
       display_name: string;
       /** @enum {string} */
-      harness?: 'opencode';
+      harness?: 'opencode' | 'claude-code';
       /**
        * Format: double
        * @description Cost limit in USD, zero for no limit
@@ -5245,6 +5245,8 @@ export interface components {
       free_slots?: number;
       /** @description Names of the model credentials configured on the worker, never their values */
       model_credentials?: string[];
+      /** @description Supported combinations of harness, provider and credential. Older workers only run OpenCode. */
+      model_routes?: components['schemas']['ModelRoute'][];
       /**
        * @description Whether the worker's sandboxes reach the internet directly (open) or only through its proxy (blocked). Omitted without a sandbox provider.
        * @enum {string}
@@ -5526,6 +5528,11 @@ export interface components {
       secret_id?: string;
       /** @description For doppler: a service account token that can manage the config's service tokens */
       token?: string;
+    };
+    ModelRoute: {
+      credential: string;
+      harness: string;
+      provider: string;
     };
     ModelsReport: {
       /**
@@ -5891,10 +5898,10 @@ export interface components {
       /** @description Whether the worker has the key */
       ready: boolean;
       /**
-       * @description Whether the key is a file on the worker's machine or the Worker Pool's
+       * @description Whether the worker uses a file, a pool key or AWS IAM
        * @enum {string}
        */
-      source: 'file' | 'pool';
+      source: 'file' | 'pool' | 'aws_iam';
     };
     PoolKeyStore: {
       /** @description For a brokered store, to read it with */
@@ -5924,6 +5931,14 @@ export interface components {
       /** @description The revision the worker last read */
       revision: string;
     };
+    PoolRoute: {
+      credential: string;
+      /** Format: int32 */
+      free_slots: number;
+      harness: string;
+      provider: string;
+      takes_plans: boolean;
+    };
     PoolSummary: {
       display_name: string;
       /**
@@ -5946,6 +5961,8 @@ export interface components {
        * @enum {string}
        */
       outbound: 'blocked' | 'open' | 'unknown';
+      /** @description Combinations available together on at least one worker */
+      routes?: components['schemas']['PoolRoute'][];
       sandbox_provider: string;
     };
     Principal: {
@@ -8615,7 +8632,7 @@ export interface components {
     SetupAgent: {
       display_name: string;
       /** @enum {string} */
-      harness: 'opencode';
+      harness: 'opencode' | 'claude-code';
       /** @description Whether the Agent holds a role that lets it read the Project's Work Items */
       has_access: boolean;
       id: string;
@@ -8904,7 +8921,7 @@ export interface components {
       /** @description New display name */
       display_name?: string;
       /** @enum {string} */
-      harness?: 'opencode';
+      harness?: 'opencode' | 'claude-code';
       /**
        * Format: double
        * @description Cost limit in USD, zero for no limit
@@ -9325,6 +9342,7 @@ export interface components {
       last_report_at: string | null;
       /** @description Names of the model credentials set up on the worker; null when it does not say */
       model_credentials: string[];
+      model_routes?: components['schemas']['ModelRoute'][];
       /** @description Whether the worker reported recently enough to be given work */
       online: boolean;
       /** @enum {string} */
@@ -9333,6 +9351,7 @@ export interface components {
       pool_keys: components['schemas']['PoolKeysReport'];
       /** @description False when the worker has no sandbox provider set up */
       runs_sessions: boolean;
+      takes_plans?: boolean;
       version: string;
     };
     WorkerEvent: {

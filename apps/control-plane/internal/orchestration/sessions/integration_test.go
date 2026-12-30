@@ -469,7 +469,7 @@ func TestSessionLifecycle(t *testing.T) {
 	second := startRun()
 	// A separate transaction holding the oldest row must not stall another claim.
 	require.NoError(t, writer.Tx.WithinTx(ctx, func(tx context.Context) error {
-		locked, err := store.NextQueued(tx, org.ID(), pool.ID())
+		locked, err := store.NextQueued(tx, org.ID(), pool.ID(), runner.WorkerReport{TakesPlans: true})
 		require.NoError(t, err)
 		require.Equal(t, first.ID, locked.ID)
 		limited, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -593,6 +593,42 @@ func TestSessionLifecycle(t *testing.T) {
 		commands = append(commands, message.Type+" "+control.SessionID+" "+control.Message)
 	}
 	require.Equal(t, []string{"steer " + first.ID + " before", "steer " + first.ID + " during", "stop " + second.ID + " "}, commands)
+
+	t.Run("Claude needs a compatible worker at dispatch and claim", func(t *testing.T) {
+		saved := cfg.Snapshot().RunConfig
+		setRun := func(run o.RunConfig) {
+			_, err := cfg.Update("Build", run)
+			require.NoError(t, err)
+			require.NoError(t, configs.Upsert(ctx, cfg))
+		}
+		setRun(o.RunConfig{Harness: "claude-code", Model: "bedrock/anthropic.claude-test", ModelCredential: "team"})
+		_, err := svc.Start(ctx, caller, item.ID(), o.StartSessionInput{AgentID: agent.ID()})
+		require.ErrorIs(t, err, o.ErrNoWorker)
+		route := w.ModelRoute{Harness: "claude-code", Provider: "bedrock", Credential: "team"}
+		heartbeat.ModelRoutes = &[]w.ModelRoute{route}
+		beat()
+		queued := startRun()
+		heartbeat.ModelRoutes = nil
+		beat()
+		require.Nil(t, claim(), "a downgraded worker cannot claim it")
+		setRun(saved)
+		compatible := startRun()
+		require.Equal(t, compatible.ID, claim().ID, "skip incompatible head of queue")
+		_, err = svc.Cancel(ctx, caller, compatible.ID)
+		require.NoError(t, err)
+		route.Provider = "anthropic"
+		heartbeat.ModelRoutes = &[]w.ModelRoute{route}
+		beat()
+		require.Nil(t, claim(), "same credential name but wrong provider")
+		route.Provider = "bedrock"
+		heartbeat.ModelRoutes = &[]w.ModelRoute{route}
+		beat()
+		require.Equal(t, queued.ID, claim().ID)
+		_, err = svc.Cancel(ctx, caller, queued.ID)
+		require.NoError(t, err)
+		heartbeat.ModelRoutes = nil
+		beat()
+	})
 
 	t.Run("a Session calls Ivaldi's own tools", func(t *testing.T) {
 		require.NoError(t, resources.RegisterResource(ctx, iam.Resource{ID: src.ID(), OrganizationID: org.ID(), Type: iam.ResourceSource, ParentID: project.ID()}))

@@ -91,11 +91,12 @@ func (s *inboxStore) WorkerReports(ctx context.Context, org string, workers []st
 		TakesPlans       bool
 		FreeSlots        *int32
 		Outbound         string
+		ModelRoutes      *string
 		ModelCredentials *string
 		PoolKeys         *string
 	}
 	const query = `
-		SELECT principal_id, worker_version, heartbeat_at, free_slots, model_credentials, pool_keys,
+		SELECT principal_id, worker_version, heartbeat_at, free_slots, model_routes, model_credentials, pool_keys,
 		       contracts @> jsonb_build_object(?::text, jsonb_build_array(1)) AS runs_sessions,
 		       contracts @> jsonb_build_object(?::text, jsonb_build_array(1)) AS takes_answers,
 		       contracts @> jsonb_build_object(?::text, jsonb_build_array(2)) AS takes_plans,
@@ -116,6 +117,11 @@ func (s *inboxStore) WorkerReports(ctx context.Context, org string, workers []st
 			TakesPlans:   row.TakesPlans,
 			FreeSlots:    row.FreeSlots,
 			Outbound:     runner.Outbound(row.Outbound),
+		}
+		if row.ModelRoutes != nil {
+			if err := json.Unmarshal([]byte(*row.ModelRoutes), &report.ModelRoutes); err != nil {
+				return nil, fmt.Errorf("read worker model routes: %w", err)
+			}
 		}
 		if row.ModelCredentials != nil {
 			if err := json.Unmarshal([]byte(*row.ModelCredentials), &report.ModelCredentials); err != nil {
@@ -139,6 +145,10 @@ func (s *inboxStore) RecordHeartbeat(ctx context.Context, to runner.Recipient, h
 	}
 	contracts := string(encoded)
 	// NULL when an older worker does not report them.
+	routes, err := jsonOrNull(h.ModelRoutes)
+	if err != nil {
+		return err
+	}
 	modelCredentials, err := jsonOrNull(h.ModelCredentials)
 	if err != nil {
 		return err
@@ -154,13 +164,13 @@ func (s *inboxStore) RecordHeartbeat(ctx context.Context, to runner.Recipient, h
 		var previous string
 		var unchanged bool
 		const heartbeat = `
-			INSERT INTO runner.inboxes (organization_id, principal_id, worker_version, heartbeat_at, free_slots, outbound, model_credentials, pool_keys)
-			VALUES (?, ?, ?, now(), ?, ?, ?::jsonb, ?::jsonb)
+			INSERT INTO runner.inboxes (organization_id, principal_id, worker_version, heartbeat_at, free_slots, outbound, model_credentials, pool_keys, model_routes)
+			VALUES (?, ?, ?, now(), ?, ?, ?::jsonb, ?::jsonb, ?::jsonb)
 			ON CONFLICT (organization_id, principal_id) DO UPDATE
 			  SET worker_version = excluded.worker_version, heartbeat_at = excluded.heartbeat_at, free_slots = excluded.free_slots,
-			      outbound = excluded.outbound, model_credentials = excluded.model_credentials, pool_keys = excluded.pool_keys
+			      outbound = excluded.outbound, model_credentials = excluded.model_credentials, pool_keys = excluded.pool_keys, model_routes = excluded.model_routes
 			RETURNING last_sequence, contracts, contracts = ?::jsonb`
-		err := db.Raw(heartbeat, to.OrganizationID, to.PrincipalID, h.WorkerVersion, h.FreeSlots, optional.Of(h.Outbound), modelCredentials, poolKeys, contracts).
+		err := db.Raw(heartbeat, to.OrganizationID, to.PrincipalID, h.WorkerVersion, h.FreeSlots, optional.Of(h.Outbound), modelCredentials, poolKeys, routes, contracts).
 			Row().Scan(&last, &previous, &unchanged)
 		if err != nil || unchanged {
 			return err

@@ -520,9 +520,9 @@ Four things in OpenCode shape the adapter:
 
 ### Claude Code
 
-The [adapter](../../apps/control-plane/internal/worker/claudecode) checks the pinned CLI version and starts one detached process in bare mode. It disables project settings, slash commands and session persistence, and configures only the worker's MCP endpoint. Bare mode skips automatic CLAUDE.md loading. The worker sets the model endpoint to its proxy and supplies [the credential](../self-hosting/workers.md#claude-code) there.
+The [adapter](../../apps/control-plane/internal/worker/claudecode) checks the pinned CLI version and starts one detached process in bare mode. It disables project settings, slash commands and session persistence, and configures only the worker's MCP endpoint. Bare mode skips automatic instruction loading, so the prompt asks Claude to read CLAUDE.md and AGENTS.md in each checkout before starting. The worker sets the model endpoint to its proxy and supplies [the credential](../self-hosting/workers.md#claude-code) there.
 
-The worker appends stream-json messages to a file that feeds stdin and follows stdout by byte offset. It processes tool requests during a turn, holds back permission for changes during planning, and sends queued steering messages together after the current turn. An interrupt uses the control channel. Each completed model call contributes usage once. The result reports cost for the conversation so far, so only the increase is recorded. A positive `max_cost` is rejected for this harness.
+The worker appends stream-json messages to a file that feeds stdin and follows stdout by byte offset. It processes tool requests during a turn, holds back permission for changes during planning, and sends queued steering messages together after the current turn. An interrupt uses the control channel. Each completed model call contributes usage once. The result reports cost for the conversation so far, so only the increase is recorded. The CLI checks `--max-budget-usd` between calls. Its `error_max_budget_usd` result ends the Session as `limit_reached`.
 
 See [ADR 0021](../adr/0021-claude-code.md) for dispatch and authentication.
 

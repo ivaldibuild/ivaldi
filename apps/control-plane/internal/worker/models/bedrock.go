@@ -42,7 +42,10 @@ func (m *Models) bedrockModels(ctx context.Context, c config.ModelCredential, ke
 				break
 			}
 			var page struct {
-				ModelSummaries            []struct{ ModelID, ProviderName string }
+				ModelSummaries []struct {
+					ModelID                 string
+					InferenceTypesSupported []string
+				}
 				InferenceProfileSummaries []struct {
 					InferenceProfileID string
 					Models             []struct{ ModelArn string }
@@ -60,7 +63,7 @@ func (m *Models) bedrockModels(ctx context.Context, c config.ModelCredential, ke
 				break
 			}
 			for _, item := range page.ModelSummaries {
-				if strings.HasPrefix(item.ModelID, "anthropic.claude-") {
+				if strings.HasPrefix(item.ModelID, "anthropic.claude-") && slices.Contains(item.InferenceTypesSupported, "ON_DEMAND") {
 					names = append(names, "bedrock/"+item.ModelID)
 				}
 			}

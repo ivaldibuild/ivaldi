@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -48,9 +49,6 @@ type running struct {
 }
 
 func (harness) Start(ctx context.Context, in worker.Input) (worker.Running, error) {
-	if in.Session.MaxCost > 0 {
-		return nil, errors.New("Claude Code reports cost only after each turn")
-	}
 	provider, model, _ := strings.Cut(in.Session.Model, "/")
 	if model == "" || strings.HasPrefix(model, "-") {
 		return nil, errors.New("invalid Claude model")
@@ -80,6 +78,9 @@ func (harness) Start(ctx context.Context, in worker.Input) (worker.Running, erro
 	args = append(args, "claude", "--bare", "-p", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages",
 		"--no-session-persistence", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--model", model,
 		"--tools", "Read,Glob,Grep,Bash,Write,Edit", "--permission-mode", "manual", "--permission-prompt-tool", "stdio")
+	if in.Session.MaxCost > 0 {
+		args = append(args, "--max-budget-usd", strconv.FormatFloat(in.Session.MaxCost, 'f', -1, 64))
+	}
 	if len(in.Session.Tools) > 0 {
 		config, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"ivaldi": map[string]string{"type": "http", "url": addr + proxy.MCPPath}}})
 		args = append(args, "--mcp-config", string(config))
@@ -173,6 +174,9 @@ func (r *running) Wait(ctx context.Context) (result worker.Result, err error) {
 		if msg.Type == "result" {
 			if err = r.finishUsage(ctx, msg.Cost); err != nil {
 				return result, err
+			}
+			if msg.Subtype == "error_max_budget_usd" {
+				return result, worker.ErrBudgetReached
 			}
 			if msg.IsError || msg.Subtype != "success" {
 				return result, fmt.Errorf("Claude Code %s: %s %s", msg.Subtype, msg.Result, strings.Join(msg.Errors, ", "))

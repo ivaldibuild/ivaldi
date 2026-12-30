@@ -106,12 +106,7 @@ export class AgentRun {
         ? undefined
         : { kind: 'turns', message: 'Use a whole number from 1, or leave it empty for no limit.' };
     });
-    validate(path.max_cost, ({ value, valueOf }) => {
-      if (valueOf(path.harness) === 'claude-code' && value().trim())
-        return {
-          kind: 'cost',
-          message: 'Clear the cost limit for Claude Code and use a turn limit instead.',
-        };
+    validate(path.max_cost, ({ value }) => {
       const text = value().trim();
       return text === '' || (/^\d*\.?\d+$/.test(text) && Number(text) > 0)
         ? undefined

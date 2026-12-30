@@ -104,11 +104,15 @@ const (
 
 func TestCLI(t *testing.T) {
 	for _, model := range []string{anthropicModel, bedrockModel} {
-		t.Run(model, func(t *testing.T) { testCLI(t, model) })
+		t.Run(model, func(t *testing.T) { testCLI(t, model, 0) })
 	}
 }
 
-func testCLI(t *testing.T, model string) {
+func TestCLIBudgetAcrossTurns(t *testing.T) {
+	testCLI(t, anthropicModel, 0.0006)
+}
+
+func testCLI(t *testing.T, model string, budget float64) {
 	bin := os.Getenv("IVALDI_TEST_CLAUDE")
 	if bin == "" {
 		t.Skip("set IVALDI_TEST_CLAUDE to the pinned binary")
@@ -120,7 +124,7 @@ func testCLI(t *testing.T, model string) {
 	require.NoError(t, err)
 	defer log.Close()
 	h := &host{home: dir, bin: bin, addr: server.Listener.Addr().String(), log: log, done: make(chan struct{})}
-	exercise(t, h, dir, model)
+	exercise(t, h, dir, model, budget)
 }
 
 func fakeModel(t *testing.T) http.Handler {
@@ -192,10 +196,10 @@ func bedrockChunk(event []byte) []byte {
 	return binary.BigEndian.AppendUint32(frame, crc32.ChecksumIEEE(frame))
 }
 
-func exercise(t *testing.T, sb sandbox.Sandbox, dir, model string) {
+func exercise(t *testing.T, sb sandbox.Sandbox, dir, model string, budget float64) {
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
 	defer cancel()
-	run, err := New().Start(ctx, worker.Input{Sandbox: sb, WorkDir: dir, ModelRegion: "us-east-1", Session: w.ClaimedSession{Mode: w.ModePlanFirst, Model: model}, Prompt: "Plan"})
+	run, err := New().Start(ctx, worker.Input{Sandbox: sb, WorkDir: dir, ModelRegion: "us-east-1", Session: w.ClaimedSession{Mode: w.ModePlanFirst, Model: model, MaxCost: budget}, Prompt: "Plan"})
 	require.NoError(t, err)
 	r := run.(*running)
 	if h, ok := sb.(*host); ok {
@@ -237,6 +241,11 @@ func exercise(t *testing.T, sb sandbox.Sandbox, dir, model string) {
 					}
 				}
 			case err := <-done:
+				if turn == 2 && budget > 0 {
+					require.ErrorIs(t, err, worker.ErrBudgetReached)
+					require.Equal(t, 1, turns)
+					return
+				}
 				require.NoError(t, err)
 				break collecting
 			case <-ctx.Done():

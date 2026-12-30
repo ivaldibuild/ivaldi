@@ -219,7 +219,7 @@ Choose **Claude Code** (`claude-code`) under **How it runs**. Use a Sandbox Prof
 
 - For **Anthropic**, use the `anthropic` key above with `header: x-api-key` and a model such as `anthropic/claude-sonnet-4-6`.
 - For **Bedrock**, use `bedrock/<model-or-inference-profile-id>` in the credential's region. Choose **Bedrock** and a region for a pool API key, or configure a bearer key file or IAM on the worker as shown below.
-- Use a turn limit and leave the dollar limit at zero. Claude Code reports its estimate only after a turn ends. Steering takes effect at the next turn.
+- Claude Code checks the dollar limit against estimated cost after each model call. The last call can exceed the limit. Steering takes effect at the next turn.
 - Personal Claude subscription logins are unsupported. Do not put OAuth tokens in a shared pool or sandbox. See [ADR 0021](../adr/0021-claude-code.md).
 
 ```yaml
@@ -238,7 +238,7 @@ IAM uses the worker's AWS SDK credential chain. Omit `role_arn` to use that iden
 
 #### Suggested models
 
-The Agent's page suggests the models that the workers' keys can use, and takes any other name that is typed. For Bedrock the worker lists Claude foundation models and inference profiles in the configured region. For other providers each worker asks every credential's provider for its list when it starts, when a key or its `base_url` changes, and every hour: `GET <base_url>/v1/models`, or `/v1/models/user` at OpenRouter, which leaves out what your account's settings don't allow. It sends the names to the control plane, never the key.
+The Agent's page suggests the models that the workers' keys can use, and takes any other name that is typed. For Bedrock the worker lists on-demand Claude foundation models and inference profiles in the configured region. For other providers each worker asks every credential's provider for its list when it starts, when a key or its `base_url` changes, and every hour: `GET <base_url>/v1/models`, or `/v1/models/user` at OpenRouter, which leaves out what your account's settings don't allow. It sends the names to the control plane, never the key.
 
 - A model that its provider says can't call tools is left out, and so are OpenAI's models for images, audio, and embeddings, by their names.
 - At a server that Ivaldi doesn't know, the credential's name is used as the provider, as in `my-server/llama`. A credential there whose name has a slash or a space gets no suggestions.

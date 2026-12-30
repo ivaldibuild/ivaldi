@@ -184,6 +184,9 @@ func TestAWorkerClaimsOnceItHasItsSandboxKey(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		q := &sessionQueue{queued: []string{"ses_1"}}
 		q.revision = "r1"
+		q.afterClaim = func() {
+			assert.True(t, q.beats[len(q.beats)-1].PoolKeys.Keys[0].Ready, "claim sees the new heartbeat")
+		}
 		var read bool
 		workerKeys := keys.New(keys.Options{
 			Config: config.Worker{Sandbox: config.Sandbox{Provider: config.ProviderExedev}},

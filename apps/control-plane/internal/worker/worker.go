@@ -183,6 +183,7 @@ func (k *worker) work(ctx context.Context) error {
 func (k *worker) heartbeats(ctx context.Context, inboxWait chan<- time.Duration) {
 	beat := w.Heartbeat{WorkerVersion: k.version, Contracts: k.handlers.Contracts(), Outbound: k.outbound}
 	interval, retry, first := defaultHeartbeat, retryBase, true
+	var keysChanged bool
 	for {
 		// Renewing the leases here keeps a Session whose setup is quiet. An
 		// explicit empty list lets those held before a restart expire.
@@ -207,6 +208,11 @@ func (k *worker) heartbeats(ctx context.Context, inboxWait chan<- time.Duration)
 			next, retry = interval, retryBase
 			k.ready.beat(interval)
 			k.keys.Heartbeat(intervals.PoolKeysRevision, len(ids))
+			if keysChanged && k.sessions != nil {
+				// Claim uses the routes in the last successful heartbeat.
+				k.sessions.notify()
+			}
+			keysChanged = false
 			if first {
 				first = false
 				inboxWait <- min(time.Duration(max(0, intervals.InboxWaitSeconds))*time.Second, maxInboxWait)
@@ -217,11 +223,8 @@ func (k *worker) heartbeats(ctx context.Context, inboxWait chan<- time.Duration)
 		case <-ctx.Done():
 		case <-timer.C:
 		case <-k.keys.Changed():
-			// Report the keys now, because someone may be waiting to see that
-			// the worker can read them, and look for work that they allow.
-			if k.sessions != nil {
-				k.sessions.notify()
-			}
+			// Report the keys now. Keep the wake-up pending across retries.
+			keysChanged = true
 		}
 		timer.Stop()
 		if ctx.Err() != nil {

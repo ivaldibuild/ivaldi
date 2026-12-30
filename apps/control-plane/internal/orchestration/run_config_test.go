@@ -18,7 +18,7 @@ func TestClaudeCodeRunConfig(t *testing.T) {
 	}
 	cfg.Model = "anthropic/claude-sonnet-4-6"
 	cfg.MaxCost = 1
-	require.ErrorContains(t, cfg.validate(), "max_cost")
+	require.NoError(t, cfg.validate())
 	cfg.Harness = "opencode"
 	require.NoError(t, cfg.validate())
 }

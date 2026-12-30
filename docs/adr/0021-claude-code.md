@@ -16,7 +16,7 @@ Run the pinned CLI in bare mode using its stream-json protocol. Keep the process
 
 ## Consequences
 
-The sandbox needs no AWS credentials, Anthropic key or interactive login. A worker identity can grant access to everyone allowed to use that worker's credential. Scope its permissions accordingly. The worker can enforce turn limits. The CLI only reports cumulative cost after a turn, so Agents using Claude Code cannot set a dollar limit.
+The sandbox needs no AWS credentials, Anthropic key or interactive login. A worker identity can grant access to everyone allowed to use that worker's credential. Scope its permissions accordingly. The worker can enforce turn limits. The CLI enforces the dollar limit between model calls and reports cumulative estimated cost after a turn. The last call may exceed the limit.
 
 ## Alternatives considered
 

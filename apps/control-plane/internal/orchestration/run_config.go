@@ -62,9 +62,6 @@ func (r RunConfig) validate() error {
 				return NewErrInvalidInput("Claude Code needs anthropic/model or bedrock/model")
 			}
 		}
-		if r.MaxCost > 0 {
-			return NewErrInvalidInput("Claude Code reports cost after the turn. Use a turn limit and leave max_cost unset")
-		}
 	}
 	if len(r.Tools) > 128 {
 		return NewErrInvalidInput("too many tools")

@@ -24,7 +24,7 @@ func TestSandboxImage(t *testing.T) {
 			machine, err := cfg.Open(t.Context(), sandbox.Spec{SessionID: "ses_claude", Profile: w.WorkerProfile{Base: image}}, fakeModel(t))
 			require.NoError(t, err)
 			defer func() { require.NoError(t, machine.Close()) }()
-			exercise(t, machine, "/home/sandbox", model)
+			exercise(t, machine, "/home/sandbox", model, 0)
 		})
 	}
 }

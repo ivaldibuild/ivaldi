@@ -202,17 +202,15 @@
               aria-describedby="agent-max-cost-hint"
               [formField]="fields.max_cost"
             />
-            @if (
-              fields.max_cost().invalid() &&
-              (fields.max_cost().touched() || fields.harness().dirty())
-            ) {
+            @if (fields.max_cost().touched() && fields.max_cost().invalid()) {
               <hlm-field-error forceShow>{{
                 fields.max_cost().errors()[0].message
               }}</hlm-field-error>
             }
             <p id="agent-max-cost-hint" class="text-muted-foreground text-[13px]">
               @if (fields.harness().value() === 'claude-code') {
-                Claude Code reports cost after a turn. Leave this empty and use a turn limit.
+                Claude Code checks estimated cost after each call. The last call can exceed the
+                limit.
               } @else {
                 Only for a model whose price the harness knows. With any other, a Session with a
                 cost limit fails at the start.

@@ -66,7 +66,7 @@ func (r *agentConfigRepository) Upsert(ctx context.Context, config *orchestratio
 	}
 	return translate(r.conn(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "agent_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"system_prompt", "harness", "model", "model_credential", "tools", "max_turns", "max_cost", "updated_at"}),
+		DoUpdates: clause.AssignmentColumns([]string{"system_prompt", "harness", "model", "model_credential", "claude_subscription", "tools", "max_turns", "max_cost", "updated_at"}),
 	}).Create(e).Error)
 }
 

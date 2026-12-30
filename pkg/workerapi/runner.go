@@ -28,9 +28,11 @@ type WorkerCredential struct {
 // ModelRoute names a combination supported by one worker. An empty provider
 // lets the harness select the protocol from the Agent's model (OpenCode).
 type ModelRoute struct {
-	Harness    string `json:"harness" maxLength:"64"`
-	Provider   string `json:"provider" maxLength:"64"`
-	Credential string `json:"credential" maxLength:"255"`
+	// OwnerPrincipalID is set only for a personal Claude subscription.
+	OwnerPrincipalID string `json:"owner_principal_id,omitempty" maxLength:"30"`
+	Harness          string `json:"harness" maxLength:"64"`
+	Provider         string `json:"provider" maxLength:"64"`
+	Credential       string `json:"credential" maxLength:"255"`
 }
 
 // Heartbeat replaces the entire set of supported versions for each message type.

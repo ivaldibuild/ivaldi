@@ -58,6 +58,12 @@ func (s *Service) control(ctx context.Context, who identity.Caller, id, action s
 		if err != nil {
 			return err
 		}
+		// Managers can stop a personal Session, but only its owner can
+		// authorize more work against their subscription.
+		if run.AgentConfig.ClaudeSubscription && action != "session.cancel" &&
+			(!who.Actor.IsUser() || who.Actor.PrincipalID != run.DelegatorPrincipalID) {
+			return authorization.ErrDenied
+		}
 		return apply(authorized, run)
 	})
 	if err != nil {

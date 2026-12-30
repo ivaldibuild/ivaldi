@@ -3773,6 +3773,8 @@ export interface components {
       token_role?: string;
     };
     AgentDetail: {
+      /** @description Use only the Session starter's personal Claude subscription */
+      claude_subscription?: boolean;
       /** Format: date-time */
       created_at: string;
       display_name: string;
@@ -3827,6 +3829,8 @@ export interface components {
       updated_at: string;
     };
     AgentSummary: {
+      /** @description Use only the Session starter's personal Claude subscription */
+      claude_subscription?: boolean;
       /** Format: date-time */
       created_at: string;
       display_name: string;
@@ -4307,6 +4311,8 @@ export interface components {
       agent_name: string;
       base_ref: string;
       branch: string;
+      claude_subscription?: boolean;
+      delegator_principal_id?: string;
       description: string;
       harness: string;
       id: string;
@@ -4436,6 +4442,8 @@ export interface components {
        * @example https://example.com/schemas/CreateAgentAPIRequestBody.json
        */
       readonly $schema?: string;
+      /** @description Require a personal subscription for Claude Code */
+      claude_subscription?: boolean;
       /** @description The display name for the Agent */
       display_name: string;
       /** @enum {string} */
@@ -5532,6 +5540,7 @@ export interface components {
     ModelRoute: {
       credential: string;
       harness: string;
+      owner_principal_id?: string;
       provider: string;
     };
     ModelsReport: {
@@ -5936,6 +5945,7 @@ export interface components {
       /** Format: int32 */
       free_slots: number;
       harness: string;
+      owner_principal_id?: string;
       provider: string;
       takes_plans: boolean;
     };
@@ -8472,6 +8482,7 @@ export interface components {
       agent_id: string;
       base_ref: string;
       branch: string;
+      claude_subscription?: boolean;
       /** Format: date-time */
       created_at: string;
       delegator_principal_id: string;
@@ -8630,6 +8641,8 @@ export interface components {
       worker_pools: components['schemas']['PoolSummary'][];
     };
     SetupAgent: {
+      /** @description Use only the Session starter's personal Claude subscription */
+      claude_subscription?: boolean;
       display_name: string;
       /** @enum {string} */
       harness: 'opencode' | 'claude-code';
@@ -8729,6 +8742,8 @@ export interface components {
       readonly $schema?: string;
       agent_id: string;
       base_ref?: string;
+      /** @description Confirm use of the caller's personal Claude subscription. Must match the Agent. */
+      claude_subscription?: boolean;
       instructions?: string;
       /**
        * @description With plan_first, the Session proposes a plan and changes nothing before a person approves it
@@ -8918,6 +8933,8 @@ export interface components {
        * @example https://example.com/schemas/UpdateAgentRequestBody.json
        */
       readonly $schema?: string;
+      /** @description Require a personal subscription for Claude Code */
+      claude_subscription?: boolean;
       /** @description New display name */
       display_name?: string;
       /** @enum {string} */

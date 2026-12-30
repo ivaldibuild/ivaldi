@@ -218,6 +218,10 @@
       "AgentDetail": {
         "additionalProperties": false,
         "properties": {
+          "claude_subscription": {
+            "description": "Use only the Session starter's personal Claude subscription",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -381,6 +385,10 @@
       "AgentSummary": {
         "additionalProperties": false,
         "properties": {
+          "claude_subscription": {
+            "description": "Use only the Session starter's personal Claude subscription",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -1897,6 +1905,12 @@
           "branch": {
             "type": "string"
           },
+          "claude_subscription": {
+            "type": "boolean"
+          },
+          "delegator_principal_id": {
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -2289,6 +2303,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "claude_subscription": {
+            "description": "Require a personal subscription for Claude Code",
+            "type": "boolean"
           },
           "display_name": {
             "description": "The display name for the Agent",
@@ -5237,6 +5255,10 @@
             "maxLength": 64,
             "type": "string"
           },
+          "owner_principal_id": {
+            "maxLength": 30,
+            "type": "string"
+          },
           "provider": {
             "maxLength": 64,
             "type": "string"
@@ -6361,6 +6383,10 @@
           },
           "harness": {
             "maxLength": 64,
+            "type": "string"
+          },
+          "owner_principal_id": {
+            "maxLength": 30,
             "type": "string"
           },
           "provider": {
@@ -12933,6 +12959,9 @@
           "branch": {
             "type": "string"
           },
+          "claude_subscription": {
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -13381,6 +13410,10 @@
       "SetupAgent": {
         "additionalProperties": false,
         "properties": {
+          "claude_subscription": {
+            "description": "Use only the Session starter's personal Claude subscription",
+            "type": "boolean"
+          },
           "display_name": {
             "type": "string"
           },
@@ -13669,6 +13702,10 @@
           "base_ref": {
             "maxLength": 255,
             "type": "string"
+          },
+          "claude_subscription": {
+            "description": "Confirm use of the caller's personal Claude subscription. Must match the Agent.",
+            "type": "boolean"
           },
           "instructions": {
             "maxLength": 16384,
@@ -14236,6 +14273,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "claude_subscription": {
+            "description": "Require a personal subscription for Claude Code",
+            "type": "boolean"
           },
           "display_name": {
             "description": "New display name",

@@ -250,7 +250,12 @@
               @if (request.saving()) {
                 <hlm-spinner aria-hidden="true" /> Starting…
               } @else {
-                <ng-icon name="lucidePlay" aria-hidden="true" /> Start Session
+                <ng-icon name="lucidePlay" aria-hidden="true" />
+                {{
+                  agent()?.claude_subscription
+                    ? 'Start with my Claude subscription'
+                    : 'Start Session'
+                }}
               }
             </button>
             <a hlmBtn variant="outline" size="lg" [routerLink]="itemLink">Cancel</a>

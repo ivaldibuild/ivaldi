@@ -234,10 +234,16 @@ export class SessionPage {
   });
 
   /** People steer and stop their own Sessions; session.manage lets someone do it for any. */
-  protected readonly canControl = computed(
+  protected readonly canStop = computed(
     () =>
       this.granted().has('session.manage') ||
       (this.granted().has('session.create') &&
+        this.session()?.delegator_principal_id === this.signIn.principalId()),
+  );
+  protected readonly canControl = computed(
+    () =>
+      this.canStop() &&
+      (!this.session()?.claude_subscription ||
         this.session()?.delegator_principal_id === this.signIn.principalId()),
   );
   protected readonly canStartAnother = computed(() => {

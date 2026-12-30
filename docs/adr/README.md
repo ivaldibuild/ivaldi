@@ -25,5 +25,6 @@ Consequential architecture decisions, one per file. Each record states its conte
 | [0019](0019-approval-rules-before-a-policy-engine.md) | Approval rules before a policy engine | Proposed |
 | [0020](0020-runner-channel.md) | The runner channel: HTTPS requests and a long-polled inbox | Proposed |
 | [0021](0021-claude-code.md) | Run Claude Code with worker-managed credentials | Proposed |
+| [0022](0022-personal-claude-subscriptions.md) | Personal Claude subscriptions on workers | Proposed |
 
 New records take the next number and use the same section headings.

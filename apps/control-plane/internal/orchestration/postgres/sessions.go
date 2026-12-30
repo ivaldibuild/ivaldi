@@ -42,6 +42,7 @@ func (r *SessionStore) Session(ctx context.Context, org, id string, lock bool) (
 }
 
 func (row *sessionRow) session() *o.Session {
+	row.ClaudeSubscription = row.AgentConfig.ClaudeSubscription
 	row.Harness = row.AgentConfig.Harness
 	row.Model = row.AgentConfig.Model
 	row.Tools = row.AgentConfig.Tools

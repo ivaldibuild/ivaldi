@@ -228,9 +228,13 @@ func (s *Service) dispatch(ctx context.Context, run *o.Session, expires time.Tim
 		if run.Mode == o.ModePlanFirst && !slices.ContainsFunc(reports, func(r runner.WorkerReport) bool { return r.TakesPlans }) {
 			return ErrCannotPlan
 		}
+		var owner string
+		if run.AgentConfig.ClaudeSubscription {
+			owner = run.DelegatorPrincipalID
+		}
 		workers = workers[:0]
 		for _, report := range reports {
-			if (run.Mode != o.ModePlanFirst || report.TakesPlans) && report.Supports(run.Harness, run.Model, run.AgentConfig.ModelCredential) {
+			if (run.Mode != o.ModePlanFirst || report.TakesPlans) && report.Supports(run.Harness, run.Model, run.AgentConfig.ModelCredential, owner) {
 				workers = append(workers, report.PrincipalID)
 			}
 		}

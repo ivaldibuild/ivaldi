@@ -132,7 +132,37 @@ describe('AgentPage', () => {
     return [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
   }
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    http.verify();
+  });
+
+  it('saves a personal subscription only for Claude Code and Anthropic models', async () => {
+    // The field error measures its height with ResizeObserver, which jsdom lacks.
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const { fixture, el } = await render('admin', {
+      ...agent,
+      harness: 'claude-code',
+      model: 'bedrock/us.anthropic.claude-test',
+    });
+    el.querySelector<HTMLInputElement>('#agent-subscription')!.click();
+    await settle(fixture);
+    expect(el.textContent).toContain('Choose an anthropic/claude- model');
+    await type(fixture, '#agent-model', 'anthropic/claude-sonnet-4-6');
+    await submitRun(fixture);
+    const patch = http.expectOne(`${v1}/agents/prn_bot`);
+    const body = { claude_subscription: true, model: 'anthropic/claude-sonnet-4-6' };
+    expect(patch.request.body).toEqual(body);
+    patch.flush(ok({ ...agent, ...body, harness: 'claude-code' }));
+    await settle(fixture);
+  });
 
   it('shows the system prompt and Team memberships', async () => {
     const { el } = await render('member');

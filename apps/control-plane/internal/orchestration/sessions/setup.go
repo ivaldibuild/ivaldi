@@ -3,6 +3,7 @@ package sessions
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 	o "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
@@ -120,7 +121,7 @@ func (s *Service) setupPools(ctx context.Context, who identity.Caller, scope wor
 		if err != nil {
 			return err
 		}
-		setup.WorkerPools = append(setup.WorkerPools, runner.Summarize(pool, workers))
+		setup.WorkerPools = append(setup.WorkerPools, summaryFor(who, pool, workers))
 	}
 	return nil
 }
@@ -200,11 +201,20 @@ func (s *Service) SessionPool(ctx context.Context, who identity.Caller, id strin
 	if err != nil {
 		return nil, err
 	}
-	summary := runner.Summarize(pool, workers)
+	summary := summaryFor(who, pool, workers)
 	for _, worker := range workers {
 		if worker.ID == run.WorkerPrincipalID {
 			summary.Outbound = worker.Outbound
 		}
 	}
 	return &summary, nil
+}
+
+// Personal routes are only available to the person who will pay for the Session.
+func summaryFor(who identity.Caller, pool *runner.WorkerPool, workers []runner.Worker) runner.PoolSummary {
+	summary := runner.Summarize(pool, workers)
+	summary.Routes = slices.DeleteFunc(summary.Routes, func(route runner.PoolRoute) bool {
+		return route.OwnerPrincipalID != "" && route.OwnerPrincipalID != who.Actor.PrincipalID
+	})
+	return summary
 }

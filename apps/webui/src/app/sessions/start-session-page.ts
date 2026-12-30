@@ -266,6 +266,7 @@ export class StartSessionPage {
     const done = await this.request.run(async () => {
       const session = await this.api.start(loaded.item.id, {
         agent_id: agentId,
+        ...(this.agent()?.claude_subscription ? { claude_subscription: true } : {}),
         instructions: this.draft().instructions.trim(),
         mode: this.mode(),
         sources: this.sourceIds(),

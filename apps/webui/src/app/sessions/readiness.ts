@@ -21,15 +21,20 @@ export function agentProblem(
   if (pool?.routes) {
     const routes = pool.routes.filter(
       (r) =>
+        !!r.owner_principal_id === !!agent.claude_subscription &&
         r.harness === agent.harness &&
         (!r.credential || r.credential === agent.model_credential) &&
         (!r.provider || agent.model.startsWith(r.provider + '/')) &&
         (mode !== 'plan_first' || r.takes_plans),
     );
+    if (!routes.length && agent.claude_subscription)
+      return 'No worker has your personal Claude subscription for this configuration.';
     if (!routes.length)
       return 'No worker supports this harness, model credential and Session mode together.';
     if (!routes.some((r) => r.free_slots > 0))
       return 'All workers with this configuration are busy.';
+  } else if (agent.claude_subscription && pool?.online_workers) {
+    return 'No worker has your personal Claude subscription for this configuration.';
   } else if (agent.harness === 'claude-code' && pool?.online_workers) {
     return 'No worker reports support for Claude Code.';
   }
@@ -39,6 +44,7 @@ export function agentProblem(
 /** Whether what stops the Agent is a key the pool can be given. */
 export function lacksPoolKey(agent: SetupAgent, pool: PoolSummary | null): boolean {
   return (
+    !agent.claude_subscription &&
     !!pool &&
     pool.online_workers > 0 &&
     !!agent.model_credential &&

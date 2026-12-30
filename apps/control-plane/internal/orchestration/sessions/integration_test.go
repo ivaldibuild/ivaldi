@@ -409,16 +409,16 @@ func TestSessionLifecycle(t *testing.T) {
 		call("POST", "/sessions/"+elsewhere.ID+"/stop", "", 200)
 	})
 
+	member := func(t *testing.T, name string) identity.Caller {
+		a := must(iam.NewAccount(iam.NewAccountProps{Email: name + "@example.com", DisplayName: name}, nil))
+		require.NoError(t, iampg.NewAccountRepository(db).Write(ctx, a))
+		u := must(iam.NewUser(iam.NewUserProps{PrincipalProps: principal(name), AccountID: a.ID()}, nil))
+		require.NoError(t, iampg.NewUserRepository(db).Write(ctx, u))
+		grant(u.ID(), iam.RoleMember)
+		return identity.Caller{OrganizationID: org.ID(), Actor: identity.Actor{Kind: identity.ActorUser, PrincipalID: u.ID()}}
+	}
 	t.Run("a member can steer and stop only their own Session", func(t *testing.T) {
-		member := func(name string) identity.Caller {
-			a := must(iam.NewAccount(iam.NewAccountProps{Email: name + "@example.com", DisplayName: name}, nil))
-			require.NoError(t, iampg.NewAccountRepository(db).Write(ctx, a))
-			u := must(iam.NewUser(iam.NewUserProps{PrincipalProps: principal(name), AccountID: a.ID()}, nil))
-			require.NoError(t, iampg.NewUserRepository(db).Write(ctx, u))
-			grant(u.ID(), iam.RoleMember)
-			return identity.Caller{OrganizationID: org.ID(), Actor: identity.Actor{Kind: identity.ActorUser, PrincipalID: u.ID()}}
-		}
-		delegator, other := member("chris"), member("sam")
+		delegator, other := member(t, "chris"), member(t, "sam")
 		_, err := svc.ArchiveProfile(ctx, delegator, p.ID, true)
 		require.ErrorIs(t, err, authorization.ErrDenied)
 		next := must(svc.Start(ctx, delegator, item.ID(), o.StartSessionInput{AgentID: agent.ID()}))
@@ -626,6 +626,51 @@ func TestSessionLifecycle(t *testing.T) {
 		require.Equal(t, queued.ID, claim().ID)
 		_, err = svc.Cancel(ctx, caller, queued.ID)
 		require.NoError(t, err)
+		heartbeat.ModelRoutes = nil
+		beat()
+	})
+
+	t.Run("a subscription belongs to the person who started the Session", func(t *testing.T) {
+		owner := member(t, "subscription")
+		saved := cfg.Snapshot().RunConfig
+		configure := func(run o.RunConfig) {
+			_, err := cfg.Update("Build", run)
+			require.NoError(t, err)
+			require.NoError(t, configs.Upsert(ctx, cfg))
+		}
+		personal := o.RunConfig{Harness: "claude-code", Model: "anthropic/claude-sonnet-4-6", ModelCredential: "personal", ClaudeSubscription: true}
+		configure(personal)
+		advertise := func(id string) {
+			heartbeat.ModelRoutes = &[]w.ModelRoute{{Harness: personal.Harness, Provider: "anthropic", Credential: personal.ModelCredential, OwnerPrincipalID: id}}
+			beat()
+		}
+		advertise(owner.Actor.PrincipalID)
+		request := o.StartSessionInput{AgentID: agent.ID()}
+		_, err := svc.Start(ctx, owner, item.ID(), request)
+		require.Error(t, err, "must confirm subscription use")
+		request.ClaudeSubscription = true
+		_, err = svc.Start(ctx, caller, item.ID(), request)
+		require.ErrorIs(t, err, o.ErrNoWorker, "even a manager cannot use someone else's subscription")
+		run := must(svc.Start(ctx, owner, item.ID(), request))
+		require.True(t, readRun(run.ID).ClaudeSubscription)
+		configure(saved) // Existing Sessions keep their original payment method.
+		advertise("")
+		require.Nil(t, claim(), "do not switch to an API key with the same name")
+		advertise(caller.Actor.PrincipalID)
+		require.Nil(t, claim(), "the owner's credential has moved")
+		advertise(owner.Actor.PrincipalID)
+		spec := claim()
+		require.NotNil(t, spec)
+		require.True(t, spec.ClaudeSubscription)
+		require.Equal(t, owner.Actor.PrincipalID, spec.DelegatorPrincipalID)
+		_, err = svc.Steer(ctx, caller, run.ID, "continue")
+		require.ErrorIs(t, err, authorization.ErrDenied)
+		_, err = svc.ApprovePlan(ctx, caller, run.ID, "plan")
+		require.ErrorIs(t, err, authorization.ErrDenied)
+		_, err = svc.Steer(ctx, owner, run.ID, "continue")
+		require.NoError(t, err)
+		_, err = svc.Cancel(ctx, caller, run.ID)
+		require.NoError(t, err, "managers can still cancel")
 		heartbeat.ModelRoutes = nil
 		beat()
 	})

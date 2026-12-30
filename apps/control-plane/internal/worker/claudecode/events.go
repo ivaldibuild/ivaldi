@@ -24,6 +24,7 @@ type block struct {
 	Content              json.RawMessage
 }
 type envelope struct {
+	APIStatus             int `json:"api_error_status"`
 	Type, Subtype, Result string
 	IsError               bool `json:"is_error"`
 	Errors                []string

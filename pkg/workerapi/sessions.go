@@ -28,24 +28,26 @@ type ClaimResult struct {
 }
 
 type ClaimedSession struct {
-	ID              string        `json:"id"`
-	WorkItemID      string        `json:"work_item_id"`
-	Title           string        `json:"title"`
-	Description     string        `json:"description"`
-	Criteria        []Criterion   `json:"acceptance_criteria"`
-	SystemPrompt    string        `json:"system_prompt"`
-	Instructions    string        `json:"instructions"`
-	AgentID         string        `json:"agent_id"`
-	AgentName       string        `json:"agent_name"`
-	Harness         string        `json:"harness"`
-	Model           string        `json:"model"`
-	ModelCredential string        `json:"model_credential"`
-	Tools           []string      `json:"tools"`
-	MaxTurns        int32         `json:"max_turns"`
-	MaxCost         float64       `json:"max_cost"`
-	Profile         WorkerProfile `json:"sandbox_profile"`
-	Sources         []CloneSource `json:"sources"`
-	BaseRef         string        `json:"base_ref"`
+	ClaudeSubscription   bool          `json:"claude_subscription,omitempty"`
+	DelegatorPrincipalID string        `json:"delegator_principal_id,omitempty"`
+	ID                   string        `json:"id"`
+	WorkItemID           string        `json:"work_item_id"`
+	Title                string        `json:"title"`
+	Description          string        `json:"description"`
+	Criteria             []Criterion   `json:"acceptance_criteria"`
+	SystemPrompt         string        `json:"system_prompt"`
+	Instructions         string        `json:"instructions"`
+	AgentID              string        `json:"agent_id"`
+	AgentName            string        `json:"agent_name"`
+	Harness              string        `json:"harness"`
+	Model                string        `json:"model"`
+	ModelCredential      string        `json:"model_credential"`
+	Tools                []string      `json:"tools"`
+	MaxTurns             int32         `json:"max_turns"`
+	MaxCost              float64       `json:"max_cost"`
+	Profile              WorkerProfile `json:"sandbox_profile"`
+	Sources              []CloneSource `json:"sources"`
+	BaseRef              string        `json:"base_ref"`
 	// PullRequests are those that earlier Sessions opened for the Work Item,
 	// oldest first.
 	PullRequests   []EarlierPullRequest `json:"pull_requests,omitempty"`

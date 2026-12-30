@@ -18,13 +18,18 @@ func TestSandboxImage(t *testing.T) {
 	if image == "" {
 		t.Skip("set IVALDI_TEST_CLAUDE_IMAGE to the built sandbox image")
 	}
-	for _, model := range []string{anthropicModel, bedrockModel} {
-		t.Run(model, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, model  string
+		subscription bool
+	}{
+		{"anthropic", anthropicModel, false}, {"bedrock", bedrockModel, false}, {"subscription", anthropicModel, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			cfg := sandbox.Config{Provider: local.Provider{}}
-			machine, err := cfg.Open(t.Context(), sandbox.Spec{SessionID: "ses_claude", Profile: w.WorkerProfile{Base: image}}, fakeModel(t))
+			machine, err := cfg.Open(t.Context(), sandbox.Spec{SessionID: "ses_claude", Profile: w.WorkerProfile{Base: image}}, fakeModel(t, tc.subscription))
 			require.NoError(t, err)
 			defer func() { require.NoError(t, machine.Close()) }()
-			exercise(t, machine, "/home/sandbox", model, 0)
+			exercise(t, machine, "/home/sandbox", tc.model, 0, tc.subscription)
 		})
 	}
 }

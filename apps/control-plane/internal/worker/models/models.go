@@ -125,6 +125,9 @@ func (m *Models) refresh(ctx context.Context) {
 		if err != nil {
 			continue // the heartbeat reports why
 		}
+		if credential.Auth == config.ClaudeSubscription {
+			continue // Personal subscriptions authorize Claude Code inference only.
+		}
 		before := m.lists[name]
 		if before.credential != credential || before.key != key {
 			before = modelList{credential: credential, key: key}

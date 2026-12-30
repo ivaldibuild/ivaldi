@@ -42,7 +42,7 @@
       </p>
     </div>
     <div class="flex flex-wrap gap-2">
-      @if (active() && canControl()) {
+      @if (active() && canStop()) {
         <button hlmBtn variant="outline" type="button" (click)="confirmingStop.set(true)">
           <ng-icon name="lucideSquare" aria-hidden="true" /> Stop
         </button>

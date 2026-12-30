@@ -101,10 +101,10 @@ func (r WorkerReport) Routes() []workerapi.ModelRoute {
 	return routes
 }
 
-func (r WorkerReport) Supports(harness, model, credential string) bool {
+func (r WorkerReport) Supports(harness, model, credential, owner string) bool {
 	provider, _, _ := strings.Cut(model, "/")
 	return slices.ContainsFunc(r.Routes(), func(m workerapi.ModelRoute) bool {
-		return m.Harness == harness && (m.Provider == "" || m.Provider == provider) && (m.Credential == "" || m.Credential == credential)
+		return m.OwnerPrincipalID == owner && m.Harness == harness && (m.Provider == "" || m.Provider == provider) && (m.Credential == "" || m.Credential == credential)
 	})
 }
 

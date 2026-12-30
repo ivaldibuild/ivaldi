@@ -48,12 +48,13 @@ const (
 func (s SessionStatus) Terminal() bool { return s == Succeeded || s == Failed || s == Cancelled }
 
 type StartSessionInput struct {
-	AgentID      string   `json:"agent_id" minLength:"1"`
-	Instructions string   `json:"instructions,omitempty" maxLength:"16384"`
-	Sources      []string `json:"sources,omitempty" maxItems:"100"`
-	BaseRef      string   `json:"base_ref,omitempty" maxLength:"255"`
-	Mode         string   `json:"mode,omitempty" enum:"direct,plan_first" doc:"With plan_first, the Session proposes a plan and changes nothing before a person approves it"`
-	WorkerPoolID string   `json:"worker_pool_id,omitempty" doc:"The pool to run on instead of the Project's; needs worker_pool.manage"`
+	ClaudeSubscription bool     `json:"claude_subscription,omitempty" doc:"Confirm use of the caller's personal Claude subscription. Must match the Agent."`
+	AgentID            string   `json:"agent_id" minLength:"1"`
+	Instructions       string   `json:"instructions,omitempty" maxLength:"16384"`
+	Sources            []string `json:"sources,omitempty" maxItems:"100"`
+	BaseRef            string   `json:"base_ref,omitempty" maxLength:"255"`
+	Mode               string   `json:"mode,omitempty" enum:"direct,plan_first" doc:"With plan_first, the Session proposes a plan and changes nothing before a person approves it"`
+	WorkerPoolID       string   `json:"worker_pool_id,omitempty" doc:"The pool to run on instead of the Project's; needs worker_pool.manage"`
 }
 
 type Session struct {
@@ -78,13 +79,14 @@ type Session struct {
 	Summary              string     `json:"summary,omitempty"`
 	SandboxProfileID     string     `json:"sandbox_profile_id"`
 	// Frozen when queued. The worker gets these through its claim.
-	AgentConfig    AgentConfigSnapshot `json:"-" gorm:"serializer:json"`
-	SandboxProfile SandboxProfile      `json:"-" gorm:"serializer:json"`
-	Harness        string              `json:"harness" gorm:"-"`
-	Model          string              `json:"model" gorm:"-"`
-	Tools          []string            `json:"tools" gorm:"-" doc:"Ivaldi's own tools that the Session may call"`
-	Status         SessionStatus       `json:"status" enum:"queued,provisioning,running,waiting,succeeded,failed,cancelled"`
-	StatusReason   string              `json:"status_reason,omitempty"`
+	AgentConfig        AgentConfigSnapshot `json:"-" gorm:"serializer:json"`
+	SandboxProfile     SandboxProfile      `json:"-" gorm:"serializer:json"`
+	ClaudeSubscription bool                `json:"claude_subscription,omitempty" gorm:"-"`
+	Harness            string              `json:"harness" gorm:"-"`
+	Model              string              `json:"model" gorm:"-"`
+	Tools              []string            `json:"tools" gorm:"-" doc:"Ivaldi's own tools that the Session may call"`
+	Status             SessionStatus       `json:"status" enum:"queued,provisioning,running,waiting,succeeded,failed,cancelled"`
+	StatusReason       string              `json:"status_reason,omitempty"`
 	// Question is the last one the Session asked, or its last plan.
 	Question       *Question  `json:"question,omitempty" gorm:"serializer:json"`
 	WaitedSeconds  int64      `json:"-"` // for answers, before Question
@@ -104,6 +106,9 @@ type SessionSpec struct {
 }
 
 func NewSession(spec SessionSpec, in StartSessionInput) (*Session, error) {
+	if spec.Config.ClaudeSubscription != in.ClaudeSubscription {
+		return nil, NewErrInvalidInput("confirm the Agent's Claude subscription setting before starting the Session")
+	}
 	mode := cmp.Or(in.Mode, ModeDirect)
 	if mode != ModeDirect && mode != ModePlanFirst {
 		return nil, NewErrInvalidInput("invalid Session mode")
@@ -131,7 +136,7 @@ func NewSession(spec SessionSpec, in StartSessionInput) (*Session, error) {
 		AgentID: in.AgentID, DelegatorPrincipalID: spec.DelegatorPrincipalID, Trigger: "person",
 		Sources: append([]string{}, in.Sources...), BaseRef: cmp.Or(in.BaseRef, "HEAD"), Branch: "ivaldi/" + sid + "/" + cmp.Or(slug.Create(spec.Title), "work"),
 		Instructions: in.Instructions, Mode: mode, WorkerPoolID: spec.WorkerPoolID, SandboxProfileID: spec.Profile.ID,
-		SandboxProfile: spec.Profile, AgentConfig: spec.Config, Harness: spec.Config.Harness, Model: spec.Config.Model, Tools: spec.Config.Tools,
+		SandboxProfile: spec.Profile, AgentConfig: spec.Config, ClaudeSubscription: spec.Config.ClaudeSubscription, Harness: spec.Config.Harness, Model: spec.Config.Model, Tools: spec.Config.Tools,
 		Status: Queued, CreatedAt: clock.Now(),
 	}, nil
 }

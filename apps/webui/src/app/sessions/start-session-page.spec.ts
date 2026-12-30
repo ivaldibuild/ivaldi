@@ -162,6 +162,50 @@ describe('StartSessionPage', () => {
     expect(el.textContent).toContain('All workers with this configuration are busy.');
   });
 
+  const personal = agent('prn_1', 'Personal', {
+    harness: 'claude-code',
+    model: 'anthropic/claude-sonnet-4-6',
+    model_credential: 'team',
+    claude_subscription: true,
+  });
+  const shared = {
+    harness: 'claude-code',
+    provider: 'anthropic',
+    credential: 'team',
+    free_slots: 1,
+    takes_plans: true,
+  };
+  it('never substitutes a shared key for a personal subscription', async () => {
+    setup = {
+      ...ready,
+      agents: [personal],
+      worker_pools: [pool('wpl_1', 'Main', { routes: [shared] })],
+    };
+    const el = await open();
+    expect(submit(el).disabled).toBe(true);
+    expect(el.textContent).toContain('No worker has your personal Claude subscription');
+  });
+
+  it('asks the starter to confirm the use of their Claude subscription', async () => {
+    setup = {
+      ...ready,
+      agents: [personal],
+      worker_pools: [
+        pool('wpl_1', 'Main', { routes: [{ ...shared, owner_principal_id: 'prn_me' }] }),
+      ],
+    };
+    const el = await open();
+    expect(submit(el).textContent).toContain('Start with my Claude subscription');
+    send.mockRejectedValueOnce(new ApiError(409, 'No worker'));
+    submit(el).click();
+    await settle();
+    expect(send).toHaveBeenCalledWith(
+      'POST',
+      '/work-items/wki_1/sessions',
+      expect.objectContaining({ claude_subscription: true }),
+    );
+  });
+
   it('says what is missing, with where to put it right', async () => {
     setup = {
       ...ready,

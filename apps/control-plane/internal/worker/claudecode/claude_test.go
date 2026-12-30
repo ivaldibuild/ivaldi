@@ -22,7 +22,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/keys"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/proxy"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/sandbox"
+	"github.com/ivaldibuild/ivaldi/pkg/logging"
 	w "github.com/ivaldibuild/ivaldi/pkg/workerapi"
 )
 
@@ -104,30 +108,45 @@ const (
 
 func TestCLI(t *testing.T) {
 	for _, model := range []string{anthropicModel, bedrockModel} {
-		t.Run(model, func(t *testing.T) { testCLI(t, model, 0) })
+		t.Run(model, func(t *testing.T) { testCLI(t, model, 0, false) })
 	}
 }
 
 func TestCLIBudgetAcrossTurns(t *testing.T) {
-	testCLI(t, anthropicModel, 0.0006)
+	testCLI(t, anthropicModel, 0.0006, false)
 }
 
-func testCLI(t *testing.T, model string, budget float64) {
+func TestCLISubscription(t *testing.T) {
+	testCLI(t, anthropicModel, 0, true)
+}
+
+func testCLI(t *testing.T, model string, budget float64, subscription bool) {
 	bin := os.Getenv("IVALDI_TEST_CLAUDE")
 	if bin == "" {
 		t.Skip("set IVALDI_TEST_CLAUDE to the pinned binary")
 	}
-	server := httptest.NewServer(fakeModel(t))
+	server := httptest.NewServer(fakeModel(t, subscription))
 	defer server.Close()
 	dir := t.TempDir()
 	log, err := os.Create(filepath.Join(dir, "log"))
 	require.NoError(t, err)
 	defer log.Close()
 	h := &host{home: dir, bin: bin, addr: server.Listener.Addr().String(), log: log, done: make(chan struct{})}
-	exercise(t, h, dir, model, budget)
+	exercise(t, h, dir, model, budget, subscription)
 }
 
-func fakeModel(t *testing.T) http.Handler {
+// subscriptionTransport replaces the provider after the real worker proxy.
+type subscriptionTransport struct{ upstream http.Handler }
+
+func (tr subscriptionTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	defer req.Body.Close()
+	rw := httptest.NewRecorder()
+	tr.upstream.ServeHTTP(rw, req)
+	return rw.Result(), nil
+}
+
+func fakeModel(t *testing.T, subscription bool) http.Handler {
+	const setupToken = "sk-ant-oat01-synthetic-worker-token"
 	var calls atomic.Int32
 	mux := http.NewServeMux()
 	respond := func(rw http.ResponseWriter, req *http.Request) {
@@ -139,7 +158,13 @@ func fakeModel(t *testing.T) http.Handler {
 			assert.Contains(t, string(raw), "bedrock-2023-05-31")
 			rw.Header().Set("Content-Type", "application/vnd.amazon.eventstream")
 		} else {
-			assert.Equal(t, "added-by-the-worker", req.Header.Get("x-api-key"))
+			if subscription {
+				assert.Equal(t, "Bearer "+setupToken, req.Header.Get("Authorization"))
+				assert.Empty(t, req.Header.Get("x-api-key"))
+				assert.Contains(t, req.Header.Get("Anthropic-Beta"), "oauth-")
+			} else {
+				assert.Equal(t, "added-by-the-worker", req.Header.Get("x-api-key"))
+			}
 			rw.Header().Set("Content-Type", "text/event-stream")
 		}
 		n := calls.Add(1)
@@ -173,6 +198,24 @@ func fakeModel(t *testing.T) http.Handler {
 		event("message_delta", map[string]any{"delta": map[string]any{"stop_reason": stop, "stop_sequence": nil}, "usage": map[string]int{"output_tokens": 5}})
 		event("message_stop", map[string]any{})
 	}
+	if subscription {
+		file := filepath.Join(t.TempDir(), "token")
+		require.NoError(t, os.WriteFile(file, []byte(setupToken), 0600))
+		cfg := config.Worker{ModelCredentials: map[string]config.ModelCredential{
+			"personal": {Auth: config.ClaudeSubscription, OwnerPrincipalID: "prn_owner", KeyFile: file},
+		}}
+		mux.HandleFunc("POST /v1/messages", respond)
+		p := proxy.New(cfg, keys.New(keys.Options{Config: cfg}), subscriptionTransport{mux})
+		handler, err := p.Session(proxy.Session{
+			Spec: w.ClaimedSession{Harness: "claude-code", Model: anthropicModel, ModelCredential: "personal", ClaudeSubscription: true, DelegatorPrincipalID: "prn_owner"},
+			Mask: func(...string) {}, Logger: logging.Nop(),
+		})
+		require.NoError(t, err)
+		return http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+			assert.Equal(t, "Bearer added-by-the-worker", req.Header.Get("Authorization"))
+			handler.ServeHTTP(rw, req)
+		})
+	}
 	mux.HandleFunc("POST /model/v1/messages", respond)
 	mux.HandleFunc("POST /model/model/"+strings.TrimPrefix(bedrockModel, "bedrock/")+"/invoke-with-response-stream", respond)
 	return mux
@@ -196,10 +239,10 @@ func bedrockChunk(event []byte) []byte {
 	return binary.BigEndian.AppendUint32(frame, crc32.ChecksumIEEE(frame))
 }
 
-func exercise(t *testing.T, sb sandbox.Sandbox, dir, model string, budget float64) {
+func exercise(t *testing.T, sb sandbox.Sandbox, dir, model string, budget float64, subscription bool) {
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
 	defer cancel()
-	run, err := New().Start(ctx, worker.Input{Sandbox: sb, WorkDir: dir, ModelRegion: "us-east-1", Session: w.ClaimedSession{Mode: w.ModePlanFirst, Model: model, MaxCost: budget}, Prompt: "Plan"})
+	run, err := New().Start(ctx, worker.Input{Sandbox: sb, WorkDir: dir, ModelRegion: "us-east-1", Session: w.ClaimedSession{Mode: w.ModePlanFirst, Model: model, MaxCost: budget, ClaudeSubscription: subscription, DelegatorPrincipalID: "prn_owner"}, Prompt: "Plan"})
 	require.NoError(t, err)
 	r := run.(*running)
 	if h, ok := sb.(*host); ok {

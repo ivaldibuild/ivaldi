@@ -12,7 +12,7 @@ Claude models are available through several providers. An Agent can also use Cla
 
 Keep one Claude Code adapter for both Anthropic and Amazon Bedrock. A worker reports the harness, provider and credential combinations it can serve. Check the combination on the same worker at Session start and again at claim. Treat older workers as OpenCode only. A Sandbox Profile still selects the image, so the adapter checks the installed version at startup.
 
-Run the pinned CLI in bare mode using its stream-json protocol. Keep the process and its input and output in the sandbox across SSH connections. Let the worker answer tool permission requests and attach credentials at the proxy. For IAM, sign only inference on the Session's model at the configured regional endpoint. Model discovery uses independent worker-built requests.
+Run the pinned CLI using its stream-json protocol. Use bare mode for API keys and Bedrock and restricted mode for [personal subscriptions](0022-personal-claude-subscriptions.md). Keep the process and its input and output in the sandbox across SSH connections. Let the worker answer tool permission requests and attach credentials at the proxy. For IAM, sign only inference on the Session's model at the configured regional endpoint. Model discovery uses independent worker-built requests.
 
 ## Consequences
 
@@ -24,4 +24,4 @@ The OpenCode adapter can already call Anthropic models. It cannot provide Claude
 
 ## Open questions
 
-Personal subscription access needs confirmation of provider support for this deployment and a user-bound authentication flow with consent, refresh, revocation and enforced ownership at dispatch. Until then, keep subscription credentials out of pool keys and workers.
+See [ADR 0022](0022-personal-claude-subscriptions.md) for the personal subscription flow and the remaining provider validation.

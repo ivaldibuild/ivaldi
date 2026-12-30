@@ -240,11 +240,11 @@ func (s *Sessions) routes(names []string) []w.ModelRoute {
 		if err != nil {
 			continue
 		}
-		if s.Harnesses["opencode"] != nil && c.BedrockRegion() == "" {
+		if s.Harnesses["opencode"] != nil && c.BedrockRegion() == "" && c.Auth != config.ClaudeSubscription {
 			routes = append(routes, w.ModelRoute{Harness: "opencode", Credential: name})
 		}
 		if provider := c.ClaudeProvider(); s.Harnesses["claude-code"] != nil && provider != "" {
-			routes = append(routes, w.ModelRoute{Harness: "claude-code", Provider: provider, Credential: name})
+			routes = append(routes, w.ModelRoute{Harness: "claude-code", Provider: provider, Credential: name, OwnerPrincipalID: c.OwnerPrincipalID})
 		}
 	}
 	return routes

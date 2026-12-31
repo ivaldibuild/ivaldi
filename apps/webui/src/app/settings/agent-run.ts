@@ -38,6 +38,7 @@ const maxTurns = 2 ** 31 - 1;
 /** What the form holds. A limit is text, so that empty can mean none. */
 interface RunFields {
   harness: RunConfig['harness'];
+  claude_subscription: boolean;
   model: string;
   model_credential: string;
   tools: string[];
@@ -88,6 +89,17 @@ export class AgentRun {
   });
   protected readonly fields = form(this.model, (path) => {
     maxLength(path.model, 255, { message: 'Use at most 255 characters.' });
+    validate(path.model, ({ value, valueOf }) =>
+      valueOf(path.harness) === 'claude-code' &&
+      valueOf(path.claude_subscription) &&
+      value().trim() &&
+      !value().trim().startsWith('anthropic/claude-')
+        ? {
+            kind: 'subscription',
+            message: 'Choose an anthropic/claude- model for a personal subscription.',
+          }
+        : undefined,
+    );
     validate(path.model, ({ value, valueOf }) =>
       valueOf(path.harness) === 'claude-code' &&
       value().trim() &&
@@ -142,6 +154,9 @@ export class AgentRun {
     this.poolData.hasValue() ? this.poolData.value() : null,
   );
 
+  protected readonly personal = computed(
+    () => this.model().harness === 'claude-code' && this.model().claude_subscription,
+  );
   protected readonly credential = computed(() => this.model().model_credential);
   /** The names to choose from, with the Agent's own even when no worker reports it. */
   protected readonly credentials = computed(() => {
@@ -154,7 +169,13 @@ export class AgentRun {
     const pools = this.poolWorkers();
     const credential = this.credential();
     return pools && credential
-      ? poolsWith(credential, pools, this.model().harness, this.model().model.trim())
+      ? poolsWith(
+          credential,
+          pools,
+          this.model().harness,
+          this.model().model.trim(),
+          this.personal(),
+        )
       : null;
   });
   /** The models that workers list; a pool whose list doesn't load has no suggestions. */
@@ -170,6 +191,7 @@ export class AgentRun {
   );
   /** The models of the chosen credential, or of every one while none is chosen. */
   protected readonly suggestions = computed(() => {
+    if (this.personal()) return [];
     const credential = this.credential();
     const names = credential
       ? (this.models().get(credential) ?? [])
@@ -182,6 +204,7 @@ export class AgentRun {
   });
   /** Whether the chosen credential's provider doesn't list the model. */
   protected readonly unlisted = computed(() => {
+    if (this.personal()) return false;
     const field = this.fields.model();
     const name = field.value().trim();
     const settled = field.touched() || !field.dirty();
@@ -218,7 +241,7 @@ export class AgentRun {
 
   /** Chooses the credential of a listed model, when only one can use it and none is chosen. */
   protected chooseCredential(model: string): void {
-    if (this.credential()) return;
+    if (this.personal() || this.credential()) return;
     const having = [...this.models()].filter(([, models]) => models.includes(model));
     if (having.length === 1) {
       this.model.update((m) => ({ ...m, model_credential: having[0][0] }));
@@ -258,6 +281,7 @@ export class AgentRun {
 function fieldsOf(run: RunConfig): RunFields {
   return {
     harness: run.harness,
+    claude_subscription: !!run.claude_subscription,
     model: run.model,
     model_credential: run.model_credential,
     tools: run.tools,
@@ -269,6 +293,7 @@ function fieldsOf(run: RunConfig): RunFields {
 function configOf(fields: RunFields): RunConfig {
   return {
     ...fields,
+    claude_subscription: fields.harness === 'claude-code' && fields.claude_subscription,
     model: fields.model.trim(),
     max_turns: Number(fields.max_turns),
     max_cost: Number(fields.max_cost),
@@ -281,6 +306,9 @@ function changes(from: RunConfig, to: RunConfig): Partial<RunConfig> {
     from.tools.length === to.tools.length && from.tools.every((t) => to.tools.includes(t));
   return {
     ...(to.harness !== from.harness ? { harness: to.harness } : {}),
+    ...(!!to.claude_subscription !== !!from.claude_subscription
+      ? { claude_subscription: to.claude_subscription }
+      : {}),
     ...(to.model !== from.model ? { model: to.model } : {}),
     ...(to.model_credential !== from.model_credential
       ? { model_credential: to.model_credential }

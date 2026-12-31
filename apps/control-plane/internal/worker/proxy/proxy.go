@@ -132,6 +132,14 @@ func (s *session) model() (*url.URL, *modelAuth, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if s.Spec.ClaudeSubscription || credential.Auth == config.ClaudeSubscription {
+		if !s.Spec.ClaudeSubscription || credential.Auth != config.ClaudeSubscription ||
+			credential.OwnerPrincipalID == "" || s.Spec.DelegatorPrincipalID != credential.OwnerPrincipalID ||
+			s.Spec.Harness != "claude-code" || !strings.HasPrefix(s.Spec.Model, "anthropic/claude-") ||
+			credential.BaseURL != config.AnthropicURL || credential.Header != "" {
+			return nil, nil, fmt.Errorf("%w: no personal subscription for this Session", config.ErrModelCredential)
+		}
+	}
 	s.mu.Lock()
 	if key != "" && !s.masked[key] {
 		s.Mask(key)
@@ -158,6 +166,10 @@ func (s *session) forwardToModel(rw http.ResponseWriter, r *http.Request, path s
 	if err != nil {
 		httplog.Annotate(r.Context(), logging.F("error", err))
 		http.Error(rw, "this worker no longer has the model's key", http.StatusBadGateway)
+		return
+	}
+	if s.Spec.ClaudeSubscription {
+		s.forwardSubscription(rw, r, path, auth.key)
 		return
 	}
 	model := &modelTransport{session: s, base: base, auth: auth}

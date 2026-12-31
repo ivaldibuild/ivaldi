@@ -4,7 +4,13 @@ import type { CredentialModels, Worker, WorkerPool } from '../worker-pools/worke
 /** How an Agent's Sessions run. */
 export type RunConfig = Pick<
   AgentDetail,
-  'harness' | 'model' | 'model_credential' | 'tools' | 'max_turns' | 'max_cost'
+  | 'harness'
+  | 'claude_subscription'
+  | 'model'
+  | 'model_credential'
+  | 'tools'
+  | 'max_turns'
+  | 'max_cost'
 >;
 
 export const harnesses: { value: RunConfig['harness']; label: string }[] = [
@@ -100,6 +106,7 @@ export function poolsWith(
   pools: PoolWorkers[],
   harness: RunConfig['harness'] = 'opencode',
   model = '',
+  subscription = false,
 ) {
   const all: string[] = [];
   const some: string[] = [];
@@ -109,6 +116,7 @@ export function poolsWith(
       w.model_routes
         ? w.model_routes.some(
             (route) =>
+              !!route.owner_principal_id === subscription &&
               route.harness === harness &&
               route.credential === credential &&
               (!model || !route.provider || model.startsWith(route.provider + '/')),
@@ -127,6 +135,7 @@ export function runDetails(run: RunConfig): string {
   const limits = limitWords(run);
   return [
     harnessLabel(run.harness),
+    ...(run.claude_subscription ? ['Personal subscription'] : []),
     run.model_credential ? `Credential ${run.model_credential}` : 'No credential',
     run.tools.length === 0
       ? 'No Ivaldi tools'

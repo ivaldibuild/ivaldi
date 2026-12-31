@@ -194,3 +194,33 @@ worker:
 		require.Error(t, cfg.Validate())
 	}
 }
+
+func TestPersonalClaudeCredential(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "token")
+	cfg := load(t, `
+worker:
+  control_plane_url: https://ivaldi.example.com
+  model_credentials:
+    personal:
+      auth: claude_subscription
+      owner_principal_id: prn_01ARZ3NDEKTSV4RRFFQ69G5FAV
+      key_file: `+file, nil)
+	require.NoError(t, cfg.Validate())
+	require.NoError(t, os.WriteFile(file, []byte("sk-ant-oat01-test-value\n"), 0600))
+	require.NoError(t, cfg.Worker.CheckKeyFiles())
+	c, key, err := cfg.Worker.ModelKey("personal")
+	require.NoError(t, err)
+	assert.Equal(t, AnthropicURL, c.BaseURL)
+	assert.Equal(t, "sk-ant-oat01-test-value", key)
+	assert.Equal(t, "anthropic", c.ClaudeProvider())
+	cfg.Worker.ModelCredentials["personal"] = c
+	require.Error(t, cfg.Validate(), "custom subscription hosts must be refused")
+	c.BaseURL = ""
+	c.OwnerPrincipalID = ""
+	cfg.Worker.ModelCredentials["personal"] = c
+	require.Error(t, cfg.Validate(), "subscription must have a person")
+	c.Auth = "api_key"
+	c.BaseURL = AnthropicURL
+	cfg.Worker.ModelCredentials["personal"] = c
+	require.Error(t, cfg.Worker.CheckKeyFiles(), "personal token in shared API credential")
+}

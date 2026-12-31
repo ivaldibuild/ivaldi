@@ -282,3 +282,16 @@ func TestFilesWin(t *testing.T) {
 		}
 	})
 }
+
+func TestPoolRejectsPersonalClaudeTokens(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := start(t, exedev)
+		f.set(func() { f.values["openai"] = "sk-ant-oat01-fake-personal" })
+		f.beat("r1", 0)
+		_, _, err := f.keys.Model("openai")
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "sk-ant-oat")
+		assert.Empty(t, f.keys.ModelNames())
+		assert.False(t, f.keys.Report().Keys[1].Ready)
+	})
+}

@@ -214,3 +214,13 @@ func TestBedrockSuggestions(t *testing.T) {
 		assert.Equal(t, "Bearer test-key", req.Header.Get("Authorization"))
 	}
 }
+
+func TestPersonalSubscriptionsSkipDiscovery(t *testing.T) {
+	fake := &fakeProviders{}
+	m := New(Options{Transport: fake, Keys: &fakeKeys{credentials: map[string]config.ModelCredential{
+		"private": {Auth: config.ClaudeSubscription, BaseURL: config.AnthropicURL},
+	}, key: "test-token"}})
+	m.refresh(t.Context())
+	assert.Empty(t, fake.asked)
+	assert.Empty(t, m.report().Credentials)
+}

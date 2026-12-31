@@ -553,5 +553,9 @@ func (s *openStore) get(ctx context.Context, key w.PoolKey) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return config.ParseKey(value.Value)
+	parsed, err := config.ParseKey(value.Value)
+	if config.IsClaudeToken(parsed) {
+		return "", errors.New("a Claude subscription token must be a personal worker credential")
+	}
+	return parsed, err
 }

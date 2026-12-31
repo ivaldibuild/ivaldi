@@ -114,7 +114,7 @@ func (c *AgentConfig) Update(prompt string, run RunConfig) (bool, error) {
 		return false, err
 	}
 	if prompt == c.systemPrompt && c.run.Harness == run.Harness && c.run.Model == run.Model &&
-		c.run.ModelCredential == run.ModelCredential && slices.Equal(c.run.Tools, run.Tools) &&
+		c.run.ClaudeSubscription == run.ClaudeSubscription && c.run.ModelCredential == run.ModelCredential && slices.Equal(c.run.Tools, run.Tools) &&
 		c.run.MaxTurns == run.MaxTurns && c.run.MaxCost == run.MaxCost {
 		return false, nil
 	}

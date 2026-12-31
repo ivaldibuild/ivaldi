@@ -118,7 +118,7 @@ worker:
 | `ca_file` | `IVALDI_WORKER_CA_FILE` | PEM bundle trusted besides the system's CAs, for a control plane with a private certificate. |
 | `allow_insecure_http` | `IVALDI_WORKER_ALLOW_INSECURE_HTTP` | Allow `http://` in `control_plane_url`, `mcp_url` and the model credentials' `base_url`. Credentials then travel in plaintext, so use it only for local development. |
 | `mcp_url` | `IVALDI_WORKER_MCP_URL` | The gateway's MCP endpoint, which Sessions use through the worker. Default: `/mcp` under `control_plane_url`. |
-| `model_credentials` | None | The model API keys that Agents can name. See [Model credentials](#model-credentials). |
+| `model_credentials` | None | The model credentials Agents can name. See [Model credentials](#model-credentials). |
 | `secret_store_addresses` | `IVALDI_WORKER_SECRET_STORE_ADDRESSES` | The Vaults and self-hosted Infisicals that the worker may log in to for its pool's keys. See [Keys from a Secret Store](#keys-from-a-secret-store). |
 | `sandbox.provider` | `IVALDI_WORKER_SANDBOX_PROVIDER` | `exedev` or `boxd`: where sandboxes run, with the pool's key. Not needed with a key file. |
 | `sandbox.boxd` | `IVALDI_WORKER_BOXD_API_KEY_FILE`, `IVALDI_WORKER_BOXD_API_URL`, `IVALDI_WORKER_BOXD_ORG` | The boxd account that sandboxes run in. See [Sandboxes on boxd](#sandboxes-on-boxd). |
@@ -220,7 +220,7 @@ Choose **Claude Code** (`claude-code`) under **How it runs**. Use a Sandbox Prof
 - For **Anthropic**, use the `anthropic` key above with `header: x-api-key` and a model such as `anthropic/claude-sonnet-4-6`.
 - For **Bedrock**, use `bedrock/<model-or-inference-profile-id>` in the credential's region. Choose **Bedrock** and a region for a pool API key, or configure a bearer key file or IAM on the worker as shown below.
 - Claude Code checks the dollar limit against estimated cost after each model call. The last call can exceed the limit. Steering takes effect at the next turn.
-- Personal Claude subscription logins are unsupported. Do not put OAuth tokens in a shared pool or sandbox. See [ADR 0021](../adr/0021-claude-code.md).
+- For a personal account, see [Personal Claude subscriptions](#personal-claude-subscriptions).
 
 ```yaml
 worker:
@@ -236,9 +236,31 @@ worker:
 
 IAM uses the worker's AWS SDK credential chain. Omit `role_arn` to use that identity directly. Otherwise it needs `sts:AssumeRole` on the named role. Allow `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` on the intended models and profiles. For suggestions also allow `bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles`. The worker signs requests itself. A worker's locally configured credential wins over a pool key of the same name.
 
+#### Personal Claude subscriptions
+
+Enable this option only on a worker you trust with your account and after confirming the [Claude Code terms](https://code.claude.com/docs/en/legal-and-compliance) for your deployment. Apply orchestration migration 000009 and upgrade the control plane and workers before enabling it. Existing Agents keep their current authentication method.
+
+1. On your own machine, run `claude setup-token` and complete the browser flow with your subscription. Save just the resulting token as a single line in a file readable only by the worker. Use a private file transfer and a read-only mount for a container. Keep it out of shell history, pool keys, Agent settings, repository files and sandbox images.
+2. Get your user principal ID from `data.principal.id` in `GET /v1/me` in the right Organization. Configure the worker, substituting your ID and file path. The operator who sets this ID controls who can spend the allowance.
+
+   ```yaml
+   worker:
+     model_credentials:
+       personal-claude:
+         auth: claude_subscription
+         owner_principal_id: prn_01ARZ3NDEKTSV4RRFFQ69G5FAV
+         key_file: /etc/ivaldi/models/claude-token
+   ```
+
+3. Restart the worker. Each person can use the same credential name on a separate worker. Omit `base_url` and `header`. The worker sets the Anthropic destination, reads the file for each request and attaches the bearer token. Claude Code runs with `--restricted` and a placeholder in `CLAUDE_CODE_OAUTH_TOKEN`.
+4. In **How it runs**, choose **Claude Code**, check **Require a personal Claude subscription**, select the credential and type a full model ID available on your plan, such as `anthropic/claude-sonnet-4-6`. For extended context on a supported model, append `[1m]` to the model ID. The worker skips subscription model discovery.
+5. Choose **Start with my Claude subscription**. API clients set `claude_subscription: true` on the Agent and in the Session start request. The signed-in user must be the configured owner. Only that person can steer, answer or approve. Project managers can still stop the Session.
+
+The CLI's dollar budget measures estimated model cost. Your plan's usage limits also apply. For a 401, check whether the token has expired. You can renew it with `claude setup-token` and replace the token file without restarting the worker. For a bind mount, mount the containing directory so replacement files are visible. To remove access, stop active Sessions, revoke the token with the provider and remove the credential from the worker configuration. A missing token or exhausted allowance never triggers a switch to API billing.
+
 #### Suggested models
 
-The Agent's page suggests the models that the workers' keys can use, and takes any other name that is typed. For Bedrock the worker lists on-demand Claude foundation models and inference profiles in the configured region. For other providers each worker asks every credential's provider for its list when it starts, when a key or its `base_url` changes, and every hour: `GET <base_url>/v1/models`, or `/v1/models/user` at OpenRouter, which leaves out what your account's settings don't allow. It sends the names to the control plane, never the key.
+The Agent's page suggests the models that the workers' keys can use, and takes any other name that is typed. For Bedrock the worker lists on-demand Claude foundation models and inference profiles in the configured region. For other API keys each worker asks the provider for its list when it starts, when a key or its `base_url` changes, and every hour: `GET <base_url>/v1/models`, or `/v1/models/user` at OpenRouter, which leaves out what your account's settings don't allow. It sends the names to the control plane, never the key.
 
 - A model that its provider says can't call tools is left out, and so are OpenAI's models for images, audio, and embeddings, by their names.
 - At a server that Ivaldi doesn't know, the credential's name is used as the provider, as in `my-server/llama`. A credential there whose name has a slash or a space gets no suggestions.

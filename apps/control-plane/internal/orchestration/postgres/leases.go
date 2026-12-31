@@ -29,8 +29,10 @@ func (r *SessionStore) NextQueued(ctx context.Context, org, pool string, report 
 		q = q.Where("mode <> 'plan_first'")
 	}
 	return nextSession(ctx, q.Where(`EXISTS (
- SELECT 1 FROM jsonb_to_recordset(?::jsonb) AS route(harness text,provider text,credential text)
+ SELECT 1 FROM jsonb_to_recordset(?::jsonb) AS route(harness text,provider text,credential text,owner_principal_id text)
  WHERE route.harness=agent_config->>'harness'
+ AND COALESCE(route.owner_principal_id,'') = CASE WHEN agent_config->>'claude_subscription'='true'
+   THEN delegator_principal_id ELSE '' END
  AND (route.provider='' OR route.provider=split_part(agent_config->>'model','/',1))
  AND (route.credential='' OR route.credential=agent_config->>'model_credential')
  )`, string(data)).Order("created_at, id"))

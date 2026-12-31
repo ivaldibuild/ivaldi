@@ -199,22 +199,46 @@ worker:
 
 | Key | Meaning |
 |---|---|
-| `base_url` | Where the sandbox's model requests go. The path the harness asks for is added to it. Required. |
+| `base_url` | Where the sandbox's model requests go. The path the harness asks for is added to it. Required for API keys. |
 | `header` | The header that carries the key. Default `Authorization`, as `Bearer <key>`. Any other header carries the key alone. |
-| `key_file` | File holding the key. Required. The worker does not start if it cannot read it, and reads it again for each request, so a new key needs no restart. |
+| `key_file` | File holding the key. Required for API keys. The worker does not start if it cannot read it, and reads it again for each request, so a new key needs no restart. |
 
 `base_url` and `header` mean the same for a credential set on the pool. The worker reports the credentials' names to the control plane, never the keys.
 
 The Agent's configuration also names the model, as `provider/model`, such as `anthropic/claude-sonnet-5-5`:
 
 - **`anthropic/…` and `openai/…`** use those providers' own APIs.
+- **`bedrock/…`** uses Amazon Bedrock with Claude Code.
 - **Any other provider**, such as `openrouter/…` or your own server, is called through the API that is compatible with OpenAI's.
 
-The harness asks for paths under `/v1`, such as `/v1/messages`, so `base_url` is the part before it: `https://openrouter.ai/api` for OpenRouter.
+Except for Bedrock, the harness asks for paths under `/v1`, such as `/v1/messages`, so `base_url` is the part before it: `https://openrouter.ai/api` for OpenRouter.
+
+#### Claude Code
+
+Choose **Claude Code** (`claude-code`) under **How it runs**. Use a Sandbox Profile with Claude Code 2.1.358. Build the image with `docker build --target claude-code -t ivaldi-sandbox-claude-code deploy/sandbox/opencode`. Use the resulting image in a location your sandbox provider can pull from and pin it by digest. CI tests the image and only publishes it when the repository variable `PUBLISH_CLAUDE_SANDBOX` is `true`. Check the [Claude Code terms](https://code.claude.com/docs/en/legal-and-compliance) before redistribution. The worker checks the version at startup. Apply migrations and update the control plane before rolling out workers. Older workers can still run OpenCode.
+
+- For **Anthropic**, use the `anthropic` key above with `header: x-api-key` and a model such as `anthropic/claude-sonnet-4-6`.
+- For **Bedrock**, use `bedrock/<model-or-inference-profile-id>` in the credential's region. Choose **Bedrock** and a region for a pool API key, or configure a bearer key file or IAM on the worker as shown below.
+- Claude Code checks the dollar limit against estimated cost after each model call. The last call can exceed the limit. Steering takes effect at the next turn.
+- Personal Claude subscription logins are unsupported. Do not put OAuth tokens in a shared pool or sandbox. See [ADR 0021](../adr/0021-claude-code.md).
+
+```yaml
+worker:
+  model_credentials:
+    bedrock-key:
+      base_url: https://bedrock-runtime.us-east-1.amazonaws.com
+      key_file: /etc/ivaldi/models/bedrock
+    bedrock-role:
+      auth: aws_iam
+      region: us-east-1
+      role_arn: arn:aws:iam::123456789012:role/ivaldi-inference
+```
+
+IAM uses the worker's AWS SDK credential chain. Omit `role_arn` to use that identity directly. Otherwise it needs `sts:AssumeRole` on the named role. Allow `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` on the intended models and profiles. For suggestions also allow `bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles`. The worker signs requests itself. A worker's locally configured credential wins over a pool key of the same name.
 
 #### Suggested models
 
-The Agent's page suggests the models that the workers' keys can use, and takes any other name that is typed. Each worker asks every credential's provider for its list when it starts, when a key or its `base_url` changes, and every hour: `GET <base_url>/v1/models`, or `/v1/models/user` at OpenRouter, which leaves out what your account's settings don't allow. It sends the names to the control plane, never the key.
+The Agent's page suggests the models that the workers' keys can use, and takes any other name that is typed. For Bedrock the worker lists on-demand Claude foundation models and inference profiles in the configured region. For other providers each worker asks every credential's provider for its list when it starts, when a key or its `base_url` changes, and every hour: `GET <base_url>/v1/models`, or `/v1/models/user` at OpenRouter, which leaves out what your account's settings don't allow. It sends the names to the control plane, never the key.
 
 - A model that its provider says can't call tools is left out, and so are OpenAI's models for images, audio, and embeddings, by their names.
 - At a server that Ivaldi doesn't know, the credential's name is used as the provider, as in `my-server/llama`. A credential there whose name has a slash or a space gets no suggestions.

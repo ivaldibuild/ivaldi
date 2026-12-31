@@ -1,7 +1,11 @@
 import type { PoolSummary, SessionSetup, SetupAgent } from './sessions-api';
 
 /** Why the Agent can't run a Session on the pool, or null when it can. */
-export function agentProblem(agent: SetupAgent, pool: PoolSummary | null): string | null {
+export function agentProblem(
+  agent: SetupAgent,
+  pool: PoolSummary | null,
+  mode = 'direct',
+): string | null {
   if (!agent.has_access) {
     return 'It has no role on this Project.';
   }
@@ -14,6 +18,21 @@ export function agentProblem(agent: SetupAgent, pool: PoolSummary | null): strin
   if (lacksPoolKey(agent, pool)) {
     return `${pool?.display_name} has no key for its model credential, “${agent.model_credential}”.`;
   }
+  if (pool?.routes) {
+    const routes = pool.routes.filter(
+      (r) =>
+        r.harness === agent.harness &&
+        (!r.credential || r.credential === agent.model_credential) &&
+        (!r.provider || agent.model.startsWith(r.provider + '/')) &&
+        (mode !== 'plan_first' || r.takes_plans),
+    );
+    if (!routes.length)
+      return 'No worker supports this harness, model credential and Session mode together.';
+    if (!routes.some((r) => r.free_slots > 0))
+      return 'All workers with this configuration are busy.';
+  } else if (agent.harness === 'claude-code' && pool?.online_workers) {
+    return 'No worker reports support for Claude Code.';
+  }
   return null;
 }
 
@@ -23,6 +42,7 @@ export function lacksPoolKey(agent: SetupAgent, pool: PoolSummary | null): boole
     !!pool &&
     pool.online_workers > 0 &&
     !!agent.model_credential &&
+    !pool.routes?.some((r) => !r.credential || r.credential === agent.model_credential) &&
     !!pool.model_credentials &&
     !pool.model_credentials.includes(agent.model_credential)
   );

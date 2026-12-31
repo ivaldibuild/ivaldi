@@ -94,7 +94,7 @@
               }
               @if (at.some.length > 0) {
                 <p class="text-foreground">
-                  Only some workers in {{ names(at.some) }} have it, so Sessions there may fail.
+                  Only some workers in {{ names(at.some) }} can run this configuration.
                 </p>
               }
               @if (at.all.length === 0 && at.some.length === 0) {
@@ -130,7 +130,11 @@
             }
           </select>
           <p id="agent-harness-hint" class="text-muted-foreground text-[13px]">
-            The coding tool the model works in. OpenCode is the only one for now.
+            @if (fields.harness().value() === 'claude-code') {
+              Choose an Anthropic or Bedrock model and a Sandbox Profile with Claude Code installed.
+            } @else {
+              Use a Sandbox Profile with OpenCode installed.
+            }
           </p>
         </div>
       </div>
@@ -204,8 +208,13 @@
               }}</hlm-field-error>
             }
             <p id="agent-max-cost-hint" class="text-muted-foreground text-[13px]">
-              Only for a model whose price the harness knows. With any other, a Session with a cost
-              limit fails at the start.
+              @if (fields.harness().value() === 'claude-code') {
+                Claude Code checks estimated cost after each call. The last call can exceed the
+                limit.
+              } @else {
+                Only for a model whose price the harness knows. With any other, a Session with a
+                cost limit fails at the start.
+              }
             </p>
           </div>
         </div>

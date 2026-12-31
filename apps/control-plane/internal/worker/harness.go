@@ -48,6 +48,8 @@ type Result struct {
 // Input is what a harness works on.
 type Input struct {
 	Sandbox sandbox.Sandbox
+	// ModelRegion is the AWS region for native Bedrock requests.
+	ModelRegion string
 	// WorkDir is the directory in the sandbox that holds each Source's
 	// checkout, at the Source's path and on the Session's branch.
 	WorkDir     string
@@ -389,6 +391,9 @@ func prompt(s w.ClaimedSession) string {
 		fmt.Fprintf(&where, "- %s\n", source.Path)
 	}
 	if where.Len() > 0 {
+		if s.Harness == "claude-code" {
+			section("Repository instructions", "Before planning or editing, read CLAUDE.md and AGENTS.md where present in each repository and in the directories you work in.")
+		}
 		section("Repositories", where.String()+
 			"\nEach is checked out on the branch "+s.Branch+". Commit your work there. "+
 			"The branch is pushed when you finish, and anything not committed is lost.")
@@ -454,6 +459,9 @@ func ProxyEnvironment(sb sandbox.Sandbox) []string {
 	const direct = "127.0.0.1,localhost"
 	return []string{"HTTPS_PROXY=" + proxy, "https_proxy=" + proxy, "NO_PROXY=" + direct, "no_proxy=" + direct}
 }
+
+// ErrBudgetReached signals that a harness stopped on its own cost check.
+var ErrBudgetReached error = &sessionError{reasonLimit, errors.New("the harness reached the Agent's cost limit")}
 
 // reasonOf is the reason a Session reports when its harness failed with err.
 func reasonOf(err error) string {

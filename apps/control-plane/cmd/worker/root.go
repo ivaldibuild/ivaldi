@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/claudecode"
 	workerconfig "github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/credential"
@@ -132,7 +133,7 @@ func newSessions(cfg workerconfig.Worker, workerKeys *keys.Keys, provider sandbo
 	return worker.NewSessions(worker.SessionOptions{
 		Client:    client,
 		Logger:    logger,
-		Harnesses: map[string]worker.Harness{"opencode": opencode.New()},
+		Harnesses: map[string]worker.Harness{"opencode": opencode.New(), "claude-code": claudecode.New()},
 		Machines:  sandbox.Config{Provider: provider},
 		Proxy: func(in worker.Input) (http.Handler, error) {
 			return proxies.Session(proxy.Session{

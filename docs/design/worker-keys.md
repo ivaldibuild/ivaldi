@@ -90,6 +90,8 @@ The egress proxy looks the key up for each model request instead of once when th
 
 ## Versions
 
+The heartbeat also reports `model_routes`, the combinations of harness, provider and credential the worker supports. A local Bedrock IAM credential reports `aws_iam` as its source. Its region and optional role come from worker configuration. See [ADR 0021](../adr/0021-claude-code.md).
+
 The heartbeat carries `pool_keys`: the revision it holds, where each key came from, and a reason for each it couldn't read. A worker that doesn't report `pool_keys` keeps using its files, and the pool's page says that it needs an update.
 
 ## Web app

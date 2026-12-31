@@ -63,7 +63,7 @@ type PoolKeysReport struct {
 type PoolKeyStatus struct {
 	Purpose PoolKeyPurpose `json:"purpose" enum:"sandbox_provider,model"`
 	Name    string         `json:"name" maxLength:"255"`
-	Source  string         `json:"source" enum:"file,pool" doc:"Whether the key is a file on the worker's machine or the Worker Pool's"`
+	Source  string         `json:"source" enum:"file,pool,aws_iam" doc:"Whether the worker uses a file, a pool key or AWS IAM"`
 	Ready   bool           `json:"ready" doc:"Whether the worker has the key"`
 	Problem string         `json:"problem,omitempty" maxLength:"1000" doc:"Why the worker could not read the key the last time it tried"`
 	ReadAt  *time.Time     `json:"read_at,omitempty" doc:"When the worker last read the key from its Secret Store"`

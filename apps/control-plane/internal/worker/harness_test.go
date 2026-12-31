@@ -268,3 +268,11 @@ func TestTimeLimitStandsStillWhilePaused(t *testing.T) {
 		t.Fatal("it did not expire")
 	}
 }
+
+func TestClaudeCodeRepositoryInstructions(t *testing.T) {
+	s := w.ClaimedSession{Harness: "claude-code", Sources: []w.CloneSource{{Path: "api"}, {Path: "app"}}}
+	require.Contains(t, prompt(s), "CLAUDE.md and AGENTS.md")
+	s.Sources = nil
+	require.NotContains(t, prompt(s), "CLAUDE.md")
+	require.Equal(t, reasonLimit, reasonOf(ErrBudgetReached))
+}

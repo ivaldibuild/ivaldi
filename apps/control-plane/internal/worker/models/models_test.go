@@ -199,3 +199,18 @@ func TestSendsAFailedReportAgain(t *testing.T) {
 		})
 	}
 }
+
+func TestBedrockSuggestions(t *testing.T) {
+	const base = "https://bedrock.us-west-2.amazonaws.com/"
+	fake := &fakeProviders{lists: map[string]string{
+		base + "foundation-models":  `{"modelSummaries":[{"modelId":"anthropic.claude-a","inferenceTypesSupported":["ON_DEMAND"]},{"modelId":"anthropic.claude-b","inferenceTypesSupported":["PROVISIONED"]},{"modelId":"anthropic.claude-c"},{"modelId":"other","inferenceTypesSupported":["ON_DEMAND"]}]}`,
+		base + "inference-profiles": `{"inferenceProfileSummaries":[{"inferenceProfileId":"us.anthropic.claude-b","models":[{"modelArn":"arn:aws:bedrock:us-west-2::foundation-model/anthropic.claude-b"}]}]}`,
+	}}
+	models := New(Options{Transport: fake})
+	got, err := models.list(t.Context(), "team", config.ModelCredential{BaseURL: "https://bedrock-runtime.us-west-2.amazonaws.com"}, "test-key")
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"bedrock/anthropic.claude-a", "bedrock/us.anthropic.claude-b"}, got)
+	for _, req := range fake.asked {
+		assert.Equal(t, "Bearer test-key", req.Header.Get("Authorization"))
+	}
+}

@@ -9,7 +9,7 @@ import (
 // RunConfig is copied into the Session. ModelCredential names a worker-side
 // credential. It never holds the credential itself.
 type RunConfig struct {
-	Harness         string   `json:"harness" enum:"opencode"`
+	Harness         string   `json:"harness" enum:"opencode,claude-code"`
 	Model           string   `json:"model" doc:"The model as provider/model; empty when none is set"`
 	ModelCredential string   `json:"model_credential" doc:"The name of the credential a worker needs to reach the model"`
 	Tools           []string `json:"tools" gorm:"serializer:json" doc:"Ivaldi's own tools that the Agent's Sessions may call"`
@@ -20,7 +20,7 @@ type RunConfig struct {
 // RunOptions distinguishes an omitted limit or tool list from an explicit
 // zero or empty list on PATCH.
 type RunOptions struct {
-	Harness         *string   `json:"harness,omitempty" enum:"opencode"`
+	Harness         *string   `json:"harness,omitempty" enum:"opencode,claude-code"`
 	Model           *string   `json:"model,omitempty" maxLength:"255"`
 	ModelCredential *string   `json:"model_credential,omitempty" maxLength:"255" doc:"Credential name on the worker"`
 	Tools           *[]string `json:"tools,omitempty" maxItems:"128" doc:"Ivaldi's own tools that the Agent's Sessions may call: get_work_item, update_plan, propose_criterion_met, open_pull_request, ask_question"`
@@ -51,9 +51,17 @@ func (r RunConfig) With(p RunOptions) RunConfig {
 }
 
 func (r RunConfig) validate() error {
-	if r.Harness != "opencode" || len(r.Model) > 255 || len(r.ModelCredential) > 255 ||
+	if (r.Harness != "opencode" && r.Harness != "claude-code") || len(r.Model) > 255 || len(r.ModelCredential) > 255 ||
 		r.MaxTurns < 0 || r.MaxCost < 0 || math.IsNaN(r.MaxCost) || math.IsInf(r.MaxCost, 0) {
 		return NewErrInvalidInput("invalid harness, model, credential name or run limit")
+	}
+	if r.Harness == "claude-code" {
+		if r.Model != "" {
+			provider, id, ok := strings.Cut(r.Model, "/")
+			if !ok || (provider != "anthropic" && provider != "bedrock") || id == "" || strings.HasPrefix(id, "-") || strings.ContainsAny(id, " /?#\\\t\r\n") {
+				return NewErrInvalidInput("Claude Code needs anthropic/model or bedrock/model")
+			}
+		}
 	}
 	if len(r.Tools) > 128 {
 		return NewErrInvalidInput("too many tools")

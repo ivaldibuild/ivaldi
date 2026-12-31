@@ -13,7 +13,7 @@ Most of what a Session needs around it already exists:
 - Provenance records Changes that name a Session.
 - `orchestration` stores Agent configuration, Sandbox Profiles, Sessions and their event logs.
 
-IAM creates a Session identity, issues its credentials and revokes them. The control plane queues Sessions, leases them to workers, and routes steering and cancellation through the runner inbox. `ivaldi worker` enrols, heartbeats, and polls its inbox ([running workers](../self-hosting/workers.md)). With a sandbox provider set up, it runs Sessions in [OpenCode](#opencode-first). Without one it advertises no contracts, so the control plane sends it no Sessions.
+IAM creates a Session identity, issues its credentials and revokes them. The control plane queues Sessions, leases them to workers, and routes steering and cancellation through the runner inbox. `ivaldi worker` enrols, heartbeats, and polls its inbox ([running workers](../self-hosting/workers.md)). With a sandbox provider set up, it runs Sessions in [OpenCode](#opencode-first) or [Claude Code](#claude-code). Without one it advertises no contracts, so the control plane sends it no Sessions.
 
 ## Decisions this design is built on
 
@@ -166,7 +166,7 @@ A worker that does not advertise `answer` would finish the Session at the end of
 
 A Session started with `mode: plan_first` shows a person its plan before it changes anything. It needs no tool of Ivaldi's, so it works without the gateway's MCP module.
 
-1. **It plans.** The first prompt asks for a plan and says that nothing may change yet. The harness runs without its tools for editing files: OpenCode has an agent `plan` for that. It can still read, search, and run commands.
+1. **It plans.** The first prompt asks for a plan and says that nothing may change yet. OpenCode uses its `plan` agent to disable edits. For Claude Code the worker denies permission requests for edits and shell commands. Both can still read and search.
 2. **It proposes the plan.** What the harness says last in the turn is the plan. The worker sends it as a `plan_proposed` event, and in the same transaction the control plane keeps it on the Session as an open question of the kind `plan` and moves the Session to `waiting`, which notifies the person who started it. If the turn ends without a word, the worker asks for the plan once more, and then fails the Session as `harness_failed`.
 3. **A person decides.**
    - **Approve:** `POST /v1/sessions/{id}/plan/approve` with the plan's `question_id`. The ID makes sure that a person approves the plan they read: if another has replaced it, the answer is 409. It is recorded as a `plan_approved` event and as `session.plan_approved` in the audit log.
@@ -247,10 +247,10 @@ A Project names its pool with the setting `orchestration.worker_pool`, which the
    - creates the Session as `queued`;
    - creates the `agent_session` principal, with the person as delegator, the Agent, the Project as its scope, and an expiry of the Sandbox Profile's maximum duration plus the waiting timeout;
    - moves the Work Item forward;
-   - writes a `work_available` message to the inbox of each worker in the pool with free slots.
+   - writes a `work_available` message to the inbox of each eligible worker in the pool.
 
-   A worker is eligible when it is active in the selected pool, has sent a heartbeat within three intervals, advertises [`work_available` v1](../../schemas/work-available.v1.json) and has capacity. An explicit `free_slots: 0` marks it busy. Workers that omit this field remain eligible. If no worker qualifies, the start returns 409 and the whole transaction rolls back.
-3. **A worker claims it.** `POST /v1/worker/sessions/claim` takes the oldest queued Session in the worker's pool, locking it with `FOR UPDATE SKIP LOCKED`, and moves it to `provisioning` with a lease. The response is the Session's specification:
+   A worker is eligible when it is active in the selected pool, has sent a heartbeat within three intervals, advertises [`work_available` v1](../../schemas/work-available.v1.json) and has capacity. The same worker must support the Session mode and report a compatible harness, provider and credential in `model_routes`. Workers that omit routes can only run OpenCode. An explicit `free_slots: 0` marks it busy. Workers that omit this field remain eligible. If no worker qualifies, the start returns 409 and the whole transaction rolls back.
+3. **A worker claims it.** `POST /v1/worker/sessions/claim` takes the oldest compatible queued Session in the worker's pool, locking it with `FOR UPDATE SKIP LOCKED`, and moves it to `provisioning` with a lease. The response is the Session's specification:
    - the Work Item's title, description, and acceptance criteria;
    - the Agent's name and system prompt, and the person's instructions;
    - the harness, model, tools, and Sandbox Profile;
@@ -518,9 +518,13 @@ Four things in OpenCode shape the adapter:
 - **It can ask the person itself**, when an action needs permission or the model asks a question. The configuration prevents both. If one happens anyway, the Session fails rather than wait for an answer nobody can give.
 - **It knows prices only for the models in its catalog.** Any other costs nothing in its reports, so a Session whose Agent has a `max_cost` and such a model fails at the start.
 
-### Next: Claude Code and Codex
+### Claude Code
 
-Claude Code runs headless with streamed JSON in and out, and Codex non-interactively with JSON events. Both need a long-lived process with its input open, which `Start` and `Follow` give them, plus a way to write to its input, which the SSH layer adds when the first of them is built.
+The [adapter](../../apps/control-plane/internal/worker/claudecode) checks the pinned CLI version and starts one detached process in bare mode. It disables project settings, slash commands and session persistence, and configures only the worker's MCP endpoint. Bare mode skips automatic instruction loading, so the prompt asks Claude to read CLAUDE.md and AGENTS.md in each checkout before starting. The worker sets the model endpoint to its proxy and supplies [the credential](../self-hosting/workers.md#claude-code) there.
+
+The worker appends stream-json messages to a file that feeds stdin and follows stdout by byte offset. It processes tool requests during a turn, holds back permission for changes during planning, and sends queued steering messages together after the current turn. An interrupt uses the control channel. Each completed model call contributes usage once. The result reports cost for the conversation so far, so only the increase is recorded. The CLI checks `--max-budget-usd` between calls. Its `error_max_budget_usd` result ends the Session as `limit_reached`.
+
+See [ADR 0021](../adr/0021-claude-code.md) for dispatch and authentication.
 
 ### For every harness
 
@@ -648,7 +652,7 @@ Each step is a pull request that leaves `main` working. [#158](https://github.co
 
 [#205](https://github.com/ivaldibuild/ivaldi/issues/205) joined steps 2 to 6 in `ivaldi worker`, which runs Sessions once it has a sandbox provider.
 
-Later: autonomous Sessions and their triggers, Claude Code and Codex, the Kubernetes, E2B, and AgentCore sandbox providers, brokered model keys, and Session content under bring-your-own-compute.
+Later: autonomous Sessions and their triggers, Codex, the Kubernetes, E2B, and AgentCore sandbox providers, brokered model keys, and Session content under bring-your-own-compute.
 
 ## Open questions
 

@@ -1,7 +1,8 @@
-# What a Session's sandbox starts from when its harness is OpenCode
+# What a Session's sandbox starts from for OpenCode or Claude Code
 # (docs/design/sessions.md). A sandbox provider boots it as a VM and lets the
 # worker in over SSH as the user `sandbox`.
 #
+#   docker build --target claude-code -t ivaldi-sandbox-claude-code deploy/sandbox/opencode
 #   docker build -t ivaldi-sandbox-opencode deploy/sandbox/opencode
 #
 # It holds no language toolchains. Add a project's own in an image built FROM
@@ -34,7 +35,7 @@ RUN apt-get update \
 	&& rm -f /etc/ssh/ssh_host_* \
 	&& systemctl mask ssh.service ssh.socket tmp.mount
 
-FROM base AS opencode
+FROM base AS opencode-bin
 
 # The one version that the worker's adapter accepts: Version in
 # apps/control-plane/internal/worker/opencode. The checksum is npm's.
@@ -47,9 +48,15 @@ RUN curl -fsSL --retry 5 -o /tmp/opencode.tgz \
 	&& echo "${OPENCODE_SHA512}  /tmp/opencode.tgz" | sha512sum --check \
 	&& tar -xzf /tmp/opencode.tgz -C /tmp --no-same-owner package/bin/opencode
 
-FROM base
+FROM base AS claude-bin
+ARG CLAUDE_VERSION=2.1.358
+ARG CLAUDE_SHA512=849ceaecafa85b02d901ee95969080be4d961376502b26f34af7811376bef550f920240792873e279c2ed5a89a6c9b9369f308987112f62f4241823a2df17528
+RUN curl -fsSL --retry 5 -o /tmp/claude.tgz \
+        "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-${CLAUDE_VERSION}.tgz" \
+    && echo "${CLAUDE_SHA512}  /tmp/claude.tgz" | sha512sum --check \
+    && tar -xzf /tmp/claude.tgz -C /tmp --no-same-owner package/claude package/LICENSE.md
 
-COPY --from=opencode --chmod=755 /tmp/package/bin/opencode /usr/local/bin/opencode
+FROM base AS login
 
 # The user has no password and no sudo.
 RUN usermod --login sandbox --home /home/sandbox --move-home --groups '' ubuntu \
@@ -61,3 +68,10 @@ LABEL exe.dev/login-user=sandbox
 # A VM needs a first process that keeps running. Without one, boxd ends what a
 # command started as soon as the command returns, the SSH server included.
 CMD ["/usr/lib/systemd/systemd"]
+
+FROM login AS claude-code
+COPY --from=claude-bin /tmp/package/LICENSE.md /usr/local/share/doc/claude/LICENSE.md
+COPY --from=claude-bin --chmod=755 /tmp/package/claude /usr/local/bin/claude
+
+FROM login AS opencode
+COPY --from=opencode-bin --chmod=755 /tmp/package/bin/opencode /usr/local/bin/opencode

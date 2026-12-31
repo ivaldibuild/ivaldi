@@ -61,7 +61,11 @@ func (s *Service) Claim(ctx context.Context, who identity.Caller) (*w.ClaimResul
 			if err != nil {
 				return err
 			}
-			run, err := s.d.Store.NextQueued(ctx, who.OrganizationID, worker.Pool())
+			reports, err := s.d.Inbox.WorkerReports(ctx, who.OrganizationID, []string{worker.ID()})
+			if err != nil || len(reports) == 0 || !reports[0].RunsSessions {
+				return err
+			}
+			run, err := s.d.Store.NextQueued(ctx, who.OrganizationID, worker.Pool(), reports[0])
 			if err != nil || run == nil {
 				return err
 			}

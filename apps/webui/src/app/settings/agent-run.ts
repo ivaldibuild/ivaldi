@@ -88,13 +88,17 @@ export class AgentRun {
   });
   protected readonly fields = form(this.model, (path) => {
     maxLength(path.model, 255, { message: 'Use at most 255 characters.' });
-    validate(path.model, ({ value }) =>
-      /^$|^[^/\s]+\/\S+$/.test(value().trim())
-        ? undefined
-        : {
-            kind: 'model',
-            message: 'Put the provider and a slash before the model, without spaces.',
-          },
+    validate(path.model, ({ value, valueOf }) =>
+      valueOf(path.harness) === 'claude-code' &&
+      value().trim() &&
+      !/^(anthropic|bedrock)\/(?!-)[^\s/?#\\]+$/.test(value().trim())
+        ? { kind: 'provider', message: 'Use anthropic/model or bedrock/model for Claude Code.' }
+        : /^$|^[^/\s]+\/\S+$/.test(value().trim())
+          ? undefined
+          : {
+              kind: 'model',
+              message: 'Put the provider and a slash before the model, without spaces.',
+            },
     );
     validate(path.max_turns, ({ value }) => {
       const text = value().trim();
@@ -149,7 +153,9 @@ export class AgentRun {
   protected readonly availability = computed(() => {
     const pools = this.poolWorkers();
     const credential = this.credential();
-    return pools && credential ? poolsWith(credential, pools) : null;
+    return pools && credential
+      ? poolsWith(credential, pools, this.model().harness, this.model().model.trim())
+      : null;
   });
   /** The models that workers list; a pool whose list doesn't load has no suggestions. */
   private readonly modelData = resource({
@@ -165,9 +171,14 @@ export class AgentRun {
   /** The models of the chosen credential, or of every one while none is chosen. */
   protected readonly suggestions = computed(() => {
     const credential = this.credential();
-    return credential
+    const names = credential
       ? (this.models().get(credential) ?? [])
       : [...new Set([...this.models().values()].flat())];
+    return names.filter((name) =>
+      this.model().harness === 'claude-code'
+        ? /^(anthropic|bedrock)\//.test(name)
+        : !name.startsWith('bedrock/'),
+    );
   });
   /** Whether the chosen credential's provider doesn't list the model. */
   protected readonly unlisted = computed(() => {

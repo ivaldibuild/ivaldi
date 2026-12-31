@@ -227,7 +227,8 @@
           },
           "harness": {
             "enum": [
-              "opencode"
+              "opencode",
+              "claude-code"
             ],
             "type": "string"
           },
@@ -389,7 +390,8 @@
           },
           "harness": {
             "enum": [
-              "opencode"
+              "opencode",
+              "claude-code"
             ],
             "type": "string"
           },
@@ -2296,7 +2298,8 @@
           },
           "harness": {
             "enum": [
-              "opencode"
+              "opencode",
+              "claude-code"
             ],
             "type": "string"
           },
@@ -4369,6 +4372,14 @@
             "maxItems": 64,
             "type": "array"
           },
+          "model_routes": {
+            "description": "Supported combinations of harness, provider and credential. Older workers only run OpenCode.",
+            "items": {
+              "$ref": "#/components/schemas/ModelRoute"
+            },
+            "maxItems": 128,
+            "type": "array"
+          },
           "outbound": {
             "description": "Whether the worker's sandboxes reach the internet directly (open) or only through its proxy (blocked). Omitted without a sandbox provider.",
             "enum": [
@@ -5213,6 +5224,29 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ModelRoute": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "harness": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "provider": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "harness",
+          "provider",
+          "credential"
+        ],
         "type": "object"
       },
       "ModelsReport": {
@@ -6214,10 +6248,11 @@
             "type": "boolean"
           },
           "source": {
-            "description": "Whether the key is a file on the worker's machine or the Worker Pool's",
+            "description": "Whether the worker uses a file, a pool key or AWS IAM",
             "enum": [
               "file",
-              "pool"
+              "pool",
+              "aws_iam"
             ],
             "type": "string"
           }
@@ -6313,6 +6348,38 @@
         ],
         "type": "object"
       },
+      "PoolRoute": {
+        "additionalProperties": false,
+        "properties": {
+          "credential": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "free_slots": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "harness": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "provider": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "takes_plans": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "takes_plans",
+          "free_slots",
+          "harness",
+          "provider",
+          "credential"
+        ],
+        "type": "object"
+      },
       "PoolSummary": {
         "additionalProperties": false,
         "properties": {
@@ -6352,6 +6419,13 @@
               "unknown"
             ],
             "type": "string"
+          },
+          "routes": {
+            "description": "Combinations available together on at least one worker",
+            "items": {
+              "$ref": "#/components/schemas/PoolRoute"
+            },
+            "type": "array"
           },
           "sandbox_provider": {
             "type": "string"
@@ -13312,7 +13386,8 @@
           },
           "harness": {
             "enum": [
-              "opencode"
+              "opencode",
+              "claude-code"
             ],
             "type": "string"
           },
@@ -14170,7 +14245,8 @@
           },
           "harness": {
             "enum": [
-              "opencode"
+              "opencode",
+              "claude-code"
             ],
             "type": "string"
           },
@@ -15209,6 +15285,12 @@
             },
             "type": "array"
           },
+          "model_routes": {
+            "items": {
+              "$ref": "#/components/schemas/ModelRoute"
+            },
+            "type": "array"
+          },
           "online": {
             "description": "Whether the worker reported recently enough to be given work",
             "type": "boolean"
@@ -15227,6 +15309,9 @@
           },
           "runs_sessions": {
             "description": "False when the worker has no sandbox provider set up",
+            "type": "boolean"
+          },
+          "takes_plans": {
             "type": "boolean"
           },
           "version": {

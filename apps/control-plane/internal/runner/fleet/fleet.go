@@ -101,6 +101,8 @@ func (r *reader) PoolWorkers(ctx context.Context, organizationID, poolID string)
 			w.FreeSlots = report.FreeSlots
 			w.Outbound = report.Outbound
 			w.ModelCredentials = report.ModelCredentials
+			w.ModelRoutes = report.ModelRoutes
+			w.TakesPlans = report.TakesPlans
 			w.PoolKeys = report.PoolKeys
 		}
 		workers = append(workers, w)

@@ -46,6 +46,11 @@ export const modelServices: ModelService[] = [
     baseUrl: 'https://api.anthropic.com',
     header: 'x-api-key',
   },
+  {
+    name: 'bedrock',
+    label: 'Amazon Bedrock (API key, us-east-1)',
+    baseUrl: 'https://bedrock-runtime.us-east-1.amazonaws.com',
+  },
   { name: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com' },
   { name: 'openrouter', label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api' },
 ];

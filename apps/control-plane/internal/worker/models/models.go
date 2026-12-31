@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/bedrock"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/config"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/worker/controlplane"
 	"github.com/ivaldibuild/ivaldi/pkg/logging"
@@ -48,6 +49,7 @@ type Options struct {
 
 // Models keeps the lists of the worker's model credentials.
 type Models struct {
+	aws bedrock.Providers
 	Options
 	client *http.Client
 	lists  map[string]modelList // by credential name

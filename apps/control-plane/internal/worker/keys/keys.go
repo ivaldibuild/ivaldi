@@ -236,7 +236,11 @@ func (k *Keys) Report() *w.PoolKeysReport {
 		report.Keys = append(report.Keys, fileStatus(w.PoolKeySandboxProvider, ""))
 	}
 	for credential := range k.Config.ModelCredentials {
-		report.Keys = append(report.Keys, fileStatus(w.PoolKeyModel, credential))
+		status := fileStatus(w.PoolKeyModel, credential)
+		if k.Config.ModelCredentials[credential].Auth == config.AWSIAM {
+			status.Source = config.AWSIAM
+		}
+		report.Keys = append(report.Keys, status)
 	}
 	for n, key := range k.pool {
 		if k.fromFile(n) {

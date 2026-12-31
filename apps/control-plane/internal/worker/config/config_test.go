@@ -164,3 +164,33 @@ worker:
 	cfg.Worker.Sandbox = Sandbox{Provider: "docker"}
 	assert.ErrorContains(t, cfg.Validate(), "worker.sandbox.provider")
 }
+
+func TestBedrockIAM(t *testing.T) {
+	cfg := load(t, `
+worker:
+  control_plane_url: https://ivaldi.example.com
+  model_credentials:
+    inference:
+      auth: aws_iam
+      region: us-east-1
+      role_arn: arn:aws:iam::123456789012:role/inference
+`, nil)
+	require.NoError(t, cfg.Validate())
+	require.NoError(t, cfg.Worker.CheckKeyFiles())
+	c, key, err := cfg.Worker.ModelKey("inference")
+	require.NoError(t, err)
+	assert.Empty(t, key)
+	assert.Equal(t, "bedrock", c.ClaudeProvider())
+	assert.Equal(t, "https://bedrock-runtime.us-east-1.amazonaws.com", c.BaseURL)
+	assert.Equal(t, "arn:aws:iam::123456789012:role/inference", c.RoleARN)
+	for _, invalid := range []ModelCredential{
+		{Auth: AWSIAM, Region: "us-east-1.attacker.com/"},
+		{Auth: AWSIAM, Region: "us-east-1", KeyFile: "other"},
+		{Auth: AWSIAM, Region: "us-east-1", BaseURL: "https://example.com"},
+		{Auth: "api_key", Region: "us-east-1", KeyFile: "file", BaseURL: "https://example.com"},
+		{Auth: "subscription", KeyFile: "file", BaseURL: "https://api.anthropic.com"},
+	} {
+		cfg.Worker.ModelCredentials["inference"] = invalid
+		require.Error(t, cfg.Validate())
+	}
+}

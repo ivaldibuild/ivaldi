@@ -31,6 +31,7 @@ const paths: Partial<Record<SecretStoreKind, { hint: string; example: string }>>
 
 interface KeyFields {
   service: string;
+  region: string;
   name: string;
   baseUrl: string;
   header: string;
@@ -42,11 +43,18 @@ interface KeyFields {
 
 /** The form's fields for a key, or for a new one. */
 function fieldsOf(key: PoolKey | null): KeyFields {
-  const service = key
-    ? modelServices.find((m) => m.baseUrl === key.base_url && (m.header ?? '') === key.header)
-    : modelServices[0];
+  const region = key?.base_url?.match(
+    /^https:\/\/bedrock-runtime\.([a-z0-9-]+)\.amazonaws\.com$/,
+  )?.[1];
+  const service =
+    region && !key?.header
+      ? modelServices.find((m) => m.name === 'bedrock')
+      : key
+        ? modelServices.find((m) => m.baseUrl === key.base_url && (m.header ?? '') === key.header)
+        : modelServices[0];
   return {
     service: service?.name ?? other,
+    region: region ?? 'us-east-1',
     name: key?.name ?? service?.name ?? '',
     baseUrl: key?.base_url ?? '',
     header: key?.header ?? '',
@@ -193,6 +201,8 @@ export class KeyForm {
   private problem(): string | null {
     const m = this.model();
     if (this.purpose() === 'model') {
+      if (m.service === 'bedrock' && !/^[a-z]{2}(-[a-z]+)+-[0-9]+$/.test(m.region.trim()))
+        return 'Use an AWS region such as us-east-1.';
       if (!m.name.trim()) {
         return 'Name the credential.';
       }
@@ -223,7 +233,10 @@ export class KeyForm {
       };
       if (this.purpose() === 'model') {
         const service = this.service();
-        location.base_url = service?.baseUrl ?? m.baseUrl.trim();
+        location.base_url =
+          m.service === 'bedrock'
+            ? `https://bedrock-runtime.${m.region.trim()}.amazonaws.com`
+            : (service?.baseUrl ?? m.baseUrl.trim());
         location.header = (service ? service.header : m.header.trim()) || undefined;
       }
       const existing = this.existing();

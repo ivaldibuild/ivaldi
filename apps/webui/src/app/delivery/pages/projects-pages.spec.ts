@@ -311,15 +311,34 @@ describe('project pages', () => {
         previous_cursor: null,
       });
 
-    async function renderProject(project: typeof payments | typeof legacy = payments) {
+    const defaultAgent = { agent_id: 'prn_1', display_name: 'Crafter', level: 'project' };
+
+    async function renderProject(
+      project: typeof payments | typeof legacy = payments,
+      problem = '',
+    ) {
       const rendered = render(ProjectPage, { id: 'prj_1' });
       await settle(rendered.fixture);
       expect1('/projects/prj_1').flush(ok({ ...project, id: 'prj_1' }));
       await settle(rendered.fixture);
       expect1('/workspaces/wsp_1/runs-on?limit=100&project_id=prj_1').flush(runsOn(true));
       await settle(rendered.fixture);
+      if (!project.archived_at) {
+        expect1('/projects/prj_1/session-setup').flush(
+          ok({ default_agent: { ...defaultAgent, problem } }),
+        );
+        await settle(rendered.fixture);
+      }
       return rendered;
     }
+
+    it("warns when the default Agent can't work here", async () => {
+      const { el } = await renderProject(payments, 'inactive');
+      expect(el.textContent).toContain('Crafter is suspended');
+      expect(
+        el.querySelector('a[href="/projects/prj_1/session-setup#default-agent"]'),
+      ).not.toBeNull();
+    });
 
     it('shows the Project and where each of its Applications is placed', async () => {
       const { el } = await renderProject();
@@ -356,6 +375,13 @@ describe('project pages', () => {
       expect1('/teams/team_1').flush(ok(teams[0]));
       await settle(fixture);
       expect(el.textContent).toContain('Owned by Payments');
+      // The page stands without the Session setup.
+      expect1('/projects/prj_1/session-setup').flush(
+        { detail: 'you are not allowed to do that' },
+        { status: 403, statusText: 'Forbidden' },
+      );
+      await settle(fixture);
+      expect(el.textContent).not.toContain("The default Agent can't work here");
     });
 
     it('opens a new Application in this Project', async () => {
@@ -384,6 +410,10 @@ describe('project pages', () => {
       expect1('/projects/prj_1').flush(ok(payments));
       await settle(fixture);
       expect1('/workspaces/wsp_1/runs-on?limit=100&project_id=prj_1').flush(runsOn(true));
+      await settle(fixture);
+      expect1('/projects/prj_1/session-setup').flush(
+        ok({ default_agent: { ...defaultAgent, problem: '' } }),
+      );
       await settle(fixture);
     }
 

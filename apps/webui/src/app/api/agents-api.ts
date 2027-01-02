@@ -1,6 +1,6 @@
 import { inject, Service } from '@angular/core';
 import { ApiClient } from './api-client';
-import { AgentDetail, AgentSummary, CursorPage, UpdateAgent } from './models';
+import { AgentDetail, AgentSummary, CursorPage, DefaultProject, UpdateAgent } from './models';
 
 /** The Organisation's Agents, their Team memberships, and system prompts. */
 @Service()
@@ -43,6 +43,11 @@ export class AgentsApi {
   /** Changes only what the body names. An empty prompt clears it, and a zero limit means none. */
   update(id: string, body: UpdateAgent): Promise<AgentDetail> {
     return this.api.send('PATCH', `/agents/${encodeURIComponent(id)}`, body);
+  }
+
+  /** The Projects whose default Agent this is, whether they chose it or inherit it. */
+  defaultProjects(id: string): Promise<DefaultProject[]> {
+    return this.api.get(`/agents/${encodeURIComponent(id)}/default-projects`);
   }
 
   suspend(id: string): Promise<AgentDetail> {

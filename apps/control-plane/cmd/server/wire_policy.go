@@ -33,6 +33,9 @@ func (a *app) wireSettings() error {
 	if err := orchestration.RegisterProfileSetting(a.settingDefs, orchestrationpg.NewSessionStore(a.db)); err != nil {
 		return err
 	}
+	if err := orchestration.RegisterAgentSetting(a.settingDefs, iampg.NewAgentRepository(a.db)); err != nil {
+		return err
+	}
 	lockRepo := policypg.NewSettingLockRepository(a.db)
 	a.settingLocks = policy.NewLockSource(lockRepo)
 	workspaceRepo := workspacepg.NewRepository(a.db)

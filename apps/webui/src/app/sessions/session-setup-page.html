@@ -27,7 +27,9 @@
           <span>
             {{ problem }}
             @if (page.pools.length === 0) {
-              <a routerLink="/worker-pools">Create a Worker Pool</a>
+              <a class="underline underline-offset-4" routerLink="/worker-pools"
+                >Create a Worker Pool</a
+              >
             } @else if (pool(); as p) {
               <a [routerLink]="['/worker-pools', p.id]">See the pool</a>
             }
@@ -242,7 +244,96 @@
       </label>
     </section>
 
-    <section aria-labelledby="setup-agents-heading" class="flex flex-col gap-4">
+    <section
+      id="default-agent"
+      aria-labelledby="setup-default-agent-heading"
+      class="flex scroll-mt-6 flex-col gap-4"
+    >
+      <h2 id="setup-default-agent-heading" class="text-heading text-xl font-semibold">
+        Default Agent
+      </h2>
+      <p class="text-muted-foreground max-w-180 text-sm">
+        Works here when nobody picked an Agent, and is already chosen when someone starts a Session.
+        Choosing it doesn't give it a role on the Project.
+      </p>
+      @let chosen = page.setup.default_agent;
+      <p class="flex items-start gap-2 text-sm">
+        @if (defaultAgentProblem(); as problem) {
+          <ng-icon
+            name="lucideCircleAlert"
+            class="text-primary mt-0.5 shrink-0"
+            aria-hidden="true"
+          />
+          <span>
+            {{ problem }}
+            @if (chosen.problem === 'no_access') {
+              <a class="underline underline-offset-4" routerLink="." fragment="agents"
+                >Give it a role</a
+              >
+            } @else {
+              <a [routerLink]="['/settings', 'agents', chosen.agent_id]">See the Agent</a>
+            }
+          </span>
+        } @else if (chosen.agent_id) {
+          <ng-icon
+            name="lucideCircleCheck"
+            class="mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-300"
+            aria-hidden="true"
+          />
+          <span
+            ><a [routerLink]="['/settings', 'agents', chosen.agent_id]">{{
+              chosen.display_name
+            }}</a>
+            works here by default.</span
+          >
+        } @else {
+          <span>None is set, so someone picks an Agent for each Session.</span>
+        }
+      </p>
+      @if (chosen.locked) {
+        <p class="text-muted-foreground text-sm">
+          A policy lock fixes the default Agent, so it can't be changed here.
+        </p>
+      } @else if (canDefaultAgent() && (defaultAgentChoices().length > 0 || page.storedAgent)) {
+        <div class="flex max-w-120 flex-col gap-2">
+          <label class="text-sm font-medium" for="setup-default-agent"
+            >This Project's default Agent</label
+          >
+          <select
+            id="setup-default-agent"
+            class="border-input bg-background text-foreground h-10 border px-2"
+            [disabled]="defaultAgentRequest.saving()"
+            (change)="chooseDefaultAgent($event)"
+          >
+            <option value="" [selected]="!page.storedAgent" [disabled]="!page.storedAgent">
+              {{
+                page.storedAgent
+                  ? 'Whatever the Workspace uses'
+                  : chosen.agent_id
+                    ? 'The Workspace’s: ' + chosen.display_name
+                    : 'Choose an Agent…'
+              }}
+            </option>
+            @for (option of defaultAgentChoices(); track option.id) {
+              <option [value]="option.id" [selected]="page.storedAgent?.value === option.id">
+                {{ option.name }}
+              </option>
+            }
+          </select>
+        </div>
+      } @else if (chosen.level === 'workspace') {
+        <p class="text-muted-foreground text-sm">Set by your Workspace.</p>
+      }
+      @if (defaultAgentRequest.error(); as message) {
+        <p role="alert" class="text-destructive-text text-sm">{{ message }}</p>
+      }
+    </section>
+
+    <section
+      id="agents"
+      aria-labelledby="setup-agents-heading"
+      class="flex scroll-mt-6 flex-col gap-4"
+    >
       <h2 id="setup-agents-heading" class="text-heading text-xl font-semibold">Agents</h2>
       <p class="text-muted-foreground max-w-180 text-sm">
         An Agent can work here once it has a role on the Project, and a model whose credential the

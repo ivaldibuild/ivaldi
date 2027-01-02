@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBot, lucideCircleAlert, lucidePlay } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
+import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputImports } from '@spartan-ng/helm/input';
@@ -50,6 +51,7 @@ const refreshMs = 5000;
     NgIcon,
     RouterLink,
     HlmAlertImports,
+    HlmBadgeImports,
     HlmButtonImports,
     HlmFieldImports,
     HlmInputImports,
@@ -135,13 +137,18 @@ export class StartSessionPage {
     source: () => `${this.projectId()}/${this.number()}`,
     computation: () => null,
   });
-  /** The Agent picked, else the one used last, else the assignee, else the only one ready. */
+  /**
+   * The Agent picked, else the one used last, else the assignee, else the Project's default, else
+   * the only one ready. The default never stands in for an assigned Agent that isn't ready.
+   */
   protected readonly agentId = computed(() => {
     const ready = this.agents().filter((a) => !a.problem);
+    const assignee = this.loaded()?.item.assignee_principal_id;
     const wanted = [
       this.pickedAgent(),
       this.loaded()?.previous?.agent_id,
-      this.loaded()?.item.assignee_principal_id,
+      assignee,
+      this.agents().some((a) => a.id === assignee) ? null : this.setup()?.default_agent.agent_id,
     ];
     return (
       wanted.find((id) => ready.some((a) => a.id === id)) ??

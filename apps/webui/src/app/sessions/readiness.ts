@@ -1,4 +1,4 @@
-import type { PoolSummary, SessionSetup, SetupAgent } from './sessions-api';
+import type { DefaultAgent, PoolSummary, SessionSetup, SetupAgent } from './sessions-api';
 
 /** Why the Agent can't run a Session on the pool, or null when it can. */
 export function agentProblem(
@@ -77,4 +77,21 @@ export function defaultPool(setup: SessionSetup): PoolSummary | null {
   return (
     setup.worker_pools.find((p) => p.id === setup.worker_pool_id) ?? setup.worker_pools[0] ?? null
   );
+}
+
+/** The setting naming the Agent that works in a Project when nobody picked one. */
+export const defaultAgentKey = 'orchestration.default_agent';
+
+/** Why the chosen default Agent can't work in the Project, or null when it can or none is set. */
+export function defaultAgentProblem(agent: DefaultAgent): string | null {
+  switch (agent.problem) {
+    case 'inactive':
+      return `${agent.display_name} is suspended, so it can’t start work here.`;
+    case 'no_access':
+      return `${agent.display_name} has no role on this Project, so it can’t start work here.`;
+    case 'no_model':
+      return `${agent.display_name} has no model set up, so it can’t start work here.`;
+    default:
+      return null;
+  }
 }

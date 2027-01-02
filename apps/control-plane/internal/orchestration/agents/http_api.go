@@ -35,6 +35,7 @@ func (c *Controller) RegisterRoutes(h huma.API) {
 	register(h, "list-agents", http.MethodGet, "/agents", "List the Organization's Agents", 0, c.ListAgents)
 	register(h, "get-agent", http.MethodGet, "/agents/{agent_id}", "Get an Agent with its Team memberships and system prompt", 0, c.GetAgent)
 	register(h, "update-agent", http.MethodPatch, "/agents/{agent_id}", "Change an Agent's name or run configuration", 0, c.UpdateAgent)
+	register(h, "list-agent-default-projects", http.MethodGet, "/agents/{agent_id}/default-projects", "List the Projects whose default Agent this is", 0, c.DefaultProjects)
 	register(h, "suspend-agent", http.MethodPost, "/agents/{agent_id}/suspend", "Suspend an Agent", 0, c.SuspendAgent)
 	register(h, "reactivate-agent", http.MethodPost, "/agents/{agent_id}/reactivate", "Reactivate an Agent", 0, c.ReactivateAgent)
 }
@@ -118,6 +119,10 @@ type AgentResponse struct {
 	Body api.Response[orchestration.AgentDetail]
 }
 
+type DefaultProjectsResponse struct {
+	Body api.Response[[]orchestration.DefaultProject]
+}
+
 type AgentListResponse struct {
 	Body api.Response[pagination.Result[orchestration.AgentSummary]]
 }
@@ -162,6 +167,18 @@ func (c *Controller) UpdateAgent(ctx context.Context, req *UpdateAgentRequest) (
 	return c.agent(ctx, req.AgentID, func(ctx context.Context, actor identity.Actor, organizationID, agentID string) (*orchestration.AgentDetail, error) {
 		return c.service.UpdateAgent(ctx, actor, organizationID, agentID, req.props())
 	})
+}
+
+func (c *Controller) DefaultProjects(ctx context.Context, req *AgentRequest) (*DefaultProjectsResponse, error) {
+	who, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	projects, err := c.service.DefaultProjects(ctx, who.Actor, who.OrganizationID, req.AgentID)
+	if err != nil {
+		return nil, translateToHttpError(ctx, err)
+	}
+	return &DefaultProjectsResponse{Body: api.SuccessResponse(nil, projects)}, nil
 }
 
 func (c *Controller) SuspendAgent(ctx context.Context, req *AgentRequest) (*AgentResponse, error) {

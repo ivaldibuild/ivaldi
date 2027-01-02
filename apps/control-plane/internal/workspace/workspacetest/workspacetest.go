@@ -309,6 +309,16 @@ func (s *Store) SettingsForResolution(_ context.Context, scope workspace.Scope, 
 	return out, nil
 }
 
+func (s *Store) SettingsByKey(_ context.Context, organizationID, key string) ([]*workspace.Setting, error) {
+	var out []*workspace.Setting
+	for _, d := range s.Settings {
+		if d.Scope.OrganizationID == organizationID && d.Key == key {
+			out = append(out, RebuildSetting(d))
+		}
+	}
+	return out, nil
+}
+
 func (s *Store) InsertSetting(_ context.Context, setting *workspace.Setting) error {
 	d := setting.Snapshot()
 	k := settingKey(d.Scope, d.Key)

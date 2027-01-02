@@ -51,6 +51,9 @@ type Repository interface {
 	// SettingsForResolution returns the values stored for key at the scope and
 	// every level above it: at most one each for the Organization, Workspace, and Project.
 	SettingsForResolution(ctx context.Context, scope Scope, key string) ([]*Setting, error)
+	// SettingsByKey returns every value stored for key in the Organization, at
+	// any level.
+	SettingsByKey(ctx context.Context, organizationID, key string) ([]*Setting, error)
 	// InsertSetting stores a value at a level that has none. It returns
 	// ErrConflict if one was stored concurrently.
 	InsertSetting(ctx context.Context, s *Setting) error

@@ -40,6 +40,23 @@ export interface paths {
     patch: operations['update-agent'];
     trace?: never;
   };
+  '/v1/agents/{agent_id}/default-projects': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the Projects whose default Agent this is */
+    get: operations['list-agent-default-projects'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/agents/{agent_id}/reactivate': {
     parameters: {
       query?: never;
@@ -4947,6 +4964,28 @@ export interface components {
       kind: 'check' | 'commit' | 'pull_request' | 'note';
       reference: string;
     };
+    DefaultAgent: {
+      /** @description The Agent's principal ID; empty when none is set */
+      agent_id: string;
+      display_name: string;
+      /**
+       * @description Where the setting comes from; empty when none is set
+       * @enum {string}
+       */
+      level: '' | 'workspace' | 'project';
+      /** @description Whether a policy lock fixes the setting, so the Project can't choose its own */
+      locked: boolean;
+      /**
+       * @description Why work can't start with it; empty when it can
+       * @enum {string}
+       */
+      problem: '' | 'not_set' | 'inactive' | 'no_access' | 'no_model';
+    };
+    DefaultProject: {
+      display_name: string;
+      id: string;
+      workspace_id: string;
+    };
     DeploymentApproval: {
       exempt: boolean;
       reason: string;
@@ -6872,6 +6911,20 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseListDefaultProject: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseListDefaultProject.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['DefaultProject'][];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseListDeploymentAssignment: {
       /**
        * Format: uri
@@ -8633,6 +8686,7 @@ export interface components {
     };
     Setup: {
       agents: components['schemas']['SetupAgent'][];
+      default_agent: components['schemas']['DefaultAgent'];
       /** @description The Project's default Sandbox Profile; null when none is set */
       sandbox_profile: components['schemas']['SandboxProfile'];
       /** @description The Worker Pool the Project uses; null when none is set */
@@ -9600,6 +9654,38 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ResponseAgentDetail'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'list-agent-default-projects': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Agent's principal ID */
+        agent_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseListDefaultProject'];
         };
       };
       /** @description Error */

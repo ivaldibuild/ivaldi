@@ -79,6 +79,22 @@
       }
     }
 
+    @if (defaultAgentWarning(); as message) {
+      <div hlmAlert role="status">
+        <ng-icon name="lucideCircleAlert" aria-hidden="true" />
+        <h2 hlmAlertTitle>The default Agent can't work here</h2>
+        <p hlmAlertDescription>
+          {{ message }}
+          <a
+            class="underline underline-offset-4"
+            [routerLink]="['/projects', project()!.id, 'session-setup']"
+            fragment="default-agent"
+            >Change it in Session setup</a
+          >
+        </p>
+      </div>
+    }
+
     <section aria-labelledby="applications-heading" class="flex flex-col gap-4">
       <h2 id="applications-heading" class="text-heading text-lg font-semibold">Applications</h2>
       @if (hasApplications()) {

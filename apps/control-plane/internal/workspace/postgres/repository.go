@@ -279,15 +279,7 @@ func (r *Repository) ListSettings(ctx context.Context, scope workspace.Scope) ([
 	if err := atLevel(r.conn(ctx), scope).Order("key").Find(&recs).Error; err != nil {
 		return nil, translate(err)
 	}
-	out := make([]*workspace.Setting, len(recs))
-	for i := range recs {
-		d, err := recs[i].toDomain()
-		if err != nil {
-			return nil, err
-		}
-		out[i] = d
-	}
-	return out, nil
+	return toSettings(recs)
 }
 
 func (r *Repository) SettingsForResolution(ctx context.Context, scope workspace.Scope, key string) ([]*workspace.Setting, error) {
@@ -306,6 +298,18 @@ func (r *Repository) SettingsForResolution(ctx context.Context, scope workspace.
 	if err := q.Find(&recs).Error; err != nil {
 		return nil, translate(err)
 	}
+	return toSettings(recs)
+}
+
+func (r *Repository) SettingsByKey(ctx context.Context, organizationID, key string) ([]*workspace.Setting, error) {
+	var recs []settingEntity
+	if err := r.conn(ctx).Where("organization_id = ? AND key = ?", organizationID, key).Find(&recs).Error; err != nil {
+		return nil, translate(err)
+	}
+	return toSettings(recs)
+}
+
+func toSettings(recs []settingEntity) ([]*workspace.Setting, error) {
 	out := make([]*workspace.Setting, len(recs))
 	for i := range recs {
 		d, err := recs[i].toDomain()

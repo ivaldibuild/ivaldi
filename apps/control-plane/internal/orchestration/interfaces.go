@@ -72,6 +72,13 @@ type AgentDetail struct {
 	Teams          []team.Membership   `json:"teams"`
 }
 
+// DefaultProject is a Project whose default Agent is the one asked about.
+type DefaultProject struct {
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspace_id"`
+	DisplayName string `json:"display_name"`
+}
+
 // AgentConfigRepository persists and retrieves Agent configuration.
 type AgentConfigRepository interface {
 	Get(ctx context.Context, organizationID, agentID string) (*AgentConfig, error)
@@ -87,6 +94,9 @@ type AgentService interface {
 	GetAgent(ctx context.Context, actor identity.Actor, organizationID, agentID string) (*AgentDetail, error)
 	ListAgents(ctx context.Context, actor identity.Actor, query ListAgentsQuery) (*pagination.Result[AgentSummary], error)
 	UpdateAgent(ctx context.Context, actor identity.Actor, organizationID, agentID string, props UpdateAgentProps) (*AgentDetail, error)
+	// DefaultProjects lists the active Projects whose default Agent this is,
+	// by name, whether they chose it or inherit it from their Workspace.
+	DefaultProjects(ctx context.Context, actor identity.Actor, organizationID, agentID string) ([]DefaultProject, error)
 	SuspendAgent(ctx context.Context, actor identity.Actor, organizationID, agentID string) (*AgentDetail, error)
 	ReactivateAgent(ctx context.Context, actor identity.Actor, organizationID, agentID string) (*AgentDetail, error)
 }

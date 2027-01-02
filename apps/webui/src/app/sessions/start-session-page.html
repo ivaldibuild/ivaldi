@@ -92,8 +92,11 @@
                         class="font-semibold wrap-anywhere"
                         [class.text-heading]="!agent.problem"
                         [class.text-muted-foreground]="!!agent.problem"
-                        >{{ agent.display_name }}</span
-                      >
+                        >{{ agent.display_name }}
+                        @if (agent.id === setup()!.default_agent.agent_id) {
+                          <span hlmBadge variant="secondary" class="ml-1">Default</span>
+                        }
+                      </span>
                       @if (agent.problem) {
                         <span class="text-muted-foreground text-xs">{{ agent.problem }}</span>
                       } @else {

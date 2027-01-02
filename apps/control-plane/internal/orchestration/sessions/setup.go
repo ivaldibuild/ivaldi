@@ -25,6 +25,8 @@ type Setup struct {
 	// another, the Organization's other active ones.
 	WorkerPools []runner.PoolSummary `json:"worker_pools" doc:"The pools the caller may start a Session on"`
 	Agents      []SetupAgent         `json:"agents"`
+	// DefaultAgent is the Agent to work here when nobody picks one.
+	DefaultAgent DefaultAgent `json:"default_agent"`
 }
 
 type SetupAgent struct {
@@ -55,6 +57,11 @@ func (s *Service) Setup(ctx context.Context, who identity.Caller, projectID stri
 	if err != nil {
 		return nil, err
 	}
+	chosen, err := s.defaultAgent(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	setup.DefaultAgent = *chosen
 	return setup, nil
 }
 

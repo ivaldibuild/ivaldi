@@ -19,6 +19,9 @@ export type PoolSummary = Omit<Schemas['PoolSummary'], 'model_credentials'> & {
   model_credentials: string[] | null;
 };
 
+/** The Agent that works in a Project when nobody picked one. */
+export type DefaultAgent = Schemas['DefaultAgent'];
+
 export type SetupAgent = Schemas['SetupAgent'];
 
 /** What a new Session in a Project would get. */

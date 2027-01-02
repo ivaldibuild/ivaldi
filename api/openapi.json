@@ -3463,6 +3463,70 @@
         ],
         "type": "object"
       },
+      "DefaultAgent": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_id": {
+            "description": "The Agent's principal ID; empty when none is set",
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "level": {
+            "description": "Where the setting comes from; empty when none is set",
+            "enum": [
+              "",
+              "workspace",
+              "project"
+            ],
+            "type": "string"
+          },
+          "locked": {
+            "description": "Whether a policy lock fixes the setting, so the Project can't choose its own",
+            "type": "boolean"
+          },
+          "problem": {
+            "description": "Why work can't start with it; empty when it can",
+            "enum": [
+              "",
+              "not_set",
+              "inactive",
+              "no_access",
+              "no_model"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent_id",
+          "display_name",
+          "level",
+          "locked",
+          "problem"
+        ],
+        "type": "object"
+      },
+      "DefaultProject": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "display_name"
+        ],
+        "type": "object"
+      },
       "DeploymentApproval": {
         "additionalProperties": false,
         "nullable": true,
@@ -9027,6 +9091,38 @@
         ],
         "type": "object"
       },
+      "ResponseListDefaultProject": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseListDefaultProject.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "description": "Response payload, always present: an empty list is [], not omitted",
+            "items": {
+              "$ref": "#/components/schemas/DefaultProject"
+            },
+            "type": "array"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ResponseListDeploymentAssignment": {
         "additionalProperties": false,
         "properties": {
@@ -13567,6 +13663,9 @@
             },
             "type": "array"
           },
+          "default_agent": {
+            "$ref": "#/components/schemas/DefaultAgent"
+          },
           "sandbox_profile": {
             "$ref": "#/components/schemas/SandboxProfile",
             "description": "The Project's default Sandbox Profile; null when none is set"
@@ -13588,7 +13687,8 @@
           "sandbox_profile",
           "worker_pool_id",
           "worker_pools",
-          "agents"
+          "agents",
+          "default_agent"
         ],
         "type": "object"
       },
@@ -16159,6 +16259,54 @@
           }
         ],
         "summary": "Change an Agent's name or run configuration",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/v1/agents/{agent_id}/default-projects": {
+      "get": {
+        "operationId": "list-agent-default-projects",
+        "parameters": [
+          {
+            "description": "The Agent's principal ID",
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "description": "The Agent's principal ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseListDefaultProject"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the Projects whose default Agent this is",
         "tags": [
           "agents"
         ]

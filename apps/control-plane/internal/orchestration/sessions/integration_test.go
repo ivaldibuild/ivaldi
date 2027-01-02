@@ -147,6 +147,7 @@ func TestSessionLifecycle(t *testing.T) {
 	defs := workspace.NewDefinitions()
 	require.NoError(t, o.RegisterSettings(defs, pools))
 	require.NoError(t, o.RegisterProfileSetting(defs, store))
+	require.NoError(t, o.RegisterAgentSetting(defs, iampg.NewAgentRepository(db)))
 	settings := workspacetest.NewStore()
 	scope := workspace.ProjectScope(org.ID(), project.WorkspaceID(), project.ID())
 	set := func(key, value string) {
@@ -385,6 +386,40 @@ func TestSessionLifecycle(t *testing.T) {
 		_, err := configs.Get(ctx, org.ID(), unconfigured.ID())
 		require.ErrorIs(t, err, o.ErrNotFound)
 		call("POST", "/sessions/"+queued.ID+"/stop", "", 200)
+	})
+
+	t.Run("the default Agent says why it can't work in the Project", func(t *testing.T) {
+		agents := iampg.NewAgentRepository(db)
+		look := func() sessions.DefaultAgent {
+			t.Helper()
+			found := *must(svc.DefaultAgent(ctx, org.ID(), project.ID()))
+			require.Equal(t, found, setup().DefaultAgent)
+			return found
+		}
+		require.Equal(t, sessions.DefaultAgent{Problem: sessions.DefaultAgentNotSet}, look())
+
+		chosen := must(iam.NewAgent(iam.NewAgentProps{PrincipalProps: principal("Chosen"), Slug: "chosen"}, nil))
+		require.NoError(t, agents.Write(ctx, chosen))
+		set(o.SettingDefaultAgent, chosen.ID())
+		want := sessions.DefaultAgent{AgentID: chosen.ID(), DisplayName: "Chosen", Level: workspace.LevelProject, Problem: sessions.DefaultAgentNoAccess}
+		require.Equal(t, want, look())
+
+		grant(chosen.ID(), iam.RoleMember)
+		want.Problem = sessions.DefaultAgentNoModel
+		require.Equal(t, want, look())
+
+		require.NoError(t, configs.Upsert(ctx, must(o.NewAgentConfig(o.NewAgentConfigProps{OrganizationID: org.ID(), AgentID: chosen.ID(), RunConfig: o.RunConfig{Model: "example", ModelCredential: "model-key"}}))))
+		want.Problem = ""
+		require.Equal(t, want, look())
+
+		require.NoError(t, chosen.Suspend())
+		require.NoError(t, agents.Write(ctx, chosen))
+		want.Problem = sessions.DefaultAgentInactive
+		require.Equal(t, want, look())
+		def := must(defs.ForScope(scope, o.SettingDefaultAgent))
+		for _, value := range []string{chosen.ID(), id.New("prn"), "Chosen"} {
+			require.ErrorIs(t, def.ValidateValue(ctx, scope, must(json.Marshal(value))), workspace.ErrInvalid)
+		}
 	})
 
 	t.Run("only someone who manages Worker Pools can choose another", func(t *testing.T) {

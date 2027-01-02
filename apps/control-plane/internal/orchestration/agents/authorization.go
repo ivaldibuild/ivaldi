@@ -69,6 +69,13 @@ func (a *authorized) UpdateAgent(ctx context.Context, actor identity.Actor, orga
 	return a.next.UpdateAgent(ctx, actor, organizationID, agentID, props)
 }
 
+func (a *authorized) DefaultProjects(ctx context.Context, actor identity.Actor, organizationID, agentID string) ([]orchestration.DefaultProject, error) {
+	if err := a.read(ctx, actor, organizationID, orchestration.ActionAgentRead); err != nil {
+		return nil, err
+	}
+	return a.next.DefaultProjects(ctx, actor, organizationID, agentID)
+}
+
 func (a *authorized) SuspendAgent(ctx context.Context, actor identity.Actor, organizationID, agentID string) (*orchestration.AgentDetail, error) {
 	ctx, err := a.manage(ctx, actor, organizationID, orchestration.ActionAgentSuspend, agentID)
 	if err != nil {

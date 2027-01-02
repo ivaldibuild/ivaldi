@@ -6,6 +6,7 @@ package agents
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/outbox"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/team"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/pagination"
@@ -28,6 +30,7 @@ type options struct {
 	configs   orchestration.AgentConfigRepository
 	teams     team.TeamService
 	directory team.Directory
+	usage     workspace.SettingUsage
 	authz     authorization.Authorizer
 	writer    change.Writer
 }
@@ -43,6 +46,11 @@ func WithTeams(s team.TeamService) ServiceOption {
 }
 func WithTeamDirectory(d team.Directory) ServiceOption {
 	return func(o *options) { o.directory = d }
+}
+
+// WithSettingUsage finds the Projects whose default Agent an Agent is.
+func WithSettingUsage(u workspace.SettingUsage) ServiceOption {
+	return func(o *options) { o.usage = u }
 }
 func WithAuthorizer(a authorization.Authorizer) ServiceOption {
 	return func(o *options) { o.authz = a }
@@ -73,6 +81,8 @@ func NewService(opts ...ServiceOption) (orchestration.AgentService, error) {
 		return nil, fmt.Errorf("agent service: Teams is required")
 	case o.directory == nil:
 		return nil, fmt.Errorf("agent service: TeamDirectory is required")
+	case o.usage == nil:
+		return nil, fmt.Errorf("agent service: SettingUsage is required")
 	case o.authz == nil:
 		return nil, fmt.Errorf("agent service: Authorizer is required")
 	}
@@ -247,6 +257,25 @@ func (s *service) setConfig(ctx context.Context, actor identity.Actor, organizat
 		Type: orchestration.EventAgentConfigUpdated, OrganizationID: organizationID,
 		ResourceID: agentID, Actor: actor, Before: before, After: config.Snapshot(),
 	})
+}
+
+func (s *service) DefaultProjects(ctx context.Context, _ identity.Actor, organizationID, agentID string) ([]orchestration.DefaultProject, error) {
+	if _, err := s.agents.Get(ctx, organizationID, agentID); err != nil {
+		return nil, err
+	}
+	value, err := json.Marshal(agentID)
+	if err != nil {
+		return nil, err
+	}
+	projects, err := s.usage.ProjectsUsing(ctx, organizationID, orchestration.SettingDefaultAgent, value)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]orchestration.DefaultProject, len(projects))
+	for i, p := range projects {
+		out[i] = orchestration.DefaultProject{ID: p.ID(), WorkspaceID: p.WorkspaceID(), DisplayName: p.DisplayName()}
+	}
+	return out, nil
 }
 
 func (s *service) SuspendAgent(ctx context.Context, actor identity.Actor, organizationID, agentID string) (*orchestration.AgentDetail, error) {

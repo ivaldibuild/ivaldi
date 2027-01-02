@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/runner"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
 	"github.com/ivaldibuild/ivaldi/pkg/id"
@@ -31,6 +32,45 @@ func RegisterProfileSetting(defs *workspace.Definitions, profiles SettingProfile
 			}
 			if p == nil || p.ProjectID != scope.ProjectID || p.ArchivedAt != nil {
 				return fmt.Errorf("%w: expected an active Sandbox Profile in this Project", workspace.ErrInvalid)
+			}
+			return nil
+		},
+	})
+}
+
+// SettingDefaultAgent names the Agent that works in a Project when nobody
+// picked one.
+const SettingDefaultAgent = "orchestration.default_agent"
+
+type SettingAgents interface {
+	Get(ctx context.Context, organizationID, agentID string) (*iam.Agent, error)
+}
+
+// RegisterAgentSetting lets a Workspace choose a default Agent for its
+// Projects, and a Project its own. The Agent must be active when it is
+// chosen. It may still lack a role on a Project, because choosing it grants
+// nothing and a Workspace's choice covers Projects added later; whoever uses
+// the default checks that it can work there.
+func RegisterAgentSetting(defs *workspace.Definitions, agents SettingAgents) error {
+	return defs.Register(workspace.Definition{
+		Key:         SettingDefaultAgent,
+		Description: "The Agent that works in a Project when nobody picked one",
+		Levels:      []workspace.Level{workspace.LevelWorkspace, workspace.LevelProject},
+		Permission:  PermissionSessionManage,
+		Validate: func(ctx context.Context, scope workspace.Scope, value json.RawMessage) error {
+			var agentID string
+			if json.Unmarshal(value, &agentID) != nil || !id.Valid(iam.Agent{}.Prefix(), agentID) {
+				return fmt.Errorf("%w: expected an Agent ID", workspace.ErrInvalid)
+			}
+			agent, err := agents.Get(ctx, scope.OrganizationID, agentID)
+			if errors.Is(err, iam.ErrNotFound) {
+				return fmt.Errorf("%w: the Agent does not exist", workspace.ErrInvalid)
+			}
+			if err != nil {
+				return fmt.Errorf("look up agent: %w", err)
+			}
+			if agent.Status() != iam.PrincipalActive {
+				return fmt.Errorf("%w: the Agent is not active", workspace.ErrInvalid)
 			}
 			return nil
 		},

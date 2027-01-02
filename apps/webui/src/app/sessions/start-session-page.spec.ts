@@ -29,6 +29,7 @@ const agent = (id: string, name: string, more = {}) => ({
   ...more,
 });
 const ready = {
+  default_agent: { agent_id: '', display_name: '', level: '', locked: false, problem: 'not_set' },
   worker_pool_id: 'wpl_1',
   worker_pools: [pool('wpl_1', 'Main'), pool('wpl_2', 'Spare')],
   sandbox_profile: {
@@ -43,6 +44,7 @@ const ready = {
 
 describe('StartSessionPage', () => {
   let setup: unknown;
+  let assignee: string | null = null;
   let harness: RouterTestingHarness;
   const send = vi.fn();
   const get = async (path: string) => {
@@ -50,7 +52,14 @@ describe('StartSessionPage', () => {
       case '/projects/prj_1':
         return { id: 'prj_1', display_name: 'Shop' };
       case '/projects/prj_1/work-items/7':
-        return { id: 'wki_1', number: 7, title: 'Search', status: 'ready', archived_at: null };
+        return {
+          id: 'wki_1',
+          number: 7,
+          title: 'Search',
+          status: 'ready',
+          archived_at: null,
+          assignee_principal_id: assignee,
+        };
       case '/work-items/wki_1/sessions':
         return list([]);
       case '/projects/prj_1/sources':
@@ -122,6 +131,28 @@ describe('StartSessionPage', () => {
       worker_pool_id: 'wpl_2',
     });
     expect(el.textContent).toContain('No worker can take it now');
+  });
+
+  it("chooses the Project's default Agent, unless the Work Item has an Agent", async () => {
+    setup = {
+      ...ready,
+      agents: [...ready.agents, agent('prn_2', 'Mender'), agent('prn_3', 'Tester')],
+      default_agent: { ...ready.default_agent, agent_id: 'prn_2', problem: '' },
+    };
+    const chosen = (el: HTMLElement) =>
+      el.querySelector<HTMLInputElement>('input[name=agent]:checked')?.value;
+    const cases: [string | null, string | undefined][] = [
+      [null, 'prn_2'],
+      ['prn_someone', 'prn_2'],
+      ['prn_3', 'prn_3'],
+      ['prn_new', undefined],
+    ];
+    for (const [assigned, expected] of cases) {
+      assignee = assigned;
+      TestBed.resetTestingModule();
+      expect(chosen(await open())).toBe(expected);
+    }
+    assignee = null;
   });
 
   it('matches the harness, provider, free slot and plan support on one worker', async () => {

@@ -16,6 +16,7 @@ import { PageHeader } from '../delivery/page-header';
 import { WorkspaceContext } from '../delivery/workspace-context';
 import { formatDay } from '../shared/dates';
 import { RequestStatus } from '../shared/request-status';
+import { WorkspaceDefaultAgent } from './workspace-default-agent';
 
 /** A slug the control plane accepts: lower-case letters and digits in words joined by single hyphens. */
 const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -39,6 +40,7 @@ const empty: WorkspaceFields = { display_name: '', slug: '', description: '' };
     FormField,
     NgIcon,
     PageHeader,
+    WorkspaceDefaultAgent,
     HlmAlertImports,
     HlmBadgeImports,
     HlmButtonImports,

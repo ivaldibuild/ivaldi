@@ -9,7 +9,7 @@ import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { AgentsApi } from '../api/agents-api';
 import { CurrentUser } from '../api/current-user';
-import { AgentDetail, Team, TeamRole } from '../api/models';
+import { AgentDetail, DefaultProject, Team, TeamRole } from '../api/models';
 import { teamRoleLabels, TeamsApi } from '../api/teams-api';
 import { PageHeader } from '../delivery/page-header';
 import { RequestStatus } from '../shared/request-status';
@@ -85,6 +85,8 @@ export class AgentPage {
 
   // Suspending and reactivating.
   protected readonly statusChange = new RequestStatus();
+  /** The Projects that would lose their default Agent, shown before it is suspended. */
+  protected readonly losing = signal<DefaultProject[]>([]);
 
   // Team memberships.
   protected readonly membershipStatus = new RequestStatus();
@@ -129,8 +131,23 @@ export class AgentPage {
     this.agent.set(agent);
   }
 
+  /** Suspends the Agent, unless it is some Project's default: then it shows which ones first. */
   protected async suspend(): Promise<void> {
-    await this.statusChange.run(async () => this.show(await this.api.suspend(this.id())));
+    await this.statusChange.run(async () => {
+      const projects = await this.api.defaultProjects(this.id());
+      if (projects.length > 0) {
+        this.losing.set(projects);
+      } else {
+        this.show(await this.api.suspend(this.id()));
+      }
+    });
+  }
+
+  protected async suspendAnyway(): Promise<void> {
+    await this.statusChange.run(async () => {
+      this.show(await this.api.suspend(this.id()));
+      this.losing.set([]);
+    });
   }
 
   protected async reactivate(): Promise<void> {
@@ -188,6 +205,7 @@ export class AgentPage {
   }
 
   private async load(id: string): Promise<void> {
+    this.losing.set([]);
     await this.status.run(async () => {
       const [agent, teams] = await Promise.all([this.api.get(id), this.teamsApi.list()]);
       this.teams.set(teams);

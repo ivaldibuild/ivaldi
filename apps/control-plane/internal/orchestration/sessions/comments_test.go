@@ -64,7 +64,9 @@ type commentFixture struct {
 	people      people
 	source      *vc.Source
 	colleague   identity.Caller // a member, who did not start the Session
-	upgrade     func()          // the worker takes work on existing branches
+	suspend     func(agentID string, suspended bool)
+	defaultID   string // the Project's default Agent, suspended
+	upgrade     func() // the worker takes work on existing branches
 	lastMessage func() w.Message
 }
 
@@ -179,11 +181,24 @@ func testComments(t *testing.T, f commentFixture) {
 	must(f.service.Cancel(ctx, f.person, second.ID))
 	require.Contains(t, replied(), "was stopped in Ivaldi")
 
+	// When its Agent can't work there any more, the Project's default one does.
+	f.suspend(f.agentID, true)
+	say(comment("2", "@ivaldi-app and another"))
+	require.Contains(t, replied(), "/projects/"+second.ProjectID+"/session-setup")
+	f.suspend(f.defaultID, false)
+	say(comment("2", "@ivaldi-app and another"))
+	require.Contains(t, replied(), "An Agent is starting on this")
+	third := current()
+	require.Equal(t, f.defaultID, third.AgentID)
+	must(f.service.Cancel(ctx, f.person, third.ID))
+	require.Contains(t, replied(), "was stopped in Ivaldi")
+	f.suspend(f.agentID, false)
+
 	// A merge is in both Sessions' logs, and ends what comments can ask for.
 	f.provider.state = vcs.PullRequestState{Status: vcs.PullRequestMerged, Title: "Talk"}
 	say(comment("1", "@ivaldi-app one more thing"))
 	require.Contains(t, replied(), "no longer open")
-	for _, id := range []string{first.ID, second.ID} {
+	for _, id := range []string{first.ID, third.ID} {
 		log, _, err := f.service.Events(ctx, f.person, id, 0, 100)
 		require.NoError(t, err)
 		require.Equal(t, "pull_request_changed", log[len(log)-1].Kind)

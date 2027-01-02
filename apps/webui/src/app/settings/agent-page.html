@@ -34,7 +34,7 @@
               hlmBtn
               variant="outline"
               type="button"
-              [disabled]="statusChange.saving()"
+              [disabled]="statusChange.saving() || losing().length > 0"
               (click)="suspend()"
             >
               Suspend
@@ -51,6 +51,44 @@
     @if (statusChange.error(); as message) {
       <div hlmAlert variant="destructive" role="alert">
         <p hlmAlertDescription>{{ message }}</p>
+      </div>
+    }
+    @if (losing().length > 0) {
+      <div hlmAlert role="alert" class="max-w-205">
+        <h2 hlmAlertTitle>
+          {{ agent.display_name }} is the default Agent of
+          {{ losing().length === 1 ? 'a Project' : losing().length + ' Projects' }}
+        </h2>
+        <div hlmAlertDescription>
+          <p>
+            Once it is suspended, work that nobody picked an Agent for can't start there until
+            another default is chosen.
+          </p>
+          <ul class="my-3 flex max-h-60 list-disc flex-col gap-1 overflow-y-auto pl-5">
+            @for (project of losing(); track project.id) {
+              <li>
+                <a
+                  class="underline underline-offset-4"
+                  [routerLink]="['/projects', project.id, 'session-setup']"
+                  fragment="default-agent"
+                  >{{ project.display_name }}</a
+                >
+              </li>
+            }
+          </ul>
+          <div class="flex flex-wrap gap-2">
+            <button
+              hlmBtn
+              variant="destructive"
+              type="button"
+              [disabled]="statusChange.saving()"
+              (click)="suspendAnyway()"
+            >
+              Suspend anyway
+            </button>
+            <button hlmBtn variant="outline" type="button" (click)="losing.set([])">Cancel</button>
+          </div>
+        </div>
       </div>
     }
     @if (agent.status !== 'active') {

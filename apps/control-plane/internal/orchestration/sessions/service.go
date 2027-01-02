@@ -69,6 +69,7 @@ type Workers interface {
 }
 
 type Agents interface {
+	Get(context.Context, string, string) (*iam.Agent, error)
 	List(context.Context, iam.ListAgentsQuery) (*pagination.Result[*iam.Agent], error)
 }
 

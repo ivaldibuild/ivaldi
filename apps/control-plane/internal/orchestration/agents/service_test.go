@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 	"testing"
 	"time"
@@ -14,9 +15,11 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/team"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/clock"
 	"github.com/ivaldibuild/ivaldi/pkg/events"
+	"github.com/ivaldibuild/ivaldi/pkg/id"
 	"github.com/ivaldibuild/ivaldi/pkg/identity"
 	"github.com/ivaldibuild/ivaldi/pkg/pagination"
 )
@@ -38,6 +41,14 @@ type store struct {
 	memberships map[string][]team.Membership
 	audit       []audit.Event
 	events      []events.Envelope
+	// usedBy holds the Projects using a setting value, keyed "key=value".
+	usedBy map[string][]*workspace.Project
+}
+
+type usage struct{ *store }
+
+func (u usage) ProjectsUsing(_ context.Context, _, key string, value json.RawMessage) ([]*workspace.Project, error) {
+	return u.usedBy[key+"="+string(value)], nil
 }
 
 type agentsRepo struct{ *store }
@@ -240,7 +251,7 @@ func newWorld(t *testing.T) *world {
 	authz := &authorizer{}
 	svc, err := NewService(
 		WithAgentRepo(agentsRepo{s}), WithConfigRepo(configsRepo{s}),
-		WithTeams(teams{s}), WithTeamDirectory(directory{s}), WithAuthorizer(authz),
+		WithTeams(teams{s}), WithTeamDirectory(directory{s}), WithSettingUsage(usage{s}), WithAuthorizer(authz),
 		WithTransactor(s), WithOutboxRecorder(outboxLog{s}), WithAuditRecorder(auditLog{s}),
 	)
 	require.NoError(t, err)
@@ -349,13 +360,30 @@ func TestAgentAuthorization(t *testing.T) {
 	assert.ErrorIs(t, err, authorization.ErrDenied)
 	_, err = w.svc.ListAgents(ctx, ada, orchestration.ListAgentsQuery{OrganizationID: org})
 	assert.ErrorIs(t, err, authorization.ErrDenied)
+	_, err = w.svc.DefaultProjects(ctx, ada, org, "prn_any")
+	assert.ErrorIs(t, err, authorization.ErrDenied)
+}
+
+func TestDefaultProjects(t *testing.T) {
+	w := newWorld(t)
+	_, err := w.svc.DefaultProjects(ctx, ada, org, id.New("prn"))
+	assert.ErrorIs(t, err, iam.ErrNotFound)
+
+	agent, err := w.svc.CreateAgent(ctx, ada, orchestration.CreateAgentInput{OrganizationID: org, TeamID: teamID, DisplayName: "Release helper"})
+	require.NoError(t, err)
+	project, err := workspace.NewProject(workspace.NewProjectProps{OrganizationID: org, WorkspaceID: id.New("wsp"), OwnerTeamID: teamID, Slug: "shop", DisplayName: "Shop"}, nil)
+	require.NoError(t, err)
+	w.usedBy = map[string][]*workspace.Project{orchestration.SettingDefaultAgent + `="` + agent.ID + `"`: {project}}
+	got, err := w.svc.DefaultProjects(ctx, ada, org, agent.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []orchestration.DefaultProject{{ID: project.ID(), WorkspaceID: project.WorkspaceID(), DisplayName: "Shop"}}, got)
 }
 
 func TestNewServiceRequiresItsDependencies(t *testing.T) {
 	w := newWorld(t)
 	all := []ServiceOption{
 		WithAgentRepo(agentsRepo{w.store}), WithConfigRepo(configsRepo{w.store}),
-		WithTeams(teams{w.store}), WithTeamDirectory(directory{w.store}),
+		WithTeams(teams{w.store}), WithTeamDirectory(directory{w.store}), WithSettingUsage(usage{w.store}),
 		WithAuthorizer(w.authz), WithTransactor(w.store),
 		WithOutboxRecorder(outboxLog{w.store}), WithAuditRecorder(auditLog{w.store}),
 	}

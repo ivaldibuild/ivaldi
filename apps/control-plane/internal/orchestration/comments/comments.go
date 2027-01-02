@@ -109,7 +109,7 @@ func (s *Service) CommentAdded(ctx context.Context, source *versioncontrol.Sourc
 		return err
 	}
 	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error { return s.act(ctx, request, pr, work) })
-	if why := refusal(err); why != "" {
+	if why := s.refusal(err, source); why != "" {
 		return s.refuse(ctx, request, why)
 	}
 	return err
@@ -239,7 +239,7 @@ var (
 
 // refusal says why nothing was done, for an error that only a person can do
 // something about. It is empty for any other.
-func refusal(err error) string {
+func (s *Service) refusal(err error, source *versioncontrol.Source) string {
 	var invalid *o.ErrInvalidInput
 	switch {
 	case err == nil:
@@ -253,7 +253,8 @@ func refusal(err error) string {
 	case errors.Is(err, o.ErrNoWorker):
 		return "no worker can take this now: none is online and free, or they need an update to continue a pull request. Try again shortly."
 	case errors.Is(err, workitem.ErrAgentAccess), errors.Is(err, iam.ErrStatus):
-		return "the Agent that opened this pull request can no longer work in this Project. Start a Session in Ivaldi with another one."
+		return fmt.Sprintf("the Agent that opened this pull request can no longer work in this Project, and the Project has no default Agent that can. [Choose one in Ivaldi](%s/projects/%s/session-setup), then comment again.",
+			s.d.Replies.externalURL, source.ProjectID())
 	case errors.Is(err, runner.ErrUnsupportedContract):
 		return "the worker running the Session is too old to take messages. Update it, or stop the Session in Ivaldi."
 	case errors.As(err, &invalid):

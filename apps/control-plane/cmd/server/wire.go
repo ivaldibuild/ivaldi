@@ -61,6 +61,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
 	workitempg "github.com/ivaldibuild/ivaldi-control-plane/internal/workitem/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
+	workspacepg "github.com/ivaldibuild/ivaldi-control-plane/internal/workspace/postgres"
 	"github.com/ivaldibuild/ivaldi/pkg/authorization"
 	"github.com/ivaldibuild/ivaldi/pkg/database"
 	"github.com/ivaldibuild/ivaldi/pkg/events"
@@ -642,11 +643,16 @@ func (a *app) wireAccessAPI() error {
 // wireAgents serves /v1/agents: Agent identity, Team memberships, and the
 // orchestration-owned system prompt.
 func (a *app) wireAgents() error {
+	usage, err := workspace.NewSettingUsage(workspacepg.NewRepository(a.db), a.settingDefs, a.settingLocks)
+	if err != nil {
+		return err
+	}
 	svc, err := agents.NewService(
 		agents.WithAgentRepo(iampg.NewAgentRepository(a.db)),
 		agents.WithConfigRepo(orchestrationpg.NewAgentConfigRepository(a.db)),
 		agents.WithTeams(a.services.teams),
 		agents.WithTeamDirectory(a.teams),
+		agents.WithSettingUsage(usage),
 		agents.WithAuthorizer(a.authz),
 		agents.WithTransactor(a.tx),
 		agents.WithOutboxRecorder(a.outbox),

@@ -15,7 +15,13 @@ import { RequestStatus } from '../shared/request-status';
 import { WorkerPoolsApi } from '../worker-pools/worker-pools-api';
 import { OutboundLabel } from './outbound-label';
 import { ProfileForm } from './profile-form';
-import { agentProblem, lacksPoolKey, poolProblem } from './readiness';
+import {
+  agentProblem,
+  defaultAgentKey,
+  defaultAgentProblem,
+  lacksPoolKey,
+  poolProblem,
+} from './readiness';
 import { shortDuration } from './session-words';
 import { SandboxProfile, SessionsApi } from './sessions-api';
 
@@ -56,7 +62,7 @@ export class SessionSetupPage {
     params: () => ({ id: this.projectId(), archived: this.showArchived() }),
     loader: async ({ params }) => {
       const project = await this.projects.project(params.id);
-      const [setup, profiles, pools, poolSetting, storedPool, storedProfile, granted] =
+      const [setup, profiles, pools, poolSetting, storedPool, storedProfile, storedAgent, granted] =
         await Promise.all([
           this.api.setup(params.id),
           this.api.profiles(params.id, params.archived),
@@ -64,13 +70,25 @@ export class SessionSetupPage {
           this.projects.resolved(project, poolKey),
           this.projects.stored(project, poolKey),
           this.projects.stored(project, profileKey),
+          this.projects.stored(project, defaultAgentKey),
           this.permissions.granted(params.id, [
             'sandbox_profile.manage',
             'worker_pool.manage',
             'grant.manage',
+            'session.manage',
           ]),
         ]);
-      return { project, setup, profiles, pools, poolSetting, storedPool, storedProfile, granted };
+      return {
+        project,
+        setup,
+        profiles,
+        pools,
+        poolSetting,
+        storedPool,
+        storedProfile,
+        storedAgent,
+        granted,
+      };
     },
   });
   /** What was loaded last, kept while it is read again after a change. */
@@ -92,6 +110,7 @@ export class SessionSetupPage {
   }
   protected readonly canProfiles = computed(() => this.can('sandbox_profile.manage'));
   protected readonly canPool = computed(() => this.can('worker_pool.manage'));
+  protected readonly canDefaultAgent = computed(() => this.can('session.manage'));
   protected readonly canGrant = computed(() => this.can('grant.manage'));
 
   protected readonly pool = computed(() => {
@@ -114,12 +133,27 @@ export class SessionSetupPage {
       lacksKey: agent.has_access && lacksPoolKey(agent, this.pool()),
     })),
   );
+  protected readonly defaultAgentProblem = computed(() => {
+    const setup = this.loaded()?.setup;
+    return setup ? defaultAgentProblem(setup.default_agent) : null;
+  });
+  /** The Agents to choose the default from; the one chosen stays listed while it is suspended. */
+  protected readonly defaultAgentChoices = computed(() => {
+    const loaded = this.loaded();
+    const chosen = loaded?.setup.default_agent;
+    const choices = (loaded?.setup.agents ?? []).map((a) => ({ id: a.id, name: a.display_name }));
+    if (loaded?.storedAgent && chosen?.problem === 'inactive') {
+      choices.push({ id: chosen.agent_id, name: `${chosen.display_name} (suspended)` });
+    }
+    return choices;
+  });
   protected readonly defaultProfileId = computed(
     () => this.loaded()?.setup.sandbox_profile?.id ?? null,
   );
 
   protected readonly poolRequest = new RequestStatus();
   protected readonly profileRequest = new RequestStatus();
+  protected readonly defaultAgentRequest = new RequestStatus();
   protected readonly grantRequest = new RequestStatus();
   /** The profile being changed, or `new`. */
   protected readonly editing = signal<string | null>(null);
@@ -137,6 +171,26 @@ export class SessionSetupPage {
         ? this.projects.set(loaded.project, poolKey, select.value, version)
         : this.projects.clear(loaded.project, poolKey, version),
     );
+    this.data.reload();
+  }
+
+  protected async chooseDefaultAgent(event: Event): Promise<void> {
+    const select = event.target as HTMLSelectElement;
+    const agentId = select.value;
+    const loaded = this.loaded();
+    if (!loaded) {
+      return;
+    }
+    const stored = loaded.storedAgent;
+    const version = stored?.version ?? 0;
+    const saved = await this.defaultAgentRequest.run(() =>
+      agentId
+        ? this.projects.set(loaded.project, defaultAgentKey, agentId, version)
+        : this.projects.clear(loaded.project, defaultAgentKey, version),
+    );
+    if (!saved) {
+      select.value = typeof stored?.value === 'string' ? stored.value : '';
+    }
     this.data.reload();
   }
 

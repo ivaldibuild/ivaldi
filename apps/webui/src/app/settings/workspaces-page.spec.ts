@@ -96,6 +96,25 @@ describe('WorkspacesPage', () => {
     );
   }
 
+  /** The default Agent's own requests, made when a Workspace's form opens. */
+  async function flushDefaultAgent(
+    fixture: ComponentFixture<unknown>,
+    stored: unknown[] = [],
+  ): Promise<void> {
+    http.expectOne(`${v1}/agents?limit=100&include_inactive=true`).flush(
+      ok({
+        items: [
+          { id: 'prn_1', display_name: 'Crafter', status: 'active' },
+          { id: 'prn_2', display_name: 'Retired', status: 'suspended' },
+          { id: 'prn_3', display_name: 'Forgotten', status: 'suspended' },
+        ],
+        has_next: false,
+      }),
+    );
+    http.expectOne(`${v1}/settings?workspace_id=wsp_2`).flush(ok(stored));
+    await settle(fixture);
+  }
+
   /** The list and the sidebar's switcher both reload after a change. */
   async function expectRefresh(
     fixture: ComponentFixture<unknown>,
@@ -175,6 +194,7 @@ describe('WorkspacesPage', () => {
 
     button(el, 'Edit Payments')!.click();
     await settle(fixture);
+    await flushDefaultAgent(fixture);
     expect(el.querySelector<HTMLInputElement>('#edit-workspace-slug')!.value).toBe('payments');
     type(el, '#edit-workspace-name', 'Payments & Billing');
     el.querySelector('form[aria-label="Edit Payments"]')!.dispatchEvent(new Event('submit'));
@@ -188,6 +208,32 @@ describe('WorkspacesPage', () => {
     await settle(fixture);
     await expectRefresh(fixture, [platform, { ...payments, display_name: 'Payments & Billing' }]);
     expect(rows(el)[1]).toContain('Payments & Billing');
+  });
+
+  it("chooses the default Agent of a Workspace's Projects", async () => {
+    const { fixture, el } = await render('admin');
+    button(el, 'Edit Payments')!.click();
+    await settle(fixture);
+    const key = 'orchestration.default_agent';
+    await flushDefaultAgent(fixture, [{ key, value: 'prn_2', version: 3 }]);
+
+    const select = el.querySelector<HTMLSelectElement>('#workspace-default-agent')!;
+    const names = [...select.options].map((option) => option.textContent?.trim());
+    expect(names).toEqual(['None', 'Crafter', 'Retired (suspended)']);
+    expect(select.value).toBe('prn_2');
+
+    select.value = 'prn_1';
+    select.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    const put = http.expectOne(
+      (r) => r.method === 'PUT' && r.url === `${v1}/settings/${key}?workspace_id=wsp_2`,
+    );
+    expect(put.request.body).toEqual({ value: 'prn_1', expected_version: 3 });
+    put.flush({ detail: 'the setting is locked' }, { status: 409, statusText: 'Conflict' });
+    await settle(fixture);
+    await flushDefaultAgent(fixture, [{ key, value: 'prn_2', version: 3 }]);
+    expect(el.textContent).toContain('The setting is locked.');
+    expect(select.value).toBe('prn_2');
   });
 
   it('makes a Workspace the default', async () => {

@@ -286,3 +286,67 @@ func TestGetProjectsAgainstPostgreSQL(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got, "another Organization sees nothing")
 }
+
+// keyLock locks one key at one level, in every Workspace.
+type keyLock struct {
+	key   string
+	level workspace.Level
+}
+
+func (l keyLock) LockedKeys(context.Context, string, string) (map[string]workspace.Level, error) {
+	return map[string]workspace.Level{l.key: l.level}, nil
+}
+
+func TestProjectsUsingASettingValue(t *testing.T) {
+	ctx := context.Background()
+	s := newStack(t)
+	require.NoError(t, s.provisioner.ProvisionOrganization(ctx, org))
+	ws, err := s.repo.GetDefaultWorkspace(ctx, org)
+	require.NoError(t, err)
+	other, err := s.workspaces.CreateWorkspace(ctx, alice, workspace.CreateWorkspaceInput{OrganizationID: org, Slug: "other", DisplayName: "Other"})
+	require.NoError(t, err)
+	create := func(workspaceID, name string) *workspace.Project {
+		t.Helper()
+		p, err := s.projects.CreateProject(ctx, alice, workspace.CreateProjectInput{OrganizationID: org, WorkspaceID: workspaceID, OwnerTeamID: team, Slug: name, DisplayName: name})
+		require.NoError(t, err)
+		return p
+	}
+	const key = "test.agent"
+	set := func(scope workspace.Scope, value string) {
+		t.Helper()
+		setting, err := workspace.NewSetting(workspace.NewSettingProps{Scope: scope, Key: key, Value: json.RawMessage(value)})
+		require.NoError(t, err)
+		require.NoError(t, s.repo.InsertSetting(ctx, setting))
+	}
+	own := func(p *workspace.Project) workspace.Scope {
+		return workspace.ProjectScope(org, p.WorkspaceID(), p.ID())
+	}
+	set(workspace.WorkspaceScope(org, ws.ID()), `"a"`)
+	create(ws.ID(), "inherits")
+	set(own(create(ws.ID(), "chose-another")), `"b"`)
+	set(own(create(ws.ID(), "chose-the-same")), `"a"`)
+	archived := create(ws.ID(), "archived")
+	_, err = s.projects.ArchiveProject(ctx, alice, org, archived.ID())
+	require.NoError(t, err)
+	create(other.ID(), "elsewhere")
+	set(own(create(other.ID(), "chose-it-elsewhere")), `"a"`)
+
+	defs := workspace.NewDefinitions()
+	require.NoError(t, defs.Register(workspace.Definition{Key: key, Levels: []workspace.Level{workspace.LevelWorkspace, workspace.LevelProject}, Permission: "p"}))
+	using := func(locks workspace.LockSource, organizationID string) []string {
+		t.Helper()
+		usage, err := workspace.NewSettingUsage(s.repo, defs, locks)
+		require.NoError(t, err)
+		found, err := usage.ProjectsUsing(ctx, organizationID, key, json.RawMessage(`"a"`))
+		require.NoError(t, err)
+		names := []string{}
+		for _, p := range found {
+			names = append(names, p.DisplayName())
+		}
+		return names
+	}
+	assert.Equal(t, []string{"chose-it-elsewhere", "chose-the-same", "inherits"}, using(workspace.NoLocks(), org))
+	assert.Equal(t, []string{"chose-another", "chose-the-same", "inherits"}, using(keyLock{key, workspace.LevelWorkspace}, org),
+		"a Workspace lock ignores what its Projects chose")
+	assert.Empty(t, using(workspace.NoLocks(), "org_other"))
+}

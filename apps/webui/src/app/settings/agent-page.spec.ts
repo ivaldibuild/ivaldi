@@ -325,6 +325,8 @@ describe('AgentPage', () => {
 
     button(el, 'Suspend')!.click();
     await settle(fixture);
+    http.expectOne(`${v1}/agents/prn_bot/default-projects`).flush(ok([]));
+    await settle(fixture);
     http.expectOne(`${v1}/agents/prn_bot/suspend`).flush(ok({ ...agent, status: 'suspended' }));
     await settle(fixture);
     expect(button(el, 'Reactivate')).toBeDefined();
@@ -334,6 +336,35 @@ describe('AgentPage', () => {
     http.expectOne(`${v1}/agents/prn_bot/reactivate`).flush(ok({ ...agent, status: 'active' }));
     await settle(fixture);
     expect(button(el, 'Suspend')).toBeDefined();
+  });
+
+  it('shows which Projects lose their default Agent before suspending it', async () => {
+    const { fixture, el } = await render('admin');
+    const suspend = async () => {
+      button(el, 'Suspend')!.click();
+      await settle(fixture);
+      http
+        .expectOne(`${v1}/agents/prn_bot/default-projects`)
+        .flush(ok([{ id: 'prj_1', workspace_id: 'wsp_1', display_name: 'Shop' }]));
+      await settle(fixture);
+    };
+
+    await suspend();
+    expect(el.querySelector('[role=alert]')!.textContent).toContain(
+      'Release helper is the default Agent of a Project',
+    );
+    expect(el.querySelector('a[href="/projects/prj_1/session-setup#default-agent"]')).toBeTruthy();
+    button(el, 'Cancel')!.click();
+    await settle(fixture);
+    expect(el.querySelector('[role=alert]')).toBeNull();
+
+    await suspend();
+    button(el, 'Suspend anyway')!.click();
+    await settle(fixture);
+    http.expectOne(`${v1}/agents/prn_bot/suspend`).flush(ok({ ...agent, status: 'suspended' }));
+    await settle(fixture);
+    expect(el.querySelector('[role=alert]')).toBeNull();
+    expect(button(el, 'Reactivate')).toBeDefined();
   });
 
   it('adds the Agent to another Team', async () => {

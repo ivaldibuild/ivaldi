@@ -260,6 +260,14 @@ Workers enrol into a pool with a one-time token, the way runtime agents enrol in
 
 A Project names its pool with the setting `orchestration.worker_pool`, which the Workspace and Organization can set for all their Projects. In the managed cloud without bring-your-own-compute, Ivaldi runs one pool per Organization.
 
+### Default Agent
+
+A Workspace can name a default Agent for all its Projects, and a Project its own, with the setting `orchestration.default_agent`. It is used when work starts and nobody picked an Agent, such as from a tagged comment. The start page also preselects it, unless the Work Item has an assigned Agent or was worked on before.
+
+- **Choosing it** needs `session.manage` on the Workspace or Project, and the Agent must be active. It grants nothing, so an Agent without a role on the Project can be chosen but can't work there until it gets one.
+- **Whether it can work** is checked whenever it is used: it must be active, hold a role on the Project, and have a model and a model credential. `sessions.Service.DefaultAgent` returns the Agent or the reason there is none, for callers inside the control plane. Ivaldi never falls back to another Agent.
+- **Suspending it** is allowed. The Agent's page first lists the Projects that would lose their default (`GET /v1/agents/{id}/default-projects`), and their pages then warn until another is chosen.
+
 ## Running a Session
 
 1. **A person starts it.** `POST /v1/work-items/{id}/sessions` names the Agent and may add instructions, the Sources, the base ref, and the mode. The person needs `session.create` on the Project. The Agent must be active and hold `work_item.read` on the Project, directly or through a Team. The base ref defaults to `HEAD` and the mode to `direct`.
@@ -582,7 +590,7 @@ Rules the proxy applies:
 - **Permissions on the Project:**
   - `session.create` starts a Session, and lets the person who started it steer and stop it. Members hold it already.
   - `session.read` reads Sessions and their events.
-  - `session.manage` steers and stops any Session in the Project. Members do not hold it.
+  - `session.manage` steers and stops any Session in the Project, and chooses its [default Agent](#default-agent). Members do not hold it.
   - `sandbox_profile.manage` creates and changes Sandbox Profiles and sets the Project's default. Members do not hold it.
 
   Steering and stopping therefore ask the authorizer twice: `session.manage`, and failing that `session.create` when the caller is the Session's delegator. The second decision is the one recorded.
@@ -617,6 +625,7 @@ Event bodies hold the conversation: the model's messages, tool inputs and output
 | `GET /v1/work-items/{id}/sessions`, `GET /v1/projects/{id}/sessions` | `session.read` |
 | `GET /v1/sessions/{id}`, `GET /v1/sessions/{id}/worker-pool` | `session.read` |
 | `GET /v1/projects/{id}/session-setup` | `session.read` on the Project |
+| `GET /v1/agents/{id}/default-projects` | `agent.read` on the Organization |
 | `GET /v1/sessions/{id}/events` (`?stream=true` for server-sent events) | `session.read` |
 | `POST /v1/sessions/{id}/messages` | `session.manage`, or `session.create` for the Session's delegator |
 | `POST /v1/sessions/{id}/stop` | `session.manage`, or `session.create` for the Session's delegator |
@@ -625,7 +634,7 @@ Event bodies hold the conversation: the model's messages, tool inputs and output
 
 For a first run, create a Sandbox Profile with `name` and `base`, set its ID as the Project's `orchestration.default_sandbox_profile`, and set or inherit `orchestration.worker_pool`. Resources use `cpu_millis`, `memory_mib` and `disk_gib`. Specify `max_duration` as a duration in whole seconds, for example `90m`. The Agent's `max_cost` is in USD. Zero leaves a cost or turn limit unset.
 
-`GET /v1/projects/{id}/session-setup` answers what a Session in the Project would run with: its default Sandbox Profile, its Worker Pool with the free slots, `outbound` and model credentials its connected workers report, and for each Agent its model and whether it holds a role there. The web app reads it to say what is missing before a Session can start. A start may name another `worker_pool_id` than the setting's, which also takes `worker_pool.manage` on the Organization and is refused while a policy locks the setting. `GET /v1/sessions/{id}/worker-pool` describes the pool to people who may read the Session but not the Organization's pools.
+`GET /v1/projects/{id}/session-setup` answers what a Session in the Project would run with: its default Sandbox Profile, its Worker Pool with the free slots, `outbound` and model credentials its connected workers report, for each Agent its model and whether it holds a role there, and the default Agent with what stops it from working, if anything. The web app reads it to say what is missing before a Session can start. A start may name another `worker_pool_id` than the setting's, which also takes `worker_pool.manage` on the Organization and is refused while a policy locks the setting. `GET /v1/sessions/{id}/worker-pool` describes the pool to people who may read the Session but not the Organization's pools.
 
 The events endpoint reads in increasing sequence order, with `after` as an exclusive cursor and `limit` from 1 to 100. With `stream=true` each server-sent event uses the sequence as its ID, the kind as its event name and the complete event as JSON data. The stream follows new events for up to 25 seconds per connection. Reconnect with `Last-Event-ID` to resume. Once the final event has been read, a subsequent stream request returns 204 to stop reconnection.
 

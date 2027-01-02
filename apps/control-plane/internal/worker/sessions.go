@@ -197,6 +197,8 @@ func (s *Sessions) control(m w.Message) error {
 
 // Message types that Sessions handles.
 const (
+	// typeWork is a hint to claim. Advertising version 2 tells the control plane
+	// that a Session may continue a pull request on a branch that exists.
 	typeWork  = "work_available"
 	typeSteer = "steer"
 	// typeAnswer is a steer that answers the Session's question, or in version 2
@@ -209,7 +211,7 @@ const (
 // handlers are Sessions' part of the inbox.
 func (s *Sessions) handlers() []Handler {
 	return []Handler{
-		sessionHandler{typeWork, []int32{1}, func(w.Message) error { s.notify(); return nil }},
+		sessionHandler{typeWork, []int32{1, 2}, func(w.Message) error { s.notify(); return nil }},
 		sessionHandler{typeSteer, []int32{1}, s.control},
 		sessionHandler{typeAnswer, []int32{1, 2}, s.control},
 		sessionHandler{typeStop, []int32{1}, s.control},

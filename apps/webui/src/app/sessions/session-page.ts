@@ -171,7 +171,9 @@ export class SessionPage {
   // The activity.
   private readonly events = signal<SessionEvent[]>([]);
   protected readonly feedState = signal<FeedState>('connecting');
-  protected readonly activity = computed(() => transcript(this.events()));
+  protected readonly activity = computed(() =>
+    transcript(this.events(), this.session()?.continues),
+  );
 
   /** Everyone the page names: the Agent, who started the Session, and who steered it. */
   private readonly principalIds = computed(
@@ -209,6 +211,12 @@ export class SessionPage {
   protected readonly startedBy = computed(
     () => this.people().get(this.session()?.delegator_principal_id ?? '') ?? null,
   );
+
+  /** The comment that started it, if it was not started in Ivaldi. */
+  protected readonly comment = computed(() => {
+    const url = this.session()?.trigger_url ?? '';
+    return /^https?:\/\//.test(url) ? url : null;
+  });
 
   protected readonly active = computed(() => {
     const session = this.session();

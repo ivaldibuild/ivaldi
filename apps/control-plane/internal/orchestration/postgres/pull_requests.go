@@ -44,10 +44,11 @@ func (r *SessionStore) UpdatePullRequest(ctx context.Context, p *o.PullRequest) 
 	return translate(database.Conn(ctx, r.db).Model(&pullRequestRow{}).
 		Where("organization_id=? AND source_id=? AND number=?", p.OrganizationID, p.SourceID, p.Number).
 		UpdateColumns(map[string]any{
-			"status":        p.Status,
-			"merge_commit":  p.MergeCommit,
-			"settled_at":    p.SettledAt,
-			"next_check_at": p.NextCheckAt,
+			"current_session_id": p.CurrentSessionID,
+			"status":             p.Status,
+			"merge_commit":       p.MergeCommit,
+			"settled_at":         p.SettledAt,
+			"next_check_at":      p.NextCheckAt,
 		}).Error)
 }
 

@@ -81,9 +81,10 @@ type Client struct {
 }
 
 var (
-	_ vcs.Provider     = (*Client)(nil)
-	_ vcs.Installer    = (*Client)(nil)
-	_ vcs.PullRequests = (*Client)(nil)
+	_ vcs.Provider            = (*Client)(nil)
+	_ vcs.Installer           = (*Client)(nil)
+	_ vcs.PullRequests        = (*Client)(nil)
+	_ vcs.PullRequestComments = (*Client)(nil)
 )
 
 // New returns a GitHub client, or an error naming an invalid configuration.

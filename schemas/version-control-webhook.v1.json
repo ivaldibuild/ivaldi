@@ -52,7 +52,8 @@
         "installation_suspended",
         "installation_unsuspended",
         "installation_deleted",
-        "pull_request_changed"
+        "pull_request_changed",
+        "comment_added"
       ]
     },
     "installation_id": {
@@ -70,6 +71,9 @@
       "type": "string",
       "description": "When the provider says the event occurred, as RFC 3339 in UTC. The control plane orders a repository's or installation's events by it and ignores one older than an event it already applied. 0001-01-01T00:00:00Z means the provider gave no time; such an event applies without being ordered.",
       "format": "date-time"
+    },
+    "comment": {
+      "$ref": "#/$defs/comment"
     }
   },
   "allOf": [
@@ -132,12 +136,31 @@
           "pull_request"
         ]
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "comment_added"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "then": {
+        "required": [
+          "repository",
+          "pull_request",
+          "comment"
+        ]
+      }
     }
   ],
   "$defs": {
     "pull_request": {
       "type": "object",
-      "description": "The pull request that was merged, closed, or reopened. Its state is not here: the control plane asks the provider, because events can arrive late or out of order.",
+      "description": "The pull request that was merged, closed, or reopened, or that has a new comment. Its state is not here: the control plane asks the provider, because events can arrive late or out of order.",
       "required": [
         "number"
       ],
@@ -202,6 +225,98 @@
         "archived": {
           "type": "boolean",
           "description": "Whether the provider archived the repository."
+        }
+      },
+      "additionalProperties": false
+    },
+    "comment": {
+      "type": "object",
+      "description": "A comment that a person added to a pull request. Only comments with an @ in them are published, and never a bot's.",
+      "required": [
+        "kind",
+        "external_id",
+        "url",
+        "body",
+        "author",
+        "created_at"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "Where the comment is: in the conversation, the text of a review, or on lines of the change.",
+          "enum": [
+            "conversation",
+            "review",
+            "line"
+          ]
+        },
+        "external_id": {
+          "type": "string",
+          "description": "Provider's ID of the comment, or of the review. Each kind is numbered apart.",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "url": {
+          "type": "string",
+          "description": "Address of the comment.",
+          "maxLength": 2048
+        },
+        "body": {
+          "type": "string",
+          "description": "What the person wrote, as Markdown."
+        },
+        "author": {
+          "type": "object",
+          "description": "The account that wrote it.",
+          "required": [
+            "external_id",
+            "login",
+            "belongs"
+          ],
+          "properties": {
+            "external_id": {
+              "type": "string",
+              "description": "Provider's stable ID of the account.",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "login": {
+              "type": "string",
+              "description": "Current name of the account.",
+              "maxLength": 255
+            },
+            "belongs": {
+              "type": "boolean",
+              "description": "Whether the account owns the repository, is a member of the organization that does, or is a collaborator."
+            }
+          },
+          "additionalProperties": false
+        },
+        "path": {
+          "type": "string",
+          "description": "File that a comment on lines is about."
+        },
+        "line": {
+          "type": "integer",
+          "description": "Last line it is about; absent when the lines are gone from the change."
+        },
+        "start_line": {
+          "type": "integer",
+          "description": "First line it is about, when there are several."
+        },
+        "diff_hunk": {
+          "type": "string",
+          "description": "The part of the change it is about."
+        },
+        "created_at": {
+          "type": "string",
+          "description": "When it was written, as RFC 3339 in UTC.",
+          "format": "date-time"
+        },
+        "thread": {
+          "type": "string",
+          "description": "External ID of the comment that starts the thread, for a comment on lines. Replies go to it.",
+          "maxLength": 255
         }
       },
       "additionalProperties": false

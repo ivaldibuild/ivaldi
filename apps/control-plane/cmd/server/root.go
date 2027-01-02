@@ -107,6 +107,9 @@ func runServe(cmd *cobra.Command, version string) error {
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return a.services.sessions.RunReaper(gctx, logger) })
 	g.Go(func() error { return a.services.sessions.WatchPullRequests(gctx, logger) })
+	if a.replies != nil {
+		g.Go(func() error { return a.replies.Run(gctx, logger) })
+	}
 	g.Go(func() error { return a.services.runnerInbox.Run(gctx, logger) })
 	g.Go(func() error { return runnerpg.Listen(gctx, dsn, a.services.runnerInbox, logger) })
 	g.Go(func() error { return a.relay.Run(gctx) })

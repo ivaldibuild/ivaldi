@@ -23,6 +23,10 @@ import (
 // Start creates the Session principal, queue entry, log, Work Item change
 // and runner notifications in one transaction. A failed dispatch rolls back all of them.
 func (s *Service) Start(ctx context.Context, who identity.Caller, item string, in o.StartSessionInput) (*o.Session, error) {
+	return s.start(ctx, who, item, in, nil)
+}
+
+func (s *Service) start(ctx context.Context, who identity.Caller, item string, in o.StartSessionInput, followUp *o.FollowUp) (*o.Session, error) {
 	if !who.Actor.IsUser() {
 		return nil, authorization.ErrDenied
 	}
@@ -43,7 +47,7 @@ func (s *Service) Start(ctx context.Context, who identity.Caller, item string, i
 		if err := s.activeProject(ctx, org, w.ProjectID()); err != nil {
 			return err
 		}
-		run, err = s.prepare(ctx, who, w, in)
+		run, err = s.prepare(ctx, who, w, in, followUp)
 		if err != nil {
 			return err
 		}
@@ -80,7 +84,7 @@ func (s *Service) Start(ctx context.Context, who identity.Caller, item string, i
 
 // prepare resolves and snapshots the execution settings while the Work Item
 // is locked. The Project and Organization always come from the stored item.
-func (s *Service) prepare(ctx context.Context, who identity.Caller, w *workitem.WorkItem, in o.StartSessionInput) (*o.Session, error) {
+func (s *Service) prepare(ctx context.Context, who identity.Caller, w *workitem.WorkItem, in o.StartSessionInput, followUp *o.FollowUp) (*o.Session, error) {
 	org := w.OrganizationID()
 	hasAccess, err := s.agentHasAccess(ctx, org, in.AgentID, w.ProjectID())
 	if err != nil {
@@ -117,7 +121,7 @@ func (s *Service) prepare(ctx context.Context, who identity.Caller, w *workitem.
 		return nil, o.ErrConflict
 	}
 	run, err := o.NewSession(o.SessionSpec{OrganizationID: org, WorkspaceID: w.WorkspaceID(), ProjectID: w.ProjectID(), WorkItemID: w.ID(), Title: w.Title(),
-		DelegatorPrincipalID: who.Actor.PrincipalID, WorkerPoolID: poolID, Config: config.Snapshot(), Profile: *profile}, in)
+		DelegatorPrincipalID: who.Actor.PrincipalID, WorkerPoolID: poolID, Config: config.Snapshot(), Profile: *profile, FollowUp: followUp}, in)
 	if err != nil {
 		return nil, err
 	}
@@ -244,9 +248,13 @@ func (s *Service) dispatch(ctx context.Context, run *o.Session, expires time.Tim
 	if err != nil {
 		return err
 	}
+	version := int32(1)
+	if len(run.Continues) > 0 {
+		version = 2
+	}
 	delivered := false
 	for _, worker := range workers {
-		_, err := s.d.Inbox.Append(ctx, runner.Recipient{OrganizationID: org, PrincipalID: worker}, runner.MessageInput{Type: o.WorkAvailable, ContractVersion: 1, Body: body, ExpiresAt: expires})
+		_, err := s.d.Inbox.Append(ctx, runner.Recipient{OrganizationID: org, PrincipalID: worker}, runner.MessageInput{Type: o.WorkAvailable, ContractVersion: version, Body: body, ExpiresAt: expires})
 		if errors.Is(err, runner.ErrUnsupportedContract) {
 			continue
 		}

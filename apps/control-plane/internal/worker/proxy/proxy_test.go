@@ -435,7 +435,7 @@ func TestReadPushRefusesWhatItCannotCheck(t *testing.T) {
 }
 
 func TestMayPush(t *testing.T) {
-	s := &session{branches: "refs/heads/ivaldi/ses_1/"}
+	s := &session{branches: "refs/heads/ivaldi/ses_1/", continued: map[string]string{"src_2": "ivaldi/ses_0/fix"}}
 	for ref, want := range map[string]bool{
 		"refs/heads/ivaldi/ses_1/a":         true,
 		"refs/heads/ivaldi/ses_1/a/b":       true,
@@ -448,8 +448,12 @@ func TestMayPush(t *testing.T) {
 		"refs/heads/main":                   false,
 		"refs/x/refs/heads/ivaldi/ses_1/ab": false,
 	} {
-		assert.Equal(t, want, s.mayPush(ref), ref)
+		assert.Equal(t, want, s.mayPush("src_1", ref), ref)
 	}
+	// The branch of the pull request it continues, in that repository only.
+	assert.True(t, s.mayPush("src_2", "refs/heads/ivaldi/ses_0/fix"))
+	assert.False(t, s.mayPush("src_2", "refs/heads/ivaldi/ses_0/fix2"))
+	assert.False(t, s.mayPush("src_1", "refs/heads/ivaldi/ses_0/fix"))
 }
 
 func TestCheckAddress(t *testing.T) {

@@ -1899,6 +1899,9 @@
           "agent_name": {
             "type": "string"
           },
+          "background": {
+            "type": "string"
+          },
           "base_ref": {
             "type": "string"
           },
@@ -2003,6 +2006,9 @@
       "CloneSource": {
         "additionalProperties": false,
         "properties": {
+          "branch": {
+            "type": "string"
+          },
           "clone_url": {
             "type": "string"
           },
@@ -2291,6 +2297,35 @@
           "created_at",
           "updated_at",
           "deleted_at"
+        ],
+        "type": "object"
+      },
+      "ContinuedPullRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "number",
+          "url",
+          "branch",
+          "base"
         ],
         "type": "object"
       },
@@ -3916,6 +3951,9 @@
           },
           "branch": {
             "type": "string"
+          },
+          "continued": {
+            "type": "boolean"
           },
           "status": {
             "type": "string"
@@ -12962,6 +13000,12 @@
           "claude_subscription": {
             "type": "boolean"
           },
+          "continues": {
+            "items": {
+              "$ref": "#/components/schemas/ContinuedPullRequest"
+            },
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -13051,6 +13095,15 @@
             "type": "array"
           },
           "trigger": {
+            "description": "Whether someone started it in Ivaldi or with a comment at a provider",
+            "enum": [
+              "person",
+              "comment"
+            ],
+            "type": "string"
+          },
+          "trigger_url": {
+            "description": "The comment that started it",
             "type": "string"
           },
           "work_item_id": {
@@ -13079,6 +13132,7 @@
           "sources",
           "base_ref",
           "branch",
+          "continues",
           "instructions",
           "mode",
           "worker_pool_id",

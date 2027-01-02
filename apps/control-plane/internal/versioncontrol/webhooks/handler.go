@@ -27,6 +27,13 @@ type PullRequestWatcher interface {
 	PullRequestChanged(ctx context.Context, organizationID, sourceID string, number int) error
 }
 
+// CommentWatcher acts on the comments that people address to Ivaldi.
+type CommentWatcher interface {
+	// CommentAdded ignores a comment that is not for Ivaldi, and one that it has
+	// dealt with.
+	CommentAdded(ctx context.Context, source *versioncontrol.Source, number int, comment vcs.Comment) error
+}
+
 // Option configures a Handler.
 type Option func(*options)
 
@@ -38,6 +45,7 @@ type options struct {
 	outbox       outbox.Recorder
 	audit        audit.Recorder
 	pullRequests PullRequestWatcher
+	comments     CommentWatcher
 	logger       logging.Logger
 }
 
@@ -69,6 +77,11 @@ func WithPullRequestWatcher(w PullRequestWatcher) Option {
 	return func(o *options) { o.pullRequests = w }
 }
 
+// WithCommentWatcher is optional. Without it, comments are ignored.
+func WithCommentWatcher(w CommentWatcher) Option {
+	return func(o *options) { o.comments = w }
+}
+
 func WithLogger(l logging.Logger) Option {
 	return func(o *options) { o.logger = l }
 }
@@ -82,6 +95,7 @@ type Handler struct {
 	outbox       outbox.Recorder
 	audit        audit.Recorder
 	pullRequests PullRequestWatcher
+	comments     CommentWatcher
 	logger       logging.Logger
 }
 
@@ -117,6 +131,7 @@ func NewHandler(opts ...Option) (*Handler, error) {
 		outbox:       o.outbox,
 		audit:        o.audit,
 		pullRequests: o.pullRequests,
+		comments:     o.comments,
 		logger:       o.logger,
 	}, nil
 }
@@ -310,22 +325,53 @@ func (h *Handler) HandlePullRequestChanged(ctx context.Context, _ events.Envelop
 	if e.Repository == nil || e.Repository.ExternalID == "" || e.PullRequest == nil || e.PullRequest.Number <= 0 {
 		return permanent("webhook %s: a pull request event needs a repository and a pull request", e.DeliveryID)
 	}
-	connection, err := h.connections.GetConnectionByWebhookRouteKey(ctx, e.RouteKey)
-	if errors.Is(err, versioncontrol.ErrNotFound) {
+	source, err := h.source(ctx, e)
+	if err != nil || source == nil {
+		return err
+	}
+	return h.pullRequests.PullRequestChanged(ctx, source.OrganizationID(), source.ID(), e.PullRequest.Number)
+}
+
+// HandleCommentAdded passes on a comment on a pull request. Like a changed pull
+// request, its delivery is not recorded: the watcher recognizes a comment that
+// it has dealt with.
+func (h *Handler) HandleCommentAdded(ctx context.Context, _ events.Envelope, event vcs.ProviderCommentAdded) error {
+	e := event.WebhookEvent
+	if err := validateCommon(e); err != nil {
+		return err
+	}
+	if e.Repository == nil || e.Repository.ExternalID == "" || e.PullRequest == nil || e.PullRequest.Number <= 0 ||
+		e.Comment == nil || e.Comment.ExternalID == "" || e.Comment.Author.ExternalID == "" {
+		return permanent("webhook %s: a comment event needs a repository, a pull request, and a comment", e.DeliveryID)
+	}
+	if h.comments == nil {
 		return nil
 	}
+	source, err := h.source(ctx, e)
+	if err != nil || source == nil {
+		return err
+	}
+	return h.comments.CommentAdded(ctx, source, e.PullRequest.Number, *e.Comment)
+}
+
+// source returns the Source that connects the event's repository, or nil.
+func (h *Handler) source(ctx context.Context, e vcs.WebhookEvent) (*versioncontrol.Source, error) {
+	connection, err := h.connections.GetConnectionByWebhookRouteKey(ctx, e.RouteKey)
+	if errors.Is(err, versioncontrol.ErrNotFound) {
+		return nil, nil
+	}
 	if err != nil {
-		return fmt.Errorf("load connection: %w", err)
+		return nil, fmt.Errorf("load connection: %w", err)
 	}
 	repositoryKey := vcs.ProviderKey(e.Provider, e.HostURL, e.Repository.ExternalID)
 	source, err := h.sources.GetSourceByRepositoryKey(ctx, connection.OrganizationID(), repositoryKey)
 	if errors.Is(err, versioncontrol.ErrNotFound) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return fmt.Errorf("load source: %w", err)
+		return nil, fmt.Errorf("load source: %w", err)
 	}
-	return h.pullRequests.PullRequestChanged(ctx, connection.OrganizationID(), source.ID(), e.PullRequest.Number)
+	return source, nil
 }
 
 // withConnection resolves the delivery's route, verifies that the event is

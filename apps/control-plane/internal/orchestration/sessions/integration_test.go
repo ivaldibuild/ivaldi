@@ -24,6 +24,7 @@ import (
 	identities "github.com/ivaldibuild/ivaldi-control-plane/internal/iam/sessions"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/token"
 	o "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/comments"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/migrations"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/sessions"
@@ -175,6 +176,9 @@ func TestSessionLifecycle(t *testing.T) {
 	deps := sessions.Dependencies{Agents: iampg.NewAgentRepository(db), Fleet: workerFleet, Connections: vcpg.NewConnectionRepository(db), GitTokens: minter, PullRequests: provider, WorkItems: workItems, Changes: recordedChanges, Merges: merges, Store: store, Items: items, Projects: projectLookup{project}, Sources: vcpg.NewSourceRepository(db),
 		Settings: must(workspace.NewSettingResolver(settings, defs, settings)), Configs: configs, Access: access, Identities: must(identities.NewService(repo, issuer, "https://example.com", nil, writer)),
 		Pools: pools, Workers: workers, Principals: iampg.NewPrincipalReader(db), Inbox: inbox, HeartbeatInterval: time.Minute, Authorizer: authz, Writer: writer}
+	commentRepo, github := postgres.NewCommentRepository(db), &fakeComments{}
+	replies := must(comments.NewReplies(commentRepo, deps.Sources, deps.Connections, github, "https://example.com", "ivaldi-app"))
+	deps.Watcher = replies
 	svc := must(sessions.NewService(deps))
 	port := 0
 	server := must(api.New(&config.Config{Port: &port, ExternalURL: "https://example.com"}, "test", logging.NewMockLogger(), api.WithRoutes(sessions.NewController(svc)), api.WithVerifier(verifier{user.ID(), org.ID(), worker.ID()})))
@@ -716,6 +720,23 @@ func TestSessionLifecycle(t *testing.T) {
 			beat()
 		}, lastMessage)
 		testPullRequestOutcomes(t, &fixture, src.ID(), lastMessage)
+		accounts := people{}
+		testComments(t, commentFixture{
+			toolFixture: &fixture,
+			comments: must(comments.NewService(comments.Dependencies{
+				Tx: writer.Tx, Comments: commentRepo, Store: store, Items: items, People: accounts, Sessions: svc, Replies: replies,
+			})),
+			replies:   replies,
+			github:    github,
+			people:    accounts,
+			source:    src,
+			colleague: member(t, "kim"),
+			upgrade: func() {
+				heartbeat.Contracts[runner.WorkAvailable] = []int32{1, 2}
+				beat()
+			},
+			lastMessage: lastMessage,
+		})
 	})
 
 	// A transient read failure must leave the head queued and the identity live.

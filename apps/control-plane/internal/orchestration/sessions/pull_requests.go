@@ -162,9 +162,16 @@ func (s *Service) settle(ctx context.Context, pr *o.PullRequest, state vcs.PullR
 	if err != nil {
 		return err
 	}
+	// Both are locked in the order they were created in.
 	run, err := s.d.Store.Session(ctx, pr.OrganizationID, pr.SessionID, true)
 	if err != nil {
 		return err
+	}
+	current := run
+	if pr.CurrentSessionID != run.ID {
+		if current, err = s.d.Store.Session(ctx, pr.OrganizationID, pr.CurrentSessionID, true); err != nil {
+			return err
+		}
 	}
 	pr, err = s.d.Store.PullRequest(ctx, pr.OrganizationID, pr.SourceID, pr.Number, true)
 	if err != nil {
@@ -188,7 +195,7 @@ func (s *Service) settle(ctx context.Context, pr *o.PullRequest, state vcs.PullR
 			}
 		}
 	}
-	return s.announce(ctx, run, item, &before, pr)
+	return s.announce(ctx, run, current, item, &before, pr)
 }
 
 // recordLanded records the commits a merge made that no Change holds yet, so
@@ -252,7 +259,7 @@ func (s *Service) afterPullRequest(ctx context.Context, item *workitem.WorkItem,
 		}
 		return workitem.StatusReady, nil
 	}
-	othersWork := slices.ContainsFunc(live, func(id string) bool { return id != pr.SessionID })
+	othersWork := slices.ContainsFunc(live, func(id string) bool { return id != pr.SessionID && id != pr.CurrentSessionID })
 	if unmetCriteria(item) > 0 || othersWork {
 		return status, nil
 	}
@@ -269,9 +276,10 @@ func unmetCriteria(item *workitem.WorkItem) int {
 	return unmet
 }
 
-// announce adds the outcome to the Session's log, which goes on after the
-// Session has ended, and tells the notifications and a Session still running.
-func (s *Service) announce(ctx context.Context, run *o.Session, item *workitem.WorkItem, before, pr *o.PullRequest) error {
+// announce adds the outcome to the logs of the Session that opened the pull
+// request and of the last that worked on it, which go on after a Session has
+// ended, and tells the notifications and a Session still running.
+func (s *Service) announce(ctx context.Context, run, current *o.Session, item *workitem.WorkItem, before, pr *o.PullRequest) error {
 	changed := o.SessionPullRequestChanged{
 		SessionID:      run.ID,
 		WorkItemID:     item.ID(),
@@ -286,8 +294,10 @@ func (s *Service) announce(ctx context.Context, run *o.Session, item *workitem.W
 	if err != nil {
 		return err
 	}
-	if err := s.d.Store.AppendEvent(ctx, run, "pull_request_changed", body, clock.Now()); err != nil {
-		return err
+	for _, worked := range slices.Compact([]*o.Session{run, current}) {
+		if err := s.d.Store.AppendEvent(ctx, worked, "pull_request_changed", body, clock.Now()); err != nil {
+			return err
+		}
 	}
 	envelopes, err := events.Wrap(ctx, events.Source{OrganizationID: run.OrganizationID, AggregateType: "orchestration.Session", AggregateID: run.ID}, changed)
 	if err != nil {
@@ -308,10 +318,10 @@ func (s *Service) announce(ctx context.Context, run *o.Session, item *workitem.W
 		return err
 	}
 	// A message to a Session that waits would end its question.
-	if run.Status.Terminal() || run.WorkerPrincipalID == "" || run.AwaitsAnswer() {
+	if current.Status.Terminal() || current.WorkerPrincipalID == "" || current.AwaitsAnswer() {
 		return nil
 	}
-	err = s.sendControl(ctx, run, "steer", w.Control{Message: outcomeMessage(pr)})
+	err = s.sendControl(ctx, current, "steer", w.Control{Message: outcomeMessage(pr)})
 	if errors.Is(err, runner.ErrUnsupportedContract) {
 		return nil
 	}

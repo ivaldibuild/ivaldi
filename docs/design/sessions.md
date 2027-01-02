@@ -66,13 +66,14 @@ erDiagram
   - `agent_id`: the Agent principal the Session runs as.
   - `principal_id`: the `agent_session` principal created for it, unique.
   - `delegator_principal_id`: the person who started it. Nullable for autonomous Sessions, once they exist.
-  - `trigger`: `person` first, then `work_item_assigned`, `incident`, and `schedule` with autonomous Sessions.
+  - `trigger`: `person`, or `comment` when a comment at the provider started it, whose address is `trigger_url`. Later also `work_item_assigned`, `incident`, and `schedule` with autonomous Sessions.
 - **What it works on:**
   - `sources`: the Sources it may clone and push to, all in the Project.
   - `base_ref`: the branch, tag, or commit it starts from. It applies to every Source that has it, and the others start from their default branch.
   - `branch`: `ivaldi/<session ID>/<slug of the Work Item's title>`.
-  - `continues_session_id`: an earlier Session whose branch it continues, if any.
+  - `continues`: the open pull requests of an earlier Session that it works further on, at most one per Source (see [Working further on a pull request](#working-further-on-a-pull-request)). In those Sources it uses the pull request's branch.
   - `instructions`: what the person asked for on top of the Work Item, at most 16 KB.
+  - `background`: what other people wrote around a comment that started it, at most 32 KB. The prompt gives it to the model as information, not as instructions. It is never read back through the API.
 - **How it runs:** `harness`, `model`, `sandbox_profile_id`, `worker_pool_id`, and `mode`:
   - `plan_first` plans, and changes nothing until a person approves the plan (see [Approving a plan](#approving-a-plan));
   - `direct` goes straight to work.
@@ -147,6 +148,24 @@ A Session usually ends long before anyone reviews its pull request, so Ivaldi fo
    When a Session has one pull request merged and another closed, the item stays in review for a person to decide. An item that a person has moved elsewhere is left alone.
 5. **Agents are told.** A Session still running gets the outcome as a `steer` message, unless it waits for an answer. A Session started later on the same Work Item finds its earlier pull requests and their outcomes in its first prompt.
 
+### Working further on a pull request
+
+Someone who reviews a pull request can tag Ivaldi in a comment there ([set-up](../self-hosting/version-control.md#talking-to-ivaldi-on-a-pull-request)). `orchestration/comments` acts on it:
+
+1. **The gateway passes the comment on** as `versioncontrol.v1.provider.comment_added`, when a person wrote it and it contains an `@`. The control plane checks that it names Ivaldi outside quotes and code.
+2. **Whoever wrote it acts as themselves.** Their GitHub account's ID, never its name or an email address, leads to the User who connected it. Every check below is made for that User. Someone unknown who belongs to the repository is told once how to connect, and anyone else gets no answer.
+3. **A Session that still works on the pull request gets the comment as a message**, or as the answer to its question. This needs the same permission as steering it in the web app.
+4. **Otherwise a new Session starts**, as the commenter, with the earlier Session's Agent and Sources. It `continues` the pull request, and those the earlier Session has open in other Sources. The comment is its `instructions`. The description and the other comments are its `background`, because anyone may have written them.
+5. **Ivaldi replies** where the comment was written. `orchestration.comment_replies` queues the replies, in the transaction that makes each one true, and `serve` sends them, trying again while the provider is away.
+
+`orchestration.comment_requests` holds each comment acted on, so a webhook that is delivered twice does nothing the second time. The Work Item's lock makes comments take turns, so two never start two Sessions on one branch.
+
+A continued branch is the one exception to the rule that a Session has its own branches. The worker's proxy allows a push to exactly that branch, in that Source only. Other people may push to it as well, so a push that is refused for being behind is rebased onto theirs and tried again. Nothing is ever pushed with force by the worker.
+
+`session_pull_requests.session_id` stays the Session that opened the pull request, and `current_session_id` is the last one that worked on it. What becomes of the pull request goes into both logs. Each Session's commits are recorded as its own Change. The person who started the first Session is the one who is notified of a merge.
+
+Only a worker that advertises `work_available` [v2](../../schemas/work-available.v2.json) gets such a Session, because an older one would start a new branch.
+
 ### Asking a person
 
 An Agent that lists the `ask_question` tool can ask a question, with up to six choices, when it cannot go on without the answer.
@@ -201,7 +220,8 @@ The worker numbers its own inputs separately, starting at 1. Send up to 64 event
 | `pull_request` | Ivaldi tool | URL, the Change recorded |
 | `pull_request_changed` | control plane | URL, number, Source, the new status, and the Work Item's status after it |
 | `question` | Ivaldi tool | what it asks a person: its ID, the text, the choices offered, and when it must be answered by |
-| `steer` | person | the message, who sent it, and the `question_id` it answers, if any |
+| `steer` | person | the message, who sent it, the `question_id` it answers, if any, and the `comment_url` when it was written in a comment |
+| `continued` | control plane | the later Session that works further on its pull request, and the pull request's URL |
 | `usage` | harness | tokens in and out, tokens read from and written to the cache, cost, model |
 | `setup` | worker | a command that prepares the sandbox (see [Preparing the sandbox](#preparing-the-sandbox)) |
 | `error` | worker | what failed |
@@ -630,7 +650,7 @@ Workers use, besides the inbox and heartbeat ([ADR 0020](../adr/0020-runner-chan
 
 A claim returns `data.session` when work is available and an empty `data` object otherwise. Only the holder can upload, finish or refresh credentials. Each accepted upload or heartbeat extends a live lease to three heartbeat intervals. Send `active_session_ids` on heartbeats, including an empty array after restarting, so abandoned leases can expire. Omitting the field renews all live leases belonging to that worker.
 
-Advertise `work_available`, [`steer`](../../schemas/steer.v1.json), [`answer`](../../schemas/answer.v1.json) and [`stop`](../../schemas/stop.v1.json) at version 1, and `answer` at [version 2](../../schemas/answer.v2.json) too if it runs `plan_first` Sessions. The worker claims on a work notification and routes controls by Session ID. The claim transaction forwards steering messages submitted before a worker held the lease. Cancellation ends the Session at once. The worker then interrupts the harness and sends its last events in a batch marked `stopped`, the only one a cancelled Session accepts, so the log still shows what the last call to the model cost. A call that is interrupted while the model still answers reports no usage. Cancellation revokes the Session identity even if a downgraded worker no longer supports `stop`.
+Advertise `work_available`, [`steer`](../../schemas/steer.v1.json), [`answer`](../../schemas/answer.v1.json) and [`stop`](../../schemas/stop.v1.json) at version 1, `work_available` at [version 2](../../schemas/work-available.v2.json) too if it can continue an open pull request, and `answer` at [version 2](../../schemas/answer.v2.json) too if it runs `plan_first` Sessions. The worker claims on a work notification and routes controls by Session ID. The claim transaction forwards steering messages submitted before a worker held the lease. Cancellation ends the Session at once. The worker then interrupts the harness and sends its last events in a batch marked `stopped`, the only one a cancelled Session accepts, so the log still shows what the last call to the model cost. A call that is interrupted while the model still answers reports no usage. Cancellation revokes the Session identity even if a downgraded worker no longer supports `stop`.
 
 GitHub credentials are issued separately for each Connection and identify their Source IDs. They expire within an hour. The control plane revokes the Ivaldi identity on termination and blocks further Git credential requests. An already issued GitHub token stays valid until its provider expiry.
 

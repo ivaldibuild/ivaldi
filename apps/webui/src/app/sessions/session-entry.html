@@ -78,6 +78,15 @@
         <p class="mb-1 flex items-baseline gap-2 text-xs">
           <span class="font-semibold">{{ names().get(e.principalId) ?? 'Someone' }}</span>
           <time [attr.datetime]="e.at">{{ time() }}</time>
+          @if (e.commentUrl; as url) {
+            <a
+              class="underline underline-offset-4"
+              target="_blank"
+              rel="noopener noreferrer"
+              [href]="url"
+              >in a comment</a
+            >
+          }
         </p>
         <p class="text-sm whitespace-pre-wrap wrap-anywhere" [textContent]="e.text"></p>
       </div>
@@ -108,6 +117,19 @@
       {{ e.text }} <time class="text-xs" [attr.datetime]="e.at">{{ time() }}</time>
     </p>
   }
+  @case ('continued') {
+    <p class="flex flex-wrap items-baseline gap-x-2 py-1 text-sm">
+      <span
+        >A comment on the pull request started
+        <a
+          class="font-semibold underline underline-offset-4"
+          [routerLink]="['/sessions', e.sessionId]"
+          >another Session</a
+        ></span
+      >
+      <time class="text-muted-foreground text-xs" [attr.datetime]="e.at">{{ dayAndTime() }}</time>
+    </p>
+  }
   @case ('pull_request') {
     <div class="border-border flex flex-wrap items-center gap-3 border p-3 text-sm">
       <ng-icon
@@ -131,7 +153,7 @@
           without merging it
         }
       </span>
-      @if (e.change !== 'Opened') {
+      @if (settled()) {
         <time class="text-muted-foreground text-xs" [attr.datetime]="e.at">{{ dayAndTime() }}</time>
       }
     </div>

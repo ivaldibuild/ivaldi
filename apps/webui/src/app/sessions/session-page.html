@@ -38,6 +38,16 @@
         <span>
           <span class="text-foreground">{{ agentName() }}</span
           >{{ startedBy() ? ', started by ' + startedBy() : '' }}
+          @if (comment(); as url) {
+            {{ startedBy() ? 'in' : ', started in' }}
+            <a
+              class="text-foreground underline underline-offset-4"
+              target="_blank"
+              rel="noopener noreferrer"
+              [href]="url"
+              >a comment</a
+            >
+          }
         </span>
       </p>
     </div>
@@ -160,7 +170,17 @@
             </div>
             <div>
               <dt class="text-muted-foreground mb-1 text-xs">Branch</dt>
-              <dd><app-copyable class="text-xs" [value]="s.branch" label="the branch" /></dd>
+              @for (pr of s.continues; track pr.url) {
+                <dd class="mb-1">
+                  <app-copyable class="text-xs" [value]="pr.branch" label="the branch" />
+                  <span class="text-muted-foreground text-xs"
+                    >from pull request #{{ pr.number }}</span
+                  >
+                </dd>
+              }
+              @if (s.continues.length < s.sources.length) {
+                <dd><app-copyable class="text-xs" [value]="s.branch" label="the branch" /></dd>
+              }
             </div>
           }
           <div>

@@ -97,6 +97,35 @@ describe('transcript', () => {
     expect(result.pullRequests).toMatchObject([{ status: 'merged', commits: ['abc'] }]);
   });
 
+  it('tells a pull request it continues from one it opened', () => {
+    const url = 'https://github.com/acme/api/pull/1';
+    const pr = { url, number: 1, source_id: 'src_1', base: 'main', branch: 'ivaldi/ses_0/fix' };
+    const before = transcript([], [pr]);
+    expect(before.pullRequests).toMatchObject([{ number: 1, status: 'open', commits: [] }]);
+    const result = transcript(
+      [
+        event('pull_request', { url, number: 1, commits: ['abc'] }),
+        event('pull_request', { url, number: 1, commits: ['abc', 'def'] }),
+        event('pull_request_changed', { url, number: 1, status: 'merged' }),
+        event('continued', { url, session_id: 'ses_2' }),
+      ],
+      [pr],
+    );
+    expect(result.entries).toMatchObject([
+      { kind: 'pull_request', change: 'Added commits to' },
+      { kind: 'pull_request', change: 'Merged' },
+      { kind: 'continued', sessionId: 'ses_2' },
+    ]);
+  });
+
+  it('links a message to the comment it came from', () => {
+    const { entries } = transcript([
+      event('steer', { message: 'Hi', principal_id: 'prn_1', comment_url: 'https://github.com/c' }),
+      event('steer', { message: 'Hi', principal_id: 'prn_1' }),
+    ]);
+    expect(entries).toMatchObject([{ commentUrl: 'https://github.com/c' }, { commentUrl: null }]);
+  });
+
   it('shows a question and its answer in place of the wait between them', () => {
     const { entries } = transcript([
       event('status_changed', { status: 'running' }),

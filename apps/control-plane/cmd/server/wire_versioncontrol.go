@@ -36,7 +36,7 @@ func (a *app) wireVersionControl(cfg *config.Config) error {
 	var installer vcs.Installer
 	if client != nil {
 		provider, installer = client, client
-		a.gitTokens, a.pullRequests = client, client
+		a.gitTokens, a.pullRequests, a.pullRequestComments = client, client, client
 	}
 
 	stateKeys, err := a.keys.DeriveKeys(installStateKeyPurpose)

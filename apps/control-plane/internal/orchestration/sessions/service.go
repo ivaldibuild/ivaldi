@@ -72,7 +72,14 @@ type Agents interface {
 	List(context.Context, iam.ListAgentsQuery) (*pagination.Result[*iam.Agent], error)
 }
 
+// Watcher is told of each change of a Session's status, in the transaction that
+// makes it.
+type Watcher interface {
+	SessionChanged(ctx context.Context, run *o.Session) error
+}
+
 type Dependencies struct {
+	Watcher     Watcher // optional
 	Connections Connections
 	GitTokens   GitTokens
 	Store       Store

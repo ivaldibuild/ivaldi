@@ -28,6 +28,9 @@ func (r *SessionStore) NextQueued(ctx context.Context, org, pool string, report 
 	if !report.TakesPlans {
 		q = q.Where("mode <> 'plan_first'")
 	}
+	if !report.ContinuesPullRequests {
+		q = q.Where("continues = '[]'")
+	}
 	return nextSession(ctx, q.Where(`EXISTS (
  SELECT 1 FROM jsonb_to_recordset(?::jsonb) AS route(harness text,provider text,credential text,owner_principal_id text)
  WHERE route.harness=agent_config->>'harness'

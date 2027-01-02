@@ -85,6 +85,8 @@ type session struct {
 	remotes  map[string]*url.URL
 	branches string // the ref prefix it may push to
 	egress   map[string]bool
+	// continued are the branches of the pull requests it continues, by Source.
+	continued map[string]string
 
 	mu     sync.Mutex
 	masked map[string]bool // the model keys that Mask was given
@@ -97,7 +99,9 @@ func (p *proxy) Session(in Session) (http.Handler, error) {
 		branches: "refs/heads/ivaldi/" + in.Spec.ID + "/",
 		remotes:  make(map[string]*url.URL),
 		egress:   make(map[string]bool),
-		masked:   make(map[string]bool),
+
+		continued: make(map[string]string),
+		masked:    make(map[string]bool),
 	}
 	// A Session that cannot reach its model is not worth a sandbox.
 	if _, _, err := s.model(); err != nil {
@@ -114,6 +118,7 @@ func (p *proxy) Session(in Session) (http.Handler, error) {
 		}
 		remote.User, remote.RawQuery, remote.Fragment = nil, "", ""
 		s.remotes[source.ID] = remote
+		s.continued[source.ID] = source.Branch
 	}
 	for _, host := range in.Spec.Profile.Egress {
 		s.egress[normalHost(host)] = true

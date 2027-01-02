@@ -1,5 +1,5 @@
 import type { SessionEvent } from './session-events';
-import type { SessionStatus } from './sessions-api';
+import type { ContinuedPullRequest, SessionStatus } from './sessions-api';
 
 /** A step is `unfinished` when the Session ended before the step did. */
 export type StepState = 'running' | 'done' | 'failed' | 'unfinished';
@@ -27,13 +27,22 @@ export interface Step {
 export type Entry =
   | Step
   | { kind: 'message'; key: string; at: string; text: string }
-  | { kind: 'steer'; key: string; at: string; text: string; principalId: string }
+  | {
+      kind: 'steer';
+      key: string;
+      at: string;
+      text: string;
+      principalId: string;
+      /** The comment it was written in, when it was not sent from Ivaldi. */
+      commentUrl: string | null;
+    }
   | Asked
   | Proposed
   | { kind: 'approval'; key: string; at: string; principalId: string }
   | { kind: 'error'; key: string; at: string; text: string }
   | { kind: 'status'; key: string; at: string; status: SessionStatus }
   | { kind: 'note'; key: string; at: string; text: string }
+  | { kind: 'continued'; key: string; at: string; sessionId: string }
   | {
       kind: 'pull_request';
       key: string;
@@ -45,7 +54,7 @@ export type Entry =
 /** `closed` means without being merged. */
 export type PullRequestStatus = 'open' | 'merged' | 'closed';
 /** What happened to a pull request, as an entry says it. */
-export type PullRequestChange = 'Opened' | 'Merged' | 'Closed' | 'Reopened';
+export type PullRequestChange = 'Opened' | 'Added commits to' | 'Merged' | 'Closed' | 'Reopened';
 
 /** A question the Agent stopped for. Its answer is the `steer` entry that follows. */
 export interface Asked {
@@ -99,10 +108,20 @@ const reportedByEvent = new Set(['update_plan', 'open_pull_request', 'ask_questi
 
 /**
  * Turns a Session's events into what a person reads. A step's start and end are separate events
- * and become one entry, and usage, plans and pull requests also become totals.
+ * and become one entry, and usage, plans and pull requests also become totals. The pull requests
+ * it `continues` were opened by an earlier Session.
  */
-export function transcript(events: SessionEvent[]): Transcript {
-  const out: Transcript = { entries: [], plan: '', pullRequests: [], usage: null };
+export function transcript(
+  events: SessionEvent[],
+  continues: ContinuedPullRequest[] = [],
+): Transcript {
+  const out: Transcript = {
+    entries: [],
+    plan: '',
+    pullRequests: continues.map((pr) => readPullRequest({ ...pr })),
+    usage: null,
+  };
+  const untouched = new Set(continues.map((pr) => pr.url));
   const calls = new Map<string, Step>();
   let setup: Step | null = null;
   const questions = new Map<string, Asked>();
@@ -147,6 +166,7 @@ export function transcript(events: SessionEvent[]): Transcript {
           at,
           text: text(body['message']),
           principalId: text(body['principal_id']),
+          commentUrl: webAddress(body['comment_url']),
         });
         break;
       }
@@ -231,6 +251,10 @@ export function transcript(events: SessionEvent[]): Transcript {
           out.entries.push({ kind: 'pull_request', key, at, pullRequest, change: 'Opened' });
         } else {
           out.pullRequests[known] = { ...pullRequest, status: out.pullRequests[known].status };
+          if (untouched.delete(pullRequest.url)) {
+            const change = 'Added commits to';
+            out.entries.push({ kind: 'pull_request', key, at, pullRequest, change });
+          }
         }
         break;
       }
@@ -246,6 +270,9 @@ export function transcript(events: SessionEvent[]): Transcript {
         }
         break;
       }
+      case 'continued':
+        out.entries.push({ kind: 'continued', key, at, sessionId: text(body['session_id']) });
+        break;
       default:
         out.entries.push({ kind: 'note', key, at, text: sentence(event.kind) });
     }
@@ -455,6 +482,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value : '';
+}
+
+/** An address that is safe to link to. */
+function webAddress(value: unknown): string | null {
+  return /^https?:\/\//.test(text(value)) ? text(value) : null;
 }
 
 function show(value: unknown): string {

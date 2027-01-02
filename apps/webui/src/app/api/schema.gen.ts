@@ -4309,6 +4309,7 @@ export interface components {
       acceptance_criteria: components['schemas']['Criterion'][];
       agent_id: string;
       agent_name: string;
+      background?: string;
       base_ref: string;
       branch: string;
       claude_subscription?: boolean;
@@ -4335,6 +4336,7 @@ export interface components {
       work_item_id: string;
     };
     CloneSource: {
+      branch?: string;
       clone_url: string;
       id: string;
       path: string;
@@ -4434,6 +4436,14 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
       webhook_route_key: string | null;
+    };
+    ContinuedPullRequest: {
+      base: string;
+      branch: string;
+      /** Format: int64 */
+      number: number;
+      source_id: string;
+      url: string;
     };
     CreateAgentAPIRequestBody: {
       /**
@@ -5084,6 +5094,7 @@ export interface components {
     EarlierPullRequest: {
       base: string;
       branch: string;
+      continued?: boolean;
       status: string;
       url: string;
     };
@@ -8483,6 +8494,7 @@ export interface components {
       base_ref: string;
       branch: string;
       claude_subscription?: boolean;
+      continues: components['schemas']['ContinuedPullRequest'][];
       /** Format: date-time */
       created_at: string;
       delegator_principal_id: string;
@@ -8513,7 +8525,13 @@ export interface components {
       summary?: string;
       /** @description Ivaldi's own tools that the Session may call */
       tools: string[];
-      trigger: string;
+      /**
+       * @description Whether someone started it in Ivaldi or with a comment at a provider
+       * @enum {string}
+       */
+      trigger: 'person' | 'comment';
+      /** @description The comment that started it */
+      trigger_url?: string;
       work_item_id: string;
       worker_pool_id: string;
       worker_principal_id?: string;

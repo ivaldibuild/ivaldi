@@ -32,17 +32,19 @@ const (
 
 // WorkerReport is what a worker's last heartbeat said.
 type WorkerReport struct {
-	PrincipalID      string
-	Version          string
-	HeartbeatAt      time.Time
-	RunsSessions     bool
-	TakesAnswers     bool
-	TakesPlans       bool // it waits for a decision on a Session's plan
-	FreeSlots        *int32
-	Outbound         Outbound
-	ModelCredentials *[]string
-	ModelRoutes      *[]workerapi.ModelRoute
-	PoolKeys         *workerapi.PoolKeysReport
+	PrincipalID  string
+	Version      string
+	HeartbeatAt  time.Time
+	RunsSessions bool
+	TakesAnswers bool
+	TakesPlans   bool // it waits for a decision on a Session's plan
+	// ContinuesPullRequests says that it can work on a branch that exists.
+	ContinuesPullRequests bool
+	FreeSlots             *int32
+	Outbound              Outbound
+	ModelCredentials      *[]string
+	ModelRoutes           *[]workerapi.ModelRoute
+	PoolKeys              *workerapi.PoolKeysReport
 }
 
 // Worker is an enrolled worker of a pool, with what it last reported.

@@ -49,8 +49,8 @@ func (f *fakeComments) Reply(_ context.Context, _ vcs.Endpoint, _ vcs.Repository
 // people maps accounts at GitHub to principals.
 type people map[string]string
 
-func (p people) UserByAccount(_ context.Context, _ string, provider vcs.ProviderKind, host, account string) (string, error) {
-	if id := p[account]; id != "" && provider == vcs.ProviderGitHub && host == "https://github.com" {
+func (p people) UserByAccount(_ context.Context, _ string, provider iam.LinkedAccountProvider, host, account string) (string, error) {
+	if id := p[account]; id != "" && provider == iam.LinkedAccountGitHub && host == "https://github.com" {
 		return id, nil
 	}
 	return "", iam.ErrNotFound

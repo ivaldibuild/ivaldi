@@ -19,13 +19,6 @@ import (
 	"github.com/ivaldibuild/ivaldi/pkg/vcs"
 )
 
-// People says whose account at a provider an account is. It never goes by an
-// email address or a name.
-type People interface {
-	// UserByAccount returns the active User's principal ID, or iam.ErrNotFound.
-	UserByAccount(ctx context.Context, organizationID string, provider vcs.ProviderKind, hostURL, externalUserID string) (string, error)
-}
-
 // Sessions starts and steers Sessions, authorizing each as the person who
 // commented.
 type Sessions interface {
@@ -52,7 +45,7 @@ type Dependencies struct {
 	Comments o.CommentRepository
 	Store    Store
 	Items    Items
-	People   People
+	People   iam.LinkedAccountLookup
 	Sessions Sessions
 	Replies  *Replies
 }
@@ -91,7 +84,7 @@ func (s *Service) CommentAdded(ctx context.Context, source *versioncontrol.Sourc
 		return err
 	}
 
-	person, err := s.d.People.UserByAccount(ctx, org, conn.Provider(), conn.HostURL(), c.Author.ExternalID)
+	person, err := s.d.People.UserByAccount(ctx, org, iam.LinkedAccountProvider(conn.Provider()), conn.HostURL(), c.Author.ExternalID)
 	if errors.Is(err, iam.ErrNotFound) {
 		return s.askToConnect(ctx, source, number, c)
 	}

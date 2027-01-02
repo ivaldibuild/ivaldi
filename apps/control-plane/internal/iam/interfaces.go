@@ -180,6 +180,53 @@ type ProfileService interface {
 	Permissions(ctx context.Context, actor identity.Actor, organizationID, resourceID string, permissions []string) ([]string, error)
 }
 
+// LinkedAccountService lets a user say which accounts at providers, such as
+// GitHub, are theirs. Each operation touches only the actor's own links, and
+// only a user has any: there is no way to link an account for someone else.
+type LinkedAccountService interface {
+	ListLinkedAccounts(ctx context.Context, actor identity.Actor, organizationID string) ([]*LinkedAccount, error)
+	// StartLinkedAccount returns where to send the person to prove which
+	// account is theirs. It fails with ErrProviderUnsupported when the
+	// provider is not configured.
+	StartLinkedAccount(ctx context.Context, actor identity.Actor, organizationID string, provider LinkedAccountProvider) (*LinkedAccountStart, error)
+	// ConnectLinkedAccount links the account the provider says authorized.
+	// An account that is another User's is ErrAccountTaken, and a second
+	// account on the same host ErrAnotherAccountLinked. Connecting the
+	// account already linked changes nothing.
+	ConnectLinkedAccount(ctx context.Context, actor identity.Actor, in ConnectLinkedAccountInput) (*LinkedAccount, error)
+	// DisconnectLinkedAccount removes the link. One that is not the actor's
+	// is ErrNotFound.
+	DisconnectLinkedAccount(ctx context.Context, actor identity.Actor, organizationID, linkedAccountID string) error
+}
+
+// LinkedAccountStart is where to send a person to connect an account.
+type LinkedAccountStart struct {
+	URL       string
+	ExpiresAt time.Time
+}
+
+// ConnectLinkedAccountInput is what the provider sent back.
+type ConnectLinkedAccountInput struct {
+	OrganizationID string
+	Provider       LinkedAccountProvider
+	State          string
+	Code           string
+}
+
+// LinkedAccountLookup recognizes an Organization's people by their accounts
+// at providers, for capabilities that hear from a provider, such as about a
+// GitHub comment. It does not authorize: knowing who someone is allows
+// nothing, and what is then done for them is authorized as them.
+type LinkedAccountLookup interface {
+	// UserByAccount returns the principal ID of the active User who holds
+	// the account, or ErrNotFound. It looks at linked accounts first, then
+	// at the identities people sign in with at the same provider. host is
+	// the provider's host or address, such as github.com or
+	// https://github.com, and externalUserID its stable ID for the account,
+	// never a username.
+	UserByAccount(ctx context.Context, organizationID string, provider LinkedAccountProvider, host, externalUserID string) (string, error)
+}
+
 // ResourceRegistrar keeps IAM's copy of the resource hierarchy in step with
 // the capabilities that own the entities, such as Workspaces, Projects,
 // Sources, and Environments. Calls run in the caller's transaction, so an
@@ -377,6 +424,20 @@ type ExternalIdentityRepository interface {
 type AccountIdentityRepository interface {
 	GetBySubject(ctx context.Context, provider PlatformProvider, subject string) (*AccountIdentity, error)
 	Write(ctx context.Context, a *AccountIdentity) error
+}
+
+// LinkedAccountRepository stores the accounts people link. host is always as
+// ProviderHost returns it.
+type LinkedAccountRepository interface {
+	// GetForUpdate returns the link locked until the transaction ends.
+	GetForUpdate(ctx context.Context, organizationID, linkedAccountID string) (*LinkedAccount, error)
+	// GetByExternalUser returns the Organization's link to the account.
+	GetByExternalUser(ctx context.Context, organizationID string, provider LinkedAccountProvider, host, externalUserID string) (*LinkedAccount, error)
+	// ListByPrincipal returns the User's links, by provider and host.
+	ListByPrincipal(ctx context.Context, organizationID, principalID string) ([]*LinkedAccount, error)
+	// Write inserts the link; links never change.
+	Write(ctx context.Context, l *LinkedAccount) error
+	Delete(ctx context.Context, l *LinkedAccount) error
 }
 
 // OrganizationProvisioner sets up what every new Organization starts with in

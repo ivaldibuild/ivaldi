@@ -110,6 +110,14 @@ Owners and admins start it from **Organisation settings → Connections → Conn
 
 An installation can be connected to one Organization at a time. Archive its Connection to connect it elsewhere.
 
+## People's own GitHub accounts
+
+Anyone can tell Ivaldi which GitHub account is theirs, so it recognizes them there. They open **Your profile** from their menu at the foot of the sidebar and choose **Connect GitHub**, which has them authorize the App on GitHub. It doesn't change how they sign in and gives them no access. People who sign in to Ivaldi with GitHub are recognized already.
+
+This uses the same App and the same callback URL as connecting an installation, so there is nothing more to set up. One thing to check is who can use the App: GitHub lets only members of the organization that owns a **private** App authorize it. If people outside that organization need to connect their accounts, make the App public in its settings. That also lets anyone on GitHub install it, but an installation does nothing in Ivaldi until an owner or admin connects it.
+
+Ivaldi reads the account's ID and username once and does not keep the GitHub token.
+
 ## Recording Changes
 
 Release notes map commits to work through **Changes**. A Session, a CI job, or an automation records one with `POST /v1/sources/{source_id}/changes`:

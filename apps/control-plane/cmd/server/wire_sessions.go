@@ -1,11 +1,9 @@
 package server
 
 import (
-	"context"
-
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/change"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/config"
-	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/linkedaccounts"
 	iampg "github.com/ivaldibuild/ivaldi-control-plane/internal/iam/postgres"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/comments"
 	orchestrationpg "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/postgres"
@@ -15,7 +13,6 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workitem"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/workspace"
 	workspacepg "github.com/ivaldibuild/ivaldi-control-plane/internal/workspace/postgres"
-	"github.com/ivaldibuild/ivaldi/pkg/vcs"
 )
 
 func (a *app) wireSessions(cfg *config.Config, items workitem.WorkItemRepository) error {
@@ -50,16 +47,13 @@ func (a *app) wireSessions(cfg *config.Config, items workitem.WorkItemRepository
 	if a.replies == nil {
 		return nil
 	}
+	people, err := linkedaccounts.NewLookup(a.linkedAccountRepositories(), iampg.NewContactReader(a.db))
+	if err != nil {
+		return err
+	}
 	a.comments, err = comments.NewService(comments.Dependencies{
 		Tx: a.tx, Comments: said, Store: store, Items: items,
-		People: nobody{}, Sessions: svc, Replies: a.replies,
+		People: people, Sessions: svc, Replies: a.replies,
 	})
 	return err
-}
-
-// nobody stands in for the linked accounts until #252.
-type nobody struct{}
-
-func (nobody) UserByAccount(context.Context, string, vcs.ProviderKind, string, string) (string, error) {
-	return "", iam.ErrNotFound
 }

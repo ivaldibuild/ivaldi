@@ -22,6 +22,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/authhttp"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/grants"
 	iamhttp "github.com/ivaldibuild/ivaldi-control-plane/internal/iam/httpapi"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/linkedaccounts"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/organizations"
 	peopleapi "github.com/ivaldibuild/ivaldi-control-plane/internal/iam/people"
 	principalsapi "github.com/ivaldibuild/ivaldi-control-plane/internal/iam/principals"
@@ -68,6 +69,7 @@ type services struct {
 	signIn api.Routes
 
 	profile         iam.ProfileService
+	linkedAccounts  iam.LinkedAccountService
 	organizations   iam.OrganizationService
 	people          iam.PeopleService
 	principals      iam.PrincipalService
@@ -115,6 +117,7 @@ type services struct {
 func (s services) routes(describe bool) []api.Routes {
 	out := []api.Routes{
 		profile.NewProfileController(s.profile),
+		linkedaccounts.NewController(s.linkedAccounts),
 		organizations.NewOrganizationController(s.organizations),
 		peopleapi.NewPeopleController(s.people),
 		principalsapi.NewController(s.principals),

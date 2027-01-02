@@ -180,6 +180,13 @@ export type MeRole = Schemas['MeRole'];
 /** The signed-in caller, from `GET /v1/me`. */
 export type Me = Schemas['Me'];
 
+/** An account at a provider, such as GitHub, that the caller connected to say it is theirs. */
+export type LinkedAccount = Schemas['LinkedAccountSnapshot'];
+/** Where to send someone to connect their account, from `POST /v1/me/linked-accounts/authorizations`. */
+export type LinkedAccountStart = Schemas['LinkedAccountStart'];
+/** What the provider sent back, for `POST /v1/me/linked-accounts`. */
+export type ConnectLinkedAccount = Omit<Schemas['ConnectLinkedAccountRequestBody'], '$schema'>;
+
 /** One of the Organisation's users, from `GET /v1/people`. */
 export type Person = Schemas['Person'];
 /** A role granted on a resource, from `GET /v1/grants`. */

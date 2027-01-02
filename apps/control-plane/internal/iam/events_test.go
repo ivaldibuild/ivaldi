@@ -67,6 +67,8 @@ func workloadNew(t *testing.T) *Workload {
 
 func xidNew(t *testing.T) *ExternalIdentity { return mustBuild(NewExternalIdentity(xidProps(), nil)) }
 
+func lacNew(t *testing.T) *LinkedAccount { return mustBuild(NewLinkedAccount(lacProps(), nil)) }
+
 func aidNew(t *testing.T) *AccountIdentity { return mustBuild(NewAccountIdentity(aidProps(), nil)) }
 
 func groupMemberNew(t *testing.T) *GroupMember { return mustBuild(NewGroupMember(groupMemberProps())) }
@@ -159,6 +161,14 @@ func TestNewRecordsCreatedOnlyForNewObjects(t *testing.T) {
 			},
 			func(t *testing.T) []aggregate.Event {
 				return mustBuild(NewExternalIdentity(xidProps(), new(id.New("xid")))).PullEvents()
+			}},
+		{"linked account",
+			func(t *testing.T) ([]aggregate.Event, aggregate.Event) {
+				l := lacNew(t)
+				return l.PullEvents(), LinkedAccountConnected{l.Snapshot()}
+			},
+			func(t *testing.T) []aggregate.Event {
+				return mustBuild(NewLinkedAccount(lacProps(), new(id.New("lac")))).PullEvents()
 			}},
 		{"account identity",
 			func(t *testing.T) ([]aggregate.Event, aggregate.Event) {
@@ -417,6 +427,10 @@ func TestContactRecordsNoEvent(t *testing.T) {
 	checkEvents(t, xidNew, []eventCase[*ExternalIdentity]{
 		{"external identity signed in", func(t *testing.T, e *ExternalIdentity) { e.RecordLogin() }, nil},
 	})
+	checkEvents(t, lacNew, []eventCase[*LinkedAccount]{
+		{"linked account disconnected", func(t *testing.T, l *LinkedAccount) { l.Disconnect() },
+			func(l *LinkedAccount) aggregate.Event { return LinkedAccountDisconnected{l.Snapshot()} }},
+	})
 	checkEvents(t, aidNew, []eventCase[*AccountIdentity]{
 		{"account identity signed in", func(t *testing.T, a *AccountIdentity) { a.RecordLogin() }, nil},
 	})
@@ -655,6 +669,7 @@ func TestSnapshotJSONKeys(t *testing.T) {
 		{WorkloadSnapshot{}, append(slices.Clone(principal), "platform", "component", "pool", "enrolled_at", "last_seen_at")},
 		{APITokenSnapshot{}, []string{"id", "organization_id", "principal_id", "name", "token_prefix", "expires_at", "last_used_at", "revoked_at", "created_at"}},
 		{ExternalIdentitySnapshot{}, []string{"id", "organization_id", "principal_id", "identity_provider_id", "subject", "last_login_at", "created_at"}},
+		{LinkedAccountSnapshot{}, []string{"id", "organization_id", "principal_id", "provider", "host", "external_user_id", "username", "created_at"}},
 		{AccountIdentitySnapshot{}, []string{"id", "account_id", "provider", "subject", "last_login_at", "created_at"}},
 		{GrantSnapshot{}, []string{"id", "organization_id", "principal_id", "group_id", "role_id", "resource_id", "granted_by_principal_id", "expires_at", "created_at"}},
 		{GroupSnapshot{}, []string{"id", "organization_id", "name", "source", "external_id", "created_at", "updated_at"}},

@@ -28,7 +28,18 @@ func (c *Client) InstallURL(state string) string {
 // account where it is already installed: GitHub's install page has nothing to
 // save there, so it never sends the person back.
 func (c *Client) AuthorizeURL(state string) string {
-	query := url.Values{"client_id": {c.clientID}, "state": {state}}
+	return c.authorizeURL(url.Values{"state": {state}})
+}
+
+// VerifyAccountURL returns the page where a person authorizes the App to say
+// which GitHub account is theirs. GitHub otherwise goes straight back with
+// the account signed in there, so this asks it to let them choose.
+func (c *Client) VerifyAccountURL(state string) string {
+	return c.authorizeURL(url.Values{"state": {state}, "prompt": {"select_account"}})
+}
+
+func (c *Client) authorizeURL(query url.Values) string {
+	query.Set("client_id", c.clientID)
 	if c.callbackURL != "" {
 		query.Set("redirect_uri", c.callbackURL)
 	}
@@ -67,6 +78,34 @@ func (c *Client) VerifyInstallation(ctx context.Context, code, installationID st
 		}
 	}
 	return vcs.Installation{}, fmt.Errorf("%w: the GitHub user cannot access installation %s", vcs.ErrUnauthorized, installationID)
+}
+
+// VerifyAccount exchanges the authorization code for the person's user token
+// and reads whose it is.
+func (c *Client) VerifyAccount(ctx context.Context, code string) (vcs.Account, error) {
+	if code == "" {
+		return vcs.Account{}, fmt.Errorf("%w: an authorization code is required", vcs.ErrUnauthorized)
+	}
+	userToken, err := c.exchangeCode(ctx, code)
+	if err != nil {
+		return vcs.Account{}, err
+	}
+	var user struct {
+		ID    int64  `json:"id"`
+		Login string `json:"login"`
+	}
+	if err := c.get(ctx, userToken, c.apiURL+"/user", &user); err != nil {
+		return vcs.Account{}, err
+	}
+	if user.ID == 0 || user.Login == "" {
+		return vcs.Account{}, fmt.Errorf("%w: GitHub did not say whose account it is", vcs.ErrUnavailable)
+	}
+	return vcs.Account{
+		Provider:   vcs.ProviderGitHub,
+		HostURL:    c.webURL,
+		ExternalID: strconv.FormatInt(user.ID, 10),
+		Username:   user.Login,
+	}, nil
 }
 
 type userInstallation struct {
@@ -167,8 +206,8 @@ func (c *Client) accountAccess(ctx context.Context, userToken string, inst userI
 }
 
 // exchangeCode trades the authorization code GitHub sent back for the
-// person's user token. Ivaldi uses it once, to list their installations,
-// and does not keep it.
+// person's user token. Ivaldi uses it once, to list their installations or
+// read whose account it is, and does not keep it.
 func (c *Client) exchangeCode(ctx context.Context, code string) (string, error) {
 	form := url.Values{"client_id": {c.clientID}, "client_secret": {c.clientSecret}, "code": {code}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.webURL+"/login/oauth/access_token", strings.NewReader(form.Encode()))

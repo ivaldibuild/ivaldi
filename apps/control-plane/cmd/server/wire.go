@@ -27,6 +27,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/authhttp/session"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/bootstrap"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/grants"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/linkedaccounts"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/oauthserver"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/onboarding"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/organizations"
@@ -107,6 +108,9 @@ type app struct {
 	sessionIdentities *sessions.Service
 	gitTokens         runs.GitTokens
 	pullRequests      runs.PullRequests
+	// accountVerifier finds out which GitHub account is whose; nil when
+	// GitHub is not configured.
+	accountVerifier vcs.AccountVerifier
 	// stores reads Secret Stores for the capabilities that use them.
 	stores delivery.SecretStores
 	// federation signs the JWTs federated Secret Stores trust; nil when
@@ -368,6 +372,9 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	if err := a.wireProfile(); err != nil {
 		return nil, nil, err
 	}
+	if err := a.wireLinkedAccounts(); err != nil {
+		return nil, nil, err
+	}
 	if err := a.wireOrganization(); err != nil {
 		return nil, nil, err
 	}
@@ -513,6 +520,48 @@ func (a *app) wireProfile() error {
 	}
 	a.services.profile = svc
 	return nil
+}
+
+// linkedAccountStateKeyPurpose derives the keys that seal the state of
+// connecting an account, apart from the keys of other sealed values.
+const linkedAccountStateKeyPurpose = "ivaldi/iam/linked-account-state/v1"
+
+// wireLinkedAccounts serves /v1/me/linked-accounts, where people connect
+// their GitHub account. It needs the GitHub client wireVersionControl builds.
+func (a *app) wireLinkedAccounts() error {
+	stateKeys, err := a.keys.DeriveKeys(linkedAccountStateKeyPurpose)
+	if err != nil {
+		return err
+	}
+	states, err := session.NewCodec(stateKeys)
+	if err != nil {
+		return err
+	}
+	svc, err := linkedaccounts.NewService(
+		linkedaccounts.WithRepositories(a.linkedAccountRepositories()),
+		linkedaccounts.WithVerifier(iam.LinkedAccountGitHub, a.accountVerifier),
+		linkedaccounts.WithStateSealer(states),
+		linkedaccounts.WithAuthorizer(a.authz),
+		linkedaccounts.WithTransactor(a.tx),
+		linkedaccounts.WithOutboxRecorder(a.outbox),
+		linkedaccounts.WithAuditRecorder(a.audit),
+	)
+	if err != nil {
+		return err
+	}
+	a.services.linkedAccounts = svc
+	return nil
+}
+
+// linkedAccountRepositories are what linkedaccounts.NewLookup also takes.
+func (a *app) linkedAccountRepositories() linkedaccounts.Repositories {
+	return linkedaccounts.Repositories{
+		LinkedAccounts:     iampg.NewLinkedAccountRepository(a.db),
+		AccountIdentities:  a.iam.platform,
+		ExternalIdentities: a.iam.externals,
+		IdentityProviders:  a.iam.providers,
+		Users:              a.iam.users,
+	}
 }
 
 // wireOrganization serves GET and PATCH /v1/organization, the caller's

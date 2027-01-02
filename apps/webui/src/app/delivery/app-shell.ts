@@ -21,6 +21,7 @@ import {
   lucideSettings,
   lucideShieldCheck,
   lucideSun,
+  lucideUser,
 } from '@ng-icons/lucide';
 import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
@@ -80,6 +81,7 @@ interface NavItem {
       lucideServer,
       lucideSettings,
       lucideSun,
+      lucideUser,
     }),
   ],
   templateUrl: './app-shell.html',

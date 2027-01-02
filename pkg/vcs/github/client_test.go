@@ -305,6 +305,25 @@ func TestAuthorizeURL(t *testing.T) {
 		client.AuthorizeURL("s+1"))
 }
 
+func TestVerifyAccount(t *testing.T) {
+	server := installServer(t, `{}`)
+	defer server.Close()
+	client := testClient(t, server)
+
+	assert.Equal(t,
+		server.URL+"/login/oauth/authorize?client_id=Iv1.test&prompt=select_account&state=s%2B1",
+		client.VerifyAccountURL("s+1"))
+
+	account, err := client.VerifyAccount(context.Background(), "good-code")
+	require.NoError(t, err)
+	assert.Equal(t, vcs.Account{Provider: vcs.ProviderGitHub, HostURL: server.URL, ExternalID: "1", Username: "ada"}, account)
+
+	for _, code := range []string{"", "stolen-code"} {
+		_, err = client.VerifyAccount(context.Background(), code)
+		assert.ErrorIs(t, err, vcs.ErrUnauthorized)
+	}
+}
+
 func TestInstallURL(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	defer server.Close()

@@ -35,7 +35,7 @@ func (a *app) wireVersionControl(cfg *config.Config) error {
 	var provider vcs.Provider
 	var installer vcs.Installer
 	if client != nil {
-		provider, installer = client, client
+		provider, installer, a.accountVerifier = client, client, client
 		a.gitTokens, a.pullRequests = client, client
 	}
 

@@ -23,6 +23,7 @@ This document defines the data model for the IAM capability in the control plane
   | principals | `prn` |
   | identity_providers | `idp` |
   | external_identities | `xid` |
+  | linked_accounts | `lac` |
   | api_tokens | `tok` |
   | workload_enrollment_tokens | `wet` |
   | workload_credentials | `wcr` |
@@ -53,6 +54,7 @@ erDiagram
     organizations ||--o{ identity_providers : "configures"
     identity_providers ||--o{ external_identities : "asserts"
     users ||--o{ external_identities : "linked to"
+    users ||--o{ linked_accounts : "recognized by"
     principals ||--o{ api_tokens : "owns"
     organizations ||--o{ groups : "contains"
     groups ||--o{ group_members : "has"
@@ -106,6 +108,7 @@ Every actor is a row in **principals**, the common parent table that grants and 
 - **identity_providers** — per-Organization sign-in configuration. `protocol` is `oidc`, `saml`, `builtin`, `google`, or `github`. Google is OIDC with a fixed issuer; GitHub is OAuth 2.0 plus GitHub's user API, because it issues no ID token. `config` holds non-secret settings (issuer, client ID, metadata URL, the GitHub base URL for GitHub Enterprise Server) and, for `google` and `github`, who may sign in: `allowed_domains`, `allowed_organizations`, or `allowed_emails`, at least one of which must be set. A GitHub identity's subject is its numeric user ID. In a self-hosted installation, providers set in the control plane's configuration are written here on every start, with `config.managed_by` set to `configuration`; the API refuses to change those rows, and a provider removed from the configuration is disabled, not deleted, so its `external_identities` survive. Secrets are stored as a credential reference in `secret_ref` ([ADR 0004](../adr/0004-credentials-and-keys.md)). `jit_provisioning` controls whether a first login creates the user.
 - **external_identities** — links a user to an identity-provider subject (OIDC `sub` or SAML NameID). The pair (provider, subject) is unique.
 - **account_identities** — links an account to a platform provider's subject (`google` or `github`), so a person can sign up for and sign in to the managed cloud before belonging to any Organization. Unlike `external_identities`, it authenticates the account, and the person then chooses an Organization. The pair (provider, subject) is unique.
+- **linked_accounts** — says which account at a provider, such as GitHub, is a user's, so Ivaldi recognizes them there, for example in a comment. **It never signs anyone in**, and nothing in sign-in reads it. A row holds the provider, its host, the provider's stable user ID, and the username for display. In an Organization an account links to one user, and a user links at most one account per provider host. People connect their own on their profile, by authorizing at the provider; nobody can do it for someone else, and a username or an email is never enough. Other capabilities ask `iam.LinkedAccountLookup`, which also finds people by the GitHub identity they sign in with and returns only active users. Being recognized gives no access: what is then done for the person is authorized as them.
 - **password_credentials** — argon2id password hashes for the built-in provider. One per account (platform-scoped), so a person has one password across all their Organizations.
 - **api_tokens** — long-lived tokens for users (CLI, API) and service accounts. Only a hash and a short display prefix are stored. A token acts with its owner's grants.
 - **workload_credentials** and **workload_enrollment_tokens** — a workload enrolls once with a single-use token, then authenticates with a bearer token, an mTLS certificate, or a Kubernetes service-account identity. `(kind, identifier)` is unique, and bearer credentials keep only a SHA-256 hash. Enrolment tokens may be bound to a Target.
@@ -206,3 +209,4 @@ The schema is implemented as golang-migrate migrations in [`apps/control-plane/i
 | 000032 | Platform workloads and public key credentials | platform |
 | 000033 | Rename `workload_enrollment_tokens.target_id` to `cluster_id` | tenant |
 | 000034 | `agent_sessions.agent_principal_id` references an Agent in the same Organization | tenant |
+| 000035 | `linked_accounts` | tenant |

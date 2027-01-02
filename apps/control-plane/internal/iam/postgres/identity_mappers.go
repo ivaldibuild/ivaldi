@@ -61,3 +61,35 @@ func (m *accountIdentityMapper) ToDomain(e *accountIdentityEntity) (*iam.Account
 		CreatedAt:   utc(e.CreatedAt),
 	}, &e.ID)
 }
+
+type linkedAccountMapper struct{}
+
+func newLinkedAccountMapper() *linkedAccountMapper {
+	return &linkedAccountMapper{}
+}
+
+func (m *linkedAccountMapper) ToPersistence(l *iam.LinkedAccount) *linkedAccountEntity {
+	s := l.Snapshot()
+	return &linkedAccountEntity{
+		ID:             s.ID,
+		OrganizationID: s.OrganizationID,
+		PrincipalID:    s.PrincipalID,
+		Provider:       string(s.Provider),
+		Host:           s.Host,
+		ExternalUserID: s.ExternalUserID,
+		Username:       s.Username,
+		CreatedAt:      s.CreatedAt,
+	}
+}
+
+func (m *linkedAccountMapper) ToDomain(e *linkedAccountEntity) (*iam.LinkedAccount, error) {
+	return iam.NewLinkedAccount(iam.NewLinkedAccountProps{
+		OrganizationID: e.OrganizationID,
+		PrincipalID:    e.PrincipalID,
+		Provider:       iam.LinkedAccountProvider(e.Provider),
+		Host:           e.Host,
+		ExternalUserID: e.ExternalUserID,
+		Username:       e.Username,
+		CreatedAt:      utc(e.CreatedAt),
+	}, &e.ID)
+}

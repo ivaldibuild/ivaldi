@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { requireSignIn } from './auth/auth';
+import { returningWithAccount } from './profile/returning-with-account';
 
 export const routes: Routes = [
   {
@@ -191,6 +192,20 @@ export const routes: Routes = [
         title: 'Environment · Ivaldi',
         loadComponent: () =>
           import('./delivery/pages/environment-page').then((m) => m.EnvironmentPage),
+      },
+      {
+        path: 'profile',
+        title: 'Your profile · Ivaldi',
+        loadComponent: () => import('./profile/profile-page').then((m) => m.ProfilePage),
+      },
+      {
+        // The GitHub App's callback URL, for someone connecting their own account. An install's
+        // return falls through to the page of the same path under settings.
+        path: 'settings/connections/github/callback',
+        canMatch: [returningWithAccount],
+        title: 'Connecting your GitHub account · Ivaldi',
+        loadComponent: () =>
+          import('./profile/github-account-callback').then((m) => m.GitHubAccountCallback),
       },
       {
         path: 'settings',

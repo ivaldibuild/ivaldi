@@ -135,6 +135,19 @@ type accountIdentityEntity struct {
 
 func (accountIdentityEntity) TableName() string { return "iam.account_identities" }
 
+type linkedAccountEntity struct {
+	ID             string    `gorm:"column:id;primaryKey"`
+	OrganizationID string    `gorm:"column:organization_id"`
+	PrincipalID    string    `gorm:"column:principal_id"`
+	Provider       string    `gorm:"column:provider"`
+	Host           string    `gorm:"column:host"`
+	ExternalUserID string    `gorm:"column:external_user_id"`
+	Username       string    `gorm:"column:username"`
+	CreatedAt      time.Time `gorm:"column:created_at;autoCreateTime:false"`
+}
+
+func (linkedAccountEntity) TableName() string { return "iam.linked_accounts" }
+
 type grantEntity struct {
 	ID                   string     `gorm:"column:id;primaryKey"`
 	OrganizationID       string     `gorm:"column:organization_id"`

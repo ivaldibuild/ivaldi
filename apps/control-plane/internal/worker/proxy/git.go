@@ -43,7 +43,7 @@ func (s *session) git(rw http.ResponseWriter, r *http.Request, path string) {
 		target.RawQuery = "service=" + service
 	case r.Method == http.MethodPost && endpoint == uploadPack:
 	case r.Method == http.MethodPost && endpoint == receivePack:
-		if !s.checkPush(rw, r) {
+		if !s.checkPush(rw, r, source) {
 			return
 		}
 	default:
@@ -66,7 +66,7 @@ func (s *session) gitToken(source string) string {
 // checkPush reads the push's commands and puts them back in the body. When a
 // ref is outside the Session's branches it refuses the whole push, in Git's
 // own terms so that the harness sees why, and returns false.
-func (s *session) checkPush(rw http.ResponseWriter, r *http.Request) bool {
+func (s *session) checkPush(rw http.ResponseWriter, r *http.Request, source string) bool {
 	if r.Header.Get("Content-Encoding") != "" {
 		http.Error(rw, "a push may not be compressed", http.StatusUnsupportedMediaType)
 		return false
@@ -76,8 +76,11 @@ func (s *session) checkPush(rw http.ResponseWriter, r *http.Request) bool {
 		http.Error(rw, err.Error(), http.StatusBadRequest)
 		return false
 	}
-	refused := slices.DeleteFunc(slices.Clone(push.refs), s.mayPush)
+	refused := slices.DeleteFunc(slices.Clone(push.refs), func(ref string) bool { return s.mayPush(source, ref) })
 	reason := "this Session may push only to " + strings.TrimPrefix(s.branches, "refs/heads/")
+	if continued := s.continued[source]; continued != "" {
+		reason += " and " + continued
+	}
 	if !s.MayPush() {
 		refused, reason = push.refs, "this Session may not push before a person approves its plan"
 	}
@@ -120,7 +123,12 @@ func (s *session) discard(rw http.ResponseWriter, body io.Reader) error {
 	return control.SetReadDeadline(time.Time{})
 }
 
-func (s *session) mayPush(ref string) bool {
+// mayPush allows the Session's own branches, and in a Source whose pull
+// request it continues, that one branch too.
+func (s *session) mayPush(source, ref string) bool {
+	if continued := s.continued[source]; continued != "" && ref == "refs/heads/"+continued {
+		return true
+	}
 	branch, ok := strings.CutPrefix(ref, s.branches)
 	return ok && branch != "" && !slices.ContainsFunc(strings.Split(branch, "/"), func(part string) bool {
 		return part == "" || strings.HasPrefix(part, ".")

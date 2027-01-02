@@ -49,6 +49,17 @@ var (
 	// ErrLastOwner means the change would leave the Organization with no
 	// active user who holds the owner role.
 	ErrLastOwner = errors.New("is the organization's last owner")
+	// ErrAccountTaken means the provider account already belongs to another
+	// User of the Organization, linked or as how they sign in.
+	ErrAccountTaken = errors.New("the provider account belongs to someone else in the organization")
+	// ErrAnotherAccountLinked means the User already links a different
+	// account on the provider's host.
+	ErrAnotherAccountLinked = errors.New("another account at the provider is already linked")
+	// ErrProviderUnsupported means the installation has no such provider
+	// configured.
+	ErrProviderUnsupported = errors.New("the provider is not configured")
+	// ErrProviderUnavailable means the provider could not be asked.
+	ErrProviderUnavailable = errors.New("the provider is unavailable")
 )
 
 // ErrInvalidInput describes why input failed validation. It matches ErrInvalid.

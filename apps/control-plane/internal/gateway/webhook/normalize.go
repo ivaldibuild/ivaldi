@@ -1,11 +1,14 @@
 package webhook
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ivaldibuild/ivaldi/pkg/vcs"
+	"github.com/ivaldibuild/ivaldi/pkg/vcs/github"
 )
 
 // GitHub event names.
@@ -13,6 +16,10 @@ const (
 	eventRepository   = "repository"
 	eventInstallation = "installation"
 	eventPullRequest  = "pull_request"
+
+	eventIssueComment  = "issue_comment"
+	eventReview        = "pull_request_review"
+	eventReviewComment = "pull_request_review_comment"
 )
 
 // Normalizer maps GitHub webhooks to the shared normalized contract.
@@ -83,6 +90,8 @@ func (n *Normalizer) Normalize(eventName string, payload githubWebhook, routeKey
 		event.Repository = payload.Repository.normalized()
 		event.PullRequest = &vcs.WebhookPullRequest{Number: payload.PullRequest.Number}
 		return event, true, nil
+	case eventIssueComment, eventReview, eventReviewComment:
+		return commentAdded(event, eventName, payload)
 	case eventInstallation:
 		if payload.Installation == nil || payload.Installation.ID == 0 {
 			return vcs.WebhookEvent{}, false, fmt.Errorf("webhook: an installation event needs an installation")
@@ -97,6 +106,73 @@ func (n *Normalizer) Normalize(eventName string, payload githubWebhook, routeKey
 	default:
 		return vcs.WebhookEvent{}, false, nil
 	}
+}
+
+// commentAdded normalizes a new comment on a pull request. Most comments are
+// not for Ivaldi, so only a person's that could name it is published: those
+// without an @ stay out of the event stream.
+func commentAdded(event vcs.WebhookEvent, eventName string, payload githubWebhook) (vcs.WebhookEvent, bool, error) {
+	if payload.Repository == nil || payload.Repository.ID == 0 {
+		return vcs.WebhookEvent{}, false, fmt.Errorf("webhook: a comment event needs a repository")
+	}
+	var (
+		kind    vcs.CommentKind
+		added   *githubComment
+		action  = "created"
+		number  int
+		created time.Time
+	)
+	switch eventName {
+	case eventIssueComment:
+		kind, added = vcs.CommentConversation, payload.Comment
+		if payload.Issue != nil {
+			if payload.Issue.PullRequest == nil {
+				return vcs.WebhookEvent{}, false, nil
+			}
+			number = payload.Issue.Number
+		}
+	case eventReview:
+		kind, added, action = vcs.CommentReview, payload.Review, "submitted"
+	default:
+		kind, added = vcs.CommentLine, payload.Comment
+	}
+	if payload.PullRequest != nil {
+		number = payload.PullRequest.Number
+	}
+	if added == nil || added.ID == 0 || number <= 0 {
+		return vcs.WebhookEvent{}, false, fmt.Errorf("webhook: a comment event needs a comment and a pull request")
+	}
+	if payload.Action != action || added.User == nil || added.User.Type != "User" || !strings.Contains(added.Body, "@") {
+		return vcs.WebhookEvent{}, false, nil
+	}
+	created = providerTime(added.CreatedAt)
+	if kind == vcs.CommentReview {
+		created = providerTime(added.SubmittedAt)
+	}
+	event.Action = vcs.WebhookCommentAdded
+	event.OccurredAt = created
+	event.Repository = payload.Repository.normalized()
+	event.PullRequest = &vcs.WebhookPullRequest{Number: number}
+	event.Comment = &vcs.Comment{
+		Kind:       kind,
+		ExternalID: strconv.FormatInt(added.ID, 10),
+		URL:        added.HTMLURL,
+		Body:       added.Body,
+		Author: vcs.CommentAuthor{
+			ExternalID: strconv.FormatInt(added.User.ID, 10),
+			Login:      added.User.Login,
+			Belongs:    github.Belongs(added.AuthorAssociation),
+		},
+		Path:      added.Path,
+		Line:      added.Line,
+		StartLine: added.StartLine,
+		DiffHunk:  added.DiffHunk,
+		CreatedAt: created,
+	}
+	if kind == vcs.CommentLine {
+		event.Comment.Thread = strconv.FormatInt(cmp.Or(added.InReplyTo, added.ID), 10)
+	}
+	return event, true, nil
 }
 
 func (r *githubRepository) normalized() *vcs.WebhookRepository {

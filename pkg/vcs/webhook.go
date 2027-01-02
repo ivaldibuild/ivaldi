@@ -13,6 +13,7 @@ const (
 	WebhookInstallationUnsuspended WebhookAction = "installation_unsuspended"
 	WebhookInstallationDeleted     WebhookAction = "installation_deleted"
 	WebhookPullRequestChanged      WebhookAction = "pull_request_changed"
+	WebhookCommentAdded            WebhookAction = "comment_added"
 )
 
 // Event names the gateway publishes a normalized webhook under.
@@ -20,6 +21,7 @@ const (
 	EventProviderRepositoryChanged   = "versioncontrol.v1.provider.repository_changed"
 	EventProviderInstallationChanged = "versioncontrol.v1.provider.installation_changed"
 	EventProviderPullRequestChanged  = "versioncontrol.v1.provider.pull_request_changed"
+	EventProviderCommentAdded        = "versioncontrol.v1.provider.comment_added"
 )
 
 // WebhookEvent is the normalized payload the gateway publishes and the
@@ -33,8 +35,11 @@ type WebhookEvent struct {
 	Action         WebhookAction      `json:"action"`
 	InstallationID string             `json:"installation_id,omitempty"`
 	Repository     *WebhookRepository `json:"repository,omitempty"`
-	// PullRequest is the one that was merged, closed, or reopened.
+	// PullRequest is the one that was merged, closed, or reopened, or that has
+	// a new comment.
 	PullRequest *WebhookPullRequest `json:"pull_request,omitempty"`
+	// Comment is the one that was added.
+	Comment *Comment `json:"comment,omitempty"`
 	// OccurredAt is the provider's timestamp for the change, which orders a
 	// repository's or installation's events. It is zero when the provider
 	// gave none; such an event applies without being ordered.
@@ -57,6 +62,16 @@ type WebhookRepository struct {
 // needs the state asks the provider.
 type WebhookPullRequest struct {
 	Number int `json:"number"`
+}
+
+// ProviderCommentAdded is the payload of a normalized comment event. Its JSON
+// shape is WebhookEvent's.
+type ProviderCommentAdded struct {
+	WebhookEvent
+}
+
+func (ProviderCommentAdded) EventName() string {
+	return EventProviderCommentAdded
 }
 
 // ProviderRepositoryChanged is the payload of a normalized repository event.

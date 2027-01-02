@@ -83,26 +83,29 @@ func (s *inboxStore) AvailableWorkers(ctx context.Context, org string, workers [
 
 func (s *inboxStore) WorkerReports(ctx context.Context, org string, workers []string) ([]runner.WorkerReport, error) {
 	var rows []struct {
-		PrincipalID      string
-		WorkerVersion    string
-		HeartbeatAt      time.Time
-		RunsSessions     bool
-		TakesAnswers     bool
-		TakesPlans       bool
-		FreeSlots        *int32
-		Outbound         string
-		ModelRoutes      *string
-		ModelCredentials *string
-		PoolKeys         *string
+		PrincipalID   string
+		WorkerVersion string
+		HeartbeatAt   time.Time
+		RunsSessions  bool
+		TakesAnswers  bool
+		TakesPlans    bool
+
+		ContinuesPullRequests bool
+		FreeSlots             *int32
+		Outbound              string
+		ModelRoutes           *string
+		ModelCredentials      *string
+		PoolKeys              *string
 	}
 	const query = `
 		SELECT principal_id, worker_version, heartbeat_at, free_slots, model_routes, model_credentials, pool_keys,
 		       contracts @> jsonb_build_object(?::text, jsonb_build_array(1)) AS runs_sessions,
 		       contracts @> jsonb_build_object(?::text, jsonb_build_array(1)) AS takes_answers,
 		       contracts @> jsonb_build_object(?::text, jsonb_build_array(2)) AS takes_plans,
+		       contracts @> jsonb_build_object(?::text, jsonb_build_array(2)) AS continues_pull_requests,
 		       COALESCE(outbound, 'unknown') AS outbound
 		FROM runner.inboxes WHERE organization_id = ? AND principal_id IN ?`
-	err := database.Conn(ctx, s.db).Raw(query, runner.WorkAvailable, runner.Answer, runner.Answer, org, workers).Scan(&rows).Error
+	err := database.Conn(ctx, s.db).Raw(query, runner.WorkAvailable, runner.Answer, runner.Answer, runner.WorkAvailable, org, workers).Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("read worker reports: %w", err)
 	}
@@ -115,8 +118,10 @@ func (s *inboxStore) WorkerReports(ctx context.Context, org string, workers []st
 			RunsSessions: row.RunsSessions,
 			TakesAnswers: row.TakesAnswers,
 			TakesPlans:   row.TakesPlans,
-			FreeSlots:    row.FreeSlots,
-			Outbound:     runner.Outbound(row.Outbound),
+
+			ContinuesPullRequests: row.ContinuesPullRequests,
+			FreeSlots:             row.FreeSlots,
+			Outbound:              runner.Outbound(row.Outbound),
 		}
 		if row.ModelRoutes != nil {
 			if err := json.Unmarshal([]byte(*row.ModelRoutes), &report.ModelRoutes); err != nil {

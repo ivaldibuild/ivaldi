@@ -57,3 +57,27 @@ type Installer interface {
 	// code or the person cannot access the installation.
 	VerifyInstallation(ctx context.Context, code, installationID string) (Installation, error)
 }
+
+// Account is a person's own account at a provider.
+type Account struct {
+	Provider ProviderKind
+	HostURL  string
+	// ExternalID is the provider's stable ID for the account, which survives
+	// renaming it.
+	ExternalID string
+	// Username is for display only: it can change, and a freed one can be
+	// taken by someone else.
+	Username string
+}
+
+// AccountVerifier finds out which provider account a person holds, by having
+// them authorize Ivaldi's app there. It needs no installation of the app.
+type AccountVerifier interface {
+	// VerifyAccountURL returns where to send the person. The provider sends
+	// state back with an authorization code.
+	VerifyAccountURL(state string) string
+	// VerifyAccount exchanges the authorization code and returns the account
+	// that authorized. It returns ErrUnauthorized when the provider refuses
+	// the code.
+	VerifyAccount(ctx context.Context, code string) (Account, error)
+}

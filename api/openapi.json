@@ -1899,6 +1899,9 @@
           "agent_name": {
             "type": "string"
           },
+          "background": {
+            "type": "string"
+          },
           "base_ref": {
             "type": "string"
           },
@@ -2003,6 +2006,9 @@
       "CloneSource": {
         "additionalProperties": false,
         "properties": {
+          "branch": {
+            "type": "string"
+          },
           "clone_url": {
             "type": "string"
           },
@@ -2192,6 +2198,39 @@
         ],
         "type": "object"
       },
+      "ConnectLinkedAccountRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ConnectLinkedAccountRequestBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "The authorization code the provider sent back",
+            "type": "string"
+          },
+          "provider": {
+            "description": "The provider the person authorized at",
+            "enum": [
+              "github"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "The state the provider sent back, from start-my-linked-account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "state",
+          "code"
+        ],
+        "type": "object"
+      },
       "ConnectionSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -2291,6 +2330,35 @@
           "created_at",
           "updated_at",
           "deleted_at"
+        ],
+        "type": "object"
+      },
+      "ContinuedPullRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "number",
+          "url",
+          "branch",
+          "base"
         ],
         "type": "object"
       },
@@ -3981,6 +4049,9 @@
           "branch": {
             "type": "string"
           },
+          "continued": {
+            "type": "boolean"
+          },
           "status": {
             "type": "string"
           },
@@ -4980,6 +5051,68 @@
         },
         "required": [
           "source_id"
+        ],
+        "type": "object"
+      },
+      "LinkedAccountSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "external_user_id": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "principal_id": {
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "github"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "principal_id",
+          "provider",
+          "host",
+          "external_user_id",
+          "username",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "LinkedAccountStart": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "The provider's page where the person authorizes Ivaldi. It sends them back to the web app with a state that starts with account.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expires_at"
         ],
         "type": "object"
       },
@@ -8778,6 +8911,64 @@
         ],
         "type": "object"
       },
+      "ResponseLinkedAccountSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseLinkedAccountSnapshot.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/LinkedAccountSnapshot",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponseLinkedAccountStart": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseLinkedAccountStart.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/LinkedAccountStart",
+            "description": "Response payload, always present: an empty list is [], not omitted"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
       "ResponseListAPITokenSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -9016,6 +9207,38 @@
             "description": "Response payload, always present: an empty list is [], not omitted",
             "items": {
               "$ref": "#/components/schemas/DeploymentSnapshot"
+            },
+            "type": "array"
+          },
+          "message": {
+            "description": "Human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "Request status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ResponseListLinkedAccountSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/ResponseListLinkedAccountSnapshot.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "data": {
+            "description": "Response payload, always present: an empty list is [], not omitted",
+            "items": {
+              "$ref": "#/components/schemas/LinkedAccountSnapshot"
             },
             "type": "array"
           },
@@ -13058,6 +13281,12 @@
           "claude_subscription": {
             "type": "boolean"
           },
+          "continues": {
+            "items": {
+              "$ref": "#/components/schemas/ContinuedPullRequest"
+            },
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -13147,6 +13376,15 @@
             "type": "array"
           },
           "trigger": {
+            "description": "Whether someone started it in Ivaldi or with a comment at a provider",
+            "enum": [
+              "person",
+              "comment"
+            ],
+            "type": "string"
+          },
+          "trigger_url": {
+            "description": "The comment that started it",
             "type": "string"
           },
           "work_item_id": {
@@ -13175,6 +13413,7 @@
           "sources",
           "base_ref",
           "branch",
+          "continues",
           "instructions",
           "mode",
           "worker_pool_id",
@@ -13774,6 +14013,29 @@
           },
           "provider": {
             "description": "The provider whose app to install",
+            "enum": [
+              "github"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "type": "object"
+      },
+      "StartLinkedAccountRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "example": "https://example.com/schemas/StartLinkedAccountRequestBody.json",
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "provider": {
+            "description": "The provider the account is at",
             "enum": [
               "github"
             ],
@@ -21527,6 +21789,173 @@
           }
         ],
         "summary": "Get the signed-in caller, their Organization, and their roles in it",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/linked-accounts": {
+      "get": {
+        "operationId": "list-my-linked-accounts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseListLinkedAccountSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the accounts at providers, such as GitHub, that the caller has connected",
+        "tags": [
+          "me"
+        ]
+      },
+      "post": {
+        "operationId": "connect-my-linked-account",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectLinkedAccountRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseLinkedAccountSnapshot"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Connect the account the provider says the caller authorized with",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/linked-accounts/authorizations": {
+      "post": {
+        "operationId": "start-my-linked-account",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartLinkedAccountRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseLinkedAccountStart"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start connecting the caller's account at a provider",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/linked-accounts/{linked_account_id}": {
+      "delete": {
+        "operationId": "disconnect-my-linked-account",
+        "parameters": [
+          {
+            "description": "The linked account's ID",
+            "in": "path",
+            "name": "linked_account_id",
+            "required": true,
+            "schema": {
+              "description": "The linked account's ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Disconnect one of the caller's accounts",
         "tags": [
           "me"
         ]

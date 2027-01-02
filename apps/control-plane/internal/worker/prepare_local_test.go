@@ -43,6 +43,7 @@ type sessionPlane struct {
 	*httptest.Server
 	controlplane.Client // only Heartbeat is called
 	repositories        string
+	continued           string // the branch of app that the Session continues, if any
 	maxDuration         string // of the Session, 5 minutes when empty
 
 	mu       sync.Mutex
@@ -163,7 +164,7 @@ func (p *sessionPlane) start(t *testing.T, ctx context.Context, h Harness, baseR
 	run := &Run{owner: sessions, stop: make(chan struct{}), seen: map[string]bool{}, spec: w.ClaimedSession{
 		ID: "ses_1", AgentID: "prn_1", AgentName: "Builder", ModelCredential: "main", BaseRef: baseRef, Branch: "ivaldi/ses_1/fix",
 		Sources: []w.CloneSource{
-			{ID: "src_app", Path: "acme/app", CloneURL: p.URL + "/app.git"},
+			{ID: "src_app", Path: "acme/app", CloneURL: p.URL + "/app.git", Branch: p.continued},
 			{ID: "src_lib", Path: "acme/lib", CloneURL: p.URL + "/lib.git"},
 		},
 		Profile: w.WorkerProfile{Setup: setup, MaxDuration: cmp.Or(p.maxDuration, "5m")},
@@ -259,6 +260,26 @@ git commit -qam "fix: leave it to the worker"`, output)
 	require.Equal(t, "HEAD", bodies[7]["base_ref"])
 }
 
+func TestSessionContinuesAPullRequest(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	p := newSessionPlane(t)
+	p.continued = "release/1"
+	output := make(chan sandbox.Result, 1)
+	_, done := p.start(t, ctx, sandboxScript(`
+cat acme/app/file acme/lib/file
+git -C acme/app branch --show-current
+git -C acme/lib branch --show-current
+cd acme/app
+echo more > file
+git commit -qam "fix: more"`, output), "")
+	require.NoError(t, <-done)
+	result := <-output
+	require.Equal(t, "app release\nlib main\nrelease/1\nivaldi/ses_1/fix\n", string(result.Stdout), string(result.Stderr))
+	require.Equal(t, "fix: more\nrelease", hostGit(t, filepath.Join(p.repositories, "app.git"), "log", "-2", "--format=%s", "release/1"))
+}
+
 // committingRun commits when it is interrupted, as a command that was already
 // running can.
 type committingRun struct {
@@ -297,16 +318,23 @@ func TestSessionThatRunsOutOfTimeKeepsItsCommits(t *testing.T) {
 
 func TestSessionFailsWhenItCannotBePrepared(t *testing.T) {
 	for name, test := range map[string]struct {
-		baseRef string
-		setup   []string
-		reason  string
-		last    map[string]any
+		baseRef   string
+		continued string
+		setup     []string
+		reason    string
+		last      map[string]any
 	}{
 		"setup command": {
 			setup:  []string{"echo installing; echo broken >&2; exit 7", "echo never"},
 			reason: "setup_failed",
 			last: map[string]any{"step": "setup", "command": "echo installing; echo broken >&2; exit 7",
 				"exit_code": float64(7), "output": "installing\nbroken\n"},
+		},
+		"a pull request's branch is gone": {
+			continued: "ivaldi/ses_0/gone",
+			reason:    "clone_failed",
+			last: map[string]any{"step": "checkout", "source": "src_app", "base_ref": "ivaldi/ses_0/gone",
+				"error": "the branch ivaldi/ses_0/gone no longer exists"},
 		},
 		"unknown base ref": {
 			baseRef: "nowhere",
@@ -320,6 +348,7 @@ func TestSessionFailsWhenItCannotBePrepared(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 			defer cancel()
 			p := newSessionPlane(t)
+			p.continued = test.continued
 			output := make(chan sandbox.Result, 1)
 			h := sandboxScript("true", output)
 			_, done := p.start(t, ctx, h, test.baseRef, test.setup...)

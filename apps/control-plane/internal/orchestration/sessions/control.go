@@ -25,6 +25,11 @@ func (s *Service) recordStatus(ctx context.Context, who identity.Caller, run *o.
 	if err := s.d.Store.AppendEvent(ctx, run, "status_changed", body, clock.Now()); err != nil {
 		return err
 	}
+	if before != nil && s.d.Watcher != nil {
+		if err := s.d.Watcher.SessionChanged(ctx, run); err != nil {
+			return err
+		}
+	}
 	envelopes, err := events.Wrap(ctx, events.Source{OrganizationID: run.OrganizationID, AggregateType: "orchestration.Session", AggregateID: run.ID}, status)
 	if err != nil {
 		return err
@@ -91,6 +96,12 @@ func (s *Service) Cancel(ctx context.Context, who identity.Caller, id string) (*
 }
 
 func (s *Service) Steer(ctx context.Context, who identity.Caller, id, message string) (*o.Session, error) {
+	return s.SteerFrom(ctx, who, id, message, "")
+}
+
+// SteerFrom is Steer for a message that the person wrote in the comment at
+// commentURL.
+func (s *Service) SteerFrom(ctx context.Context, who identity.Caller, id, message, commentURL string) (*o.Session, error) {
 	if strings.TrimSpace(message) == "" {
 		return nil, o.NewErrInvalidInput("a message is required")
 	}
@@ -103,6 +114,9 @@ func (s *Service) Steer(ctx context.Context, who identity.Caller, id, message st
 		kind, audited := "steer", "session.steered"
 		control := w.Control{Message: message}
 		event := map[string]string{"message": message, "principal_id": who.Actor.PrincipalID}
+		if commentURL != "" {
+			event["comment_url"] = commentURL
+		}
 		if run.AwaitsAnswer() {
 			if who.Actor.IsAgent() {
 				return authorization.ErrDenied
@@ -133,7 +147,11 @@ func (s *Service) Steer(ctx context.Context, who identity.Caller, id, message st
 				return err
 			}
 		}
-		return s.d.Writer.AuditRecord(ctx, audit.Event{Type: audited, Actor: who.Actor, OrganizationID: run.OrganizationID, ResourceID: run.ID})
+		record := audit.Event{Type: audited, Actor: who.Actor, OrganizationID: run.OrganizationID, ResourceID: run.ID}
+		if commentURL != "" {
+			record.After = map[string]string{"comment_url": commentURL}
+		}
+		return s.d.Writer.AuditRecord(ctx, record)
 	})
 }
 

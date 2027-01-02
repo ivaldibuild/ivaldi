@@ -102,9 +102,17 @@ func (p *preparation) checkouts(ctx context.Context) error {
 	commits := make([]string, len(p.session.Sources))
 	found := false
 	for i, source := range p.session.Sources {
-		commit, err := p.resolve(ctx, source, base)
+		ref := base
+		if source.Branch != "" {
+			ref = "refs/heads/" + source.Branch
+		}
+		commit, err := p.resolve(ctx, source, ref)
 		if err != nil {
 			return err
+		}
+		if commit == "" && source.Branch != "" {
+			return p.refuse(ctx, map[string]any{"step": "checkout", "source": source.ID, "base_ref": source.Branch},
+				fmt.Sprintf("the branch %s no longer exists", source.Branch))
 		}
 		commits[i] = commit
 		found = found || commit != ""
@@ -115,7 +123,7 @@ func (p *preparation) checkouts(ctx context.Context) error {
 	}
 
 	for i, source := range p.session.Sources {
-		fields := map[string]any{"step": "checkout", "source": source.ID, "base_ref": base}
+		fields := map[string]any{"step": "checkout", "source": source.ID, "base_ref": cmp.Or(source.Branch, base)}
 		if commits[i] == "" {
 			commit, err := p.resolve(ctx, source, "HEAD")
 			if err != nil {
@@ -128,7 +136,7 @@ func (p *preparation) checkouts(ctx context.Context) error {
 			fields["base_ref"], fields["base_ref_missing"] = "HEAD", true
 		}
 		fields["commit"] = commits[i]
-		if _, err := p.git(ctx, fields, path.Join(p.dir, source.Path), "checkout", "--no-track", "-b", p.session.Branch, commits[i]); err != nil {
+		if _, err := p.git(ctx, fields, path.Join(p.dir, source.Path), "checkout", "--no-track", "-b", p.session.BranchIn(source), commits[i]); err != nil {
 			return err
 		}
 	}

@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"encoding/json"
 	"strconv"
 	"time"
 )
@@ -11,6 +12,38 @@ type githubWebhook struct {
 	Installation *githubInstallation `json:"installation"`
 	Repository   *githubRepository   `json:"repository"`
 	PullRequest  *githubPullRequest  `json:"pull_request"`
+	Issue        *githubIssue        `json:"issue"`
+	Comment      *githubComment      `json:"comment"`
+	Review       *githubComment      `json:"review"`
+}
+
+// githubIssue is what a conversation comment is on. GitHub sends the same event
+// for issues and pull requests, and only a pull request has PullRequest.
+type githubIssue struct {
+	Number      int              `json:"number"`
+	PullRequest *json.RawMessage `json:"pull_request"`
+}
+
+// githubComment is a comment, or a review with its text.
+type githubComment struct {
+	ID                int64       `json:"id"`
+	InReplyTo         int64       `json:"in_reply_to_id"`
+	HTMLURL           string      `json:"html_url"`
+	Body              string      `json:"body"`
+	AuthorAssociation string      `json:"author_association"`
+	CreatedAt         time.Time   `json:"created_at"`
+	SubmittedAt       time.Time   `json:"submitted_at"` // a review's
+	Path              string      `json:"path"`
+	Line              int         `json:"line"`
+	StartLine         int         `json:"start_line"`
+	DiffHunk          string      `json:"diff_hunk"`
+	User              *githubUser `json:"user"`
+}
+
+type githubUser struct {
+	ID    int64  `json:"id"`
+	Login string `json:"login"`
+	Type  string `json:"type"`
 }
 
 type githubPullRequest struct {

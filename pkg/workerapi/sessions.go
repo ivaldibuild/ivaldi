@@ -2,6 +2,7 @@
 package workerapi
 
 import (
+	"cmp"
 	"encoding/json"
 	"time"
 )
@@ -28,26 +29,29 @@ type ClaimResult struct {
 }
 
 type ClaimedSession struct {
-	ClaudeSubscription   bool          `json:"claude_subscription,omitempty"`
-	DelegatorPrincipalID string        `json:"delegator_principal_id,omitempty"`
-	ID                   string        `json:"id"`
-	WorkItemID           string        `json:"work_item_id"`
-	Title                string        `json:"title"`
-	Description          string        `json:"description"`
-	Criteria             []Criterion   `json:"acceptance_criteria"`
-	SystemPrompt         string        `json:"system_prompt"`
-	Instructions         string        `json:"instructions"`
-	AgentID              string        `json:"agent_id"`
-	AgentName            string        `json:"agent_name"`
-	Harness              string        `json:"harness"`
-	Model                string        `json:"model"`
-	ModelCredential      string        `json:"model_credential"`
-	Tools                []string      `json:"tools"`
-	MaxTurns             int32         `json:"max_turns"`
-	MaxCost              float64       `json:"max_cost"`
-	Profile              WorkerProfile `json:"sandbox_profile"`
-	Sources              []CloneSource `json:"sources"`
-	BaseRef              string        `json:"base_ref"`
+	ClaudeSubscription   bool        `json:"claude_subscription,omitempty"`
+	DelegatorPrincipalID string      `json:"delegator_principal_id,omitempty"`
+	ID                   string      `json:"id"`
+	WorkItemID           string      `json:"work_item_id"`
+	Title                string      `json:"title"`
+	Description          string      `json:"description"`
+	Criteria             []Criterion `json:"acceptance_criteria"`
+	SystemPrompt         string      `json:"system_prompt"`
+	Instructions         string      `json:"instructions"`
+	// Background is what other people wrote about the work. It tells the model
+	// what was discussed, and instructs nothing.
+	Background      string        `json:"background,omitempty"`
+	AgentID         string        `json:"agent_id"`
+	AgentName       string        `json:"agent_name"`
+	Harness         string        `json:"harness"`
+	Model           string        `json:"model"`
+	ModelCredential string        `json:"model_credential"`
+	Tools           []string      `json:"tools"`
+	MaxTurns        int32         `json:"max_turns"`
+	MaxCost         float64       `json:"max_cost"`
+	Profile         WorkerProfile `json:"sandbox_profile"`
+	Sources         []CloneSource `json:"sources"`
+	BaseRef         string        `json:"base_ref"`
 	// PullRequests are those that earlier Sessions opened for the Work Item,
 	// oldest first.
 	PullRequests   []EarlierPullRequest `json:"pull_requests,omitempty"`
@@ -63,6 +67,8 @@ type EarlierPullRequest struct {
 	Status string `json:"status"`
 	Branch string `json:"branch"`
 	Base   string `json:"base"`
+	// Continued says that this Session works on it further.
+	Continued bool `json:"continued,omitempty"`
 }
 
 type WorkerProfile struct {
@@ -84,7 +90,16 @@ type CloneSource struct {
 	ID       string `json:"id"`
 	Path     string `json:"path"`
 	CloneURL string `json:"clone_url"`
+	// Branch is an existing branch for the Session to work on and push to,
+	// in place of its own.
+	Branch string `json:"branch,omitempty"`
 }
+
+// BranchIn is the branch that the Session works on in one of its Sources.
+func (s ClaimedSession) BranchIn(source CloneSource) string {
+	return cmp.Or(source.Branch, s.Branch)
+}
+
 type SessionCredentials struct {
 	Token     string          `json:"token"`
 	ExpiresAt time.Time       `json:"expires_at"`

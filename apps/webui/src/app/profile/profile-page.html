@@ -1,0 +1,95 @@
+<div class="flex flex-col gap-8">
+  <app-page-header
+    heading="Your profile"
+    [trail]="user.organization()?.display_name ?? 'Organisation'"
+  />
+
+  @if (justConnected() && gitHubAccounts()[0]; as account) {
+    <div hlmAlert role="status">
+      <h2 hlmAlertTitle>GitHub connected</h2>
+      <p hlmAlertDescription>
+        Ivaldi now recognises <strong>{{ account.username }}</strong> as you.
+      </p>
+    </div>
+  }
+
+  <dl class="grid max-w-205 grid-cols-[auto_1fr] gap-x-8 gap-y-3 text-sm">
+    <dt class="text-muted-foreground">Name</dt>
+    <dd class="text-heading min-w-0 font-semibold break-words">{{ user.displayName() }}</dd>
+    @if (user.email(); as email) {
+      <dt class="text-muted-foreground">Email</dt>
+      <dd class="text-foreground min-w-0 break-words">{{ email }}</dd>
+    }
+    @if (user.roleLabel(); as role) {
+      <dt class="text-muted-foreground">Role</dt>
+      <dd class="text-foreground">{{ role }}</dd>
+    }
+  </dl>
+
+  <section class="flex max-w-205 flex-col gap-4" aria-labelledby="accounts-heading">
+    <h2 id="accounts-heading" class="text-heading text-xl font-semibold">Connected accounts</h2>
+    <p class="text-foreground text-base leading-relaxed">
+      Connect your GitHub account so Ivaldi recognises you there. It doesn't change how you sign in
+      to Ivaldi. If you already sign in with GitHub, Ivaldi knows that account and you don't need to
+      connect it.
+    </p>
+
+    @if (gitHub.error() ?? removal.error() ?? status.error(); as message) {
+      <p class="text-destructive text-sm" role="alert">{{ message }}</p>
+    }
+
+    @if (status.loading()) {
+      <p class="text-muted-foreground flex items-center gap-3 text-sm" role="status">
+        <hlm-spinner aria-hidden="true" /> Loading your accounts…
+      </p>
+    } @else if (!status.error()) {
+      <ul class="border-border divide-border flex flex-col divide-y border">
+        @for (account of gitHubAccounts(); track account.id) {
+          <li class="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+            <div class="min-w-0">
+              <span class="text-heading font-semibold break-words">{{ account.username }}</span>
+              <div class="text-muted-foreground text-[13px]">
+                GitHub · {{ account.host }} · connected {{ formatDay(account.created_at) }}
+              </div>
+            </div>
+            <button
+              hlmBtn
+              variant="outline"
+              size="sm"
+              type="button"
+              [attr.aria-label]="'Disconnect ' + account.username"
+              [disabled]="removal.saving()"
+              (click)="disconnect(account)"
+            >
+              @if (removal.saving()) {
+                <hlm-spinner aria-hidden="true" /> Disconnecting…
+              } @else {
+                Disconnect
+              }
+            </button>
+          </li>
+        } @empty {
+          <li class="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+            <div>
+              <span class="text-heading font-semibold">GitHub</span>
+              <div class="text-muted-foreground text-[13px]">Not connected</div>
+            </div>
+            <button
+              hlmBtn
+              size="sm"
+              type="button"
+              [disabled]="gitHub.starting()"
+              (click)="gitHub.start()"
+            >
+              @if (gitHub.starting()) {
+                <hlm-spinner aria-hidden="true" /> Opening GitHub…
+              } @else {
+                Connect GitHub
+              }
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+</div>

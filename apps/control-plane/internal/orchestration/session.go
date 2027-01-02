@@ -24,6 +24,12 @@ const (
 
 	ModeDirect    = "direct"
 	ModePlanFirst = workerapi.ModePlanFirst
+
+	TriggerPerson  = "person"
+	TriggerComment = "comment"
+
+	// MaxBackgroundBytes is how much of a discussion a Session gets.
+	MaxBackgroundBytes = 32 * 1024
 )
 
 var ErrNoWorker = errors.New("no available worker in this pool supports work_available v1")
@@ -58,26 +64,32 @@ type StartSessionInput struct {
 }
 
 type Session struct {
-	ID                   string     `json:"id"`
-	OrganizationID       string     `json:"organization_id"`
-	WorkspaceID          string     `json:"workspace_id"`
-	ProjectID            string     `json:"project_id"`
-	WorkItemID           string     `json:"work_item_id"`
-	AgentID              string     `json:"agent_id"`
-	PrincipalID          string     `json:"principal_id"`
-	DelegatorPrincipalID string     `json:"delegator_principal_id"`
-	Trigger              string     `json:"trigger"`
-	Sources              []string   `json:"sources" gorm:"serializer:json"`
-	BaseRef              string     `json:"base_ref"`
-	Branch               string     `json:"branch"`
-	Instructions         string     `json:"instructions"`
-	Mode                 string     `json:"mode" enum:"direct,plan_first"`
-	WorkerPoolID         string     `json:"worker_pool_id"`
-	WorkerPrincipalID    string     `json:"worker_principal_id,omitempty"`
-	LeaseExpiresAt       *time.Time `json:"lease_expires_at,omitempty"`
-	LastWorkerSequence   int64      `json:"-"`
-	Summary              string     `json:"summary,omitempty"`
-	SandboxProfileID     string     `json:"sandbox_profile_id"`
+	ID                   string   `json:"id"`
+	OrganizationID       string   `json:"organization_id"`
+	WorkspaceID          string   `json:"workspace_id"`
+	ProjectID            string   `json:"project_id"`
+	WorkItemID           string   `json:"work_item_id"`
+	AgentID              string   `json:"agent_id"`
+	PrincipalID          string   `json:"principal_id"`
+	DelegatorPrincipalID string   `json:"delegator_principal_id"`
+	Trigger              string   `json:"trigger" enum:"person,comment" doc:"Whether someone started it in Ivaldi or with a comment at a provider"`
+	TriggerURL           string   `json:"trigger_url,omitempty" doc:"The comment that started it"`
+	Sources              []string `json:"sources" gorm:"serializer:json"`
+	BaseRef              string   `json:"base_ref"`
+	Branch               string   `json:"branch"`
+	// Continues are the open pull requests whose branches the Session works
+	// on, at most one for each Source.
+	Continues    []ContinuedPullRequest `json:"continues" gorm:"serializer:json"`
+	Instructions string                 `json:"instructions"`
+	// Background is what other people wrote, which instructs nobody.
+	Background         string     `json:"-"`
+	Mode               string     `json:"mode" enum:"direct,plan_first"`
+	WorkerPoolID       string     `json:"worker_pool_id"`
+	WorkerPrincipalID  string     `json:"worker_principal_id,omitempty"`
+	LeaseExpiresAt     *time.Time `json:"lease_expires_at,omitempty"`
+	LastWorkerSequence int64      `json:"-"`
+	Summary            string     `json:"summary,omitempty"`
+	SandboxProfileID   string     `json:"sandbox_profile_id"`
 	// Frozen when queued. The worker gets these through its claim.
 	AgentConfig        AgentConfigSnapshot `json:"-" gorm:"serializer:json"`
 	SandboxProfile     SandboxProfile      `json:"-" gorm:"serializer:json"`
@@ -103,6 +115,7 @@ type SessionSpec struct {
 	DelegatorPrincipalID, WorkerPoolID                        string
 	Config                                                    AgentConfigSnapshot
 	Profile                                                   SandboxProfile
+	FollowUp                                                  *FollowUp
 }
 
 func NewSession(spec SessionSpec, in StartSessionInput) (*Session, error) {
@@ -130,10 +143,19 @@ func NewSession(spec SessionSpec, in StartSessionInput) (*Session, error) {
 		spec.Profile.ProjectID != spec.ProjectID || spec.Profile.OrganizationID != spec.OrganizationID || spec.Profile.ArchivedAt != nil {
 		return nil, NewErrInvalidInput("a Session needs a Work Item, Agent, delegator, pool and active Project profile")
 	}
+	followUp := FollowUp{}
+	trigger := TriggerPerson
+	if spec.FollowUp != nil {
+		followUp, trigger = *spec.FollowUp, TriggerComment
+	}
+	if len(followUp.Background) > MaxBackgroundBytes {
+		return nil, NewErrInvalidInput("the background is too long")
+	}
 	sid := id.New("ses")
 	return &Session{
 		ID: sid, OrganizationID: spec.OrganizationID, WorkspaceID: spec.WorkspaceID, ProjectID: spec.ProjectID, WorkItemID: spec.WorkItemID,
-		AgentID: in.AgentID, DelegatorPrincipalID: spec.DelegatorPrincipalID, Trigger: "person",
+		AgentID: in.AgentID, DelegatorPrincipalID: spec.DelegatorPrincipalID, Trigger: trigger, TriggerURL: followUp.CommentURL,
+		Continues: append([]ContinuedPullRequest{}, followUp.Continues...), Background: followUp.Background,
 		Sources: append([]string{}, in.Sources...), BaseRef: cmp.Or(in.BaseRef, "HEAD"), Branch: "ivaldi/" + sid + "/" + cmp.Or(slug.Create(spec.Title), "work"),
 		Instructions: in.Instructions, Mode: mode, WorkerPoolID: spec.WorkerPoolID, SandboxProfileID: spec.Profile.ID,
 		SandboxProfile: spec.Profile, AgentConfig: spec.Config, ClaudeSubscription: spec.Config.ClaudeSubscription, Harness: spec.Config.Harness, Model: spec.Config.Model, Tools: spec.Config.Tools,

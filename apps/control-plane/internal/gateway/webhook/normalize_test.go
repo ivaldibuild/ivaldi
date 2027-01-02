@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -168,4 +169,55 @@ func TestNormalizerMapsPullRequestActions(t *testing.T) {
 	assert.False(t, handled)
 	_, _, err = normalize("closed", 0)
 	require.Error(t, err)
+}
+
+func TestNormalizerPublishesCommentsThatCouldNameIvaldi(t *testing.T) {
+	normalizer := testNormalizer(t)
+	isPull := json.RawMessage(`{}`)
+	normalize := func(name, action string, change func(*githubWebhook)) (vcs.WebhookEvent, bool) {
+		t.Helper()
+		payload := repositoryPayload(action)
+		said := &githubComment{ID: 12, Body: "@ivaldi fix it", AuthorAssociation: "MEMBER", User: &githubUser{ID: 5, Login: "ada", Type: "User"}}
+		switch name {
+		case eventIssueComment:
+			payload.Issue, payload.Comment = &githubIssue{Number: 7, PullRequest: &isPull}, said
+		case eventReview:
+			payload.PullRequest, payload.Review = &githubPullRequest{Number: 7}, said
+		default:
+			payload.PullRequest, payload.Comment = &githubPullRequest{Number: 7}, said
+			said.InReplyTo, said.Path, said.Line = 10, "main.go", 3
+		}
+		if change != nil {
+			change(&payload)
+		}
+		event, handled, err := normalizer.Normalize(name, payload, "github:github.com:42", "delivery-1")
+		require.NoError(t, err)
+		return event, handled
+	}
+	for name, want := range map[string]struct {
+		action, thread string
+		kind           vcs.CommentKind
+	}{
+		eventIssueComment:  {"created", "", vcs.CommentConversation},
+		eventReview:        {"submitted", "", vcs.CommentReview},
+		eventReviewComment: {"created", "10", vcs.CommentLine},
+	} {
+		event, handled := normalize(name, want.action, nil)
+		require.True(t, handled, name)
+		assert.Equal(t, vcs.WebhookCommentAdded, event.Action)
+		assert.Equal(t, 7, event.PullRequest.Number)
+		assert.Equal(t, want.kind, event.Comment.Kind)
+		assert.Equal(t, want.thread, event.Comment.Thread)
+		assert.Equal(t, vcs.CommentAuthor{ExternalID: "5", Login: "ada", Belongs: true}, event.Comment.Author)
+		_, handled = normalize(name, "edited", nil)
+		assert.False(t, handled, name)
+	}
+	for why, change := range map[string]func(*githubWebhook){
+		"a bot":      func(p *githubWebhook) { p.Comment.User.Type = "Bot" },
+		"no mention": func(p *githubWebhook) { p.Comment.Body = "Nice" },
+		"an issue":   func(p *githubWebhook) { p.Issue.PullRequest = nil },
+	} {
+		_, handled := normalize(eventIssueComment, "created", change)
+		assert.False(t, handled, why)
+	}
 }

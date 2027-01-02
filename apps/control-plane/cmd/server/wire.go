@@ -27,6 +27,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/authhttp/session"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/bootstrap"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/grants"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/linkedaccounts"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/oauthserver"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/onboarding"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/organizations"
@@ -40,6 +41,7 @@ import (
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/token"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam/workloadauth"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/agents"
+	"github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/comments"
 	orchestrationpg "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/postgres"
 	runs "github.com/ivaldibuild/ivaldi-control-plane/internal/orchestration/sessions"
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/outbox"
@@ -108,6 +110,14 @@ type app struct {
 	sessionIdentities *sessions.Service
 	gitTokens         runs.GitTokens
 	pullRequests      runs.PullRequests
+	// pullRequestComments is nil when no version-control provider is configured,
+	// and so are replies and comments.
+	pullRequestComments vcs.PullRequestComments
+	replies             *comments.Replies
+	comments            *comments.Service
+	// accountVerifier finds out which GitHub account is whose; nil when
+	// GitHub is not configured.
+	accountVerifier vcs.AccountVerifier
 	// stores reads Secret Stores for the capabilities that use them.
 	stores delivery.SecretStores
 	// federation signs the JWTs federated Secret Stores trust; nil when
@@ -369,6 +379,9 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	if err := a.wireProfile(); err != nil {
 		return nil, nil, err
 	}
+	if err := a.wireLinkedAccounts(); err != nil {
+		return nil, nil, err
+	}
 	if err := a.wireOrganization(); err != nil {
 		return nil, nil, err
 	}
@@ -381,7 +394,7 @@ func wire(ctx context.Context, cfg *config.Config, version string, logger loggin
 	if err := a.wireEnrollment(cfg.Runners, cfg.ExternalURL, logger, revoker); err != nil {
 		return nil, nil, err
 	}
-	if err := a.wireSessions(workItems, cfg.Runners.HeartbeatInterval); err != nil {
+	if err := a.wireSessions(cfg, workItems); err != nil {
 		return nil, nil, err
 	}
 	// Sessions follow their pull requests through the webhooks.
@@ -441,7 +454,7 @@ func consumerName(cfg *config.Config) (string, error) {
 // transaction, so the delivery record and the change commit together.
 func (a *app) wireWebhooks(cfg *config.Config, logger logging.Logger) error {
 	connections := versioncontrolpg.NewConnectionRepository(a.db)
-	handler, err := webhooks.NewHandler(
+	opts := []webhooks.Option{
 		webhooks.WithTransactor(a.tx),
 		webhooks.WithConnectionRepo(connections),
 		webhooks.WithSourceRepo(versioncontrolpg.NewSourceRepository(a.db)),
@@ -450,7 +463,11 @@ func (a *app) wireWebhooks(cfg *config.Config, logger logging.Logger) error {
 		webhooks.WithAudit(a.audit),
 		webhooks.WithPullRequestWatcher(a.services.sessions),
 		webhooks.WithLogger(logger),
-	)
+	}
+	if a.comments != nil {
+		opts = append(opts, webhooks.WithCommentWatcher(a.comments))
+	}
+	handler, err := webhooks.NewHandler(opts...)
 	if err != nil {
 		return err
 	}
@@ -459,6 +476,7 @@ func (a *app) wireWebhooks(cfg *config.Config, logger logging.Logger) error {
 	events.On(&router, handler.HandleRepositoryChanged)
 	events.On(&router, handler.HandleInstallationChanged)
 	events.On(&router, handler.HandlePullRequestChanged)
+	events.On(&router, handler.HandleCommentAdded)
 
 	// The gateway resolves route keys as a platform workload (ADR 0015). The
 	// lookup is always served; with no platform gateway configured, no one
@@ -514,6 +532,48 @@ func (a *app) wireProfile() error {
 	}
 	a.services.profile = svc
 	return nil
+}
+
+// linkedAccountStateKeyPurpose derives the keys that seal the state of
+// connecting an account, apart from the keys of other sealed values.
+const linkedAccountStateKeyPurpose = "ivaldi/iam/linked-account-state/v1"
+
+// wireLinkedAccounts serves /v1/me/linked-accounts, where people connect
+// their GitHub account. It needs the GitHub client wireVersionControl builds.
+func (a *app) wireLinkedAccounts() error {
+	stateKeys, err := a.keys.DeriveKeys(linkedAccountStateKeyPurpose)
+	if err != nil {
+		return err
+	}
+	states, err := session.NewCodec(stateKeys)
+	if err != nil {
+		return err
+	}
+	svc, err := linkedaccounts.NewService(
+		linkedaccounts.WithRepositories(a.linkedAccountRepositories()),
+		linkedaccounts.WithVerifier(iam.LinkedAccountGitHub, a.accountVerifier),
+		linkedaccounts.WithStateSealer(states),
+		linkedaccounts.WithAuthorizer(a.authz),
+		linkedaccounts.WithTransactor(a.tx),
+		linkedaccounts.WithOutboxRecorder(a.outbox),
+		linkedaccounts.WithAuditRecorder(a.audit),
+	)
+	if err != nil {
+		return err
+	}
+	a.services.linkedAccounts = svc
+	return nil
+}
+
+// linkedAccountRepositories are what linkedaccounts.NewLookup also takes.
+func (a *app) linkedAccountRepositories() linkedaccounts.Repositories {
+	return linkedaccounts.Repositories{
+		LinkedAccounts:     iampg.NewLinkedAccountRepository(a.db),
+		AccountIdentities:  a.iam.platform,
+		ExternalIdentities: a.iam.externals,
+		IdentityProviders:  a.iam.providers,
+		Users:              a.iam.users,
+	}
 }
 
 // wireOrganization serves GET and PATCH /v1/organization, the caller's

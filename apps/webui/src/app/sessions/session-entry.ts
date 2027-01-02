@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideChevronRight,
@@ -35,7 +36,7 @@ const planStates: Record<PlanState, string> = {
 /** One entry of a Session's activity: what the Agent said or did, or what a person told it. */
 @Component({
   selector: 'app-session-entry',
-  imports: [NgIcon, NgTemplateOutlet, MarkdownText],
+  imports: [NgIcon, NgTemplateOutlet, MarkdownText, RouterLink],
   providers: [
     provideIcons({
       lucideChevronRight,
@@ -64,7 +65,11 @@ export class SessionEntry {
   protected readonly planStates = planStates;
   protected readonly statuses = sessionStatuses;
   protected readonly pullRequestIcons = pullRequestIcons;
-  /** A pull request can be settled days after the rest. */
+  /** A pull request can be settled, or worked on again, days after the rest. */
+  protected readonly settled = computed(() => {
+    const entry = this.entry();
+    return entry.kind === 'pull_request' && !['Opened', 'Added commits to'].includes(entry.change);
+  });
   protected readonly dayAndTime = computed(() => formatDayAndTime(this.entry().at));
   protected readonly time = computed(() => formatTimeOfDay(this.entry().at));
 

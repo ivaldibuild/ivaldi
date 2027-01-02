@@ -18,32 +18,36 @@ type PullRequest struct {
 	SourceID       string
 	Number         int
 	SessionID      string
-	WorkItemID     string
-	URL            string
-	Branch         string
-	Base           string
-	Status         vcs.PullRequestStatus
-	MergeCommit    string
-	OpenedAt       time.Time
-	SettledAt      *time.Time
-	NextCheckAt    time.Time
+	// CurrentSessionID is the last Session that worked on it, which is another
+	// one once a comment has started a follow-up.
+	CurrentSessionID string
+	WorkItemID       string
+	URL              string
+	Branch           string
+	Base             string
+	Status           vcs.PullRequestStatus
+	MergeCommit      string
+	OpenedAt         time.Time
+	SettledAt        *time.Time
+	NextCheckAt      time.Time
 }
 
 // NewPullRequest returns the record of one the Session has just opened.
 func NewPullRequest(run *Session, sourceID string, opened vcs.PullRequest) *PullRequest {
 	now := clock.Now()
 	return &PullRequest{
-		OrganizationID: run.OrganizationID,
-		SourceID:       sourceID,
-		Number:         opened.Number,
-		SessionID:      run.ID,
-		WorkItemID:     run.WorkItemID,
-		URL:            opened.URL,
-		Branch:         run.Branch,
-		Base:           opened.Base,
-		Status:         vcs.PullRequestOpen,
-		OpenedAt:       now,
-		NextCheckAt:    now.Add(PullRequestCheckInterval),
+		OrganizationID:   run.OrganizationID,
+		SourceID:         sourceID,
+		Number:           opened.Number,
+		SessionID:        run.ID,
+		CurrentSessionID: run.ID,
+		WorkItemID:       run.WorkItemID,
+		URL:              opened.URL,
+		Branch:           run.BranchIn(sourceID),
+		Base:             opened.Base,
+		Status:           vcs.PullRequestOpen,
+		OpenedAt:         now,
+		NextCheckAt:      now.Add(PullRequestCheckInterval),
 	}
 }
 

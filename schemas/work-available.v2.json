@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "work_available v2",
+  "description": "The pool has queued a Session that continues open pull requests, so it needs a worker that can check out and push to branches that exist. The worker must claim a Session before acting.",
+  "type": "object",
+  "required": ["session_id"],
+  "properties": {
+    "session_id": { "type": "string", "pattern": "^ses_[0-9A-HJKMNP-TV-Z]{26}$" }
+  },
+  "additionalProperties": false
+}

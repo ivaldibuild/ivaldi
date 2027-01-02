@@ -1,8 +1,10 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"net/url"
+	"regexp"
 )
 
 // gitHubInstallCallbackPath is the web app's page that finishes a GitHub
@@ -51,7 +53,15 @@ type GitHubApp struct {
 	// return from an install to the sign-in callback instead, which sends
 	// the person on to this page.
 	InstallCallbackURL string `yaml:"install_callback_url" env:"IVALDI_VERSION_CONTROL_GITHUB_INSTALL_CALLBACK_URL"`
+	// Mention is the name people tag in a comment to reach Ivaldi, without the
+	// @. Leave it empty to use the App's slug.
+	Mention string `yaml:"mention" env:"IVALDI_VERSION_CONTROL_GITHUB_MENTION"`
 }
+
+var mentionName = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,98}[A-Za-z0-9])?$`)
+
+// MentionName is the name people tag in a comment to reach Ivaldi.
+func (g GitHubApp) MentionName() string { return cmp.Or(g.Mention, g.Slug) }
 
 // GitHubInstallCallbackURL is the web app's page that finishes a GitHub App
 // install: InstallCallbackURL, or the page on auth.login_url's host.
@@ -70,7 +80,7 @@ func (c *Config) GitHubInstallCallbackURL() string {
 func (g GitHubApp) Configured() bool {
 	return g.AppID != 0 || g.Slug != "" || g.PrivateKeyFile != "" || g.PrivateKeyValue != "" ||
 		g.ClientID != "" || g.ClientSecret != "" || g.ClientSecretFile != "" || g.WebURL != "" ||
-		g.APIURL != "" || g.InstallCallbackURL != ""
+		g.APIURL != "" || g.InstallCallbackURL != "" || g.Mention != ""
 }
 
 // PrivateKey reads the App's PEM private key.
@@ -103,6 +113,9 @@ func (c *Config) validateVersionControl(v *validator) {
 	}
 	if g.Slug == "" {
 		v.addf("version_control.github.slug is required")
+	}
+	if g.Mention != "" && !mentionName.MatchString(g.Mention) {
+		v.addf("version_control.github.mention %q must be a name without the @, of letters, digits, and hyphens", g.Mention)
 	}
 	if g.ClientID == "" {
 		v.addf("version_control.github.client_id is required")

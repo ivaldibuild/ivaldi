@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/ivaldibuild/ivaldi-control-plane/internal/iam"
@@ -153,7 +154,9 @@ func (s *Service) spec(ctx context.Context, run *o.Session) (*w.ClaimedSession, 
 
 		Sources: []w.CloneSource{},
 		BaseRef: run.BaseRef,
-		Branch:  run.Branch,
+
+		Background: run.Background,
+		Branch:     run.Branch,
 	}
 	for _, c := range item.AcceptanceCriteria() {
 		spec.Criteria = append(spec.Criteria, w.Criterion{ID: c.ID, Description: c.Description, Met: c.Met})
@@ -168,6 +171,9 @@ func (s *Service) spec(ctx context.Context, run *o.Session) (*w.ClaimedSession, 
 			Status: string(pr.Status),
 			Branch: pr.Branch,
 			Base:   pr.Base,
+			Continued: slices.ContainsFunc(run.Continues, func(c o.ContinuedPullRequest) bool {
+				return c.SourceID == pr.SourceID && c.Number == pr.Number
+			}),
 		})
 	}
 	for _, id := range run.Sources {
@@ -178,7 +184,11 @@ func (s *Service) spec(ctx context.Context, run *o.Session) (*w.ClaimedSession, 
 		if src.CloneURL() == nil {
 			return nil, errInvalidSpec
 		}
-		spec.Sources = append(spec.Sources, w.CloneSource{ID: id, Path: src.FullName(), CloneURL: *src.CloneURL()})
+		clone := w.CloneSource{ID: id, Path: src.FullName(), CloneURL: *src.CloneURL()}
+		if pr := run.Continued(id); pr != nil {
+			clone.Branch = pr.Branch
+		}
+		spec.Sources = append(spec.Sources, clone)
 	}
 	return spec, nil
 }

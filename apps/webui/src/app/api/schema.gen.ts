@@ -1381,6 +1381,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/me/linked-accounts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the accounts at providers, such as GitHub, that the caller has connected */
+    get: operations['list-my-linked-accounts'];
+    put?: never;
+    /** Connect the account the provider says the caller authorized with */
+    post: operations['connect-my-linked-account'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/me/linked-accounts/authorizations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start connecting the caller's account at a provider */
+    post: operations['start-my-linked-account'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/me/linked-accounts/{linked_account_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Disconnect one of the caller's accounts */
+    delete: operations['disconnect-my-linked-account'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/me/permissions': {
     parameters: {
       query?: never;
@@ -4326,6 +4378,7 @@ export interface components {
       acceptance_criteria: components['schemas']['Criterion'][];
       agent_id: string;
       agent_name: string;
+      background?: string;
       base_ref: string;
       branch: string;
       claude_subscription?: boolean;
@@ -4352,6 +4405,7 @@ export interface components {
       work_item_id: string;
     };
     CloneSource: {
+      branch?: string;
       clone_url: string;
       id: string;
       path: string;
@@ -4427,6 +4481,23 @@ export interface components {
        */
       provider: 'github';
     };
+    ConnectLinkedAccountRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ConnectLinkedAccountRequestBody.json
+       */
+      readonly $schema?: string;
+      /** @description The authorization code the provider sent back */
+      code: string;
+      /**
+       * @description The provider the person authorized at
+       * @enum {string}
+       */
+      provider: 'github';
+      /** @description The state the provider sent back, from start-my-linked-account */
+      state: string;
+    };
     ConnectionSnapshot: {
       /** @enum {string} */
       auth_kind: 'app_installation' | 'oauth' | 'access_token';
@@ -4451,6 +4522,14 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
       webhook_route_key: string | null;
+    };
+    ContinuedPullRequest: {
+      base: string;
+      branch: string;
+      /** Format: int64 */
+      number: number;
+      source_id: string;
+      url: string;
     };
     CreateAgentAPIRequestBody: {
       /**
@@ -5123,6 +5202,7 @@ export interface components {
     EarlierPullRequest: {
       base: string;
       branch: string;
+      continued?: boolean;
       status: string;
       url: string;
     };
@@ -5457,6 +5537,24 @@ export interface components {
       readonly $schema?: string;
       /** @description The Source the application is built from; empty removes it */
       source_id: string;
+    };
+    LinkedAccountSnapshot: {
+      /** Format: date-time */
+      created_at: string;
+      external_user_id: string;
+      host: string;
+      id: string;
+      organization_id: string;
+      principal_id: string;
+      /** @enum {string} */
+      provider: 'github';
+      username: string;
+    };
+    LinkedAccountStart: {
+      /** Format: date-time */
+      expires_at: string;
+      /** @description The provider's page where the person authorizes Ivaldi. It sends them back to the web app with a state that starts with account. */
+      url: string;
     };
     ListInstallationsRequestBody: {
       /**
@@ -6841,6 +6939,34 @@ export interface components {
       /** @description Request status */
       status: string;
     };
+    ResponseLinkedAccountSnapshot: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseLinkedAccountSnapshot.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['LinkedAccountSnapshot'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseLinkedAccountStart: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseLinkedAccountStart.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['LinkedAccountStart'];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
     ResponseListAPITokenSnapshot: {
       /**
        * Format: uri
@@ -6948,6 +7074,20 @@ export interface components {
       readonly $schema?: string;
       /** @description Response payload, always present: an empty list is [], not omitted */
       data: components['schemas']['DeploymentSnapshot'][];
+      /** @description Human-readable message */
+      message?: string;
+      /** @description Request status */
+      status: string;
+    };
+    ResponseListLinkedAccountSnapshot: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/ResponseListLinkedAccountSnapshot.json
+       */
+      readonly $schema?: string;
+      /** @description Response payload, always present: an empty list is [], not omitted */
+      data: components['schemas']['LinkedAccountSnapshot'][];
       /** @description Human-readable message */
       message?: string;
       /** @description Request status */
@@ -8536,6 +8676,7 @@ export interface components {
       base_ref: string;
       branch: string;
       claude_subscription?: boolean;
+      continues: components['schemas']['ContinuedPullRequest'][];
       /** Format: date-time */
       created_at: string;
       delegator_principal_id: string;
@@ -8566,7 +8707,13 @@ export interface components {
       summary?: string;
       /** @description Ivaldi's own tools that the Session may call */
       tools: string[];
-      trigger: string;
+      /**
+       * @description Whether someone started it in Ivaldi or with a comment at a provider
+       * @enum {string}
+       */
+      trigger: 'person' | 'comment';
+      /** @description The comment that started it */
+      trigger_url?: string;
       work_item_id: string;
       worker_pool_id: string;
       worker_principal_id?: string;
@@ -8783,6 +8930,19 @@ export interface components {
       readonly $schema?: string;
       /**
        * @description The provider whose app to install
+       * @enum {string}
+       */
+      provider: 'github';
+    };
+    StartLinkedAccountRequestBody: {
+      /**
+       * Format: uri
+       * @description A URL to the JSON Schema for this object.
+       * @example https://example.com/schemas/StartLinkedAccountRequestBody.json
+       */
+      readonly $schema?: string;
+      /**
+       * @description The provider the account is at
        * @enum {string}
        */
       provider: 'github';
@@ -13007,6 +13167,131 @@ export interface operations {
         content: {
           'application/json': components['schemas']['ResponseMe'];
         };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'list-my-linked-accounts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseListLinkedAccountSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'connect-my-linked-account': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConnectLinkedAccountRequestBody'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseLinkedAccountSnapshot'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'start-my-linked-account': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StartLinkedAccountRequestBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResponseLinkedAccountStart'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ErrorModel'];
+        };
+      };
+    };
+  };
+  'disconnect-my-linked-account': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The linked account's ID */
+        linked_account_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Error */
       default: {

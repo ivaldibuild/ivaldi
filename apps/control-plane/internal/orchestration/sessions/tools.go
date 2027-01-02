@@ -193,17 +193,7 @@ func (s *Service) repository(ctx context.Context, run *o.Session, name string) (
 }
 
 func repositoryOf(src *versioncontrol.Source, conn *versioncontrol.Connection) *repository {
-	return &repository{
-		source:   src,
-		endpoint: conn.Endpoint(),
-		Repository: vcs.Repository{
-			Provider:      conn.Provider(),
-			HostURL:       conn.HostURL(),
-			ExternalID:    src.ExternalRepositoryID(),
-			FullName:      src.FullName(),
-			DefaultBranch: src.DefaultBranch(),
-		},
-	}
+	return &repository{source: src, endpoint: conn.Endpoint(), Repository: src.Repository(conn)}
 }
 
 // OpenPullRequest opens a pull request from the Session's branch, records its
@@ -248,7 +238,7 @@ func (s *Service) OpenPullRequest(ctx context.Context, who identity.Caller, id s
 		return nil, o.NewErrInvalidInput(fmt.Sprintf("the branch has %d commits, and a pull request may have at most %d", len(unrecorded), maxChangeCommits))
 	}
 	opened, err := s.d.PullRequests.OpenPullRequest(ctx, repo.endpoint, repo.Repository, vcs.PullRequestInput{
-		Head:  run.Branch,
+		Head:  run.BranchIn(repo.source.ID()),
 		Base:  base,
 		Title: in.Title,
 		Body:  in.Body,
@@ -281,16 +271,19 @@ func (s *Service) OpenPullRequest(ctx context.Context, who identity.Caller, id s
 // that is not a branch, such as a tag, has no pull requests of its own, so the
 // pull request goes to the default branch.
 func (s *Service) branchCommits(ctx context.Context, run *o.Session, repo *repository) (string, []string, error) {
-	head, err := s.d.PullRequests.Branch(ctx, repo.endpoint, repo.Repository, run.Branch)
+	branch := run.BranchIn(repo.source.ID())
+	head, err := s.d.PullRequests.Branch(ctx, repo.endpoint, repo.Repository, branch)
 	if errors.Is(err, vcs.ErrNotFound) {
-		return "", nil, o.NewErrInvalidInput(fmt.Sprintf("branch %s is not pushed yet: commit your work and run git push origin HEAD first", run.Branch))
+		return "", nil, o.NewErrInvalidInput(fmt.Sprintf("branch %s is not pushed yet: commit your work and run git push origin HEAD first", branch))
 	}
 	if err != nil {
 		return "", nil, err
 	}
 
 	base, from := repo.DefaultBranch, repo.DefaultBranch
-	if run.BaseRef != "HEAD" {
+	if continued := run.Continued(repo.source.ID()); continued != nil {
+		base, from = continued.Base, continued.Base
+	} else if run.BaseRef != "HEAD" {
 		from = strings.TrimPrefix(run.BaseRef, "refs/heads/")
 		_, err := s.d.PullRequests.Branch(ctx, repo.endpoint, repo.Repository, from)
 		if err == nil {
@@ -309,7 +302,7 @@ func (s *Service) branchCommits(ctx context.Context, run *o.Session, repo *repos
 		return "", nil, err
 	}
 	if len(compared.Added) == 0 {
-		return "", nil, o.NewErrInvalidInput(fmt.Sprintf("branch %s has no commits that %s lacks", run.Branch, from))
+		return "", nil, o.NewErrInvalidInput(fmt.Sprintf("branch %s has no commits that %s lacks", branch, from))
 	}
 	commits := make([]string, len(compared.Added))
 	for i, c := range compared.Added {

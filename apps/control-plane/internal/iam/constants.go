@@ -1,5 +1,7 @@
 package iam
 
+import "time"
+
 // Limits on what one record may hold. Text lengths match the columns.
 const (
 	maxNameLength         = 255
@@ -32,6 +34,7 @@ const (
 	AggregateIdentityProvider        = "iam.IdentityProvider"
 	AggregateExternalIdentity        = "iam.ExternalIdentity"
 	AggregateAccountIdentity         = "iam.AccountIdentity"
+	AggregateLinkedAccount           = "iam.LinkedAccount"
 	AggregateGrant                   = "iam.Grant"
 	AggregateWorkload                = "iam.Workload"
 	AggregateWorkloadCredential      = "iam.WorkloadCredential"
@@ -71,7 +74,15 @@ const (
 	// managing Teams.
 	PermissionAgentRead   = "agent.read"
 	PermissionAgentManage = "agent.manage"
+	// PermissionLinkedAccountRead lets a user see, connect, and disconnect
+	// their own linked accounts, and nobody else's. Every role holds it: a
+	// link says who someone is at a provider and gives them no access.
+	PermissionLinkedAccountRead = "linked_account.read"
 )
+
+// LinkedAccountTTL bounds connecting an account, from starting it to coming
+// back from the provider.
+const LinkedAccountTTL = 30 * time.Minute
 
 // Actions name what an actor asks the authorizer to allow. Policy rules and
 // approval requests match on them, and they appear in its decisions.
@@ -95,6 +106,10 @@ const (
 	ActionAPITokenCreate           = "api_token.create"
 	ActionAPITokenList             = "api_token.list"
 	ActionAPITokenRevoke           = "api_token.revoke"
+
+	ActionLinkedAccountList       = "linked_account.list"
+	ActionLinkedAccountConnect    = "linked_account.connect"
+	ActionLinkedAccountDisconnect = "linked_account.disconnect"
 )
 
 // Audit event types IAM emits.
@@ -108,6 +123,9 @@ const (
 	EventServiceAccountReactivated = "service_account.reactivated"
 	EventAPITokenCreated           = "api_token.created"
 	EventAPITokenRevoked           = "api_token.revoked"
+
+	EventLinkedAccountConnected    = "linked_account.connected"
+	EventLinkedAccountDisconnected = "linked_account.disconnected"
 
 	EventWorkloadEnrollmentCreated  = "workload_enrollment.created"
 	EventWorkloadEnrollmentRedeemed = "workload_enrollment.redeemed"

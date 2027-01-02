@@ -2,8 +2,10 @@ package vcs
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,6 +34,12 @@ func TestWebhookEventMatchesItsSchema(t *testing.T) {
 		Defs struct {
 			Repository  schemaObject `json:"repository"`
 			PullRequest schemaObject `json:"pull_request"`
+			Comment     struct {
+				Properties map[string]struct {
+					Enum       []string       `json:"enum"`
+					Properties map[string]any `json:"properties"`
+				} `json:"properties"`
+			} `json:"comment"`
 		} `json:"$defs"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &schema))
@@ -39,6 +47,10 @@ func TestWebhookEventMatchesItsSchema(t *testing.T) {
 	assert.ElementsMatch(t, jsonKeys(WebhookEvent{}), keys(schema.Properties))
 	assert.ElementsMatch(t, jsonKeys(WebhookRepository{}), keys(schema.Defs.Repository.Properties))
 	assert.ElementsMatch(t, jsonKeys(WebhookPullRequest{}), keys(schema.Defs.PullRequest.Properties))
+	comment := schema.Defs.Comment.Properties
+	assert.ElementsMatch(t, jsonKeys(Comment{}), slices.Collect(maps.Keys(comment)))
+	assert.ElementsMatch(t, jsonKeys(CommentAuthor{}), slices.Collect(maps.Keys(comment["author"].Properties)))
+	assert.ElementsMatch(t, []string{string(CommentConversation), string(CommentReview), string(CommentLine)}, comment["kind"].Enum)
 
 	assert.ElementsMatch(t, []string{
 		string(ProviderGitHub), string(ProviderGitLab), string(ProviderBitbucket),
@@ -48,7 +60,7 @@ func TestWebhookEventMatchesItsSchema(t *testing.T) {
 		string(WebhookRepositoryChanged), string(WebhookRepositoryArchived),
 		string(WebhookRepositoryUnarchived), string(WebhookInstallationSuspended),
 		string(WebhookInstallationUnsuspended), string(WebhookInstallationDeleted),
-		string(WebhookPullRequestChanged),
+		string(WebhookPullRequestChanged), string(WebhookCommentAdded),
 	}, schema.Properties["action"].Enum)
 }
 

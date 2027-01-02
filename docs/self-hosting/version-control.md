@@ -11,7 +11,7 @@ On github.com, or on your GitHub Enterprise Server, create a GitHub App with:
 - **Callback URL**, which GitHub's settings may label **Redirect URI**: `<web app URL>/settings/connections/github/callback`, such as `https://ivaldi.example.com/settings/connections/github/callback`. This is the web app's address, not the control plane's. If the same App also signs people in (`auth.providers.github`), keep its sign-in callback too, in any order. GitHub returns from an install to the first callback URL in the list, and its settings sort the list themselves; when that is the sign-in callback, the control plane sends the install on to the web app's page. Leave **Setup URL** empty: GitHub disables it and ignores it while user authorization during installation is on.
 - **Redirect on update** (optional): on, so someone who changes an installation's repositories on GitHub's install page comes back to Ivaldi. It isn't needed to connect an account where the App is already installed; see [below](#connect-an-account-where-the-app-is-already-installed).
 - **Request user authorization (OAuth) during installation**: on. GitHub then sends the person back to the callback URL with an authorization code, which Ivaldi uses to check they can access the installation.
-- **Repository permissions**: Metadata (read), Contents (read and write), and Pull requests (read and write). Sessions push their branches and open pull requests with the write permissions. If you add a permission to an App that is already installed, GitHub asks the owner of each installation to accept it, and until then it does not apply. A Session that needs a missing permission fails at once and names it. Without Sessions, Contents (read) is enough and Pull requests is not needed.
+- **Repository permissions**: Metadata (read), Contents (read and write), Pull requests (read and write), and Issues (read). Sessions push their branches, open pull requests, and answer comments with the write permissions. GitHub counts a pull request's conversation as an issue's, so reading it, and receiving its comments, needs Issues. If you add a permission to an App that is already installed, GitHub asks the owner of each installation to accept it, and until then it does not apply. A Session that needs a missing permission fails at once and names it. Without Sessions, Contents (read) is enough, and Pull requests and Issues are not needed.
 - **Organization permissions**: Members (read). Ivaldi uses it only to check that the person connecting an organization is one of its owners. Without it, nobody can connect an organization; user accounts don't need it. If your App was registered without it, add it, and an owner of each organization must accept it on GitHub before connecting. Connections made earlier keep working either way.
 
 Generate a private key and a client secret for the App, and note its App ID, client ID, and slug (the name in its URL, as in `https://github.com/apps/<slug>`).
@@ -28,6 +28,7 @@ Generate a private key and a client secret for the App, and note its App ID, cli
 | `version_control.github.web_url` | `IVALDI_VERSION_CONTROL_GITHUB_WEB_URL` | GitHub Enterprise Server only, such as `https://ghe.example.com`. Leave it empty for github.com. |
 | `version_control.github.install_callback_url` | `IVALDI_VERSION_CONTROL_GITHUB_INSTALL_CALLBACK_URL` | The web app's page that finishes an install. Leave it empty to use `/settings/connections/github/callback` on `auth.login_url`'s host. |
 | `version_control.github.api_url` | `IVALDI_VERSION_CONTROL_GITHUB_API_URL` | Overrides the API address, which is otherwise `https://api.github.com`, or `<web_url>/api/v3`. |
+| `version_control.github.mention` | `IVALDI_VERSION_CONTROL_GITHUB_MENTION` | The name, without the `@`, that people tag in a comment to reach Ivaldi. Leave it empty to use the App's slug. |
 
 If any of these is set, the control plane refuses to start until the required ones are all set. Secrets are never read from the YAML file. Ivaldi contacts only this one GitHub host: a Connection that names any other host cannot be used.
 
@@ -41,14 +42,14 @@ GitHub returns the person to `version_control.github.install_callback_url`, or i
 
 ## Receiving webhooks
 
-GitHub tells Ivaldi when a repository is renamed, transferred, edited, archived, or unarchived, when a pull request is merged, closed, or reopened, and when an installation is suspended, unsuspended, or uninstalled. The gateway (`ivaldi gateway`) receives these webhooks, checks their signature, resolves the installation to its Connection by asking the control plane as a platform workload ([ADR 0015](../adr/0015-platform-workloads.md)), and publishes them for the control plane to apply. Without webhooks, Sources change only when someone refreshes them, and Ivaldi learns up to 15 minutes late that a Session's pull request was merged or closed.
+GitHub tells Ivaldi when a repository is renamed, transferred, edited, archived, or unarchived, when a pull request is merged, closed, or reopened, when someone comments on a pull request, and when an installation is suspended, unsuspended, or uninstalled. The gateway (`ivaldi gateway`) receives these webhooks, checks their signature, resolves the installation to its Connection by asking the control plane as a platform workload ([ADR 0015](../adr/0015-platform-workloads.md)), and publishes them for the control plane to apply. Without webhooks, Sources change only when someone refreshes them, and Ivaldi learns up to 15 minutes late that a Session's pull request was merged or closed. Comments reach Ivaldi only through webhooks. Of those, the gateway passes on only people's new comments on pull requests that contain an `@`.
 
 In the App's settings on GitHub:
 
 - **Webhook → Active**: on.
 - **Webhook URL**: the gateway's public address and path, such as `https://ivaldi.example.com/webhooks/github`. GitHub must be able to reach it over HTTPS; terminate TLS in front of the gateway.
 - **Webhook secret**: a long random value, such as `openssl rand -hex 32`. The gateway reads the same value from `gateway.webhooks.github.secret_file`.
-- **Subscribe to events**: **Repository** and **Pull request**. An App registered before Ivaldi followed pull requests needs the second one added. Installation events are sent to every App without subscribing.
+- **Subscribe to events**: **Repository**, **Pull request**, **Issue comment**, **Pull request review**, and **Pull request review comment**. GitHub offers the comment events once the App has the Issues and Pull requests permissions. An App registered for an earlier version of Ivaldi needs the missing ones added. Installation events are sent to every App without subscribing.
 
 Then give the gateway its identity and the control plane its public key:
 
@@ -81,6 +82,23 @@ tailscale funnel reset         # stops it
 
 Funnel must be allowed for the machine in the tailnet's policy, and changing it needs root unless you once run `sudo tailscale set --operator=$USER`. Use `https://<machine>.<tailnet>.ts.net/webhooks/github` as the App's webhook URL and the contents of `.local/github-webhook-secret` as its secret.
 
+## Talking to Ivaldi on a pull request
+
+Someone who tags Ivaldi in a comment on a pull request that a Session opened gets an Agent to work on it. The name to tag is the App's slug, such as `@acme-ivaldi`, unless `version_control.github.mention` sets another:
+
+> @acme-ivaldi please cover the empty list with a test
+
+- **While a Session works on the pull request**, the comment becomes a message to it. When the Session waits for an answer, the comment is the answer.
+- **Otherwise**, the comment starts a new Session with the same Agent, on the same branch, so its commits join the same pull request.
+
+Ivaldi replies on the pull request with a link to the Session, and again when the Session has a question, a plan to approve, or has ended. A comment on a line of code is answered in its thread. A review works too: tag Ivaldi in the review's text, and the Agent gets the review's comments on lines with it. A quote or a piece of code that contains the name does nothing, and neither does editing a comment.
+
+The person who comments acts with their own access in Ivaldi, so they need to connect their GitHub account on their profile first, and to be allowed to run Sessions in the Project. Ivaldi tells someone who belongs to the repository how to connect, once. It does not answer anyone else, so strangers can't make it write on a public repository. Only the person who started a running Session, and people who manage Sessions in the Project, can send it messages.
+
+The name is plain text that Ivaldi looks for. GitHub doesn't suggest it while typing, and a name that belongs to someone's GitHub account notifies them, so pick one that doesn't.
+
+Workers must be at least the version that introduced this to continue a pull request. While none of the pool's workers is, Ivaldi replies that no worker can take the work.
+
 ## The install flow
 
 Owners and admins start it from **Organisation settings → Connections → Connect GitHub**. Under the hood:
@@ -91,6 +109,14 @@ Owners and admins start it from **Organisation settings → Connections → Conn
 4. The callback page (signing the person in again first if their session lapsed) calls `POST /v1/connections/installations/complete` with `provider`, `state`, `code`, and `installation_id`, as the same signed-in person. Ivaldi checks the state was issued to them for their Organization, exchanges the code for their GitHub user token, and creates the Connection only if the installation is one of the App's installations they can access. It does not keep the user token. The page then returns to Connections and removes the code from the address bar and history.
 
 An installation can be connected to one Organization at a time. Archive its Connection to connect it elsewhere.
+
+## People's own GitHub accounts
+
+Anyone can tell Ivaldi which GitHub account is theirs, so it recognizes them there. They open **Your profile** from their menu at the foot of the sidebar and choose **Connect GitHub**, which has them authorize the App on GitHub. It doesn't change how they sign in and gives them no access. People who sign in to Ivaldi with GitHub are recognized already.
+
+This uses the same App and the same callback URL as connecting an installation, so there is nothing more to set up. One thing to check is who can use the App: GitHub lets only members of the organization that owns a **private** App authorize it. If people outside that organization need to connect their accounts, make the App public in its settings. That also lets anyone on GitHub install it, but an installation does nothing in Ivaldi until an owner or admin connects it.
+
+Ivaldi reads the account's ID and username once and does not keep the GitHub token.
 
 ## Recording Changes
 
